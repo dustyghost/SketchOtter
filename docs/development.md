@@ -39,6 +39,14 @@ coverage inventory, see [Testing](testing.md).
 
 The ordinary tests cover brushes and masks, legacy JSON, project and preset saves, strokes, bounded undo/redo, failed loads, save/open protection, and simulated viewport/gizmo gestures.
 
+### Use the Taskfile
+
+If you have Go Task installed, run `task --list` from the repository root.
+Use `task build` for a locked release build and `task run` (or
+`task build-and-run`) to build and launch it. For routine checks, the Taskfile
+provides `task check`, `task test`, `task fmt-check` and `task clippy`.
+Use `task fmt` to apply formatting. You can also run Cargo directly.
+
 ### Change the Rust toolchain
 
 `rust-toolchain.toml` pins the compiler, Clippy and rustfmt for local work, CI and releases. Rustup installs that toolchain when needed.

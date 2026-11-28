@@ -90,8 +90,10 @@ left/right, or double-click it to type. Adjusting **Size** or **Inner radius** k
 the brush outline visible at its last viewport position (or the model centre if you
 have not hovered it yet), with both the outer and inner boundaries updating live.
 Adjustments keep the popup open; press
-**S** again, **Escape**, or click outside to dismiss it. Brush settings follow the active
-brush; material and colour controls use the Paint input preset selected in Materials or Colours. Unsupported stroke options are disabled.
+**S** again, **Escape**, or click outside to dismiss it. If you click over the
+model to dismiss the popup, your next press starts the stroke. Brush settings
+follow the active brush. Material and colour controls use the Paint input preset
+selected in Materials or Colours. Unsupported stroke options are disabled.
 
 This is an ordinary custom menu: right-click its header or an item to edit it,
 or open **Workspace** to rename, reorder, remove, or move its
