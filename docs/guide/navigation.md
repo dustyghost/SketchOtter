@@ -180,7 +180,8 @@ First check that your desktop tablet driver moves the cursor and registers the p
 
 SketchOtter accepts native pen/touch pressure where available and retains it between input events until contact ends. On Linux it observes all accessible pressure-capable pen endpoints from `/dev/input/event*`, using `/sys/class/input` capabilities rather than a vendor name. This includes physical Huion devices and OpenTabletDriver virtual artist tablets. Without pressure input, strokes use full pressure.
 
-The **Tablet & navigation** panel shows live pressure and connection errors. Tilt, eraser detection, and express-key configuration are not implemented. Physical Huion pressure has not yet been verified.
+The **Tablet & navigation** panel shows live pressure and connection errors. Tilt, eraser detection, and express-key configuration are not implemented. A user reported successful stationary pressure changes and pen input after idle
+on Linux with a Huion Kamvas 13. See the [tablet validation notes](../validation/idle-redraw-2026-11-24/README.md#follow-up-linux-pressure-and-preference-deadline).
 
 ### Allow pressure input on a GS1331
 
