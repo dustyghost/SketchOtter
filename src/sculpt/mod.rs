@@ -21,6 +21,8 @@ mod polish;
 mod project;
 mod remesh;
 mod topology;
+#[cfg(test)]
+mod topology_benchmarks;
 pub use topology::{QuadRemeshAlgorithm, Topology};
 mod smooth;
 mod stamp_normals;

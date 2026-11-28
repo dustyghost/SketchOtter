@@ -2047,6 +2047,8 @@ impl Mesh {
         &self,
         relevant: &[bool],
     ) -> (Vec<Vec<usize>>, Vec<Vec<usize>>) {
+        #[cfg(test)]
+        let scan_start = super::topology_benchmarks::scan_start();
         let mut neighbors = vec![Vec::new(); self.vertices.len()];
         let mut incident = vec![Vec::new(); self.vertices.len()];
         for (index, &[a, b, c]) in self.triangles.iter().enumerate() {
@@ -2063,6 +2065,14 @@ impl Mesh {
                 ns.dedup();
             }
         }
+        #[cfg(test)]
+        if let Some(start) = scan_start {
+            super::topology_benchmarks::record_adjacency_scan(
+                start,
+                self.vertices.len(),
+                self.triangles.len(),
+            );
+        }
         (neighbors, incident)
     }
     /// Classify each shared vertex once before scanning faces. An outcode's
@@ -2070,6 +2080,8 @@ impl Mesh {
     /// This only rejects distant faces; the exact footprint/normal/visibility
     /// checks still decide membership. Rebuild after every topology/position edit.
     fn patch_candidates(&self, brush: &Brush, dabs: &[Dab]) -> Vec<bool> {
+        #[cfg(test)]
+        let scan_start = super::topology_benchmarks::scan_start();
         let reach = if matches!(
             brush.effective_stroke_mode(),
             super::StrokeMode::DragRect | super::StrokeMode::DragDot
@@ -2109,6 +2121,18 @@ impl Mesh {
             for (near, &[a, b, c]) in nearby.iter_mut().zip(&self.triangles) {
                 *near |= codes[a] & codes[b] & codes[c] == 0;
             }
+        }
+        #[cfg(test)]
+        if let Some(start) = scan_start {
+            let active_dabs = dabs
+                .iter()
+                .filter(|dab| !brush.pressure || dab.pressure > 0.)
+                .count();
+            super::topology_benchmarks::record_candidate_scan(
+                start,
+                self.vertices.len() * (1 + active_dabs),
+                self.triangles.len() * active_dabs,
+            );
         }
         nearby
     }
