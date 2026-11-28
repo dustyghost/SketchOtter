@@ -2,16 +2,20 @@
 
 Preparation started 28 October 2026; tracked in
 [#76](https://github.com/dustyghost/SketchOtter/issues/76). This document records
-completed preparation and remaining publication requirements. It is not a
-claim that SketchOtter is already cleared or tested on every platform.
+completed preparation and ongoing release work, including platform checks that
+still need real hardware.
+
+## Release status
+
+Alpha 1 was the original target for public testing. Alpha 5 was the first
+published release under the SketchOtter name. See the [README](../README.md#run)
+for the current source version and packaged downloads.
+
+The startup notice explains development status before the workspace opens.
+Dismissal is stored per version. Pending recovery prompts remain available
+after continuing.
 
 ## Licensing and ownership
-
-The chosen first public testing version is **0.1.0-alpha.1**, displayed as
-**Alpha 1**. This is a prerelease designation, not a claim of production readiness.
-A startup notice explains development status before the workspace opens. Its
-optional dismissal is stored per version; pending recovery prompts remain
-available after continuing.
 
 The owner confirmed all original code/artwork is theirs to release and that
 no borrowed proprietary assets were included. Original repository content uses
@@ -101,7 +105,9 @@ commit author details, screenshots and any future contributed assets before
 publication. The source archive includes platform-specific Cargo dependencies,
 so their notice review matters even when distributing a different platform's binary.
 
-## Remaining launch work
+<a id="remaining-launch-work"></a>
+
+## Ongoing release work
 
 1. Keep notice verification passing and revisit documented decisions when
    dependencies or authoritative upstream evidence change.
@@ -114,11 +120,11 @@ so their notice review matters even when distributing a different platform's bin
    users to disable OS security globally.
 5. Enable private vulnerability reporting and repository security controls;
    add dependency-advisory scanning and maintain a response process.
-6. Set release version/support expectations and publish contributor guidance,
-   issue templates and a changelog. Maintain an asset provenance ledger for new
-   external material; contributions keep their authors' copyrights.
-7. Review the final public history and assets, then change repository visibility
-   and publish reviewed releases. Neither action is part of this preparation PR.
+6. Keep contributor guidance, issue templates and release notes current.
+   Maintain an asset provenance ledger for new external material. Contributions
+   keep their authors' copyrights.
+7. Review the changes and assets for each [release](../.github/RELEASING.md)
+   before publishing its packages.
 
 Recommended follow-ups: Flatpak for broad Linux desktop delivery; an AUR
 package after the tagged source recipe is verified; signed downloads and
