@@ -121,6 +121,12 @@ fn topology_benchmark_matched_quads() {
                 continue;
             };
             output.validate().unwrap();
+            if let Some(directory) = std::env::var_os("CLAY_QUAD_REVIEW_OUTPUT") {
+                let directory = std::path::PathBuf::from(directory);
+                std::fs::create_dir_all(&directory).unwrap();
+                let file = directory.join(format!("{name}-{method}.json"));
+                std::fs::write(file, serde_json::to_vec(&output).unwrap()).unwrap();
+            }
             let quads = output.quads.len();
             let mut valence = vec![0; output.vertices.len()];
             for &vertex in output.quads.iter().flatten() {

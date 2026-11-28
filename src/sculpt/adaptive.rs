@@ -88,6 +88,36 @@ struct CollapseOptions {
     preserve_surface: bool,
 }
 
+const COLLAPSE_FACE_BLOCK: usize = 128;
+
+/// Each block stores an inclusive bound on its vertex indices. Bounds are
+/// gathered during candidate classification and live for this collapse only.
+#[derive(Default)]
+struct CollapseFaceBlocks {
+    bounds: Vec<(usize, usize)>,
+}
+
+impl CollapseFaceBlocks {
+    fn for_each_face(
+        &self,
+        mesh: &Mesh,
+        vertices: &[usize],
+        mut visit: impl FnMut(usize, [usize; 3]),
+    ) {
+        for (block, faces) in mesh.triangles.chunks(COLLAPSE_FACE_BLOCK).enumerate() {
+            if let Some(&(low, high)) = self.bounds.get(block) {
+                let first = vertices.partition_point(|&vertex| vertex < low);
+                if !vertices.get(first).is_some_and(|&vertex| vertex <= high) {
+                    continue;
+                }
+            }
+            for (offset, &face) in faces.iter().enumerate() {
+                visit(block * COLLAPSE_FACE_BLOCK + offset, face);
+            }
+        }
+    }
+}
+
 /// Map original vertex indices to buckets for the candidate endpoints and their halo.
 struct CollapseAdjacency {
     slots: Vec<usize>,
@@ -1628,7 +1658,8 @@ impl Mesh {
             preserve_surface,
         } = options;
         let mut candidates = BTreeMap::new();
-        let nearby_faces = self.patch_candidates(brush, dabs);
+        let mut blocks = CollapseFaceBlocks::default();
+        let nearby_faces = self.patch_candidates_impl(brush, dabs, Some(&mut blocks));
         for fi in nearby_faces {
             let t @ [a, b, c] = self.triangles[fi];
             if self.in_patch(fi, t, brush, dabs, stencils) {
@@ -1651,15 +1682,20 @@ impl Mesh {
         }
         if preserve_surface {
             let endpoints = relevant.clone();
-            for t in &self.triangles {
-                if t.iter().any(|&i| endpoints[i]) {
-                    for &i in t {
+            let vertices: Vec<_> = endpoints
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &active)| active.then_some(i))
+                .collect();
+            blocks.for_each_face(self, &vertices, |_, face| {
+                if face.iter().any(|&i| endpoints[i]) {
+                    for i in face {
                         relevant[i] = true;
                     }
                 }
-            }
+            });
         }
-        let adjacency = self.collapse_adjacency(&relevant);
+        let adjacency = self.collapse_adjacency(&relevant, &blocks);
         let mut candidates: Vec<_> = candidates.into_iter().collect();
         candidates.sort_by(|(a, x), (b, y)| x.total_cmp(y).then(a.cmp(b)));
         let mut blocked = HashSet::new();
@@ -2085,25 +2121,36 @@ impl Mesh {
         }
         true
     }
-    fn collapse_adjacency(&self, relevant: &[bool]) -> CollapseAdjacency {
+    fn collapse_adjacency(
+        &self,
+        relevant: &[bool],
+        blocks: &CollapseFaceBlocks,
+    ) -> CollapseAdjacency {
         #[cfg(test)]
         let scan_start = super::topology_benchmarks::scan_start();
-        let mut count = 0;
+        let mut vertices = Vec::new();
         let slots: Vec<_> = relevant
             .iter()
-            .map(|&relevant| {
+            .enumerate()
+            .map(|(i, &relevant)| {
                 if relevant {
-                    let slot = count;
-                    count += 1;
+                    let slot = vertices.len();
+                    vertices.push(i);
                     slot
                 } else {
                     usize::MAX
                 }
             })
             .collect();
-        let mut neighbors = vec![Vec::new(); count];
-        let mut incident = vec![Vec::new(); count];
-        for (index, &[a, b, c]) in self.triangles.iter().enumerate() {
+        let mut neighbors = vec![Vec::new(); vertices.len()];
+        let mut incident = vec![Vec::new(); vertices.len()];
+        #[cfg(test)]
+        let mut visited = 0;
+        blocks.for_each_face(self, &vertices, |index, [a, b, c]| {
+            #[cfg(test)]
+            {
+                visited += 1;
+            }
             for (i, j, k) in [(a, b, c), (b, c, a), (c, a, b)] {
                 let slot = slots[i];
                 if slot != usize::MAX {
@@ -2111,7 +2158,7 @@ impl Mesh {
                     incident[slot].push(index);
                 }
             }
-        }
+        });
         for ns in &mut neighbors {
             ns.sort_unstable();
             ns.dedup();
@@ -2120,8 +2167,8 @@ impl Mesh {
         if let Some(start) = scan_start {
             super::topology_benchmarks::record_adjacency_scan(
                 start,
-                relevant.len() + count,
-                self.triangles.len(),
+                relevant.len() + vertices.len(),
+                visited,
             );
         }
         CollapseAdjacency {
@@ -2135,6 +2182,15 @@ impl Mesh {
     /// This only rejects distant faces; the exact footprint/normal/visibility
     /// checks still decide membership. Rebuild after every topology/position edit.
     fn patch_candidates(&self, brush: &Brush, dabs: &[Dab]) -> Vec<usize> {
+        self.patch_candidates_impl(brush, dabs, None)
+    }
+
+    fn patch_candidates_impl(
+        &self,
+        brush: &Brush,
+        dabs: &[Dab],
+        mut blocks: Option<&mut CollapseFaceBlocks>,
+    ) -> Vec<usize> {
         #[cfg(test)]
         let scan_start = super::topology_benchmarks::scan_start();
         let reach = if matches!(
@@ -2193,17 +2249,31 @@ impl Mesh {
             {
                 scanned_dabs += 1;
             }
-            let candidates = self
-                .triangles
-                .iter()
-                .enumerate()
-                .filter_map(|(i, &[a, b, c])| (codes[a] & codes[b] & codes[c] == 0).then_some(i));
-            if let Some(union) = &mut union {
-                for i in candidates {
+            let mut add = |i| {
+                if let Some(union) = &mut union {
                     union[i] = true;
+                } else {
+                    nearby.push(i);
+                }
+            };
+            if let Some(blocks) = blocks.take() {
+                for (block, faces) in self.triangles.chunks(COLLAPSE_FACE_BLOCK).enumerate() {
+                    let (mut low, mut high) = (usize::MAX, 0);
+                    for (offset, &[a, b, c]) in faces.iter().enumerate() {
+                        low = low.min(a).min(b).min(c);
+                        high = high.max(a).max(b).max(c);
+                        if codes[a] & codes[b] & codes[c] == 0 {
+                            add(block * COLLAPSE_FACE_BLOCK + offset);
+                        }
+                    }
+                    blocks.bounds.push((low, high));
                 }
             } else {
-                nearby.extend(candidates);
+                for (i, &[a, b, c]) in self.triangles.iter().enumerate() {
+                    if codes[a] & codes[b] & codes[c] == 0 {
+                        add(i);
+                    }
+                }
             }
         }
         if let Some(union) = union {
@@ -2786,7 +2856,11 @@ mod tests {
             ns.dedup();
         }
         let relevant: Vec<_> = mesh.vertices.iter().map(|p| p.2 > 0.7).collect();
-        let local = mesh.collapse_adjacency(&relevant);
+        let brush = Brush::new(Kind::Standard);
+        let mut blocks = CollapseFaceBlocks::default();
+        mesh.patch_candidates_impl(&brush, &[dab()], Some(&mut blocks));
+        assert!(blocks.bounds.len() > 1);
+        let local = mesh.collapse_adjacency(&relevant, &blocks);
         for i in 0..relevant.len() {
             if relevant[i] {
                 assert_eq!(local.neighbors(i), neighbors[i].as_slice());

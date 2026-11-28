@@ -56,6 +56,113 @@ struct Guide {
 }
 
 #[test]
+#[ignore = "manual viewport timing; requires Vulkan and a saved CLAY_REVIEW_PROJECT"]
+fn topology_viewport_timing_offscreen_review() {
+    use crate::sculpt::{QuadRemeshAlgorithm, Topology};
+    use std::time::{Duration, Instant};
+
+    let source = std::env::var("CLAY_REVIEW_PROJECT").unwrap();
+    let directory = std::path::PathBuf::from(std::env::var_os("CLAY_GUIDE_PREVIEW").unwrap());
+    std::fs::create_dir_all(&directory).unwrap();
+    let project = crate::persistence::load_project(&source).unwrap();
+    let mut target = None;
+    for guided in [false, true] {
+        let mut g = Guide::new(&directory, [800, 600]);
+        g.toolbar = false;
+        g.app
+            .document
+            .replace_project(project.clone(), &source)
+            .unwrap();
+        let method = if guided {
+            g.app.dispatch(Command::OpenRetopology, &g.ctx);
+            g.app.ui.projection.layout.target = target.expect("Optimised Quads output count");
+            "integer-grid"
+        } else {
+            g.app.dispatch(Command::SetDynamicMesh(true), &g.ctx);
+            g.app
+                .dispatch(Command::SetRemeshTopology(Topology::Quads), &g.ctx);
+            g.app.dispatch(
+                Command::SetQuadRemeshAlgorithm(QuadRemeshAlgorithm::Optimized),
+                &g.ctx,
+            );
+            "optimised-quads"
+        };
+        g.app.camera.yaw = 0.35;
+        g.app.camera.pitch = 0.12;
+        g.app.ui.wire = true;
+        let frame = |g: &mut Guide| {
+            let start = Instant::now();
+            g.app.camera.yaw += 0.002;
+            g.app.poll_mesh_job();
+            g.frame_with_readback(vec![], false);
+            start.elapsed()
+        };
+        for _ in 0..5 {
+            frame(&mut g);
+        }
+        let mut idle: Vec<_> = (0..20).map(|_| frame(&mut g)).collect();
+        let start = Instant::now();
+        let command = if guided {
+            Command::PreviewProjection
+        } else {
+            Command::Remesh
+        };
+        g.app.dispatch(command, &g.ctx);
+        let dispatch = start.elapsed();
+        let mut busy = Vec::new();
+        while g.app.mesh_job.is_some() || g.app.ui.projection.busy {
+            busy.push(frame(&mut g));
+            assert!(
+                start.elapsed() < Duration::from_secs(180),
+                "{method} timed out"
+            );
+        }
+        let job_time = start.elapsed();
+        assert!(!busy.is_empty(), "{method} did not start");
+        g.app.camera.yaw = 0.35;
+        let polygons = if guided {
+            let report = g
+                .app
+                .ui
+                .projection
+                .report
+                .as_ref()
+                .expect("Guided retopology report");
+            assert!(report.can_apply(), "{}", g.app.ui.status);
+            let draft = g
+                .app
+                .projection
+                .draft
+                .as_ref()
+                .expect("Guided retopology preview");
+            let polygons = draft.mesh.quads.len();
+            g.app.dispatch(Command::ApplyProjection, &g.ctx);
+            polygons
+        } else {
+            let quads = g.app.document.mesh().quads.len();
+            assert!(quads > 0, "{}", g.app.ui.status);
+            target = Some(quads);
+            quads
+        };
+        g.save(method);
+        let summarize = |samples: &mut [Duration]| {
+            samples.sort_unstable();
+            let at =
+                |p: usize| samples[(samples.len() * p).div_ceil(100) - 1].as_secs_f64() * 1_000.;
+            (at(50), at(95), at(100))
+        };
+        eprintln!(
+            "{method} quads={polygons} dispatch_ms={:.2} job_ms={:.2} frames={} idle_p50_p95_max_ms={:?} busy_p50_p95_max_ms={:?}",
+            dispatch.as_secs_f64() * 1_000.,
+            job_time.as_secs_f64() * 1_000.,
+            busy.len(),
+            summarize(&mut idle),
+            summarize(&mut busy),
+        );
+    }
+}
+
+#[test]
 #[ignore = "whole-sculpt native app workflow; requires Vulkan, CLAY_GUIDE_PREVIEW and CLAY_RETOPO_SOURCE"]
 fn native_retopology_whole_sculpt_offscreen_review() {
     let directory = std::path::PathBuf::from(std::env::var("CLAY_GUIDE_PREVIEW").unwrap());

@@ -57,9 +57,61 @@ Quad counts, irregular valences, and sampled errors matched the initial table.
 Integer grid took 45% less time on the icosphere. Optimised Quads took 65% less
 time on the torus, with higher sampled error and more irregular vertices on
 that fixture. Keep Optimised Quads available for the demonstrated speed
-advantage on this ring-shaped input. The decision uses synthetic fixtures and
-CPU timings. [#133](https://github.com/dustyghost/SketchOtter/issues/133) still
-needs representative saved sculpts, wireframe inspection, and viewport timing.
+advantage on this ring-shaped input.
+
+### Saved sculpt and viewport
+
+Generate the closed, asymmetric head fixture using Blender 4.3.2. The fixture
+has 7,520 triangles and an Optimised Quads resolution of 24. It is a generated
+sculpt-like input with facial features and ears.
+
+```sh
+blender -b --python docs/validation/topology-benchmarks/prepare-head.py -- /tmp/head.clay
+CLAY_REVIEW_PROJECT=/tmp/head.clay CLAY_GUIDE_PREVIEW=/tmp/topology-viewport \
+  cargo test --release --locked --lib topology_viewport_timing_offscreen_review \
+  -- --ignored --nocapture --test-threads=1
+```
+
+The manual viewport test orbits the same source at 800 × 600, records 20 warm
+idle frames per workflow, and measures each completed offscreen frame from
+camera update through waited GPU submission while the worker runs. Dispatch
+time is recorded separately. The final wireframes use the same camera. Set
+`CLAY_GPU_SOFTWARE=1` to use a Vulkan software adapter where available. The
+offscreen measurement excludes desktop presentation and display vsync.
+
+Release offscreen run on the same Intel Xeon Platinum 8573C instance with
+Mesa 25.0.7 llvmpipe, Linux x86-64. The two outputs were within 5.3% by quad
+count. Times are wall-clock milliseconds and use one run per workflow.
+
+| Method | Quads | Dispatch | Job total | Busy frames | Idle p50 / p95 / max | Busy p50 / p95 / max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Optimised Quads | 1,872 | 0.24 | 2,048 | 122 | 13.77 / 15.38 / 15.42 | 16.07 / 23.24 / 38.96 |
+| Integer grid | 1,774 | 0.51 | 2,805 | 147 | 15.88 / 20.37 / 23.93 | 18.44 / 23.24 / 27.97 |
+
+| Optimised Quads | Integer grid |
+| --- | --- |
+| ![Optimised Quads wireframe](optimised-quads.png) | ![Integer grid wireframe](integer-grid.png) |
+
+The CPU geometry runs on this saved head gave 56 irregular vertices and a
+0.03214 maximum sampled input-to-output distance for Optimised Quads, compared
+with 8 and 0.01258 for Integer grid. Median CPU time was 1,549 ms and 2,089 ms,
+respectively, over three runs per method.
+
+At the same view, the Integer grid wireframe has more continuous rows across
+the forehead and cheek. The Optimised Quads wireframe has tighter changes in
+edge direction around the upper face and side of the head. Both retain the
+major silhouette features from this view. Optimised Quads completed the overall
+job sooner, and busy-frame p95 was nearly identical. Keep both workflows
+available. Artist-authored input and physical viewport presentation remain
+outside this offscreen comparison.
+
+As an additional probe, the Stanford Bunny `bun_zipper_res2` scan was normalized,
+closed with Blender's 0.045-unit voxel remesh, smoothed three iterations, and
+reduced to its largest connected component (21,428 triangles). Optimised Quads
+rejected nearby sheets at both resolutions 24 and 40, leaving the source
+intact. Integer grid also returned no valid layout at an exploratory target of
+1,900 quads. A matched comparison was unavailable for this preparation of the
+scan. [Stanford 3D Scanning Repository](https://graphics.stanford.edu/data/3Dscanrep/)
 
 ## Local adaptive topology
 
@@ -104,7 +156,7 @@ establish a baseline for [#178](https://github.com/dustyghost/SketchOtter/issues
 
 ### Release before/after comparison
 
-The optimised triangle path enumerates conservative candidates in face order.
+The first optimisation enumerated conservative candidates in face order.
 Split and collapse selection only reread those triangles. When one brush-box plane excludes every
 vertex, candidate selection skips face traversal entirely. Collapse still
 scans all faces to gather the full incident rings, but allocates adjacency
@@ -144,3 +196,22 @@ optimised builds produced 12 byte-identical mesh pairs. Candidate classification
 adjacency gathering on a hit, and topology rewriting still have mesh-wide
 work. Allocation counts and measured quad-adaptive and fixed-topology controls
 remain for [#178](https://github.com/dustyghost/SketchOtter/issues/178).
+
+### Collapse adjacency by face block
+
+The candidate traversal collects the vertex-index bounds of each 128-face
+block. The collapse halo and adjacency passes skip blocks whose bounds contain
+none of the vertices they need. Face IDs and neighbor order are preserved. The
+bounds are scoped to one collapse, so compaction, deformation, or history
+cannot leave them stale. A block whose range overlaps a requested vertex is
+scanned normally, including on meshes with scattered vertex IDs.
+
+The first collapse's adjacency pass visited 1,024 faces at each of 6,912,
+27,648, and 110,592 input triangles. Previously it visited every face. On the
+110,592-face fixture, the instrumented adjacency sample was 0.078 ms, down from
+0.349 ms in the prior release comparison. The first-dab p50 was 3.191 ms, down
+from 3.470 ms, with candidate traversal now also building the block bounds.
+These are local topology timings, and the new phase values are from one release
+run. All 12 serialized benchmark outputs matched the prior geometry byte for
+byte. Candidate classification and successful topology rewrites still visit
+mesh-wide data.
