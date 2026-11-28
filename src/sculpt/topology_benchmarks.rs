@@ -1,6 +1,6 @@
 //! Manual CPU benchmarks for topology workflows.
 use super::{
-    AdaptiveBudget, AdaptiveSettings, Brush, Dab, Kind, Mesh, Primitive, PrimitiveKind,
+    AdaptiveBudget, AdaptiveSettings, Brush, Dab, Kind, Mesh, Primitive, PrimitiveKind, Project,
     QuadRemeshAlgorithm, Topology, Vec3, retopology,
 };
 use std::{cell::Cell, time::Instant};
@@ -62,11 +62,22 @@ fn topology_benchmark_matched_quads() {
     sphere.subdivisions = 2;
     let mut torus = Primitive::for_kind(PrimitiveKind::Torus);
     torus.segments = 32;
-    for (name, fixture) in [("icosphere", sphere), ("torus", torus)] {
-        let input = fixture.mesh().unwrap();
+    let mut fixtures = vec![
+        ("icosphere", sphere.mesh().unwrap(), 16),
+        ("torus", torus.mesh().unwrap(), 16),
+    ];
+    if let Some(path) = std::env::var_os("CLAY_REVIEW_PROJECT") {
+        let project: Project = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        fixtures.push((
+            "saved_project",
+            project.mesh,
+            project.mesh_settings.resolution,
+        ));
+    }
+    for (name, input, resolution) in fixtures {
         let optimized = || {
             input.remesh_algorithm_cancellable(
-                16,
+                resolution,
                 Topology::Quads,
                 QuadRemeshAlgorithm::Optimized,
                 &|| false,
@@ -152,6 +163,10 @@ fn adaptive_fixture(copies: usize) -> Mesh {
 #[test]
 #[ignore = "manual CPU benchmark"]
 fn topology_benchmark_local_adaptive() {
+    let output = std::env::var_os("CLAY_ADAPTIVE_REVIEW_OUTPUT").map(std::path::PathBuf::from);
+    if let Some(output) = &output {
+        std::fs::create_dir_all(output).unwrap();
+    }
     for copies in [1, 4, 16] {
         let fixture = adaptive_fixture(copies);
         for (case, kind, detail, radius, z, expected_direction) in [
@@ -183,7 +198,7 @@ fn topology_benchmark_local_adaptive() {
             let mut first_delta = 0;
             let mut first_scans = None;
             let mut total_delta = 0;
-            for _ in 0..5 {
+            for repetition in 0..5 {
                 let mut mesh = fixture.clone();
                 for frame in 0..8 {
                     let mut budget = AdaptiveBudget::default();
@@ -205,6 +220,13 @@ fn topology_benchmark_local_adaptive() {
                 }
                 mesh.validate().unwrap();
                 total_delta = mesh.vertices.len() as isize - fixture.vertices.len() as isize;
+                if repetition == 4
+                    && let Some(output) = &output
+                {
+                    let path = output.join(format!("{case}-{copies}.json"));
+                    let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
+                    serde_json::to_writer(file, &mesh).unwrap();
+                }
             }
             let scans = first_scans.unwrap();
             eprintln!(

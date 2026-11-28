@@ -38,11 +38,28 @@ viewport stalls need a desktop run.
 Both pairs are within 5% by quad count. Integer grid had lower elapsed times,
 fewer irregular vertices, and smaller sampled distances on both fixtures.
 The focused test profile optimises the native retopology solver while leaving
-the application crate unoptimised, so the timings establish harness behavior
-and should be repeated with equivalent optimisation before comparing speed.
-Keep Optimised Quads available while [#133](https://github.com/dustyghost/SketchOtter/issues/133)
-adds representative saved sculpts, wireframe inspection, and viewport stall
-measurements.
+the application crate unoptimised. Use the matched release-build timings below
+for the speed comparison.
+
+### Matched release-build comparison
+
+Run the same command with `cargo test --release` to compile both geometry paths
+with release optimisation. Set `CLAY_REVIEW_PROJECT=/path/to/sculpt.clay` to add
+a saved project's primary mesh at its saved remesh resolution. The input must
+be a closed visible surface suitable for both workflows.
+
+| Fixture | Optimised Quads median / max (ms) | Integer grid median / max (ms) |
+| --- | ---: | ---: |
+| Icosphere | 1,352.78 / 1,508.83 | 748.32 / 890.84 |
+| Torus | 462.33 / 467.96 | 1,303.49 / 1,371.47 |
+
+Quad counts, irregular valences, and sampled errors matched the initial table.
+Integer grid took 45% less time on the icosphere. Optimised Quads took 65% less
+time on the torus, with higher sampled error and more irregular vertices on
+that fixture. Keep Optimised Quads available for the demonstrated speed
+advantage on this ring-shaped input. The decision uses synthetic fixtures and
+CPU timings. [#133](https://github.com/dustyghost/SketchOtter/issues/133) still
+needs representative saved sculpts, wireframe inspection, and viewport timing.
 
 ## Local adaptive topology
 
@@ -55,10 +72,10 @@ brush deformation, display preparation, and rendering.
 
 The first-dab report includes visits in the candidate broad phase and collapse
 adjacency. Candidate vertex visits count both the coordinate-magnitude scan and
-outcode classification. Adjacency vertex visits count the outer loop that
-sorts and deduplicates relevant neighbor lists. The visit counts exclude other
-full-array loops, including protection, exact membership checks, and topology
-rewrites. Net vertex changes confirm the workload reaches refinement or
+outcode classification. In the optimised path, adjacency vertex visits count
+slot lookup preparation and the pass that sorts and deduplicates selected
+neighbor lists. The visit counts exclude protection, exact membership checks,
+and topology rewrites. Net vertex changes confirm the workload reaches refinement or
 simplification. Phase timings cover the two instrumented functions.
 
 ### Initial adaptive results
@@ -84,5 +101,46 @@ At all three sizes the first local refinement added 256 vertices and the first
 local collapse removed three. Candidate visits for the no-edit case and
 adjacency visits for collapse rose exactly with input size. The measurements
 establish a baseline for [#178](https://github.com/dustyghost/SketchOtter/issues/178).
-Allocation counts, peak memory, quad-adaptive and fixed-topology controls, and
-before/after comparison are still needed for that issue's full acceptance.
+
+### Release before/after comparison
+
+The optimised triangle path enumerates conservative candidates in face order.
+Split and collapse selection only reread those triangles. When one brush-box plane excludes every
+vertex, candidate selection skips face traversal entirely. Collapse still
+scans all faces to gather the full incident rings, but allocates adjacency
+buckets only for candidate vertices and the neighboring vertices needed by
+the fold check. Hidden geometry and masks still use their protection checks.
+
+The table reports the median statistic from three alternating release runs per
+version. Each run uses five fresh meshes per case with eight dabs each. The
+baseline uses commit `4f36ce5`. Both versions ran on the same cloud instance.
+
+| Case | Input triangles | First p50 before → after (ms) | First p95 before → after (ms) | Subsequent p50 before → after (ms) | Subsequent p95 before → after (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Split | 6,912 | 1.764 → 1.769 | 2.080 → 1.998 | 2.219 → 2.163 | 3.241 → 3.432 |
+| Split | 27,648 | 3.266 → 3.372 | 3.663 → 4.124 | 2.868 → 2.678 | 5.222 → 4.928 |
+| Split | 110,592 | 10.538 → 9.911 | 21.923 → 13.005 | 5.254 → 4.292 | 12.614 → 11.779 |
+| Collapse | 6,912 | 0.355 → 0.347 | 0.590 → 0.484 | 0.346 → 0.331 | 0.441 → 0.476 |
+| Collapse | 27,648 | 1.152 → 0.815 | 1.417 → 1.112 | 0.791 → 0.678 | 1.180 → 0.998 |
+| Collapse | 110,592 | 4.469 → 3.470 | 5.516 → 3.537 | 2.899 → 2.164 | 4.330 → 2.959 |
+| No edit | 6,912 | 0.059 → 0.019 | 0.072 → 0.020 | 0.058 → 0.019 | 0.088 → 0.048 |
+| No edit | 27,648 | 0.255 → 0.075 | 0.354 → 0.101 | 0.250 → 0.074 | 0.343 → 0.165 |
+| No edit | 110,592 | 1.086 → 0.300 | 1.440 → 0.302 | 1.111 → 0.296 | 1.437 → 0.358 |
+| Broad | 6,912 | 3.700 → 3.813 | 4.213 → 4.478 | 5.154 → 5.357 | 7.321 → 7.285 |
+| Broad | 27,648 | 5.517 → 5.616 | 6.540 → 5.916 | 6.725 → 7.023 | 8.874 → 8.729 |
+| Broad | 110,592 | 12.435 → 11.897 | 13.258 → 12.714 | 13.258 → 12.074 | 17.158 → 17.651 |
+
+On the largest mesh, the missed dab's candidate phase visited 0 faces, down
+from 221,184. The collapse phase still visited all 110,592 faces, with adjacency
+buckets for 239 vertices plus a flat index lookup for the mesh. First-dab
+collapse adjacency took 1.109 → 0.349 ms in the recorded first-dab phase sample
+(median of three runs). Median process peak RSS for the entire adaptive
+benchmark was 27,112 → 26,116 KiB, measured in the test executable with mesh
+export disabled. Small split and broad cases showed mixed timings.
+
+Set `CLAY_ADAPTIVE_REVIEW_OUTPUT` to a directory to serialize one final mesh
+per case and size after timing. The same export hook on the baseline and
+optimised builds produced 12 byte-identical mesh pairs. Candidate classification,
+adjacency gathering on a hit, and topology rewriting still have mesh-wide
+work. Allocation counts and measured quad-adaptive and fixed-topology controls
+remain for [#178](https://github.com/dustyghost/SketchOtter/issues/178).
