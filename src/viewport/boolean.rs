@@ -52,15 +52,28 @@ impl Viewport {
         let modifiers = ui.input(|i| i.modifiers);
         let transform = options.transform_mode != TransformMode::Sculpt
             && options.transform_operation != TransformOperation::Cage;
+        let duplicate_press = self
+            .session
+            .transform
+            .duplicate_press(
+                ui,
+                document,
+                &scene,
+                options.transform_mode,
+                options.transform_operation,
+            )
+            .filter(|&pos| {
+                rect.contains(pos) && !gizmo.contains(pos) && !navigation::contains(rect, pos)
+            });
         if transform
             && options.enabled
             && response.is_pointer_button_down_on()
             && ui.input(|i| i.pointer.primary_pressed())
-            && let Some(pos) = pointer
+            && let Some(pos) = duplicate_press.or(pointer)
             && !gizmo.contains(pos)
             && !navigation::contains(rect, pos)
-            && !options.zoom_hold.active(modifiers)
-            && !options.pan_hold.active(modifiers)
+            && (duplicate_press.is_some()
+                || (!options.zoom_hold.active(modifiers) && !options.pan_hold.active(modifiers)))
             && self.session.transform.can_drag(
                 document,
                 &scene,
@@ -70,6 +83,9 @@ impl Viewport {
             )
         {
             self.session.gesture = Some(Gesture::Transform);
+            if duplicate_press.is_some() {
+                self.session.transform.latch_duplicate_drag();
+            }
         }
         if self.session.gesture == Some(Gesture::Transform) {
             if options.enabled
@@ -78,14 +94,19 @@ impl Viewport {
                     &scene,
                     options.transform_mode,
                     options.transform_operation,
-                    pointer,
+                    duplicate_press.or(pointer),
                     true,
                     options.respect_mask,
                 )
             {
+                self.finish_transform_drag(document);
                 self.status = Some(e);
+                return;
             }
             if !options.enabled || !ui.input(|i| i.pointer.primary_down()) {
+                self.session
+                    .transform
+                    .end_duplicate_drag(document, options.enabled);
                 self.session.transform.finish_drag();
                 document.end_stroke();
                 self.session.gesture = None;

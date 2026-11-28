@@ -692,3 +692,131 @@ fn gizmo_inline_affect_model_toggle_changes_target_without_starting_a_viewport_g
         }
     }
 }
+
+#[test]
+fn duplicate_transform_gesture_latches_ctrl_and_commits_one_undo() {
+    let mut app = app();
+    let ctx = egui::Context::default();
+    app.dispatch(Command::TransformOperation(Op::Move), &ctx);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let start = rect.center() + Vec2::new(85., 0.);
+    navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(start)]);
+    let before = app.document.geometry_snapshot();
+    let ctrl = egui::Modifiers::CTRL;
+    let press = egui::Event::PointerButton {
+        pos: start,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: ctrl,
+    };
+    navigation_frame_with_modifiers(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(start), press.clone()],
+        ctrl,
+    );
+    assert!(app.viewport.session.gesture == Some(Gesture::Transform));
+    navigation_frame(&mut app, &ctx, vec![primary_event(start, false)]);
+    assert_eq!(app.document.geometry_snapshot(), before);
+    assert_eq!(app.document.history_counts(), (0, 0));
+
+    navigation_frame_with_modifiers(&mut app, &ctx, vec![press], ctrl);
+    let moved = start + Vec2::new(20., 0.);
+    navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(moved)]);
+    assert_eq!(app.document.model_count(), 2);
+    assert_eq!(app.document.history_counts(), (0, 0));
+    assert_eq!(app.document.project().mesh, before.mesh);
+    let end = moved + Vec2::new(15., 0.);
+    navigation_frame(&mut app, &ctx, vec![primary_event(end, false)]);
+    let after = app.document.geometry_snapshot();
+    assert_eq!(after.submodels.len(), 1);
+    assert_eq!(after.submodels[0].mesh, before.mesh);
+    assert_eq!(app.document.active_model_index(), 0);
+    assert!(app.document.mesh().vertices[0].0 > before.mesh.vertices[0].0);
+    assert_eq!(app.document.history_counts(), (1, 0));
+    assert_eq!(
+        app.document.undo_label(),
+        Some("Duplicate and transform submodel")
+    );
+
+    let mut reopened = crate::document::Document::default();
+    reopened
+        .replace_project(
+            serde_json::from_slice(&serde_json::to_vec(&app.document.project()).unwrap()).unwrap(),
+            "copy.clay",
+        )
+        .unwrap();
+    assert_eq!(reopened.geometry_snapshot(), after);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.geometry_snapshot(), before);
+    app.dispatch(Command::Redo, &ctx);
+    assert_eq!(app.document.geometry_snapshot(), after);
+}
+
+#[test]
+fn duplicate_transform_gesture_cancels_and_respects_edit_gizmo_and_model_limit() {
+    let mut app = app();
+    let ctx = egui::Context::default();
+    app.dispatch(Command::TransformOperation(Op::Move), &ctx);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let start = rect.center() + Vec2::new(85., 0.);
+    navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(start)]);
+    let end = start + Vec2::new(20., 0.);
+    let before = app.document.geometry_snapshot();
+    let ctrl = egui::Modifiers::CTRL;
+    let press = egui::Event::PointerButton {
+        pos: start,
+        button: egui::PointerButton::Primary,
+        pressed: true,
+        modifiers: ctrl,
+    };
+    let begin = |app: &mut App| {
+        navigation_frame_with_modifiers(
+            app,
+            &ctx,
+            vec![egui::Event::PointerMoved(start), press.clone()],
+            ctrl,
+        );
+        navigation_frame(app, &ctx, vec![egui::Event::PointerMoved(end)]);
+    };
+    begin(&mut app);
+    assert_eq!(app.document.model_count(), 2);
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        }],
+    );
+    navigation_frame(&mut app, &ctx, vec![primary_event(end, false)]);
+    assert_eq!(app.document.geometry_snapshot(), before);
+    assert_eq!(app.document.history_counts(), (0, 0));
+    assert!(!app.document.is_dirty());
+
+    app.dispatch(Command::EditGizmo(true), &ctx);
+    begin(&mut app);
+    navigation_frame(&mut app, &ctx, vec![primary_event(end, false)]);
+    assert_eq!(app.document.geometry_snapshot(), before);
+    assert_eq!(app.document.history_counts(), (0, 0));
+    app.dispatch(Command::EditGizmo(false), &ctx);
+
+    for _ in 1..64 {
+        app.document.duplicate_model(false).unwrap();
+    }
+    let full = app.document.geometry_snapshot();
+    let counts = app.document.history_counts();
+    // Install a fresh session so the handle projection is independent of the camera.
+    app.camera = Default::default();
+    app.viewport.finish_transform_drag(&mut app.document);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    assert_eq!(start, rect.center() + Vec2::new(85., 0.));
+    begin(&mut app);
+    assert_eq!(app.ui.status, "Submodels are limited to 64");
+    navigation_frame(&mut app, &ctx, vec![primary_event(end, false)]);
+    assert_eq!(app.document.geometry_snapshot(), full);
+    assert_eq!(app.document.history_counts(), counts);
+}
