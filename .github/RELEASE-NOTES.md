@@ -1,7 +1,11 @@
-**SketchOtter Alpha 6 (0.1.0-alpha.6)**
+**SketchOtter Alpha 7 (0.1.0-alpha.7)**
 
 ### Changes since Alpha 5
 
+- Added whole-model Smooth, Relax, Inflate and Deflate adjustments with preview, comparison and undo. Restored interactive sculpting speed on quad meshes. ([#226](https://github.com/dustyghost/SketchOtter/pull/226))
+- Added previewable boundary caps and Grid Fill. ([#225](https://github.com/dustyghost/SketchOtter/pull/225))
+- Added submodel duplication using Ctrl-drag on gizmos. ([#221](https://github.com/dustyghost/SketchOtter/pull/221))
+- Reduced adaptive sculpting topology work, including paired symmetry scans. Expanded matched-density quad remeshing comparisons and retained both remeshing methods. ([#224](https://github.com/dustyghost/SketchOtter/pull/224), [#227](https://github.com/dustyghost/SketchOtter/pull/227))
 - Added panel generation and surface cuts, including EMB-style cuts. ([#215](https://github.com/dustyghost/SketchOtter/pull/215))
 - Added quick-menu pins, modifier taps, Transform spaces and surface splits. ([#218](https://github.com/dustyghost/SketchOtter/pull/218))
 - Added independent gizmo rotation and inline target controls. ([#219](https://github.com/dustyghost/SketchOtter/pull/219))
@@ -9,7 +13,7 @@
 - Reduced idle redraws and fixed Linux tablet pressure updates while the UI is idle. ([#211](https://github.com/dustyghost/SketchOtter/pull/211), [#214](https://github.com/dustyghost/SketchOtter/pull/214))
 - Fixed Size popup dismissal and added invert actions to the Z menu. ([#209](https://github.com/dustyghost/SketchOtter/pull/209))
 
-[All changes since Alpha 5](https://github.com/dustyghost/SketchOtter/compare/v0.1.0-alpha.5...v0.1.0-alpha.6)
+[All changes since Alpha 5](https://github.com/dustyghost/SketchOtter/compare/v0.1.0-alpha.5...v0.1.0-alpha.7)
 
 ### Downloads
 
@@ -21,7 +25,7 @@ Linux archives target glibc 2.35+ desktops with a working Vulkan driver. They ar
 
 Windows packages are unsigned. macOS packages have an ad-hoc signature and are not notarized. Operating systems may show download or launch warnings.
 
-**Corresponding source:** `sketchotter-v0.1.0-alpha.6-source.tar.gz` contains the exact app source, build scripts, lockfile and vendored Cargo dependencies for these binaries. See its README and pinned Rust toolchain to rebuild. The compiler and operating-system SDKs are installed separately. Licence notices are included in each binary archive and in About. `SHA256SUMS` contains the archive hashes.
+**Corresponding source:** `sketchotter-v0.1.0-alpha.7-source.tar.gz` contains the exact app source, build scripts, lockfile and vendored Cargo dependencies for these binaries. See its README and pinned Rust toolchain to rebuild. The compiler and operating-system SDKs are installed separately. Licence notices are included in each binary archive and in About. `SHA256SUMS` contains the archive hashes.
 
 ### Current limits
 
