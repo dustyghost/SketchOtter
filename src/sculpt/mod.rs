@@ -97,6 +97,7 @@ pub use modeling::{
 
 mod projection;
 pub use projection::{ProjectionOptions, ProjectionReport};
+pub mod detail_bake;
 
 pub mod alpha;
 pub mod texture;
