@@ -265,7 +265,7 @@ impl Mesh {
 
     fn fair_surface(
         &mut self,
-        polygons: &[super::edges::Polygon],
+        polygons: &[super::sculpt_faces::SculptFace],
         active: &[usize],
         indices: &[usize],
         times: &[f64],
