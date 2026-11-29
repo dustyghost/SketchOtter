@@ -662,7 +662,7 @@ Expand **Topology** for operations on the current selection:
 | Vertex | Delete vertices | Removes the selected vertices and all attached faces, leaving an opening |
 | Edge | Delete loop (keep surface) | Dissolves complete interior quad loops and joins the surrounding faces |
 | Edge | Delete loop (leave gap) | Removes the faces touching complete interior quad loops and leaves an opening |
-| Edge | Fill boundary | Immediately fills complete planar or mildly nonplanar boundaries; concave outlines are triangulated |
+| Edge | Fill boundary | Quickly cap a complete planar or mildly nonplanar opening with the basic strategy |
 | Edge | Bridge boundaries | Connects two equal-count open boundaries and their symmetry copies with a strip of quads |
 | Edge | Bridge partial chains | Connects equal-count open edge runs with 1–16 segments across the gap |
 | Edge | Split edges | Adds midpoint vertices; adjoining polygons may become triangles |
@@ -670,6 +670,14 @@ Expand **Topology** for operations on the current selection:
 | Vertex | Connect vertices | Immediately splits a quad between two opposite corners |
 | Vertex or Edge | Create face | Immediately fills three or four vertices or edge endpoints; larger selections require a complete opening |
 | Vertex | Weld vertices | Merges two vertices at their midpoint, including corresponding symmetry pairs |
+
+For more control, select a complete edge loop in Modeling and use **Cap strategy** and **Preview boundary fill**. Basic uses the original cap. **Quad-oriented** pairs triangles into convex quads and tries alternative interior diagonals. The preview reports any remaining triangles. An odd number of rim edges requires at least one non-quad face. **Adaptive** adds interior vertices according to the target spacing, measured as a percentage of the median rim edge length, and fairs only the added vertices. Lower spacing produces more faces. The **Interior fairing** slider controls the amount of smoothing. Look for a warning if the rim or spacing yields narrow triangles.
+
+**Grid Fill** adds a structured quad grid to an even rim. Opposite sides use the same number of rim edges, so the grid continues existing rows without splitting the rim. Leave **First side** at zero to fit the corners automatically, or enter an edge count and adjust **Corner offset** to try a different alignment. The rim determines the total number of rows and columns. The tool rejects folded grids and odd edge counts. Use Quad-oriented for irregular openings that do not fit a grid.
+
+Inspect the cap with the viewport wireframe controls. Use **Show opening** and **Show cap** to compare without losing the draft. Apply records one edit. Cancel or Escape discards the draft. The strategies retain the original rim vertices and edges. Adaptive blends vertex attributes from the source triangle for each new vertex. New cap faces start unmapped for custom UVs.
+
+The quad strategy draws on [Blossom-Quad](https://orbi.uliege.be/handle/2268/113152) for triangle pairing. The adaptive strategy uses the refinement and fairing sequence described in [Filling Holes in Meshes](https://diglib.eg.org/items/bd5c3658-4de6-4336-a7bd-0baf4f5618ac).
 
 Use **Target → Open boundary** to select a complete hole. For two boundaries or vertices, use **Add** to select the second. These edits preserve surviving weights and creases, respect **Protect mask**, and reject invalid or ambiguous results as a whole. Complete-loop Bridge boundaries does not detect arbitrary intersections with other surfaces; Bridge partial chains checks its new strip for crossings. Delete and collapse change the surface; **Delete loop (keep surface)** removes redundant loops while keeping it connected; **Delete loop (leave gap)** removes their adjoining face strips. Each completed edit is one Undo step.
 

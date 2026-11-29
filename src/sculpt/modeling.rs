@@ -26,6 +26,7 @@ mod transform;
 pub use loops::LoopCut;
 pub use symmetry::ModelingSymmetry;
 pub use topology::TopologyEdit;
+pub(crate) use topology::{CapOptions, CapStrategy};
 pub use transform::ComponentTransform;
 
 #[derive(Clone, Copy)]
