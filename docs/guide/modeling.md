@@ -110,6 +110,13 @@ The recipe saves with the model and survives duplication, transforms, and reopen
 
 Open **Transform** and select **World axes**.
 
+To duplicate a submodel in **Affect model**, hold **Ctrl** when you start
+dragging a Move, Rotate, or Scale handle. The original stays in place and the
+copy becomes the active submodel. Release to commit both changes in one Undo
+step, or press **Escape** to discard the copy. Ctrl-clicking a handle without
+moving it makes no copy. Ctrl-drag still controls navigation away from the handles
+with the default bindings.
+
 Choose **World space** for fixed scene axes or **Screen space** for axes that
 follow the current view, including camera roll. Screen X points right, Y up,
 and Z towards the viewer. The diagonal Z move/scale handle controls depth (it

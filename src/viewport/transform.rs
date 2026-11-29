@@ -103,6 +103,8 @@ pub(super) struct TransformControls {
     model: Option<usize>,
     axes: Option<[Vec3; 3]>,
     drag_start: Option<(Option<Vec3>, Option<[Vec3; 3]>)>,
+    duplicate_drag: bool,
+    duplicate_line_start: Option<[Vec3; 2]>,
     pub line: Option<[Vec3; 2]>,
     drag: Option<Handle>,
     last: Option<Pos2>,
@@ -209,7 +211,64 @@ impl TransformControls {
     pub fn reset_axes(&mut self) {
         self.axes = None;
     }
+    pub(super) fn duplicate_press(
+        &self,
+        ui: &egui::Ui,
+        document: &Document,
+        scene: &Scene,
+        mode: TransformMode,
+        op: TransformOperation,
+    ) -> Option<Pos2> {
+        if self.edit_gizmo
+            || !document.active_visible()
+            || document.mesh().vertices.is_empty()
+            || mode == TransformMode::Sculpt
+            || matches!(
+                op,
+                TransformOperation::PlacePivot
+                    | TransformOperation::PlaceLine
+                    | TransformOperation::Cage
+            )
+        {
+            return None;
+        }
+        ui.input(|i| {
+            i.events.iter().find_map(|event| match event {
+                egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers,
+                } if modifiers.ctrl && !modifiers.shift && !modifiers.alt && !modifiers.mac_cmd => {
+                    Some(*pos)
+                }
+                _ => None,
+            })
+        })
+        .filter(|&pos| {
+            self.hit(document, scene, mode, op, pos)
+                .is_some_and(|handle| !matches!(handle, Handle::Pivot))
+        })
+    }
+    pub(super) fn latch_duplicate_drag(&mut self) {
+        self.duplicate_drag = true;
+        self.duplicate_line_start = self.line;
+    }
+    pub(super) fn duplicating(&self) -> bool {
+        self.duplicate_drag
+    }
+    pub(super) fn end_duplicate_drag(&mut self, document: &mut Document, commit: bool) {
+        if self.duplicate_drag {
+            document.finish_duplicate_transform(commit);
+            if !commit {
+                self.line = self.duplicate_line_start;
+                self.cancel_gizmo_drag();
+            }
+        }
+    }
     pub fn finish_drag(&mut self) {
+        self.duplicate_drag = false;
+        self.duplicate_line_start = None;
         self.drag_start = None;
         self.drag = None;
         self.last = None;
@@ -617,7 +676,12 @@ impl TransformControls {
             self.drag_pivot = self.pivot;
             return Ok(());
         }
-        if document.apply_transform(transform, respect_mask)? {
+        let changed = if self.duplicating() {
+            document.update_duplicate_transform(transform, respect_mask)?
+        } else {
+            document.apply_transform(transform, respect_mask)?
+        };
+        if changed {
             if mode == TransformMode::ActionLine
                 && let Some(line) = &mut self.line
             {
