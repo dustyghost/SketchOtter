@@ -10,6 +10,7 @@ impl Mesh {
         edges: &[[usize; 2]],
         vertices: &[usize],
         symmetry: &ModelingSymmetry,
+        options: CapOptions,
     ) -> Result<Mesh, String> {
         if vertices
             .iter()
@@ -22,7 +23,7 @@ impl Mesh {
         if !self.uv.is_empty() && !self.uv.current(self) && !self.triangles.is_empty() {
             let mut source = self.clone();
             source.preserve_model_uvs(self, &BTreeMap::new());
-            return source.manual_topology(edit, edges, vertices, symmetry);
+            return source.manual_topology(edit, edges, vertices, symmetry, options);
         }
         let points: Vec<_> = vertices
             .iter()
@@ -36,7 +37,7 @@ impl Mesh {
         } else if edit == TopologyEdit::CreateFace && (3..=4).contains(&points.len()) {
             self.create_selected_face(&points, symmetry)?
         } else {
-            self.fill_selected_boundary(edit, edges, &points, symmetry)?
+            self.fill_selected_boundary(edit, edges, &points, symmetry, options)?
         };
         // Surviving vertex indices and hard edges are unchanged. Refresh the
         // topology key so the new faces do not disable shading on unrelated edges.
@@ -45,7 +46,13 @@ impl Mesh {
         }
         manifold(&out)?;
         crate::sculpt::fusion::validate_surface(&out)?;
-        symmetry.validate_result(&out)?;
+        symmetry.validate_result(&out).map_err(|error| {
+            if options.strategy == CapStrategy::Basic {
+                error
+            } else {
+                format!("{error}. Try Basic or change the symmetry settings.")
+            }
+        })?;
         Ok(out)
     }
 
@@ -180,6 +187,7 @@ impl Mesh {
         edges: &[[usize; 2]],
         vertices: &[usize],
         symmetry: &ModelingSymmetry,
+        options: CapOptions,
     ) -> Result<Mesh, String> {
         let selected = if edit == TopologyEdit::CreateFace {
             let wanted: BTreeSet<_> = vertices
@@ -218,11 +226,30 @@ impl Mesh {
         for mut cycle in loops {
             cycle.reverse(); // Opposite winding on each shared boundary edge.
             let (triangles, quad) = triangulate_boundary(self, &cycle)?;
-            if quad {
-                out.quads.push([cycle[0], cycle[1], cycle[2], cycle[3]]);
-            }
-            for triangle in triangles {
-                out.push_polygon(&triangle, 0, false);
+            match options.strategy {
+                CapStrategy::Quads => {
+                    let rim_normal = normal(
+                        self,
+                        &Polygon {
+                            vertices: cycle,
+                            group: 0,
+                            hidden: false,
+                            visible: true,
+                        },
+                    );
+                    super::caps::quad_cap(&mut out, triangles, rim_normal);
+                }
+                CapStrategy::Adaptive => {
+                    super::caps::adaptive_cap(self, &mut out, triangles, &cycle, options)?;
+                }
+                CapStrategy::Basic => {
+                    if quad {
+                        out.quads.push([cycle[0], cycle[1], cycle[2], cycle[3]]);
+                    }
+                    for triangle in triangles {
+                        out.push_polygon(&triangle, 0, false);
+                    }
+                }
             }
         }
         if self.uv.current(self) {
@@ -410,6 +437,52 @@ mod tests {
             assert_eq!(out.quads.len(), mesh.quads.len() + usize::from(n == 4));
         }
     }
+    #[test]
+    fn boundary_cap_strategies_preserve_rim_and_control_density() {
+        for sides in [6, 7] {
+            let points: Vec<_> = (0..sides)
+                .map(|i| {
+                    let a = std::f32::consts::TAU * i as f32 / sides as f32;
+                    [a.cos(), a.sin(), 0.01 * (2. * a).cos()]
+                })
+                .collect();
+            let mut mesh = tube(&points);
+            uv(&mut mesh);
+            let edges: Vec<_> = (0..sides).map(|i| [i, (i + 1) % sides]).collect();
+            let symmetry = ModelingSymmetry::new(&mesh, &Symmetry::default()).unwrap();
+            let fill = |strategy, spacing| {
+                let cap = mesh
+                    .fill_model_boundary(
+                        &edges,
+                        &symmetry,
+                        CapOptions {
+                            strategy,
+                            spacing,
+                            ..CapOptions::default()
+                        },
+                    )
+                    .unwrap();
+                assert_eq!(&cap.vertices[..mesh.vertices.len()], &mesh.vertices);
+                assert_eq!(&cap.triangles[..mesh.triangles.len()], &mesh.triangles);
+                assert_eq!(&cap.uv.corners[..mesh.triangles.len()], &mesh.uv.corners);
+                assert!(
+                    (mesh.triangles.len()..cap.triangles.len()).all(|face| !cap.uv.mapped(face))
+                );
+                let remaining = crate::sculpt::fusion::boundaries(&cap).unwrap();
+                assert_eq!(remaining.len(), 1);
+                assert!(remaining[0].vertices.iter().all(|&v| v >= sides));
+                cap
+            };
+            let quads = fill(CapStrategy::Quads, 100);
+            assert_eq!(quads.quads.len() - mesh.quads.len(), 2);
+            assert_eq!(quads.triangles.len() - mesh.triangles.len() - 4, sides % 2);
+            let coarse = fill(CapStrategy::Adaptive, 200);
+            let dense = fill(CapStrategy::Adaptive, 30);
+            assert!(dense.triangles.len() > coarse.triangles.len());
+            assert!(dense.vertices.len() > mesh.vertices.len());
+        }
+    }
+
     #[test]
     fn manual_topology_preserves_attributes_and_marks_only_new_caps_unmapped() {
         let mut mesh = square();

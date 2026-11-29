@@ -1034,7 +1034,7 @@ impl ModelingState {
         bridge_segments: u32,
     ) -> Result<(), String> {
         self.sync(document);
-        let result = self.build_topology_edit(document, edit, protect, bridge_segments)?;
+        let result = self.build_topology_edit(document, edit, protect, bridge_segments, None)?;
         document.commit_modeling(result, edit.label(), self.revision, new_group)?;
         self.sync(document);
         Ok(())
@@ -1045,15 +1045,42 @@ impl ModelingState {
         document: &Document,
         protect: bool,
         new_group: bool,
+        options: crate::sculpt::CapOptions,
     ) -> Result<(), String> {
         self.sync(document);
         let edit = crate::sculpt::TopologyEdit::Fill;
-        let mut mesh = self.build_topology_edit(document, edit, protect, 1)?;
+        let mut mesh = self.build_topology_edit(document, edit, protect, 1, Some(options))?;
         if new_group {
             document.prepare_modeling_group(&mut mesh, edit.label())?;
         }
+        let source = document.mesh();
+        let quads = mesh.quads.len() - source.quads.len();
+        let added_faces = &mesh.triangles[source.triangles.len()..];
+        let triangles = added_faces.len() - 2 * quads;
+        let mut summary = format!("{quads} quads · {triangles} triangles");
+        if options.strategy == crate::sculpt::CapStrategy::Quads && triangles > 0 {
+            summary.push_str(" · Triangles retained where the quad layout did not fit");
+        }
+        if options.strategy == crate::sculpt::CapStrategy::Adaptive {
+            let worst_aspect = added_faces
+                .iter()
+                .map(|face| {
+                    let [a, b, c] = face.map(|v| mesh.vertices[v]);
+                    let longest_squared = [(b - a), (c - b), (a - c)]
+                        .into_iter()
+                        .map(|edge| edge.dot(edge))
+                        .fold(0_f32, f32::max);
+                    longest_squared / (b - a).cross(c - a).len()
+                })
+                .fold(0_f32, f32::max);
+            if worst_aspect > 12. {
+                summary.push_str(" · Some faces are narrow. Compare a coarser preview.");
+            }
+        }
         self.boundary_preview = Some(BoundaryPreview {
             mesh,
+            summary,
+            options,
             selected: self.selected.clone(),
             symmetry: document.symmetry().clone(),
             protect,
@@ -1078,6 +1105,12 @@ impl ModelingState {
         })
     }
 
+    pub fn boundary_preview_summary(&self) -> Option<&str> {
+        self.boundary_preview
+            .as_ref()
+            .map(|preview| preview.summary.as_str())
+    }
+
     pub fn cancel_boundary(&mut self) {
         self.boundary_preview = None;
     }
@@ -1087,8 +1120,14 @@ impl ModelingState {
         document: &mut Document,
         protect: bool,
         new_group: bool,
+        options: crate::sculpt::CapOptions,
     ) -> Result<(), String> {
-        if !self.boundary_preview_ready(document, protect, new_group) {
+        if !self.boundary_preview_ready(document, protect, new_group)
+            || self
+                .boundary_preview
+                .as_ref()
+                .is_some_and(|preview| preview.options != options)
+        {
             self.cancel_boundary();
             return Err("Preview the selected boundary again before applying".into());
         }
@@ -1110,6 +1149,7 @@ impl ModelingState {
         edit: crate::sculpt::TopologyEdit,
         protect: bool,
         bridge_segments: u32,
+        cap_options: Option<crate::sculpt::CapOptions>,
     ) -> Result<Mesh, String> {
         document.require_modeling()?;
         let mut faces = Vec::new();
@@ -1141,7 +1181,11 @@ impl ModelingState {
                 .collect();
             document.mesh().protect_model_vertices(&touched, protect)?;
         }
-        let result = if edit == crate::sculpt::TopologyEdit::DeleteLoop {
+        let result = if let Some(options) = cap_options {
+            document
+                .mesh()
+                .fill_model_boundary(&edges, &symmetry, options)?
+        } else if edit == crate::sculpt::TopologyEdit::DeleteLoop {
             document
                 .mesh()
                 .remove_protected_loops(&edges, true, protect, &symmetry)?

@@ -342,6 +342,8 @@ pub(crate) struct ModelingState {
 }
 struct BoundaryPreview {
     mesh: Mesh,
+    summary: String,
+    options: crate::sculpt::CapOptions,
     selected: BTreeSet<Component>,
     symmetry: Symmetry,
     protect: bool,
@@ -1146,6 +1148,8 @@ impl Viewport {
                 ),
                 None => format!("{} · drag to preview", model.tool.label()),
             }
+        } else if self.modeling.boundary_preview.is_some() {
+            "Boundary fill preview · Apply to commit · Esc cancels".into()
         } else if let Some(preview) = &self.modeling.fuse_amount_preview {
             let r = &preview.result;
             format!(

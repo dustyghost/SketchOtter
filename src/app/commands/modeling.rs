@@ -136,12 +136,14 @@ impl App {
                     &self.document,
                     self.ui.modeling.protect_mask,
                     self.ui.modeling.new_group,
+                    self.ui.modeling.cap_options,
                 )
             }
             Command::ModelApplyBoundary => self.viewport.modeling.apply_boundary(
                 &mut self.document,
                 self.ui.modeling.protect_mask,
                 self.ui.modeling.new_group,
+                self.ui.modeling.cap_options,
             ),
             Command::ModelCancelBoundary => {
                 self.viewport.modeling.cancel_boundary();

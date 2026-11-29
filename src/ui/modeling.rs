@@ -23,6 +23,8 @@ pub(crate) struct ModelingControls {
     pub amount: f32,
     pub preview_amount: Option<f32>,
     pub boundary_preview_ready: bool,
+    pub boundary_preview_summary: Option<String>,
+    pub cap_options: crate::sculpt::CapOptions,
     pub protect_mask: bool,
     pub individual: bool,
     pub snap: f32,
@@ -1085,6 +1087,69 @@ impl UiState {
             ui.weak("Symmetry on · matching geometry and topology required");
         }
         ui.add_enabled_ui(unavailable.is_none(), |ui| {
+            if self.modeling.mode == ComponentMode::Edge
+                && self.modeling.tool == ModelTool::Select
+                && self.modeling.count > 0
+            {
+                use crate::sculpt::CapStrategy;
+                let options = &mut self.modeling.cap_options;
+                let before = *options;
+                ui.horizontal(|ui| {
+                    ui.label("Cap strategy");
+                    let choices = [
+                        (CapStrategy::Basic, "Basic"),
+                        (CapStrategy::Quads, "Quad-oriented"),
+                        (CapStrategy::Adaptive, "Adaptive"),
+                    ];
+                    let label = choices
+                        .iter()
+                        .find(|(strategy, _)| *strategy == options.strategy)
+                        .unwrap()
+                        .1;
+                    egui::ComboBox::from_id_salt("boundary_cap_strategy")
+                        .selected_text(label)
+                        .show_ui(ui, |ui| {
+                            for (strategy, label) in choices {
+                                ui.selectable_value(&mut options.strategy, strategy, label);
+                            }
+                        });
+                });
+                if options.strategy == CapStrategy::Adaptive {
+                    ui.add(
+                        egui::Slider::new(&mut options.spacing, 25..=200)
+                            .suffix("%")
+                            .text("Target spacing"),
+                    )
+                    .on_hover_text(
+                        "Percentage of the median rim edge length. Lower values refine the cap.",
+                    );
+                    ui.add(
+                        egui::Slider::new(&mut options.fairing, 0..=100)
+                            .suffix("%")
+                            .text("Interior fairing"),
+                    )
+                    .on_hover_text("Smooth the added interior vertices. The rim stays fixed.");
+                }
+                let changed = before != *options;
+                if changed && self.modeling.boundary_preview_ready {
+                    commands.push(Command::ModelCancelBoundary);
+                }
+                if !changed && let Some(summary) = &self.modeling.boundary_preview_summary {
+                    ui.label(summary);
+                }
+                ui.horizontal_wrapped(|ui| {
+                    if !changed && self.modeling.boundary_preview_ready {
+                        if ui.button("Apply boundary fill").clicked() {
+                            commands.push(Command::ModelApplyBoundary);
+                        }
+                        if ui.button("Cancel boundary preview").clicked() {
+                            commands.push(Command::ModelCancelBoundary);
+                        }
+                    } else if ui.button("Preview boundary fill").clicked() {
+                        commands.push(Command::ModelPreviewBoundary);
+                    }
+                });
+            }
             let entries = self.viewport_menu_entries(
                 crate::ui::context_menu::ViewportMenuContext::Modeling,
                 document,
@@ -1102,23 +1167,6 @@ impl UiState {
                     .then_some(&mut self.modeling.bridge_segments),
             ) {
                 commands.push(Command::Action(action));
-            }
-            if self.modeling.mode == ComponentMode::Edge
-                && self.modeling.tool == ModelTool::Select
-                && self.modeling.count > 0
-            {
-                ui.horizontal_wrapped(|ui| {
-                    if self.modeling.boundary_preview_ready {
-                        if ui.button("Apply boundary fill").clicked() {
-                            commands.push(Command::ModelApplyBoundary);
-                        }
-                        if ui.button("Cancel boundary preview").clicked() {
-                            commands.push(Command::ModelCancelBoundary);
-                        }
-                    } else if ui.button("Preview boundary fill").clicked() {
-                        commands.push(Command::ModelPreviewBoundary);
-                    }
-                });
             }
             self.modeling_general_options(ui);
             self.modeling_tool_options(ui, document, commands);

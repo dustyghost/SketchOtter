@@ -587,6 +587,17 @@ impl App {
             self.ui.modeling.protect_mask,
             self.ui.modeling.new_group,
         );
+        self.ui.modeling.boundary_preview_summary = self
+            .ui
+            .modeling
+            .boundary_preview_ready
+            .then(|| {
+                self.viewport
+                    .modeling
+                    .boundary_preview_summary()
+                    .map(str::to_owned)
+            })
+            .flatten();
         self.ui.modeling.snap_active = self.viewport.modeling.snap_active();
         self.ui.modeling.snap_ready = self.viewport.modeling.snap_ready();
         self.ui.modeling.snap_hint = self.viewport.modeling.snap_hint();

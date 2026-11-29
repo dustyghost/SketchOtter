@@ -132,6 +132,33 @@ fn manual_topology_offscreen_review() {
     let restored: crate::sculpt::Project = serde_json::from_slice(&saved).unwrap();
     restored.validate().unwrap();
     assert_eq!(restored.mesh, filled.mesh);
+
+    click_guide_label(&mut g, "Undo");
+    g.app.viewport.modeling.sync(&g.app.document);
+    g.app.viewport.modeling.selected = (0..4)
+        .map(|i| {
+            let a = q[i];
+            let b = q[(i + 1) % 4];
+            Component::Edge([a.min(b), a.max(b)])
+        })
+        .collect();
+    let history = g.app.document.history_counts();
+    reach_sidebar_control(&mut g, "Basic");
+    click_guide_label(&mut g, "Basic");
+    click_guide_label(&mut g, "Adaptive");
+    g.app.ui.modeling.cap_options.spacing = 35;
+    reach_sidebar_control(&mut g, "Preview boundary fill");
+    click_guide_label(&mut g, "Preview boundary fill");
+    let preview = g.app.viewport.modeling.preview().unwrap().clone();
+    assert!(preview.vertices.len() > open.mesh.vertices.len());
+    assert_eq!(g.app.document.history_counts(), history);
+    g.save("adaptive-boundary-cap-preview");
+    reach_sidebar_control(&mut g, "Apply boundary fill");
+    click_guide_label(&mut g, "Apply boundary fill");
+    assert_eq!(g.app.document.mesh(), &preview);
+    assert_eq!(g.app.document.history_counts().0, history.0 + 1);
+    click_guide_label(&mut g, "Undo");
+    assert_eq!(g.app.document.geometry_snapshot(), open);
 }
 
 #[test]
