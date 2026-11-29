@@ -243,6 +243,10 @@ impl Document {
         }
     }
     pub fn apply_instance_preview(&mut self) -> Result<(), String> {
+        self.apply_instance_preview_impl(true)
+    }
+
+    pub(super) fn apply_instance_preview_impl(&mut self, record: bool) -> Result<(), String> {
         self.validate_instances()?;
         self.instance_placements()?;
         let Some(preview) = self.instance_preview.take() else {
@@ -252,7 +256,9 @@ impl Document {
             self.display_changed_preserving_geometry();
             return Ok(());
         }
-        self.record_edit("Edit instances");
+        if record {
+            self.record_edit("Edit instances");
+        }
         for (i, id) in preview.model_ids {
             if i == self.active_model_index() {
                 self.geometry.scene.active_metadata.model_id = id;

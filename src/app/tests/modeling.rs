@@ -2679,6 +2679,52 @@ fn modeling_manual_topology_delete_create_and_fill_each_commit_one_history_step(
 }
 
 #[test]
+fn modeling_boundary_preview_cancels_and_applies_as_one_edit() {
+    use crate::{sculpt::TopologyEdit, viewport::Component};
+    let (mut app, ctx, _) = setup();
+    let q = app.document.mesh().quads[0];
+    app.viewport.modeling.selected = [Component::Face(0)].into();
+    app.dispatch(Command::ModelTopology(TopologyEdit::DeleteFaces), &ctx);
+    app.dispatch(Command::ModelingComponent(ComponentMode::Edge), &ctx);
+    app.viewport.modeling.selected = (0..4)
+        .map(|index| {
+            let a = q[index];
+            let b = q[(index + 1) % 4];
+            Component::Edge([a.min(b), a.max(b)])
+        })
+        .collect();
+    app.ui.modeling.new_group = true;
+    let open = app.document.geometry_snapshot();
+    let history = app.document.history_counts();
+    app.dispatch(Command::ModelPreviewBoundary, &ctx);
+    let preview = app.viewport.modeling.preview().unwrap().clone();
+    navigation_frame(&mut app, &ctx, vec![]);
+    assert_eq!(app.viewport.modeling.preview(), Some(&preview));
+    assert_eq!(preview.quads.len(), open.mesh.quads.len() + 1);
+    assert_eq!(app.document.geometry_snapshot(), open);
+    assert_eq!(app.document.history_counts(), history);
+    app.dispatch(Command::ModelCancelBoundary, &ctx);
+    assert!(app.viewport.modeling.preview().is_none());
+    assert_eq!(app.document.history_counts(), history);
+
+    app.dispatch(Command::ModelPreviewBoundary, &ctx);
+    app.ui.modeling.protect_mask = !app.ui.modeling.protect_mask;
+    app.dispatch(Command::ModelApplyBoundary, &ctx);
+    assert!(app.viewport.modeling.preview().is_none());
+    assert_eq!(app.document.geometry_snapshot(), open);
+    assert_eq!(app.document.history_counts(), history);
+
+    app.dispatch(Command::ModelPreviewBoundary, &ctx);
+    app.dispatch(Command::ModelApplyBoundary, &ctx);
+    assert_eq!(app.document.mesh(), &preview);
+    assert_eq!(app.document.history_counts().0, history.0 + 1);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.geometry_snapshot(), open);
+    app.dispatch(Command::Redo, &ctx);
+    assert_eq!(app.document.mesh(), &preview);
+}
+
+#[test]
 fn modeling_manual_topology_failed_connect_preserves_geometry_history_and_redo() {
     use crate::{sculpt::TopologyEdit, viewport::Component};
     let (mut app, ctx, _) = setup();

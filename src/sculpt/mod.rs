@@ -121,3 +121,5 @@ mod stamp_profile;
 
 #[cfg(test)]
 pub(crate) mod test_support;
+
+pub(crate) use modeling::{CapOptions, CapStrategy};

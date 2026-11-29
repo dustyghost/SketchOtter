@@ -1,6 +1,9 @@
 //! Explicit topology operations. Each builds a separate mesh and validates before return.
 use super::*;
+mod caps;
+pub(crate) use caps::{CapOptions, CapStrategy};
 mod chains;
+mod grid;
 pub(super) mod manual;
 mod points;
 mod regions;
@@ -66,6 +69,15 @@ impl TopologyEdit {
     }
 }
 impl Mesh {
+    pub(crate) fn fill_model_boundary(
+        &self,
+        edges: &[[usize; 2]],
+        symmetry: &ModelingSymmetry,
+        options: CapOptions,
+    ) -> Result<Mesh, String> {
+        self.manual_topology(TopologyEdit::Fill, edges, &[], symmetry, options)
+    }
+
     fn push_model_polygon(
         &mut self,
         vertices: &[usize],
@@ -167,7 +179,7 @@ impl Mesh {
             edit,
             TopologyEdit::Connect | TopologyEdit::Fill | TopologyEdit::CreateFace
         ) {
-            return self.manual_topology(edit, edges, vertices, symmetry);
+            return self.manual_topology(edit, edges, vertices, symmetry, CapOptions::default());
         }
         if matches!(edit, TopologyEdit::FlipFaces | TopologyEdit::DissolveFaces) {
             return self.edit_face_regions(edit, faces, symmetry);

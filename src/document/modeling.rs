@@ -12,6 +12,13 @@ impl Document {
         }
         Ok(())
     }
+    pub(crate) fn prepare_modeling_group(
+        &self,
+        mesh: &mut Mesh,
+        label: &'static str,
+    ) -> Result<(), String> {
+        super::modeling_groups::group_model_edit(self.mesh(), mesh, label)
+    }
     pub(crate) fn commit_modeling(
         &mut self,
         mut mesh: Mesh,
@@ -28,7 +35,7 @@ impl Document {
             return Ok(());
         }
         if new_group {
-            super::modeling_groups::group_model_edit(&self.geometry.mesh, &mut mesh, label)?;
+            self.prepare_modeling_group(&mut mesh, label)?;
         }
         let mut geometry = self.geometry.clone();
         geometry.mesh = mesh;

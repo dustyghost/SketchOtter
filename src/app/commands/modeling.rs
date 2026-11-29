@@ -130,6 +130,29 @@ impl App {
                         }
                     })
             }
+            Command::ModelPreviewBoundary => {
+                self.viewport.cancel(&mut self.document);
+                self.viewport.modeling.preview_boundary(
+                    &self.document,
+                    self.ui.modeling.protect_mask,
+                    self.ui.modeling.new_group,
+                    self.ui.modeling.cap_options,
+                )
+            }
+            Command::ModelApplyBoundary => self.viewport.modeling.apply_boundary(
+                &mut self.document,
+                self.ui.modeling.protect_mask,
+                self.ui.modeling.new_group,
+                self.ui.modeling.cap_options,
+            ),
+            Command::ModelCancelBoundary => {
+                self.viewport.modeling.cancel_boundary();
+                Ok(())
+            }
+            Command::ModelCompareBoundary => {
+                self.viewport.modeling.toggle_boundary_comparison();
+                Ok(())
+            }
             Command::ModelPreviewFuse => {
                 self.viewport.cancel(&mut self.document);
                 self.viewport
