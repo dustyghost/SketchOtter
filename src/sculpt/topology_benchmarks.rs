@@ -177,6 +177,7 @@ fn topology_benchmark_local_adaptive() {
         let fixture = adaptive_fixture(copies);
         for (case, kind, detail, radius, z, expected_direction) in [
             ("split", Kind::Standard, 8., 0.55, 1., 1),
+            ("mirrored_split", Kind::Standard, 8., 0.55, 1., 1),
             ("collapse", Kind::Decimate, 32., 0.55, 1., -1),
             ("no_edit", Kind::Standard, 8., 0.55, 3., 0),
             ("broad", Kind::Standard, 2., 3., 1., 1),
@@ -199,6 +200,21 @@ fn topology_benchmark_local_adaptive() {
                 delta: Vec3::default(),
                 invert: false,
             };
+            let mirrored = [
+                Dab {
+                    center: dab.center - Vec3(0.3, 0., 0.),
+                    ..dab
+                },
+                Dab {
+                    center: dab.center + Vec3(0.3, 0., 0.),
+                    ..dab
+                },
+            ];
+            let dabs = if case == "mirrored_split" {
+                mirrored.as_slice()
+            } else {
+                std::slice::from_ref(&dab)
+            };
             let mut first = Vec::new();
             let mut subsequent = Vec::new();
             let mut first_delta = 0;
@@ -212,7 +228,7 @@ fn topology_benchmark_local_adaptive() {
                         SCANS.set(Some(ScanTotals::default()));
                     }
                     let start = Instant::now();
-                    mesh.adapt(&brush, &[dab], &settings, &mut budget, true);
+                    mesh.adapt(&brush, dabs, &settings, &mut budget, true);
                     let millis = start.elapsed().as_secs_f64() * 1_000.;
                     if frame == 0 {
                         first.push(millis);
