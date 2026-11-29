@@ -14,6 +14,30 @@ pub(crate) enum SurfaceMode {
     Panels,
 }
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SurfaceAdjustment {
+    Smooth,
+    #[default]
+    Relax,
+    Inflate,
+    Deflate,
+}
+
+impl SurfaceAdjustment {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Smooth => "Smooth",
+            Self::Relax => "Relax",
+            Self::Inflate => "Inflate",
+            Self::Deflate => "Deflate",
+        }
+    }
+
+    pub fn is_offset(self) -> bool {
+        matches!(self, Self::Inflate | Self::Deflate)
+    }
+}
+
 pub(crate) enum SurfaceReport {
     PanelCut {
         groups: usize,
@@ -34,6 +58,9 @@ pub(crate) enum SurfaceReport {
     },
     Projection(ProjectionReport),
     Relaxation(RelaxationReport),
+    Adjustment {
+        moved: usize,
+    },
 }
 impl SurfaceReport {
     pub fn can_apply(&self) -> bool {
@@ -44,6 +71,7 @@ impl SurfaceReport {
             Self::PanelSelection { .. } => false,
             Self::Projection(r) => r.moved > 0,
             Self::Relaxation(r) => r.moved > 0,
+            Self::Adjustment { moved } => *moved > 0,
         }
     }
     pub fn summary(&self) -> String {
@@ -65,6 +93,7 @@ impl SurfaceReport {
             ),
             Self::Projection(r) => r.summary(),
             Self::Relaxation(r) => r.summary(),
+            Self::Adjustment { moved } => format!("{moved} vertices moved"),
         }
     }
 }
@@ -81,6 +110,9 @@ pub(crate) struct ProjectionControls {
     pub progress: String,
     pub error: Option<String>,
     pub hide_flow_guide: bool,
+    pub adjustment: SurfaceAdjustment,
+    pub adjustment_distance: Option<f32>,
+    pub show_adjustment_original: bool,
     pub relaxation_options: RelaxationOptions,
     pub source: Option<ProjectionSource>,
     pub options: ProjectionOptions,
@@ -111,7 +143,16 @@ impl UiState {
             commands.push(Command::OpenPanels);
         }
         let enabled = !self.mesh_busy && document.require_projection_target().is_ok();
-        if design::help(ui.add_enabled(enabled, design::button(ui, Glyph::Mesh, "Relax mesh…")), "Redistribute vertices along the surface. Mask areas to protect them; preview before applying.").customize(Action::RelaxMesh).clicked() {
+        if design::help(
+            ui.add_enabled(
+                enabled,
+                design::button(ui, Glyph::Mesh, "Surface adjustments…"),
+            ),
+            "Preview whole-model Smooth, Relax, Inflate, and Deflate.",
+        )
+        .customize(Action::RelaxMesh)
+        .clicked()
+        {
             commands.push(Command::OpenRelaxation);
         }
         let availability = document.require_retopology_target();
@@ -221,32 +262,59 @@ impl UiState {
     fn relaxation_window(&mut self, ctx: &egui::Context, document: &Document) -> Vec<Command> {
         let mut commands = Vec::new();
         let mut open = true;
-        egui::Window::new("Relax mesh").open(&mut open).default_width(410.).vscroll(true).show(ctx, |ui| {
+        egui::Window::new("Surface adjustments").open(&mut open).default_width(410.).vscroll(true).show(ctx, |ui| {
             let state=&mut self.projection;
-            let old=state.relaxation_options;
+            let old = (state.adjustment, state.relaxation_options, state.adjustment_distance);
             ui.label(format!("Target: {}",document.model(document.active_model_index()).unwrap().name));
-            ui.weak("Redistribute existing vertices along a fixed reference surface. Mask everything outside the region you want to relax.");
             ui.add_enabled_ui(!state.busy, |ui| {
-                ui.add(egui::Slider::new(&mut state.relaxation_options.strength,0. ..=1.).text("Strength"));
-                ui.add(egui::Slider::new(&mut state.relaxation_options.iterations,1..=30).text("Iterations"));
-                ui.horizontal(|ui| {
-                    ui.label("Surface tolerance");
-                    design::help(ui.add(egui::DragValue::new(&mut state.relaxation_options.max_deviation).range(0.000001..=1.).speed(0.0001).max_decimals(6)), "Maximum sampled distance in model units. Smaller values protect fine detail but may limit redistribution.");
+                ui.horizontal_wrapped(|ui| {
+                    for operation in [SurfaceAdjustment::Smooth, SurfaceAdjustment::Relax, SurfaceAdjustment::Inflate, SurfaceAdjustment::Deflate] {
+                        ui.selectable_value(&mut state.adjustment, operation, operation.label());
+                    }
                 });
+                ui.weak(match state.adjustment {
+                    SurfaceAdjustment::Smooth => "Soften bumps and round unmarked corners. Smoothing can shrink the surface.",
+                    SurfaceAdjustment::Relax => "Redistribute vertices along a fixed reference surface.",
+                    SurfaceAdjustment::Inflate => "Move the surface outward along its normals.",
+                    SurfaceAdjustment::Deflate => "Move the surface inward along its normals.",
+                });
+                if state.adjustment.is_offset() {
+                    ui.horizontal(|ui| {
+                        ui.label("Distance (model units)");
+                        ui.add(egui::DragValue::new(state.adjustment_distance.get_or_insert(0.02)).range(0. ..=1000.).speed(0.001).max_decimals(6));
+                    });
+                } else {
+                    ui.add(egui::Slider::new(&mut state.relaxation_options.strength,0. ..=1.).text("Strength"));
+                    ui.add(egui::Slider::new(&mut state.relaxation_options.iterations,1..=30).text("Iterations"));
+                }
+                if state.adjustment == SurfaceAdjustment::Relax {
+                    ui.horizontal(|ui| {
+                        ui.label("Surface tolerance");
+                        design::help(ui.add(egui::DragValue::new(&mut state.relaxation_options.max_deviation).range(0.000001..=1.).speed(0.0001).max_decimals(6)), "Maximum sampled distance in model units. Smaller values protect fine detail but may limit redistribution.");
+                    });
+                }
+                if ui.button("Reset settings").clicked() {
+                    state.relaxation_options = RelaxationOptions::default();
+                    state.adjustment_distance = Some(0.02);
+                    commands.push(Command::ClearProjectionPreview);
+                }
             });
-            if old!=state.relaxation_options { commands.push(Command::ClearProjectionPreview); }
-            ui.collapsing("Protection and reference surface", |ui| {
-            ui.weak("Boundaries, creases, sharp corners, hidden faces and fully masked vertices stay fixed. Soft masks reduce movement. Connectivity and attributes stay intact.");
-            ui.weak(format!("Only the active subdivision level is relaxed; {} level(s) retained. Symmetry follows the existing mesh and mask. Consecutive applications reuse the reference until another edit or Undo.", document.mesh_settings().levels()));
-            ui.weak("Deviation is sampled at face centers and edge midpoints. Inspect the wireframe, groove and silhouette before applying. Tight regions can remain unchanged.");
+            let changed = old != (state.adjustment, state.relaxation_options, state.adjustment_distance);
+            if changed { commands.push(Command::ClearProjectionPreview); }
+            if state.report.is_some() && !changed {
+                ui.checkbox(&mut state.show_adjustment_original, "Show original");
+            }
+            ui.collapsing("Protected geometry", |ui| {
+                ui.weak("Open borders, marked creases, hidden faces and fully masked vertices stay fixed. Soft masks reduce movement.");
+                ui.weak("Adjustments edit the active subdivision level. Relax also protects sharp corners and reuses its reference until another edit or Undo.");
             });
-            ui.weak("Little change? Try more iterations, then increase surface tolerance cautiously and preview again.");
             if state.busy { ui.spinner(); ui.label("Computing preview…"); }
             if let Some(report)=&state.report { ui.label(report.summary()); }
             ui.weak("Orbit and zoom to inspect · Escape cancels");
+            let relax = state.adjustment == SurfaceAdjustment::Relax;
             ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(!state.busy,design::button(ui,Glyph::Mesh,"Preview relaxation")).clicked() {commands.push(Command::PreviewProjection);}
-                if ui.add_enabled(!state.busy && old==state.relaxation_options && state.report.as_ref().is_some_and(SurfaceReport::can_apply),design::button(ui,Glyph::Mesh,"Apply relaxation")).clicked() {commands.push(Command::ApplyProjection);}
+                if ui.add_enabled(!state.busy,design::button(ui,Glyph::Mesh,if relax {"Preview relaxation"} else {"Preview"})).clicked() {commands.push(Command::PreviewProjection);}
+                if ui.add_enabled(!state.busy && !changed && state.report.as_ref().is_some_and(SurfaceReport::can_apply),design::button(ui,Glyph::Mesh,if relax {"Apply relaxation"} else {"Apply"})).clicked() {commands.push(Command::ApplyProjection);}
                 if ui.add(design::button(ui,Glyph::Delete,"Cancel")).clicked() {commands.push(Command::CancelProjection);}
             });
         });

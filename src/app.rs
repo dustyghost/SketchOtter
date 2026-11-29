@@ -767,7 +767,17 @@ impl App {
                     .as_ref()
                     .map(|(_, mesh)| mesh.clone())
             })
-            .or_else(|| self.projection.draft.as_ref().map(|d| d.mesh.clone()))
+            .or_else(|| {
+                self.projection
+                    .draft
+                    .as_ref()
+                    .filter(|d| d.revision == self.document.display_revision())
+                    .filter(|_| {
+                        self.ui.projection.mode != crate::ui::SurfaceMode::Relaxation
+                            || !self.ui.projection.show_adjustment_original
+                    })
+                    .map(|d| d.mesh.clone())
+            })
             .or_else(|| {
                 self.projection
                     .panel_display

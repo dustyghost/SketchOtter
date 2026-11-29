@@ -5803,3 +5803,46 @@ fn gizmo_edit_offscreen_review() {
         g.app.viewport.destroy_renderer();
     }
 }
+
+#[test]
+#[ignore = "surface adjustments interactive review; requires Vulkan and CLAY_GUIDE_PREVIEW"]
+fn surface_adjustments_offscreen_review() {
+    use crate::sculpt::{Geometry, Mesh};
+    let directory = std::path::PathBuf::from(std::env::var("CLAY_GUIDE_PREVIEW").unwrap());
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut g = Guide::new(&directory, [1200, 850]);
+    g.interactive = true;
+    g.app
+        .document
+        .replace_geometry(Geometry::new(Mesh::sphere()))
+        .unwrap();
+    g.app.camera.pan = Vec2::new(200., 0.);
+    let before = g.app.document.geometry_snapshot();
+
+    for (operation, sign) in [("Inflate", 1.), ("Deflate", -1.)] {
+        g.app.dispatch(Command::Action(Action::RelaxMesh), &g.ctx);
+        g.frame(vec![]);
+        click_guide_label(&mut g, operation);
+        click_guide_label(&mut g, "Preview");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while g.app.ui.projection.busy {
+            g.app.poll_projection();
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert_eq!(g.app.document.geometry_snapshot(), before);
+        let draft = g.app.projection.draft.as_ref().unwrap();
+        assert!(draft.mesh.vertices[0].len() * sign > before.mesh.vertices[0].len() * sign);
+        g.save(&format!("surface-adjustment-{}", operation.to_lowercase()));
+        click_guide_label(&mut g, "Show original");
+        g.frame(vec![]);
+        assert!(g.app.viewport.session.projection_preview.is_none());
+        click_guide_label(&mut g, "Show original");
+        g.frame(vec![]);
+        assert!(g.app.viewport.session.projection_preview.is_some());
+        click_guide_label(&mut g, "Apply");
+        assert_eq!(g.app.document.undo_label(), Some(operation));
+        g.app.dispatch(Command::Undo, &g.ctx);
+        assert_eq!(g.app.document.geometry_snapshot(), before);
+    }
+}

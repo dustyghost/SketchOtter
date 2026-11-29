@@ -45,7 +45,7 @@ mod projection;
 pub(crate) use panels::PanelKey;
 mod retopology;
 pub(crate) use fusion::FusionKey;
-pub(crate) use projection::{SurfaceMode, SurfaceReport};
+pub(crate) use projection::{SurfaceAdjustment, SurfaceMode, SurfaceReport};
 mod references;
 mod sidebar;
 mod transform;
