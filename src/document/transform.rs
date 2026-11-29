@@ -6,7 +6,81 @@ enum Transformed {
     Primitive(Box<(Mesh, Primitive)>),
     Levels(Vec<Vec<Vec3>>),
 }
+pub(super) struct DuplicateTransform {
+    pub(super) before: Geometry,
+    dirty: bool,
+    array_source_edit: Option<u64>,
+    selected_instance: Option<(u64, usize)>,
+}
+
 impl Document {
+    pub(crate) fn update_duplicate_transform(
+        &mut self,
+        transform: Transform,
+        respect_mask: bool,
+    ) -> Result<bool, String> {
+        if let Err(error) = transform.validate() {
+            self.finish_duplicate_transform(false);
+            return Err(error);
+        }
+        if transform.is_identity() {
+            return Ok(false);
+        }
+        let first = self.duplicate_transform.is_none();
+        if first {
+            if self.model_count() >= 64 {
+                return Err("Submodels are limited to 64".into());
+            }
+            self.end_edit();
+            self.end_stroke();
+            let before = DuplicateTransform {
+                before: self.geometry.clone(),
+                dirty: self.dirty,
+                array_source_edit: self.array_source_edit,
+                selected_instance: self.selected_instance,
+            };
+            let editing_source = self.editing_array_source();
+            self.duplicate_model_impl(false, false)?;
+            self.duplicate_transform = Some(before);
+            if editing_source {
+                self.array_source_edit = self
+                    .attached_array(self.active_model_index())
+                    .map(|set| set.id);
+            }
+        }
+
+        let result = self
+            .apply_transform(transform, respect_mask)
+            .and_then(|changed| {
+                if self.instance_preview_active() {
+                    self.apply_instance_preview_impl(false)?;
+                }
+                Ok(changed)
+            });
+        if result.is_err() || (first && matches!(result, Ok(false))) {
+            self.finish_duplicate_transform(false);
+        }
+        result
+    }
+
+    pub(crate) fn finish_duplicate_transform(&mut self, commit: bool) {
+        let Some(drag) = self.duplicate_transform.take() else {
+            return;
+        };
+        self.end_stroke();
+        if commit {
+            self.record_edit_owned(drag.before, "Duplicate and transform submodel");
+        } else {
+            self.cancel_instance_preview();
+            self.geometry = drag.before;
+            self.dirty = drag.dirty;
+            self.array_source_edit = drag.array_source_edit;
+            self.selected_instance = drag.selected_instance;
+            self.display_changed();
+            self.reconcile_paint_target();
+        }
+    }
+
     /// Prepare only changed coordinates; topology and inactive models remain in
     /// place. Validation finishes before mutation, and the first changed update
     /// captures the entire scene once for undo.
@@ -61,7 +135,7 @@ impl Document {
             }
             Transformed::Levels(levels)
         };
-        self.begin_stroke();
+        self.begin_stroke_with_snapshot(self.duplicate_transform.is_none());
         if let Some(before) = self.stroke_before.take() {
             self.record_edit_owned(before, "Transform submodel");
         }
@@ -91,6 +165,53 @@ impl Document {
 mod tests {
     use super::*;
     use crate::sculpt::PrimitiveKind;
+    #[test]
+    fn duplicate_transform_moves_only_the_copied_array_and_reverts_cleanly() {
+        let mut doc = Document::default();
+        let original_id = doc.create_submodel_array().unwrap();
+        let before = doc.geometry_snapshot();
+        let counts = doc.history_counts();
+        let motion = Transform {
+            translation: Vec3(1., 0., 0.),
+            ..Default::default()
+        };
+
+        assert!(doc.update_duplicate_transform(motion, false).unwrap());
+        assert_eq!(doc.history_counts(), counts);
+        assert!(!doc.instance_preview_active());
+        let copy = doc.attached_array(doc.active_model_index()).unwrap();
+        assert_ne!(copy.id, original_id);
+        let original = doc
+            .instances()
+            .sets
+            .iter()
+            .find(|set| set.id == original_id);
+        let original_before = before
+            .scene
+            .instances
+            .sets
+            .iter()
+            .find(|set| set.id == original_id);
+        assert_eq!(original, original_before);
+        let crate::sculpt::instances::Layout::Array(array) = &copy.layout else {
+            panic!("expected a copied array");
+        };
+        assert_eq!(array.output.origin, motion.translation);
+
+        doc.finish_duplicate_transform(false);
+        assert_eq!(doc.geometry_snapshot(), before);
+        assert_eq!(doc.history_counts(), counts);
+
+        assert!(doc.update_duplicate_transform(motion, false).unwrap());
+        doc.finish_duplicate_transform(true);
+        let after = doc.geometry_snapshot();
+        assert_eq!(doc.history_counts().0, counts.0 + 1);
+        doc.undo();
+        assert_eq!(doc.geometry_snapshot(), before);
+        doc.redo();
+        assert_eq!(doc.geometry_snapshot(), after);
+    }
+
     #[test]
     fn coordinate_updates_keep_topology_and_inactive_storage_and_undo_once() {
         let primitive = Primitive::for_kind(PrimitiveKind::Plane);

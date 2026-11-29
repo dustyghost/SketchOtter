@@ -183,6 +183,14 @@ impl Document {
     }
 
     pub fn duplicate_model(&mut self, extract: bool) -> Result<(), String> {
+        self.duplicate_model_impl(extract, true)
+    }
+
+    pub(super) fn duplicate_model_impl(
+        &mut self,
+        extract: bool,
+        record: bool,
+    ) -> Result<(), String> {
         if self.model_count() >= 64 {
             return Err("Submodels are limited to 64".into());
         }
@@ -253,11 +261,13 @@ impl Document {
             .map(|m| (m.metadata.model_id, &m.mesh))
             .collect();
         library.validate_sets(&references, self.paths())?;
-        self.record_edit(if extract {
-            "Extract masked submodel"
-        } else {
-            "Duplicate submodel"
-        });
+        if record {
+            self.record_edit(if extract {
+                "Extract masked submodel"
+            } else {
+                "Duplicate submodel"
+            });
+        }
         self.geometry.scene.instances = library;
         self.install_models(models, index);
         Ok(())

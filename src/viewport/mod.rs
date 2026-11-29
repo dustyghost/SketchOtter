@@ -218,6 +218,7 @@ impl Viewport {
         }
     }
     pub(crate) fn cancel(&mut self, document: &mut Document) {
+        self.session.transform.end_duplicate_drag(document, false);
         self.cage = Default::default();
         self.array_controls.cancel(document);
         self.copy_move = Default::default();
@@ -239,8 +240,14 @@ impl Viewport {
         document.cancel_paint_stroke();
         document.end_stroke();
     }
+    pub(crate) fn cancel_duplicate_drag(&mut self, document: &mut Document) {
+        if self.session.transform.duplicating() {
+            self.finish_transform_drag(document);
+        }
+    }
     pub(crate) fn finish_transform_drag(&mut self, document: &mut Document) {
         let mut transform = std::mem::take(&mut self.session.transform);
+        transform.end_duplicate_drag(document, false);
         transform.finish_drag();
         let dragging = self.session.gesture.is_some();
         self.cancel(document);
@@ -284,7 +291,7 @@ impl Viewport {
         if !ui.input(|i| i.pointer.primary_down()) {
             self.blocked_until_release = false;
         }
-        let options = ViewportOptions {
+        let mut options = ViewportOptions {
             enabled: options.enabled && !blocked_this_frame && ui.input(|i| i.focused),
             ..options
         };
@@ -293,6 +300,31 @@ impl Viewport {
         }
         let (response, painter) = ui.allocate_painter(ui.available_size(), Sense::click_and_drag());
         let rect = response.rect;
+        if self.session.transform.duplicating()
+            && (!options.enabled
+                || options.transform_mode == TransformMode::Sculpt
+                || options.transform_operation == TransformOperation::Cage
+                || ui.input(|i| {
+                    let contact_ended = i.events.iter().find(|event| {
+                        matches!(
+                            event,
+                            egui::Event::PointerGone
+                                | egui::Event::PointerButton {
+                                    button: egui::PointerButton::Primary,
+                                    pressed: false,
+                                    ..
+                                }
+                        )
+                    });
+                    i.key_pressed(egui::Key::Escape)
+                        || matches!(contact_ended, Some(egui::Event::PointerGone))
+                        || (!i.pointer.primary_down()
+                            && !i.pointer.button_released(egui::PointerButton::Primary))
+                }))
+        {
+            self.finish_transform_drag(document);
+            options.enabled = false;
+        }
         self.session.transform.sync_model(document);
         self.session.transform.set_space(options.transform_space);
         self.session.transform.edit_gizmo =
@@ -1052,10 +1084,23 @@ impl Viewport {
             self.wait_for_release();
             return;
         }
+        let duplicate_press = self
+            .session
+            .transform
+            .duplicate_press(
+                ui,
+                document,
+                &scene,
+                options.transform_mode,
+                options.transform_operation,
+            )
+            .filter(|&pos| {
+                rect.contains(pos) && !gizmo_rect.contains(pos) && !navigation::contains(rect, pos)
+            });
         if primary
             && self.session.gesture.is_none()
             && options.enabled
-            && let Some(pos) = pointer
+            && let Some(pos) = duplicate_press.or(pointer)
             && (options.select.is_none()
                 || matches!(options.select, Some(SelectionTool::VertexGroup(_)))
                 || gizmo_rect.contains(pos)
@@ -1066,10 +1111,14 @@ impl Viewport {
                 Gesture::Gizmo
             } else if navigation::contains(rect, pos)
                 || matches!(options.select, Some(SelectionTool::VertexGroup(_)))
-                || zoom_held
-                || (pan_held
-                    && (scene.pick_model(pos).is_none()
-                        || matches!(options.select, Some(SelectionTool::MaskLine { .. }))))
+                || (duplicate_press.is_none()
+                    && (zoom_held
+                        || (pan_held
+                            && (scene.pick_model(pos).is_none()
+                                || matches!(
+                                    options.select,
+                                    Some(SelectionTool::MaskLine { .. })
+                                )))))
             {
                 Gesture::Orbit
             } else if options.slice.is_some() && document.primitive().is_none() {
@@ -1096,6 +1145,9 @@ impl Viewport {
             } else {
                 Gesture::Orbit
             });
+            if self.session.gesture == Some(Gesture::Transform) && duplicate_press.is_some() {
+                self.session.transform.latch_duplicate_drag();
+            }
             self.session.gizmo_dragged = zoom_held || pan_held;
             if self.session.gesture == Some(Gesture::Gizmo) {
                 self.session.gizmo_start = Some(pos);
@@ -1220,8 +1272,7 @@ impl Viewport {
             let fast_press = (options.enabled
                 && response.clicked_by(egui::PointerButton::Primary)
                 && previous_gesture.is_none()
-                && !zoom_held
-                && !pan_held)
+                && (duplicate_press.is_some() || (!zoom_held && !pan_held)))
                 .then(|| {
                     ui.input(|i| {
                         i.events.iter().find_map(|event| match event {
@@ -1247,7 +1298,10 @@ impl Viewport {
                         )
                 });
             let result = (|| {
-                if let Some(start) = fast_press {
+                if fast_press.is_some() && duplicate_press.is_some() {
+                    self.session.transform.latch_duplicate_drag();
+                }
+                if let Some(start) = fast_press.or(duplicate_press.filter(|_| dragging)) {
                     self.session.transform.update(
                         document,
                         &scene,
@@ -1274,13 +1328,13 @@ impl Viewport {
                 }
                 Ok::<_, String>(())
             })();
-            if !dragging {
-                self.session.transform.finish_drag();
-                document.end_stroke();
-            }
             if let Err(error) = result {
                 self.finish_transform_drag(document);
                 self.status = Some(error);
+            } else if !dragging {
+                self.session.transform.end_duplicate_drag(document, true);
+                self.session.transform.finish_drag();
+                document.end_stroke();
             }
             self.session.transform.paint(
                 document,
