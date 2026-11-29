@@ -1,4 +1,4 @@
-"""Write a closed sculpt-like SketchOtter fixture from Blender's Python."""
+"""Write a closed sculpt-like head or seed pod from Blender's Python."""
 
 import json
 import math
@@ -9,12 +9,7 @@ import bpy
 from mathutils import Vector
 
 
-def main():
-    output = Path(sys.argv[sys.argv.index("--") + 1])
-    bpy.ops.object.select_all(action="SELECT")
-    bpy.ops.object.delete(use_global=False)
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=80, ring_count=48)
-    mesh = bpy.context.object.data
+def shape_head(mesh):
     features = [
         ((.12, -.98, .02), .24, .17),  # Nose
         ((.09, -.98, -.18), .15, -.07),  # Philtrum
@@ -40,10 +35,40 @@ def main():
         x, y, z = point * scale
         vertex.co = (x * .76 * (.98 + .13 * z), z * 1.10, -y * .85)
 
+def shape_seed_pod(mesh):
+    # Oblique ribs spiral around a closed, tapered silhouette. The polar
+    # envelope keeps the rib displacement smooth where the rings converge.
+    for vertex in mesh.vertices:
+        x, y, z = vertex.co
+        angle = math.atan2(y, x)
+        radial = (1 - .24 * z) * (
+            1 + .09 * (1 - z * z) * math.cos(5 * angle + 2.4 * z)
+        )
+        vertex.co = (.72 * radial * x + .14 * z * z, 1.23 * z, -.68 * radial * y)
+
+
+def main():
+    args = sys.argv[sys.argv.index("--") + 1:]
+    output = Path(args[0])
+    fixture = args[1] if len(args) > 1 else "head"
+    shape = {"head": shape_head, "seed-pod": shape_seed_pod}[fixture]
+    bpy.ops.object.select_all(action="SELECT")
+    bpy.ops.object.delete(use_global=False)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=80, ring_count=48)
+    mesh = bpy.context.object.data
+    shape(mesh)
     mesh.calc_loop_triangles()
+    triangles = [list(triangle.vertices) for triangle in mesh.loop_triangles]
+    if fixture == "seed-pod":
+        # Blender can enumerate triangles in different orders. Preserve winding
+        # and use a stable face order for the matched solver runs.
+        for index, triangle in enumerate(triangles):
+            start = triangle.index(min(triangle))
+            triangles[index] = triangle[start:] + triangle[:start]
+        triangles.sort()
     surface = {
         "vertices": [list(vertex.co) for vertex in mesh.vertices],
-        "triangles": [list(triangle.vertices) for triangle in mesh.loop_triangles],
+        "triangles": triangles,
         "mask": [0] * len(mesh.vertices),
     }
     project = {

@@ -90,6 +90,15 @@ struct CollapseOptions {
 
 const COLLAPSE_FACE_BLOCK: usize = 128;
 
+fn patch_outcode(point: Vec3, (low, high): (Vec3, Vec3)) -> u8 {
+    u8::from(point.0 < low.0)
+        | (u8::from(point.0 > high.0) << 1)
+        | (u8::from(point.1 < low.1) << 2)
+        | (u8::from(point.1 > high.1) << 3)
+        | (u8::from(point.2 < low.2) << 4)
+        | (u8::from(point.2 > high.2) << 5)
+}
+
 /// Each block stores an inclusive bound on its vertex indices. Bounds are
 /// gathered during candidate classification and live for this collapse only.
 #[derive(Default)]
@@ -2180,7 +2189,8 @@ impl Mesh {
     /// Classify each shared vertex once before scanning faces. An outcode's
     /// common bit means all three corners lie beyond the same brush-box plane.
     /// This only rejects distant faces; the exact footprint/normal/visibility
-    /// checks still decide membership. Rebuild after every topology/position edit.
+    /// checks still decide membership. Pack symmetry outcodes so one face scan
+    /// tests several brush boxes. Rebuild after every topology/position edit.
     fn patch_candidates(&self, brush: &Brush, dabs: &[Dab]) -> Vec<usize> {
         self.patch_candidates_impl(brush, dabs, None)
     }
@@ -2205,74 +2215,115 @@ impl Mesh {
             .vertices
             .iter()
             .fold(0_f32, |m, p| m.max(p.0.abs()).max(p.1.abs()).max(p.2.abs()));
-        let mut nearby = Vec::new();
-        let mut union = (dabs.len() > 1).then(|| vec![false; self.triangles.len()]);
-        let mut codes = Vec::new();
-        #[cfg(test)]
-        let (mut active_dabs, mut scanned_dabs) = (0, 0);
-        for dab in dabs {
-            if brush.pressure && dab.pressure <= 0. {
-                continue;
-            }
-            #[cfg(test)]
-            {
-                active_dabs += 1;
-            }
-            let magnitude = magnitude
-                .max(dab.center.0.abs())
-                .max(dab.center.1.abs())
-                .max(dab.center.2.abs());
-            let radius = dab.radius * reach + 16. * f32::EPSILON * (magnitude + dab.radius + 1.);
-            let low = dab.center - Vec3(radius, radius, radius);
-            let high = dab.center + Vec3(radius, radius, radius);
-            codes.clear();
-            codes.extend(self.vertices.iter().map(|p| {
-                u8::from(p.0 < low.0)
-                    | (u8::from(p.0 > high.0) << 1)
-                    | (u8::from(p.1 < low.1) << 2)
-                    | (u8::from(p.1 > high.1) << 3)
-                    | (u8::from(p.2 < low.2) << 4)
-                    | (u8::from(p.2 > high.2) << 5)
-            }));
-            // If one brush-box plane excludes every vertex it excludes every triangle.
-            if codes
-                .iter()
-                .try_fold(0x3f, |common, code| {
-                    let common = common & code;
-                    (common != 0).then_some(common)
-                })
-                .is_some()
-            {
-                continue;
-            }
-            #[cfg(test)]
-            {
-                scanned_dabs += 1;
-            }
-            let mut add = |i| {
-                if let Some(union) = &mut union {
-                    union[i] = true;
-                } else {
-                    nearby.push(i);
-                }
-            };
-            if let Some(blocks) = blocks.take() {
-                for (block, faces) in self.triangles.chunks(COLLAPSE_FACE_BLOCK).enumerate() {
+        fn collect_faces(
+            triangles: &[[usize; 3]],
+            blocks: Option<&mut CollapseFaceBlocks>,
+            is_candidate: impl Fn([usize; 3]) -> bool,
+            mut add: impl FnMut(usize),
+        ) {
+            if let Some(blocks) = blocks {
+                for (block, faces) in triangles.chunks(COLLAPSE_FACE_BLOCK).enumerate() {
                     let (mut low, mut high) = (usize::MAX, 0);
                     for (offset, &[a, b, c]) in faces.iter().enumerate() {
                         low = low.min(a).min(b).min(c);
                         high = high.max(a).max(b).max(c);
-                        if codes[a] & codes[b] & codes[c] == 0 {
+                        if is_candidate([a, b, c]) {
                             add(block * COLLAPSE_FACE_BLOCK + offset);
                         }
                     }
                     blocks.bounds.push((low, high));
                 }
             } else {
-                for (i, &[a, b, c]) in self.triangles.iter().enumerate() {
-                    if codes[a] & codes[b] & codes[c] == 0 {
-                        add(i);
+                for (index, &face) in triangles.iter().enumerate() {
+                    if is_candidate(face) {
+                        add(index);
                     }
+                }
+            }
+        }
+
+        let mut boxes = dabs.iter().filter_map(|dab| {
+            if brush.pressure && dab.pressure <= 0. {
+                return None;
+            }
+            let magnitude = magnitude
+                .max(dab.center.0.abs())
+                .max(dab.center.1.abs())
+                .max(dab.center.2.abs());
+            let radius = dab.radius * reach + 16. * f32::EPSILON * (magnitude + dab.radius + 1.);
+            let extent = Vec3(radius, radius, radius);
+            Some((dab.center - extent, dab.center + extent))
+        });
+        let mut nearby = Vec::new();
+        let mut union = (dabs.len() > 2).then(|| vec![false; self.triangles.len()]);
+        let mut add = |index: usize| {
+            if let Some(union) = &mut union {
+                union[index] = true;
+            } else {
+                nearby.push(index);
+            }
+        };
+        let mut single_codes = Vec::new();
+        let mut packed_codes = Vec::new();
+        #[cfg(test)]
+        let (mut active_dabs, mut face_scans) = (0, 0);
+        // Test two symmetry boxes in one face scan using one byte per box.
+        while let Some(first) = boxes.next() {
+            let second = boxes.next();
+            #[cfg(test)]
+            {
+                active_dabs += 1 + usize::from(second.is_some());
+            }
+
+            if let Some(second) = second {
+                let mut common = u16::MAX;
+                packed_codes.clear();
+                packed_codes.extend(self.vertices.iter().map(|&point| {
+                    let codes = u16::from_ne_bytes([
+                        patch_outcode(point, first),
+                        patch_outcode(point, second),
+                    ]);
+                    common &= codes;
+                    codes
+                }));
+                let any_inside = |code: u16| code & 0xff == 0 || code >> 8 == 0;
+                if any_inside(common) {
+                    #[cfg(test)]
+                    {
+                        face_scans += 1;
+                    }
+                    collect_faces(
+                        &self.triangles,
+                        blocks.take(),
+                        |[a, b, c]| any_inside(packed_codes[a] & packed_codes[b] & packed_codes[c]),
+                        &mut add,
+                    );
+                }
+            } else {
+                single_codes.clear();
+                single_codes.extend(
+                    self.vertices
+                        .iter()
+                        .map(|&point| patch_outcode(point, first)),
+                );
+                let all_outside = single_codes
+                    .iter()
+                    .try_fold(0x3f, |common, code| {
+                        let common = common & code;
+                        (common != 0).then_some(common)
+                    })
+                    .is_some();
+                if !all_outside {
+                    #[cfg(test)]
+                    {
+                        face_scans += 1;
+                    }
+                    collect_faces(
+                        &self.triangles,
+                        blocks.take(),
+                        |[a, b, c]| single_codes[a] & single_codes[b] & single_codes[c] == 0,
+                        &mut add,
+                    );
                 }
             }
         }
@@ -2281,7 +2332,7 @@ impl Mesh {
                 union
                     .into_iter()
                     .enumerate()
-                    .filter_map(|(i, near)| near.then_some(i)),
+                    .filter_map(|(index, near)| near.then_some(index)),
             );
         }
         #[cfg(test)]
@@ -2289,7 +2340,7 @@ impl Mesh {
             super::topology_benchmarks::record_candidate_scan(
                 start,
                 self.vertices.len() * (1 + active_dabs),
-                self.triangles.len() * scanned_dabs,
+                self.triangles.len() * face_scans,
             );
         }
         nearby
@@ -2559,6 +2610,56 @@ mod tests {
             invert: false,
         }
     }
+    #[test]
+    fn batched_patch_candidates_match_ordered_single_dab_union() {
+        let mesh = Mesh::sphere();
+        let brush = Brush::new(Kind::Standard);
+        let mut dabs = vec![
+            Dab {
+                center: Vec3(30., 0., 1.),
+                ..dab()
+            };
+            8
+        ];
+        dabs.extend([
+            Dab {
+                center: Vec3(-0.1, 0., 1.),
+                ..dab()
+            },
+            Dab {
+                center: Vec3(0.1, 0., 1.),
+                ..dab()
+            },
+            Dab {
+                center: Vec3(0., 0., -1.),
+                pressure: 0.,
+                ..dab()
+            },
+            dab(),
+            dab(),
+            dab(),
+            dab(),
+            dab(),
+            dab(),
+        ]);
+        dabs.push(dab());
+        let mut expected: Vec<_> = dabs
+            .iter()
+            .flat_map(|dab| mesh.patch_candidates(&brush, std::slice::from_ref(dab)))
+            .collect();
+        expected.sort_unstable();
+        expected.dedup();
+        assert!(!expected.is_empty());
+
+        let mut blocks = CollapseFaceBlocks::default();
+        let candidates = mesh.patch_candidates_impl(&brush, &dabs, Some(&mut blocks));
+        assert_eq!(candidates, expected);
+        assert_eq!(
+            blocks.bounds.len(),
+            mesh.triangles.len().div_ceil(COLLAPSE_FACE_BLOCK)
+        );
+    }
+
     #[test]
     fn adaptive_patch_broad_phase_matches_precise_membership() {
         use crate::sculpt::{StrokeMode, Symmetry, alpha::Frame};

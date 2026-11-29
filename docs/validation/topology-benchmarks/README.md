@@ -66,7 +66,7 @@ has 7,520 triangles and an Optimised Quads resolution of 24. It is a generated
 sculpt-like input with facial features and ears.
 
 ```sh
-blender -b --python docs/validation/topology-benchmarks/prepare-head.py -- /tmp/head.clay
+blender -b --python docs/validation/topology-benchmarks/prepare-sculpt.py -- /tmp/head.clay
 CLAY_REVIEW_PROJECT=/tmp/head.clay CLAY_GUIDE_PREVIEW=/tmp/topology-viewport \
   cargo test --release --locked --lib topology_viewport_timing_offscreen_review \
   -- --ignored --nocapture --test-threads=1
@@ -113,11 +113,57 @@ intact. Integer grid also returned no valid layout at an exploratory target of
 1,900 quads. A matched comparison was unavailable for this preparation of the
 scan. [Stanford 3D Scanning Repository](https://graphics.stanford.edu/data/3Dscanrep/)
 
+### Saved seed pod
+
+Generate the second closed sculpt-like fixture with Blender 4.3.2. The seed
+pod has five shallow ribs that turn around a tapered silhouette, 7,520
+triangles, and an Optimised Quads resolution of 24. The generator stabilizes
+triangle ordering while preserving winding. Two independent generations
+produced byte-identical projects.
+
+```sh
+blender -b --python docs/validation/topology-benchmarks/prepare-sculpt.py -- /tmp/seed-pod.clay seed-pod
+CLAY_REVIEW_PROJECT=/tmp/seed-pod.clay CLAY_GUIDE_PREVIEW=/tmp/seed-pod-viewport \
+  cargo test --release --locked --lib topology_viewport_timing_offscreen_review \
+  -- --ignored --nocapture --test-threads=1
+```
+
+Both workflows used the same project and Integer grid requested the 1,344
+quads produced by Optimised Quads. The actual outputs were within 5.7% of one
+another. The CPU figures are three release runs per workflow.
+
+| Method | Quads | Irregular valence | Max output → input | Max input → output | CPU median / max (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Optimised Quads | 1,344 | 42 | 0.02365 | 0.02895 | 1,088.96 / 1,148.35 |
+| Integer grid | 1,267 | 8 | <0.00001 | 0.00859 | 1,573.53 / 1,661.04 |
+
+One 800 × 600 offscreen run per workflow used Mesa 25.0.7 llvmpipe on a Linux
+x86-64 Xeon Platinum 8573C. The frame timings exclude desktop presentation.
+
+| Method | Job total (ms) | Busy frames | Idle p50 / p95 / max (ms) | Busy p50 / p95 / max (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| Optimised Quads | 1,316 | 78 | 13.60 / 14.30 / 15.20 | 16.35 / 20.37 / 28.99 |
+| Integer grid | 1,993 | 98 | 16.07 / 20.85 / 21.97 | 19.29 / 27.28 / 41.18 |
+
+![Seed pod wireframes at the same view, Optimised Quads on the left and Integer grid on the right](seed-pod-comparison.png)
+
+Both layouts preserve the tapered silhouette from this view. Optimised
+Quads redirects rows around the ribs, with irregular vertices across the
+flanks. Integer grid carries longer rows over the ribs and places its
+visible pole transitions near the ends. It also stays closer to the input
+surface in the sampled distance checks.
+
+Keep both workflows. Optimised Quads completed the seed pod sooner and had
+lower busy-frame times in the offscreen run. Integer grid remains the
+guided default for the more regular layouts and smaller sampled shape error
+seen on both the head and seed pod.
+
 ## Local adaptive topology
 
 The fixture adds distant disconnected cubes while keeping the edited cube, dab
 position, and brush settings constant. The cases exercise refinement,
-simplification, a dab that misses the mesh, and a broader footprint. Each
+two overlapping mirrored refinement dabs, simplification, a dab that misses
+the mesh, and a broader footprint. Each
 repetition starts from a fresh fixture and applies eight topology updates with a
 fresh frame budget for each dab. The timer excludes fixture cloning, validation,
 brush deformation, display preparation, and rendering.
@@ -215,3 +261,31 @@ These are local topology timings, and the new phase values are from one release
 run. All 12 serialized benchmark outputs matched the prior geometry byte for
 byte. Candidate classification and successful topology rewrites still visit
 mesh-wide data.
+
+### Adaptive candidate scans with symmetry
+
+Candidate selection classifies each vertex for two active brush boxes and
+stores the outcodes as two bytes. One traversal tests the face against both
+boxes. Larger symmetry groups repeat in pairs and union the candidates in
+face order. The exact footprint checks still decide whether to edit each
+candidate.
+
+The fixture keeps both mirrored dabs on the same cube while adding distant
+cubes. The table compares baseline commit `bf616dc` with paired classification.
+Each figure is the median statistic of three alternating release runs on a
+Linux x86-64 Xeon Platinum 8573C. Candidate phase time is instrumented on the
+first update. Total timings include the rest of the adaptive topology
+operation.
+
+| Input triangles | First candidate face visits | First candidate phase (ms) | First p50 / p95 (ms) | Subsequent p50 / p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 6,912 | 71,680 → 35,840 | 0.184 → 0.117 | 2.28 / 2.70 → 2.18 / 2.78 | 4.20 / 5.49 → 4.14 / 6.41 |
+| 27,648 | 279,040 → 139,520 | 0.717 → 0.462 | 4.12 / 4.93 → 3.71 / 3.89 | 5.62 / 7.37 → 5.32 / 7.07 |
+| 110,592 | 1,108,480 → 554,240 | 3.278 → 2.107 | 11.64 / 13.55 → 10.23 / 10.86 | 12.54 / 15.97 → 11.10 / 14.36 |
+
+All 15 final serialized meshes matched the baseline byte for byte, including
+single-dab split, collapse, broad, and missed-dab controls. Single-dab face
+visits were unchanged. The smallest mirrored fixture had mixed tail timings.
+Vertex classification and topology rewrites still scale with total mesh
+size. This is one measured reduction for
+[#178](https://github.com/dustyghost/SketchOtter/issues/178).
