@@ -69,6 +69,7 @@ impl ModelRef<'_> {
     }
 }
 pub struct Document {
+    duplicate_transform: Option<transform::DuplicateTransform>,
     instance_preview: Option<instances::Preview>,
     instance_cache: std::sync::OnceLock<Result<instances::ResolvedInstances, String>>,
     pub(crate) selected_instance: Option<(u64, usize)>,
@@ -115,6 +116,7 @@ pub struct Document {
 impl Default for Document {
     fn default() -> Self {
         Self {
+            duplicate_transform: None,
             instance_preview: None,
             instance_cache: Default::default(),
             selected_instance: None,
@@ -219,7 +221,7 @@ impl Document {
         self.dirty
     }
     pub(crate) fn edit_in_progress(&self) -> bool {
-        self.edit.is_some() || self.stroke_active
+        self.edit.is_some() || self.stroke_active || self.duplicate_transform.is_some()
     }
     pub(crate) fn recover_project(&mut self, project: Project) -> Result<(), String> {
         self.replace_project(project, "recovered.clay")?;
@@ -245,7 +247,10 @@ impl Document {
         self.history.can_redo()
     }
     pub fn project(&self) -> Project {
-        let geometry = self.geometry_snapshot();
+        let geometry = self
+            .duplicate_transform
+            .as_ref()
+            .map_or_else(|| self.geometry_snapshot(), |drag| drag.before.clone());
         Project {
             paths: geometry.paths,
             alphas: self.alphas.clone(),

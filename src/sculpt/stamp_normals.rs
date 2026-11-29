@@ -85,12 +85,12 @@ impl Mesh {
                 }
             }
         } else {
-            for p in self.polygons() {
-                if !p.vertices.iter().any(|&i| needed[i]) {
+            for p in self.sculpt_faces() {
+                if !p.vertices().iter().any(|&i| needed[i]) {
                     continue;
                 }
                 let normal = p.area_vector(&self.vertices);
-                for i in p.vertices {
+                for &i in p.vertices() {
                     normals[i] = normals[i] + normal;
                 }
             }

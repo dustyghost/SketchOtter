@@ -329,6 +329,7 @@ pub(crate) struct ModelingState {
     drag: Option<ExtrudeDrag>,
     edit_drag: Option<EditDrag>,
     fuse_amount_preview: Option<FuseAmountPreview>,
+    boundary_preview: Option<BoundaryPreview>,
     snap_preview: Option<snapping::SnapPreview>,
     selection_drag: Option<SelectionDrag>,
     loop_preview: Option<LoopPreview>,
@@ -339,6 +340,18 @@ pub(crate) struct ModelingState {
     pub notice: Option<&'static str>,
     smooth: Option<(u64, Result<Mesh, String>)>,
 }
+struct BoundaryPreview {
+    mesh: Mesh,
+    show_opening: bool,
+    summary: String,
+    options: crate::sculpt::CapOptions,
+    selected: BTreeSet<Component>,
+    symmetry: Symmetry,
+    protect: bool,
+    new_group: bool,
+    revision: u64,
+}
+
 struct FuseAmountPreview {
     options: ModelingOptions,
     selected: BTreeSet<Component>,
@@ -424,6 +437,7 @@ impl ModelingState {
             self.drag = None;
             self.edit_drag = None;
             self.fuse_amount_preview = None;
+            self.cancel_boundary();
             self.snap_preview = None;
             self.loop_drag = None;
             self.loop_preview = None;
@@ -442,6 +456,7 @@ impl ModelingState {
         self.drag = None;
         self.edit_drag = None;
         self.fuse_amount_preview = None;
+        self.cancel_boundary();
         self.snap_preview = None;
         self.loop_drag = None;
         self.loop_preview = None;
@@ -485,6 +500,9 @@ impl ModelingState {
         self.edit_drag.as_ref().map(|drag| drag.amount)
     }
     pub fn preview(&self) -> Option<&Mesh> {
+        if let Some(preview) = &self.boundary_preview {
+            return (!preview.show_opening).then_some(&preview.mesh);
+        }
         if let Some(preview) = &self.snap_preview {
             return preview.mesh();
         }
@@ -535,7 +553,10 @@ impl ModelingState {
             .as_ref()
             .is_none_or(|(settings, _)| settings != document.symmetry())
         {
+            // A newly built boundary preview already validated the current symmetry.
+            let boundary_preview = self.boundary_preview.take();
             self.cancel();
+            self.boundary_preview = boundary_preview;
             self.symmetry = Some((
                 document.symmetry().clone(),
                 ModelingSymmetry::new(document.mesh(), document.symmetry()),
@@ -566,6 +587,11 @@ impl ModelingState {
         }
         let options = options.unwrap();
         self.sync_snap(document, options);
+        if !self.boundary_preview_ready(document, options.protect_mask, options.new_group)
+            || options.tool != ModelTool::Select
+        {
+            self.cancel_boundary();
+        }
         if self
             .fuse_amount_preview
             .as_ref()
@@ -1122,6 +1148,12 @@ impl Viewport {
                     r.notice
                 ),
                 None => format!("{} · drag to preview", model.tool.label()),
+            }
+        } else if let Some(preview) = &self.modeling.boundary_preview {
+            if preview.show_opening {
+                "Original opening · Show cap to see preview · Esc cancels".into()
+            } else {
+                "Boundary fill preview · Apply to commit · Esc cancels".into()
             }
         } else if let Some(preview) = &self.modeling.fuse_amount_preview {
             let r = &preview.result;

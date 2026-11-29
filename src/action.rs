@@ -654,7 +654,7 @@ impl Action {
                 "Preview a quad-dominant layout. A saved path guides edges and painted mask weights retain local density. Apply keeps the original as a hidden reference."
             }
             Self::RelaxMesh => {
-                "Redistribute existing vertices along a fixed surface reference. Masks protect local regions; preview, inspect and apply one undoable edit."
+                "Smooth, relax, inflate, or deflate the active model. Preview, compare with the original, and apply one undoable edit."
             }
             Self::ProjectDetails => {
                 "Preview detail transfer from a reference submodel or stored subdivision level onto the active target. Choose the model below, strength and distance; Apply is one undoable edit."
@@ -837,7 +837,7 @@ impl Action {
             Self::Subdivide => "Subdivide mesh",
             Self::ProjectDetails => "Project details",
             Self::JoinMeshes => "Join meshes",
-            Self::RelaxMesh => "Relax mesh",
+            Self::RelaxMesh => "Surface adjustments",
             Self::GuidedRetopology => "Guided retopology",
             Self::GeneratePanels => "Generate panels",
             Self::KeepProjectionReference => "Keep projection reference",

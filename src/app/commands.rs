@@ -132,6 +132,7 @@ impl App {
         .into();
     }
     pub(crate) fn dispatch(&mut self, command: Command, ctx: &egui::Context) {
+        self.viewport.cancel_duplicate_drag(&mut self.document);
         self.capture_diagnostic_context(ctx);
         self.sync_path_history_state();
         match command {
@@ -357,6 +358,10 @@ impl App {
             | Command::ModelTopology(..)
             | Command::ModelRepeat
             | Command::ModelPreviewFuse
+            | Command::ModelPreviewBoundary
+            | Command::ModelApplyBoundary
+            | Command::ModelCancelBoundary
+            | Command::ModelCompareBoundary
             | Command::ModelApply
             | Command::ModelDissolveLoops
             | Command::ModelSelectLoop

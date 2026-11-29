@@ -24,6 +24,7 @@ mod topology;
 #[cfg(test)]
 mod topology_benchmarks;
 pub use topology::{QuadRemeshAlgorithm, Topology};
+mod sculpt_faces;
 mod smooth;
 mod stamp_normals;
 mod subdivision;
@@ -121,3 +122,5 @@ mod stamp_profile;
 
 #[cfg(test)]
 pub(crate) mod test_support;
+
+pub(crate) use modeling::{CapOptions, CapStrategy};
