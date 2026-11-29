@@ -73,6 +73,7 @@ pub(crate) struct Polygon {
     pub visible: bool,
 }
 impl Polygon {
+    #[cfg(test)]
     pub(super) fn area_vector(&self, vertices: &[super::Vec3]) -> super::Vec3 {
         let origin = vertices[self.vertices[0]];
         self.edges().fold(super::Vec3::default(), |sum, (a, b)| {
@@ -82,6 +83,7 @@ impl Polygon {
 
     /// Average both quad triangulations so geometry operations do not inherit
     /// the arbitrary diagonal used for rendering. Triangles keep full weight.
+    #[cfg(test)]
     pub(super) fn symmetric_triangles(&self) -> impl Iterator<Item = ([usize; 3], f64)> {
         let v = &self.vertices;
         let mut triangles = [([v[0], v[1], v[2]], 1.); 4];

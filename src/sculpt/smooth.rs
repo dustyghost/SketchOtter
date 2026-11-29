@@ -74,11 +74,11 @@ impl Mesh {
         if brush.strength <= 0. || dabs.is_empty() {
             return false;
         }
-        let polygons = self.polygons();
+        let polygons: Vec<_> = self.sculpt_faces().collect();
         let mut normals = vec![super::Vec3::default(); self.vertices.len()];
         for p in &polygons {
             let normal = p.area_vector(&self.vertices);
-            for &i in &p.vertices {
+            for &i in p.vertices() {
                 normals[i] = normals[i] + normal;
             }
         }
@@ -89,10 +89,10 @@ impl Mesh {
         let mut facing = normals.clone();
         for p in &polygons {
             let sum = p
-                .vertices
+                .vertices()
                 .iter()
                 .fold(super::Vec3::default(), |s, &i| s + normals[i]);
-            for &i in &p.vertices {
+            for &i in p.vertices() {
                 facing[i] = facing[i] + sum;
             }
         }
