@@ -10,7 +10,7 @@ SketchOtter is a desktop sculpting prototype. Shape a sphere with a mouse or pen
 
 *Head Sculpt*
 
-The source checkout builds **0.1.0-alpha.6**. Available packaged builds are listed on the [GitHub releases page](https://github.com/dustyghost/SketchOtter/releases).
+The source checkout builds **0.1.0-alpha.7**. Available packaged builds are listed on the [GitHub releases page](https://github.com/dustyghost/SketchOtter/releases).
 On startup, a development notice explains the current version and testing
 expectations. Choose **Continue to SketchOtter** to begin; **Don’t show again for
 this version** remembers your choice until the version changes.
