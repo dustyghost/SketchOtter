@@ -147,7 +147,7 @@ impl Mesh {
     }
 
     /// Fair the whole editable surface without applying a brush footprint.
-    /// The mask scales the timestep. Open rims and explicit creases stay fixed.
+    /// The mask scales the displacement. Open rims and explicit creases stay fixed.
     pub fn smooth_whole_mesh(
         &self,
         strength: f32,
@@ -160,28 +160,37 @@ impl Mesh {
         self.validate()?;
         let mut output = self.clone();
         let permitted = self.surface_adjustment_vertices();
+        // Inverse-length weights balance the influence of long and short
+        // edges. Measure once so edge contraction cannot increase a weight
+        // on subsequent passes. Use logical edges to ignore quad diagonals.
+        let mut neighbors = vec![Vec::new(); self.vertices.len()];
+        for [a, b] in self.polygon_edges() {
+            let length = (self.vertices[a] - self.vertices[b]).len();
+            if length > 0. && length.is_finite() {
+                let weight = 1. / f64::from(length);
+                neighbors[a].push((b, weight));
+                neighbors[b].push((a, weight));
+            }
+        }
         for _ in 0..iterations {
-            if cancel() {
-                return Err("Surface adjustment cancelled".into());
-            }
-            let polygons = output.polygons();
-            let shortest = output.shortest_incident_edges();
-            let mut indices = vec![usize::MAX; output.vertices.len()];
-            let mut active = Vec::new();
-            let mut times = Vec::new();
-            let mut limits = Vec::new();
-            for (i, &can_move) in permitted.iter().enumerate() {
-                let influence = strength * (1. - self.mask[i]);
-                let length = shortest[i];
-                if can_move && influence > 0. && length.is_finite() && length > 0. {
-                    indices[i] = active.len();
-                    active.push(i);
-                    times.push((length as f64).powi(2) * influence as f64);
-                    limits.push(length * 0.4);
+            let before = output.vertices.clone();
+            for (i, vertex) in output.vertices.iter_mut().enumerate() {
+                if i % 256 == 0 && cancel() {
+                    return Err("Surface adjustment cancelled".into());
                 }
+                let influence = strength * (1. - self.mask[i]);
+                if !permitted[i] || influence == 0. || neighbors[i].is_empty() {
+                    continue;
+                }
+                let total: f64 = neighbors[i].iter().map(|&(_, weight)| weight).sum();
+                let displacement = neighbors[i]
+                    .iter()
+                    .fold(super::Vec3::default(), |sum, &(j, weight)| {
+                        sum + (before[j] - before[i]) * (weight / total) as f32
+                    });
+                *vertex = before[i] + displacement * (0.5 * influence);
             }
-            let signs = vec![1.; active.len()];
-            if !output.fair_surface(&polygons, &active, &indices, &times, &limits, &signs) {
+            if !output.limit_smoothing_deformation(&before) {
                 break;
             }
         }
@@ -453,6 +462,33 @@ mod tests {
         assert_eq!(smoothed, source);
         assert_eq!(source.smooth_whole_mesh(0., 3, &|| false).unwrap(), source);
         assert!(source.smooth_whole_mesh(0.75, 3, &|| true).is_err());
+    }
+
+    #[test]
+    fn whole_mesh_smooth_rounds_unmarked_corners_on_uneven_faces() {
+        let mut source = crate::sculpt::relaxation_fixture();
+        let corner = source
+            .vertices
+            .iter()
+            .position(|&p| p == Vec3(1., 1., 1.))
+            .unwrap();
+        let rounded = source.smooth_whole_mesh(1., 15, &|| false).unwrap();
+        let p = rounded.vertices[corner];
+        assert!(p.0 < 0.95 && p.1 < 0.95 && p.2 < 0.95, "{p:?}");
+        rounded.validate_closed().unwrap();
+
+        let edge = source
+            .polygon_edges()
+            .into_iter()
+            .find(|edge| edge.contains(&corner))
+            .unwrap();
+        source.creases.push(edge);
+        let creased = source.smooth_whole_mesh(1., 15, &|| false).unwrap();
+        for i in edge {
+            assert_eq!(creased.vertices[i], source.vertices[i]);
+        }
+        assert_ne!(creased.vertices, source.vertices);
+        creased.validate_closed().unwrap();
     }
 
     #[test]
