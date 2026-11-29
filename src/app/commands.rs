@@ -357,6 +357,9 @@ impl App {
             | Command::ModelTopology(..)
             | Command::ModelRepeat
             | Command::ModelPreviewFuse
+            | Command::ModelPreviewBoundary
+            | Command::ModelApplyBoundary
+            | Command::ModelCancelBoundary
             | Command::ModelApply
             | Command::ModelDissolveLoops
             | Command::ModelSelectLoop

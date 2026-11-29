@@ -1034,6 +1034,83 @@ impl ModelingState {
         bridge_segments: u32,
     ) -> Result<(), String> {
         self.sync(document);
+        let result = self.build_topology_edit(document, edit, protect, bridge_segments)?;
+        document.commit_modeling(result, edit.label(), self.revision, new_group)?;
+        self.sync(document);
+        Ok(())
+    }
+
+    pub fn preview_boundary(
+        &mut self,
+        document: &Document,
+        protect: bool,
+        new_group: bool,
+    ) -> Result<(), String> {
+        self.sync(document);
+        let edit = crate::sculpt::TopologyEdit::Fill;
+        let mut mesh = self.build_topology_edit(document, edit, protect, 1)?;
+        if new_group {
+            document.prepare_modeling_group(&mut mesh, edit.label())?;
+        }
+        self.boundary_preview = Some(BoundaryPreview {
+            mesh,
+            selected: self.selected.clone(),
+            symmetry: document.symmetry().clone(),
+            protect,
+            new_group,
+            revision: document.display_revision(),
+        });
+        Ok(())
+    }
+
+    pub fn boundary_preview_ready(
+        &self,
+        document: &Document,
+        protect: bool,
+        new_group: bool,
+    ) -> bool {
+        self.boundary_preview.as_ref().is_some_and(|preview| {
+            preview.revision == document.display_revision()
+                && preview.selected == self.selected
+                && &preview.symmetry == document.symmetry()
+                && preview.protect == protect
+                && preview.new_group == new_group
+        })
+    }
+
+    pub fn cancel_boundary(&mut self) {
+        self.boundary_preview = None;
+    }
+
+    pub fn apply_boundary(
+        &mut self,
+        document: &mut Document,
+        protect: bool,
+        new_group: bool,
+    ) -> Result<(), String> {
+        if !self.boundary_preview_ready(document, protect, new_group) {
+            self.cancel_boundary();
+            return Err("Preview the selected boundary again before applying".into());
+        }
+        let preview = self.boundary_preview.take().unwrap();
+        document.commit_modeling(
+            preview.mesh,
+            crate::sculpt::TopologyEdit::Fill.label(),
+            preview.revision,
+            false,
+        )?;
+        self.sync(document);
+        Ok(())
+    }
+
+    /// Build and validate a candidate without changing the document or history.
+    fn build_topology_edit(
+        &self,
+        document: &Document,
+        edit: crate::sculpt::TopologyEdit,
+        protect: bool,
+        bridge_segments: u32,
+    ) -> Result<Mesh, String> {
         document.require_modeling()?;
         let mut faces = Vec::new();
         let mut edges = Vec::new();
@@ -1078,9 +1155,7 @@ impl ModelingState {
                 .edit_model_topology(edit, &faces, &edges, &vertices, &symmetry)?
         };
         document.mesh().check_model_protection(&result, protect)?;
-        document.commit_modeling(result, edit.label(), self.revision, new_group)?;
-        self.sync(document);
-        Ok(())
+        Ok(result)
     }
 }
 

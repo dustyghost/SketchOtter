@@ -582,6 +582,11 @@ impl App {
             .modeling
             .can_restore_selection(&self.document, true);
         self.ui.modeling.preview_amount = self.viewport.modeling.preview_amount();
+        self.ui.modeling.boundary_preview_ready = self.viewport.modeling.boundary_preview_ready(
+            &self.document,
+            self.ui.modeling.protect_mask,
+            self.ui.modeling.new_group,
+        );
         self.ui.modeling.snap_active = self.viewport.modeling.snap_active();
         self.ui.modeling.snap_ready = self.viewport.modeling.snap_ready();
         self.ui.modeling.snap_hint = self.viewport.modeling.snap_hint();
@@ -594,6 +599,7 @@ impl App {
             if !self.viewport.modeling.dragging()
                 && self.viewport.modeling.fuse_contact_preview().is_none()
                 && !self.viewport.modeling.snap_active()
+                && !self.ui.modeling.boundary_preview_ready
             {
                 self.ui.modeling.active = false;
             }

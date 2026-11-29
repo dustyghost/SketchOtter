@@ -22,6 +22,7 @@ pub(crate) struct ModelingControls {
     pub directions: std::collections::BTreeMap<ModelTool, crate::sculpt::Vec3>,
     pub amount: f32,
     pub preview_amount: Option<f32>,
+    pub boundary_preview_ready: bool,
     pub protect_mask: bool,
     pub individual: bool,
     pub snap: f32,
@@ -1101,6 +1102,23 @@ impl UiState {
                     .then_some(&mut self.modeling.bridge_segments),
             ) {
                 commands.push(Command::Action(action));
+            }
+            if self.modeling.mode == ComponentMode::Edge
+                && self.modeling.tool == ModelTool::Select
+                && self.modeling.count > 0
+            {
+                ui.horizontal_wrapped(|ui| {
+                    if self.modeling.boundary_preview_ready {
+                        if ui.button("Apply boundary fill").clicked() {
+                            commands.push(Command::ModelApplyBoundary);
+                        }
+                        if ui.button("Cancel boundary preview").clicked() {
+                            commands.push(Command::ModelCancelBoundary);
+                        }
+                    } else if ui.button("Preview boundary fill").clicked() {
+                        commands.push(Command::ModelPreviewBoundary);
+                    }
+                });
             }
             self.modeling_general_options(ui);
             self.modeling_tool_options(ui, document, commands);
