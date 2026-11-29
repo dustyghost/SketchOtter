@@ -143,6 +143,126 @@ impl Mesh {
                 signs.push(sign);
             }
         }
+        self.fair_surface(&polygons, &active, &indices, &times, &limits, &signs)
+    }
+
+    /// Fair the whole editable surface without applying a brush footprint.
+    /// The mask scales the timestep. Open rims and explicit creases stay fixed.
+    pub fn smooth_whole_mesh(
+        &self,
+        strength: f32,
+        iterations: u32,
+        cancel: &impl Fn() -> bool,
+    ) -> Result<Self, String> {
+        if !(0. ..=1.).contains(&strength) || !(1..=30).contains(&iterations) {
+            return Err("Smooth needs strength 0–1 and 1–30 iterations".into());
+        }
+        self.validate()?;
+        let mut output = self.clone();
+        let permitted = self.surface_adjustment_vertices();
+        for _ in 0..iterations {
+            if cancel() {
+                return Err("Surface adjustment cancelled".into());
+            }
+            let polygons = output.polygons();
+            let shortest = output.shortest_incident_edges();
+            let mut indices = vec![usize::MAX; output.vertices.len()];
+            let mut active = Vec::new();
+            let mut times = Vec::new();
+            let mut limits = Vec::new();
+            for (i, &can_move) in permitted.iter().enumerate() {
+                let influence = strength * (1. - self.mask[i]);
+                let length = shortest[i];
+                if can_move && influence > 0. && length.is_finite() && length > 0. {
+                    indices[i] = active.len();
+                    active.push(i);
+                    times.push((length as f64).powi(2) * influence as f64);
+                    limits.push(length * 0.4);
+                }
+            }
+            let signs = vec![1.; active.len()];
+            if !output.fair_surface(&polygons, &active, &indices, &times, &limits, &signs) {
+                break;
+            }
+        }
+        if cancel() {
+            return Err("Surface adjustment cancelled".into());
+        }
+        Ok(output)
+    }
+
+    /// Offset editable vertices along their starting normals, in model units.
+    pub fn offset_whole_mesh(
+        &self,
+        distance: f32,
+        cancel: &impl Fn() -> bool,
+    ) -> Result<Self, String> {
+        if !distance.is_finite() {
+            return Err("Inflate and Deflate need a finite distance".into());
+        }
+        self.validate()?;
+        let mut output = self.clone();
+        let permitted = self.surface_adjustment_vertices();
+        let normals = self.normals();
+        let shortest = self.shortest_incident_edges();
+        for (i, vertex) in output.vertices.iter_mut().enumerate() {
+            if i % 256 == 0 && cancel() {
+                return Err("Surface adjustment cancelled".into());
+            }
+            if permitted[i] && shortest[i].is_finite() {
+                let limit = shortest[i] * 0.4;
+                let step = distance.clamp(-limit, limit) * (1. - self.mask[i]);
+                *vertex = *vertex + normals[i] * step;
+            }
+        }
+        if cancel() {
+            return Err("Surface adjustment cancelled".into());
+        }
+        output.limit_local_projection_deformation(&self.vertices);
+        if cancel() {
+            return Err("Surface adjustment cancelled".into());
+        }
+        Ok(output)
+    }
+
+    fn shortest_incident_edges(&self) -> Vec<f32> {
+        let mut shortest = vec![f32::INFINITY; self.vertices.len()];
+        for [a, b] in self.polygon_edges() {
+            let length = (self.vertices[a] - self.vertices[b]).len();
+            shortest[a] = shortest[a].min(length);
+            shortest[b] = shortest[b].min(length);
+        }
+        shortest
+    }
+
+    fn surface_adjustment_vertices(&self) -> Vec<bool> {
+        let mut permitted = self.sculptable_vertices();
+        let mut incidence = std::collections::BTreeMap::new();
+        for &[a, b, c] in &self.triangles {
+            for (i, j) in [(a, b), (b, c), (c, a)] {
+                *incidence.entry([i.min(j), i.max(j)]).or_insert(0) += 1;
+            }
+        }
+        for ([a, b], _) in incidence.into_iter().filter(|(_, count)| *count != 2) {
+            permitted[a] = false;
+            permitted[b] = false;
+        }
+        for &[a, b] in &self.creases {
+            permitted[a] = false;
+            permitted[b] = false;
+        }
+        permitted
+    }
+
+    fn fair_surface(
+        &mut self,
+        polygons: &[super::edges::Polygon],
+        active: &[usize],
+        indices: &[usize],
+        times: &[f64],
+        limits: &[f32],
+        signs: &[f32],
+    ) -> bool {
         if active.is_empty() {
             return false;
         }
@@ -172,7 +292,7 @@ impl Mesh {
             }
         }
         raw_edges.sort_unstable_by_key(|&(a, b, _)| (a, b));
-        let mut diagonal: Vec<_> = mass.iter().zip(&times).map(|(m, t)| m / t).collect();
+        let mut diagonal: Vec<_> = mass.iter().zip(times).map(|(m, t)| m / t).collect();
         let mut rhs = [
             vec![0.; active.len()],
             vec![0.; active.len()],
@@ -311,6 +431,51 @@ mod tests {
             }
         }
         m
+    }
+
+    #[test]
+    fn whole_mesh_smooth_preserves_masks_rims_and_attributes() {
+        let mut source = grid(12, true);
+        let center = 6 * 13 + 6;
+        source.mask[center] = 1.;
+        let hidden_face = 40;
+        source.hidden_faces = vec![false; source.triangles.len()];
+        source.hidden_faces[hidden_face] = true;
+        let mut smoothed = source.smooth_whole_mesh(0.75, 3, &|| false).unwrap();
+        assert_ne!(smoothed.vertices, source.vertices);
+        assert_eq!(smoothed.vertices[center], source.vertices[center]);
+        assert_eq!(smoothed.vertices[..13], source.vertices[..13]);
+        for i in source.triangles[hidden_face] {
+            assert_eq!(smoothed.vertices[i], source.vertices[i]);
+        }
+        smoothed.validate().unwrap();
+        smoothed.vertices.clone_from(&source.vertices);
+        assert_eq!(smoothed, source);
+        assert_eq!(source.smooth_whole_mesh(0., 3, &|| false).unwrap(), source);
+        assert!(source.smooth_whole_mesh(0.75, 3, &|| true).is_err());
+    }
+
+    #[test]
+    fn whole_mesh_offsets_move_along_normals_on_both_sides() {
+        let mut source = Mesh::sphere();
+        source.mask[0] = 1.;
+        let normals = source.normals();
+        for distance in [-0.01_f32, 0.01] {
+            let offset = source.offset_whole_mesh(distance, &|| false).unwrap();
+            assert_eq!(offset.vertices[0], source.vertices[0]);
+            assert!(
+                offset.vertices[1..]
+                    .iter()
+                    .zip(&source.vertices[1..])
+                    .zip(&normals[1..])
+                    .all(|((&after, &before), &normal)| {
+                        (after - before).dot(normal) * distance > 0.
+                    })
+            );
+            offset.validate_closed().unwrap();
+        }
+        assert_eq!(source.offset_whole_mesh(0., &|| false).unwrap(), source);
+        assert!(source.offset_whole_mesh(0.01, &|| true).is_err());
     }
 
     #[test]
