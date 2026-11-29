@@ -149,6 +149,10 @@ impl App {
                 self.viewport.modeling.cancel_boundary();
                 Ok(())
             }
+            Command::ModelCompareBoundary => {
+                self.viewport.modeling.toggle_boundary_comparison();
+                Ok(())
+            }
             Command::ModelPreviewFuse => {
                 self.viewport.cancel(&mut self.document);
                 self.viewport

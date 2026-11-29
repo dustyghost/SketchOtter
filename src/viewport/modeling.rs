@@ -342,6 +342,7 @@ pub(crate) struct ModelingState {
 }
 struct BoundaryPreview {
     mesh: Mesh,
+    show_opening: bool,
     summary: String,
     options: crate::sculpt::CapOptions,
     selected: BTreeSet<Component>,
@@ -500,7 +501,7 @@ impl ModelingState {
     }
     pub fn preview(&self) -> Option<&Mesh> {
         if let Some(preview) = &self.boundary_preview {
-            return Some(&preview.mesh);
+            return (!preview.show_opening).then_some(&preview.mesh);
         }
         if let Some(preview) = &self.snap_preview {
             return preview.mesh();
@@ -1148,8 +1149,12 @@ impl Viewport {
                 ),
                 None => format!("{} · drag to preview", model.tool.label()),
             }
-        } else if self.modeling.boundary_preview.is_some() {
-            "Boundary fill preview · Apply to commit · Esc cancels".into()
+        } else if let Some(preview) = &self.modeling.boundary_preview {
+            if preview.show_opening {
+                "Original opening · Show cap to see preview · Esc cancels".into()
+            } else {
+                "Boundary fill preview · Apply to commit · Esc cancels".into()
+            }
         } else if let Some(preview) = &self.modeling.fuse_amount_preview {
             let r = &preview.result;
             format!(

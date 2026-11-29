@@ -225,6 +225,12 @@ impl Mesh {
         out.hidden_faces.resize(self.triangles.len(), false);
         for mut cycle in loops {
             cycle.reverse(); // Opposite winding on each shared boundary edge.
+            if options.strategy == CapStrategy::Grid {
+                let BoundaryProjection { normal, scale, .. } =
+                    checked_boundary_projection(self, &cycle)?;
+                super::grid::fill(self, &mut out, &cycle, normal, scale, options)?;
+                continue;
+            }
             let (triangles, quad) = triangulate_boundary(self, &cycle)?;
             match options.strategy {
                 CapStrategy::Quads => {
@@ -242,6 +248,7 @@ impl Mesh {
                 CapStrategy::Adaptive => {
                     super::caps::adaptive_cap(self, &mut out, triangles, &cycle, options)?;
                 }
+                CapStrategy::Grid => unreachable!(),
                 CapStrategy::Basic => {
                     if quad {
                         out.quads.push([cycle[0], cycle[1], cycle[2], cycle[3]]);
@@ -271,76 +278,13 @@ pub(in crate::sculpt::modeling) fn triangulate_boundary(
     mesh: &Mesh,
     cycle: &[usize],
 ) -> Result<(Vec<[usize; 3]>, bool), String> {
-    if !(3..=MAX_BOUNDARY).contains(&cycle.len()) {
-        return Err(format!(
-            "Basic filling supports 3–{MAX_BOUNDARY} boundary vertices"
-        ));
-    }
-    let origin = mesh.vertices[cycle[0]];
-    let scale = cycle
-        .iter()
-        .map(|&v| (mesh.vertices[v] - origin).len())
-        .fold(0_f32, f32::max);
-    let n = normal(
-        mesh,
-        &Polygon {
-            vertices: cycle.to_vec(),
-            group: 0,
-            hidden: false,
-            visible: true,
-        },
-    );
-    if scale < 1e-8 || n.len() < 0.9 {
-        return Err("The selected boundary is collapsed or has ambiguous winding".into());
-    }
-    if cycle
-        .iter()
-        .any(|&v| (mesh.vertices[v] - origin).dot(n).abs() > scale * 0.05)
-    {
-        return Err("Basic filling needs a planar or mildly nonplanar boundary (depth within 5% of its span)".into());
-    }
-    let u = (mesh.vertices[cycle[1]] - origin).norm();
-    let v = n.cross(u).norm();
-    let u = v.cross(n).norm();
-    let points: Vec<[f64; 2]> = cycle
-        .iter()
-        .map(|&i| {
-            let p = mesh.vertices[i] - origin;
-            [
-                p.dot(u) as f64 / scale as f64,
-                p.dot(v) as f64 / scale as f64,
-            ]
-        })
-        .collect();
-    let orient = |a: [f64; 2], b: [f64; 2], c: [f64; 2]| {
-        (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
-    };
-    for i in 0..points.len() {
-        let a = points[i];
-        let b = points[(i + 1) % points.len()];
-        for j in i + 1..points.len() {
-            let c = points[j];
-            if (a[0] - c[0]).hypot(a[1] - c[1]) < 1e-6 {
-                return Err("The boundary contains coincident or collapsed corners".into());
-            }
-            if j == i + 1 || i == 0 && j == points.len() - 1 {
-                continue;
-            }
-            let d = points[(j + 1) % points.len()];
-            let overlap = (0..2).all(|axis| {
-                a[axis].max(b[axis]) + 1e-10 >= c[axis].min(d[axis])
-                    && c[axis].max(d[axis]) + 1e-10 >= a[axis].min(b[axis])
-            });
-            if overlap
-                && orient(a, b, c) * orient(a, b, d) <= 1e-12
-                && orient(c, d, a) * orient(c, d, b) <= 1e-12
-            {
-                return Err("The boundary crosses or touches itself; select a simple loop".into());
-            }
-        }
-    }
+    let BoundaryProjection {
+        normal: n,
+        scale,
+        points,
+    } = checked_boundary_projection(mesh, cycle)?;
     let quad = cycle.len() == 4
-        && (0..4).all(|i| orient(points[i], points[(i + 1) % 4], points[(i + 2) % 4]) > 1e-10);
+        && (0..4).all(|i| orient_2d(points[i], points[(i + 1) % 4], points[(i + 2) % 4]) > 1e-10);
     let triangles = if quad {
         vec![
             [cycle[0], cycle[1], cycle[2]],
@@ -367,6 +311,89 @@ pub(in crate::sculpt::modeling) fn triangulate_boundary(
         }
     }
     Ok((triangles, quad))
+}
+
+fn orient_2d(a: [f64; 2], b: [f64; 2], c: [f64; 2]) -> f64 {
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+}
+
+struct BoundaryProjection {
+    normal: Vec3,
+    scale: f32,
+    points: Vec<[f64; 2]>,
+}
+
+fn checked_boundary_projection(mesh: &Mesh, cycle: &[usize]) -> Result<BoundaryProjection, String> {
+    if !(3..=MAX_BOUNDARY).contains(&cycle.len()) {
+        return Err(format!(
+            "Boundary filling supports 3–{MAX_BOUNDARY} boundary vertices"
+        ));
+    }
+    let origin = mesh.vertices[cycle[0]];
+    let scale = cycle
+        .iter()
+        .map(|&v| (mesh.vertices[v] - origin).len())
+        .fold(0_f32, f32::max);
+    let n = normal(
+        mesh,
+        &Polygon {
+            vertices: cycle.to_vec(),
+            group: 0,
+            hidden: false,
+            visible: true,
+        },
+    );
+    if scale < 1e-8 || n.len() < 0.9 {
+        return Err("The selected boundary is collapsed or has ambiguous winding".into());
+    }
+    if cycle
+        .iter()
+        .any(|&v| (mesh.vertices[v] - origin).dot(n).abs() > scale * 0.05)
+    {
+        return Err("Boundary filling needs a planar or mildly nonplanar boundary (depth within 5% of its span)".into());
+    }
+    let u = (mesh.vertices[cycle[1]] - origin).norm();
+    let v = n.cross(u).norm();
+    let u = v.cross(n).norm();
+    let points: Vec<[f64; 2]> = cycle
+        .iter()
+        .map(|&i| {
+            let p = mesh.vertices[i] - origin;
+            [
+                p.dot(u) as f64 / scale as f64,
+                p.dot(v) as f64 / scale as f64,
+            ]
+        })
+        .collect();
+    for i in 0..points.len() {
+        let a = points[i];
+        let b = points[(i + 1) % points.len()];
+        for j in i + 1..points.len() {
+            let c = points[j];
+            if (a[0] - c[0]).hypot(a[1] - c[1]) < 1e-6 {
+                return Err("The boundary contains coincident or collapsed corners".into());
+            }
+            if j == i + 1 || i == 0 && j == points.len() - 1 {
+                continue;
+            }
+            let d = points[(j + 1) % points.len()];
+            let overlap = (0..2).all(|axis| {
+                a[axis].max(b[axis]) + 1e-10 >= c[axis].min(d[axis])
+                    && c[axis].max(d[axis]) + 1e-10 >= a[axis].min(b[axis])
+            });
+            if overlap
+                && orient_2d(a, b, c) * orient_2d(a, b, d) <= 1e-12
+                && orient_2d(c, d, a) * orient_2d(c, d, b) <= 1e-12
+            {
+                return Err("The boundary crosses or touches itself; select a simple loop".into());
+            }
+        }
+    }
+    Ok(BoundaryProjection {
+        normal: n,
+        scale,
+        points,
+    })
 }
 
 #[cfg(all(test, not(feature = "focused-retopology")))]
@@ -480,6 +507,93 @@ mod tests {
             let dense = fill(CapStrategy::Adaptive, 30);
             assert!(dense.triangles.len() > coarse.triangles.len());
             assert!(dense.vertices.len() > mesh.vertices.len());
+        }
+    }
+
+    #[test]
+    fn grid_fill_continues_the_rectangular_rim_with_welded_quad_rows() {
+        let outline = [
+            [0., 0.],
+            [1., 0.],
+            [2., 0.],
+            [3., 0.],
+            [3., 1.],
+            [3., 2.],
+            [2., 2.],
+            [1., 2.],
+            [0., 2.],
+            [0., 1.],
+        ];
+        for curved in [false, true] {
+            let points =
+                outline.map(|[x, y]| [x, y, if curved { 0.035 * x * (3. - x) } else { 0. }]);
+            let mut source = tube(&points);
+            uv(&mut source);
+            let n = points.len();
+            let edges: Vec<_> = (0..n).map(|i| [i, (i + 1) % n]).collect();
+            let symmetry = ModelingSymmetry::new(&source, &Symmetry::default()).unwrap();
+            let out = source
+                .fill_model_boundary(
+                    &edges,
+                    &symmetry,
+                    CapOptions {
+                        strategy: CapStrategy::Grid,
+                        ..CapOptions::default()
+                    },
+                )
+                .unwrap();
+            assert_eq!(&out.vertices[..2 * n], &source.vertices);
+            assert_eq!(out.vertices.len(), 2 * n + 2);
+            assert_eq!(out.quads.len() - source.quads.len(), 6);
+            assert_eq!(out.triangles.len() - source.triangles.len(), 12);
+            assert_eq!(
+                &out.uv.corners[..source.triangles.len()],
+                &source.uv.corners
+            );
+            assert!((source.triangles.len()..out.triangles.len()).all(|face| !out.uv.mapped(face)));
+            let remaining = crate::sculpt::fusion::boundaries(&out).unwrap();
+            assert_eq!(remaining.len(), 1);
+            assert!(remaining[0].vertices.iter().all(|&v| v >= n));
+            for added in &out.vertices[2 * n..] {
+                assert!((added.1 - 1.).abs() < 1e-6);
+                assert!((added.2 - if curved { 0.07 } else { 0. }).abs() < 1e-6);
+            }
+        }
+    }
+
+    #[test]
+    fn grid_fill_can_shift_the_layout_and_explains_odd_rims() {
+        for n in [11, 12] {
+            let points: Vec<_> = (0..n)
+                .map(|i| {
+                    let angle = std::f32::consts::TAU * i as f32 / n as f32;
+                    [angle.cos(), angle.sin(), 0.]
+                })
+                .collect();
+            let source = tube(&points);
+            let edges: Vec<_> = (0..n).map(|i| [i, (i + 1) % n]).collect();
+            let symmetry = ModelingSymmetry::new(&source, &Symmetry::default()).unwrap();
+            let fill = |grid_offset| {
+                source.fill_model_boundary(
+                    &edges,
+                    &symmetry,
+                    CapOptions {
+                        strategy: CapStrategy::Grid,
+                        grid_span: 3,
+                        grid_offset,
+                        ..CapOptions::default()
+                    },
+                )
+            };
+            if n == 11 {
+                assert!(fill(0).unwrap_err().contains("even rim"));
+            } else {
+                let first = fill(0).unwrap();
+                let shifted = fill(1).unwrap();
+                assert_eq!(first.quads.len() - source.quads.len(), 9);
+                assert_eq!(first.quads.len(), shifted.quads.len());
+                assert_ne!(first.quads, shifted.quads);
+            }
         }
     }
 

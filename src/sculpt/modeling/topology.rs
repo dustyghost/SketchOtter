@@ -3,6 +3,7 @@ use super::*;
 mod caps;
 pub(crate) use caps::{CapOptions, CapStrategy};
 mod chains;
+mod grid;
 pub(super) mod manual;
 mod points;
 mod regions;

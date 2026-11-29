@@ -256,3 +256,121 @@ fn topology_regions_offscreen_review() {
     click_guide_label(&mut g, "Undo");
     assert_eq!(g.app.document.mesh(), &fixture(false));
 }
+
+#[test]
+#[ignore = "requires Vulkan; compares grid caps on flat and curved rims"]
+fn boundary_grid_offscreen_review() {
+    use crate::sculpt::{CapStrategy, Geometry, Mesh, Vec3};
+    use crate::viewport::{Component, ComponentMode};
+    let directory = std::env::var("CLAY_GUIDE_PREVIEW")
+        .unwrap_or_else(|_| "/tmp/sketchotter-grid-review".into());
+    let directory = std::path::Path::new(&directory);
+    std::fs::create_dir_all(directory).unwrap();
+    let outline = [
+        [-1.5, -1.],
+        [-0.5, -1.],
+        [0.5, -1.],
+        [1.5, -1.],
+        [1.5, 0.],
+        [1.5, 1.],
+        [0.5, 1.],
+        [-0.5, 1.],
+        [-1.5, 1.],
+        [-1.5, 0.],
+    ];
+    let count = outline.len();
+    for curved in [false, true] {
+        let mut g = Guide::new(directory, [1100, 1000]);
+        g.interactive = true;
+        g.panel(Tool::Mesh, Dock::Right);
+        let vertices = [true, false]
+            .into_iter()
+            .flat_map(|rim| {
+                outline.into_iter().map(move |[x, y]| {
+                    let z = if !rim {
+                        -0.65
+                    } else if curved {
+                        0.045 * (2.25 - x * x)
+                    } else {
+                        0.
+                    };
+                    Vec3(x, y, z)
+                })
+            })
+            .collect();
+        let quads: Vec<_> = (0..count)
+            .map(|i| {
+                let j = (i + 1) % count;
+                [j, i, i + count, j + count]
+            })
+            .collect();
+        let triangles = quads
+            .iter()
+            .flat_map(|&[a, b, c, d]| [[a, b, c], [a, c, d]])
+            .collect();
+        let mesh = Mesh {
+            vertices,
+            quads,
+            triangles,
+            mask: vec![0.; 2 * count],
+            ..Default::default()
+        };
+        g.app
+            .document
+            .replace_geometry(Geometry::new(mesh))
+            .unwrap();
+        g.app.camera.yaw = 0.3;
+        g.app.camera.pitch = -0.23;
+        g.app.camera.zoom = 0.64;
+        g.app.dispatch(Command::ModelingMode(true), &g.ctx);
+        g.app
+            .dispatch(Command::ModelingComponent(ComponentMode::Edge), &g.ctx);
+        g.app.ui.wire = true;
+        g.app.ui.wire_triangles = false;
+        g.app.viewport.modeling.selected = (0..count)
+            .map(|i| {
+                let j = (i + 1) % count;
+                Component::Edge([i.min(j), i.max(j)])
+            })
+            .collect();
+        reach_sidebar_control(&mut g, "Basic");
+        click_guide_label(&mut g, "Basic");
+        click_guide_label(&mut g, "Grid Fill");
+        assert_eq!(g.app.ui.modeling.cap_options.strategy, CapStrategy::Grid);
+        let before = g.app.document.geometry_snapshot();
+        let history = g.app.document.history_counts();
+        click_guide_label(&mut g, "Preview boundary fill");
+        let preview = g
+            .app
+            .viewport
+            .modeling
+            .preview()
+            .unwrap_or_else(|| {
+                panic!(
+                    "Grid preview failed on curved={curved}: {}",
+                    g.app.ui.status
+                )
+            })
+            .clone();
+        assert_eq!(preview.quads.len() - before.mesh.quads.len(), 6);
+        assert_eq!(g.app.document.history_counts(), history);
+        g.save(if curved {
+            "grid-fill-curved-rim"
+        } else {
+            "grid-fill-rectangular-rim"
+        });
+        click_guide_label(&mut g, "Show opening");
+        assert!(g.app.viewport.modeling.preview().is_none());
+        assert_eq!(g.app.document.mesh(), &before.mesh);
+        if curved {
+            g.save("grid-fill-curved-opening");
+        }
+        click_guide_label(&mut g, "Show cap");
+        assert_eq!(g.app.viewport.modeling.preview(), Some(&preview));
+        click_guide_label(&mut g, "Apply boundary fill");
+        assert_eq!(g.app.document.mesh(), &preview);
+        assert_eq!(g.app.document.history_counts().0, history.0 + 1);
+        click_guide_label(&mut g, "Undo");
+        assert_eq!(g.app.document.geometry_snapshot(), before);
+    }
+}

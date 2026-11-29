@@ -1077,8 +1077,13 @@ impl ModelingState {
                 summary.push_str(" · Some faces are narrow. Compare a coarser preview.");
             }
         }
+        if options.strategy == crate::sculpt::CapStrategy::Grid {
+            let added = mesh.vertices.len() - source.vertices.len();
+            summary.push_str(&format!(" · {added} interior vertices"));
+        }
         self.boundary_preview = Some(BoundaryPreview {
             mesh,
+            show_opening: false,
             summary,
             options,
             selected: self.selected.clone(),
@@ -1109,6 +1114,18 @@ impl ModelingState {
         self.boundary_preview
             .as_ref()
             .map(|preview| preview.summary.as_str())
+    }
+
+    pub fn boundary_show_opening(&self) -> bool {
+        self.boundary_preview
+            .as_ref()
+            .is_some_and(|preview| preview.show_opening)
+    }
+
+    pub fn toggle_boundary_comparison(&mut self) {
+        if let Some(preview) = &mut self.boundary_preview {
+            preview.show_opening = !preview.show_opening;
+        }
     }
 
     pub fn cancel_boundary(&mut self) {

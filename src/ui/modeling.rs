@@ -24,6 +24,7 @@ pub(crate) struct ModelingControls {
     pub preview_amount: Option<f32>,
     pub boundary_preview_ready: bool,
     pub boundary_preview_summary: Option<String>,
+    pub boundary_show_opening: bool,
     pub cap_options: crate::sculpt::CapOptions,
     pub protect_mask: bool,
     pub individual: bool,
@@ -1099,6 +1100,7 @@ impl UiState {
                     let choices = [
                         (CapStrategy::Basic, "Basic"),
                         (CapStrategy::Quads, "Quad-oriented"),
+                        (CapStrategy::Grid, "Grid Fill"),
                         (CapStrategy::Adaptive, "Adaptive"),
                     ];
                     let label = choices
@@ -1130,6 +1132,22 @@ impl UiState {
                     )
                     .on_hover_text("Smooth the added interior vertices. The rim stays fixed.");
                 }
+                if options.strategy == CapStrategy::Grid {
+                    ui.add(
+                        egui::DragValue::new(&mut options.grid_span)
+                            .range(0..=511)
+                            .prefix("First side: "),
+                    )
+                    .on_hover_text(
+                        "Edges along the first side. Use 0 to fit four corners automatically.",
+                    );
+                    ui.add(
+                        egui::DragValue::new(&mut options.grid_offset)
+                            .range(0..=1023)
+                            .prefix("Corner offset: "),
+                    )
+                    .on_hover_text("Shift the grid corners around the rim by this many edges.");
+                }
                 let changed = before != *options;
                 if changed && self.modeling.boundary_preview_ready {
                     commands.push(Command::ModelCancelBoundary);
@@ -1139,6 +1157,14 @@ impl UiState {
                 }
                 ui.horizontal_wrapped(|ui| {
                     if !changed && self.modeling.boundary_preview_ready {
+                        let comparison = if self.modeling.boundary_show_opening {
+                            "Show cap"
+                        } else {
+                            "Show opening"
+                        };
+                        if ui.button(comparison).clicked() {
+                            commands.push(Command::ModelCompareBoundary);
+                        }
                         if ui.button("Apply boundary fill").clicked() {
                             commands.push(Command::ModelApplyBoundary);
                         }

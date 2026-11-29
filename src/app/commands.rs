@@ -360,6 +360,7 @@ impl App {
             | Command::ModelPreviewBoundary
             | Command::ModelApplyBoundary
             | Command::ModelCancelBoundary
+            | Command::ModelCompareBoundary
             | Command::ModelApply
             | Command::ModelDissolveLoops
             | Command::ModelSelectLoop

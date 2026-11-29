@@ -598,6 +598,7 @@ impl App {
                     .map(str::to_owned)
             })
             .flatten();
+        self.ui.modeling.boundary_show_opening = self.viewport.modeling.boundary_show_opening();
         self.ui.modeling.snap_active = self.viewport.modeling.snap_active();
         self.ui.modeling.snap_ready = self.viewport.modeling.snap_ready();
         self.ui.modeling.snap_hint = self.viewport.modeling.snap_hint();

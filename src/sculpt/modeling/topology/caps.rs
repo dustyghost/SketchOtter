@@ -6,6 +6,7 @@ pub(crate) enum CapStrategy {
     #[default]
     Basic,
     Quads,
+    Grid,
     Adaptive,
 }
 
@@ -15,6 +16,8 @@ pub(crate) struct CapOptions {
     /// Target interior spacing as a percentage of median rim edge length.
     pub spacing: u32,
     pub fairing: u32,
+    pub grid_span: usize,
+    pub grid_offset: usize,
 }
 
 impl Default for CapOptions {
@@ -23,6 +26,8 @@ impl Default for CapOptions {
             strategy: CapStrategy::Basic,
             spacing: 100,
             fairing: 30,
+            grid_span: 0,
+            grid_offset: 0,
         }
     }
 }

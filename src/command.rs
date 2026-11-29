@@ -98,6 +98,7 @@ pub(crate) enum Command {
     ModelPreviewBoundary,
     ModelApplyBoundary,
     ModelCancelBoundary,
+    ModelCompareBoundary,
     ModelRepeat,
     ModelTopology(crate::sculpt::TopologyEdit),
     ModelBoundary,
