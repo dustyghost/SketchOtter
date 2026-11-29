@@ -3,7 +3,7 @@ use super::*;
 use crate::background_job::BackgroundJob;
 use crate::sculpt::paths::{PathMode, SurfacePath};
 use crate::sculpt::{Mesh, ProjectionOptions};
-use crate::ui::{SurfaceMode, SurfaceReport};
+use crate::ui::{SurfaceAdjustment, SurfaceMode, SurfaceReport};
 use std::sync::Arc;
 
 pub(super) struct ProjectionDraft {
@@ -88,6 +88,7 @@ impl App {
             self.viewport.set_join_preview(None);
         }
         self.ui.projection.report = None;
+        self.ui.projection.show_adjustment_original = false;
         self.ui.projection.busy = false;
         self.ui.projection.progress.clear();
         self.ui.projection.error = None;
@@ -259,24 +260,34 @@ impl App {
                 draft.revision,
                 Some(draft.settings),
             )
+        } else if self.ui.projection.mode == SurfaceMode::Relaxation {
+            let operation = self.ui.projection.adjustment;
+            let mesh = (*draft.mesh).clone();
+            if operation == SurfaceAdjustment::Relax {
+                let result =
+                    self.document
+                        .apply_relaxation(mesh, draft.revision, Some(draft.settings));
+                if result.is_ok()
+                    && let Some((revision, _)) = &mut self.projection.reference
+                {
+                    *revision = self.document.display_revision();
+                }
+                result
+            } else {
+                self.document.apply_surface_positions(
+                    mesh,
+                    draft.revision,
+                    Some(draft.settings),
+                    operation.label(),
+                )
+            }
         } else {
-            let apply = match self.ui.projection.mode {
-                SurfaceMode::Relaxation => Document::apply_relaxation,
-                _ => Document::apply_projection,
-            };
-            apply(
-                &mut self.document,
+            self.document.apply_projection(
                 (*draft.mesh).clone(),
                 draft.revision,
                 Some(draft.settings),
             )
         };
-        if result.is_ok()
-            && self.ui.projection.mode == SurfaceMode::Relaxation
-            && let Some((revision, _)) = &mut self.projection.reference
-        {
-            *revision = self.document.display_revision();
-        }
         if result.is_ok() && self.ui.projection.mode == SurfaceMode::Retopology {
             self.ui.projection.source = Some(crate::document::ProjectionSource::Submodel(
                 self.document.active_model_index() + 1,
@@ -296,7 +307,8 @@ impl App {
     pub(super) fn open_relaxation(&mut self) -> Result<(), String> {
         self.open_projection()?;
         self.ui.projection.mode = SurfaceMode::Relaxation;
-        self.ui.status = "Mask protected areas, then preview mesh relaxation".into();
+        self.ui.projection.adjustment = SurfaceAdjustment::Relax;
+        self.ui.status = "Choose a surface adjustment, then preview the active model".into();
         Ok(())
     }
     pub(super) fn open_retopology(&mut self) -> Result<(), String> {
@@ -451,36 +463,74 @@ impl App {
     }
     fn start_relaxation(&mut self) -> Result<(), String> {
         self.document.require_projection_target()?;
+        let operation = self.ui.projection.adjustment;
         let options = self.ui.projection.relaxation_options;
-        options.validate()?;
+        let distance = self.ui.projection.adjustment_distance.unwrap_or(0.02);
+        if !operation.is_offset() {
+            options.validate()?;
+        }
         self.clear_projection_preview();
         self.viewport.cancel(&mut self.document);
         let revision = self.document.display_revision();
-        if self
-            .projection
-            .reference
-            .as_ref()
-            .is_none_or(|(r, _)| *r != revision)
-        {
-            self.projection.reference = Some((revision, Arc::new(self.document.mesh().clone())));
-        }
-        let reference = self.projection.reference.as_ref().unwrap().1.clone();
+        let reference = if operation == SurfaceAdjustment::Relax {
+            if self
+                .projection
+                .reference
+                .as_ref()
+                .is_none_or(|(r, _)| *r != revision)
+            {
+                self.projection.reference =
+                    Some((revision, Arc::new(self.document.mesh().clone())));
+            }
+            self.projection
+                .reference
+                .as_ref()
+                .map(|(_, reference)| reference.clone())
+        } else {
+            None
+        };
         let target = self.document.mesh().clone();
-        let job = BackgroundJob::start("clay-mesh-relaxation", move |cancel| {
-            target
-                .relax_mesh(&reference, options, &cancel)
-                .map(|(mesh, report)| SurfacePreview {
-                    mesh,
-                    report: SurfaceReport::Relaxation(report),
-                    retopology_paths: Vec::new(),
-                    panels: None,
-                })
+        let job = BackgroundJob::start("sketchotter-surface-adjustment", move |cancel| {
+            let (mesh, report) = if let Some(reference) = reference {
+                let (mesh, report) = target.relax_mesh(&reference, options, &cancel)?;
+                (mesh, SurfaceReport::Relaxation(report))
+            } else {
+                let mesh = match operation {
+                    SurfaceAdjustment::Smooth => {
+                        target.smooth_whole_mesh(options.strength, options.iterations, &cancel)?
+                    }
+                    SurfaceAdjustment::Inflate => target.offset_whole_mesh(distance, &cancel)?,
+                    SurfaceAdjustment::Deflate => target.offset_whole_mesh(-distance, &cancel)?,
+                    SurfaceAdjustment::Relax => unreachable!("Relax captures a reference"),
+                };
+                let moved = mesh
+                    .vertices
+                    .iter()
+                    .zip(&target.vertices)
+                    .filter(|(a, b)| a != b)
+                    .count();
+                (mesh, SurfaceReport::Adjustment { moved })
+            };
+            Ok(SurfacePreview {
+                mesh,
+                report,
+                retopology_paths: Vec::new(),
+                panels: None,
+            })
         })?;
         let mut settings = self.document.capture_edit_settings();
         let view = settings
             .view_input
             .get_or_insert_with(|| serde_json::json!({}));
-        view["relaxation"] = serde_json::json!({"strength":options.strength,"iterations":options.iterations,"max_deviation":options.max_deviation});
+        if operation == SurfaceAdjustment::Relax {
+            view["relaxation"] = serde_json::json!({"strength":options.strength,"iterations":options.iterations,"max_deviation":options.max_deviation});
+        } else {
+            view["surface_adjustment"] = if operation.is_offset() {
+                serde_json::json!({"operation":operation.label(),"distance":distance})
+            } else {
+                serde_json::json!({"operation":operation.label(),"strength":options.strength,"iterations":options.iterations})
+            };
+        }
         self.projection.worker = Some(Worker {
             job,
             progress: None,
@@ -489,7 +539,7 @@ impl App {
             settings,
         });
         self.ui.projection.busy = true;
-        self.ui.status = "Computing mesh relaxation…".into();
+        self.ui.status = format!("Computing {} preview…", operation.label());
         Ok(())
     }
 }

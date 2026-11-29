@@ -167,7 +167,7 @@ impl Document {
     ) -> Result<(), String> {
         self.apply_surface_positions(mesh, revision, settings, "Relax mesh")
     }
-    fn apply_surface_positions(
+    pub(crate) fn apply_surface_positions(
         &mut self,
         mesh: Mesh,
         revision: u64,

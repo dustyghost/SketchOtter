@@ -115,11 +115,10 @@ impl Mesh {
             .map(|(a, b)| a != b)
             .collect();
         let active: Vec<_> = self
-            .polygons()
-            .into_iter()
-            .filter(|p| p.vertices.iter().any(|&v| changed[v]))
+            .sculpt_faces()
+            .filter(|p| p.vertices().iter().any(|&v| changed[v]))
             .collect();
-        let safe_polygon = |p: &super::edges::Polygon, vertices: &[Vec3]| {
+        let safe_polygon = |p: &super::sculpt_faces::SculptFace, vertices: &[Vec3]| {
             p.symmetric_triangles().all(|(t, _)| {
                 let old = t.map(|v| before[v]);
                 // Adaptive quads can have three collinear boundary corners.
@@ -128,7 +127,7 @@ impl Mesh {
                 // normal: do not use it to reject an otherwise valid quad.
                 // Keep the original guard for triangle-only faces and every
                 // meaningful triangle of either quad triangulation.
-                (p.vertices.len() == 4
+                (p.vertices().len() == 4
                     && quality(difference(old[1], old[0]), difference(old[2], old[0]))
                         <= 8. * f32::EPSILON as f64)
                     || safe_face(old, t.map(|v| vertices[v]), direction)
@@ -180,7 +179,7 @@ impl Mesh {
                     unsafe_face = true;
                     // A quad is one logical face. Reduce all its corners,
                     // whichever of its two triangulations rejected the move.
-                    for &v in &p.vertices {
+                    for &v in p.vertices() {
                         if !reduce[v] {
                             reduce[v] = true;
                             pending.push(v);

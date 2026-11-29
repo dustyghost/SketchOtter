@@ -4,6 +4,17 @@
 
 Use this reference when changing these systems. Start with the overview for ownership and the shared edit rules.
 
+## Brush logical faces
+
+`sculpt/sculpt_faces.rs` supplies geometry-only logical faces to brush normals,
+Smooth and deformation guards. Validated meshes containing only triangles or
+only quads are read directly, without rebuilding triangle-to-polygon tables for
+every dab. On a validated mesh, two render triangles per quad imply complete
+quad coverage; triangle ordering and render diagonals do not affect this path.
+Mixed triangle/quad meshes retain the general polygon reconstruction. No face
+cache persists across dabs, so topology edits and Undo cannot leave stale indices.
+Both quad triangulations still participate in smoothing and safety checks.
+
 ## Ownership and responsibilities
 
 | Module | Responsibility |

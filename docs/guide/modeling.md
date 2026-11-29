@@ -773,10 +773,16 @@ Choose the method that fits your work:
 | [Adaptive sculpt](sculpting.md#snake-brush-and-adaptive-sculpting) | Detail near the brush | Refines/simplifies locally |
 | Dynamic mesh / voxel remesh | Redistributing geometry or fusing overlapping closed parts | Rebuilds the whole surface |
 
+### Adjust the whole surface
+
+Open **Mesh → Surface adjustments…** to edit the active submodel. Choose **Smooth** to soften bumps and round unmarked corners, or **Inflate** or **Deflate** to offset the surface along its normals. Enter the offset distance in model units. Short edges and face-quality limits can reduce the movement.
+
+Choose **Preview**, then toggle **Show original** to compare from the same view. **Apply** records one Undo step. **Cancel** or **Escape** discards the preview.
+
 ### Relax stretched polygons
 
 1. Mask the parts you want to keep fixed. Leave the area with stretched polygons unmasked; soft masks reduce movement gradually.
-2. Open **Mesh → Relax mesh…** and adjust **Strength** and **Iterations**. The default is 30 iterations.
+2. Open **Mesh → Surface adjustments…**, choose **Relax**, and adjust **Strength** and **Iterations**. The default is 30 iterations.
 3. Set **Surface tolerance** in model units. Start small for fine detail; a larger value allows more redistribution and more surface deviation.
 4. Choose **Preview relaxation**. Compare the wireframe, shaded surface, groove depth and silhouette; orbit and zoom while the preview is open.
 5. Choose **Apply relaxation** for one Undo step, or **Cancel / Escape** to keep the original. Save the project to retain the result.
