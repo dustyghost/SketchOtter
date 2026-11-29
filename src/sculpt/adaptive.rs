@@ -88,6 +88,57 @@ struct CollapseOptions {
     preserve_surface: bool,
 }
 
+const COLLAPSE_FACE_BLOCK: usize = 128;
+
+/// Each block stores an inclusive bound on its vertex indices. Bounds are
+/// gathered during candidate classification and live for this collapse only.
+#[derive(Default)]
+struct CollapseFaceBlocks {
+    bounds: Vec<(usize, usize)>,
+}
+
+impl CollapseFaceBlocks {
+    fn for_each_face(
+        &self,
+        mesh: &Mesh,
+        vertices: &[usize],
+        mut visit: impl FnMut(usize, [usize; 3]),
+    ) {
+        for (block, faces) in mesh.triangles.chunks(COLLAPSE_FACE_BLOCK).enumerate() {
+            if let Some(&(low, high)) = self.bounds.get(block) {
+                let first = vertices.partition_point(|&vertex| vertex < low);
+                if !vertices.get(first).is_some_and(|&vertex| vertex <= high) {
+                    continue;
+                }
+            }
+            for (offset, &face) in faces.iter().enumerate() {
+                visit(block * COLLAPSE_FACE_BLOCK + offset, face);
+            }
+        }
+    }
+}
+
+/// Map original vertex indices to buckets for the candidate endpoints and their halo.
+struct CollapseAdjacency {
+    slots: Vec<usize>,
+    neighbors: Vec<Vec<usize>>,
+    incident: Vec<Vec<usize>>,
+}
+
+impl CollapseAdjacency {
+    fn neighbors(&self, vertex: usize) -> &[usize] {
+        self.neighbors
+            .get(self.slots[vertex])
+            .map_or(&[], Vec::as_slice)
+    }
+
+    fn incident(&self, vertex: usize) -> &[usize] {
+        self.incident
+            .get(self.slots[vertex])
+            .map_or(&[], Vec::as_slice)
+    }
+}
+
 /// Bound topology work per rendered input frame, shared by all interpolated dabs.
 pub(crate) struct Budget {
     pub splits: usize,
@@ -148,6 +199,12 @@ impl Mesh {
             .chain(self.loose_vertices.iter())
         {
             protected[v] = true;
+        }
+        if self.hidden_faces.is_empty()
+            && !unmasked_only
+            && (self.polygroups.is_empty() || self.vertex_groups.iter().all(|group| group.visible))
+        {
+            return protected;
         }
         for (fi, t) in self.triangles.iter().enumerate() {
             if !self.face_visible(fi) || (unmasked_only && t.iter().any(|&v| self.mask[v] > 0.)) {
@@ -434,9 +491,9 @@ impl Mesh {
         let nearby_faces = self.patch_candidates(brush, dabs);
         let mut in_region = vec![false; self.triangles.len()];
         let mut candidates = vec![false; self.vertices.len()];
-        for (fi, &face) in self.triangles.iter().enumerate() {
-            if nearby_faces[fi]
-                && self.face_visible(fi)
+        for fi in nearby_faces {
+            let face = self.triangles[fi];
+            if self.face_visible(fi)
                 && self.topology_face_in_region(fi, face, brush, dabs, stencils)
             {
                 in_region[fi] = true;
@@ -715,9 +772,9 @@ impl Mesh {
         }
         let nearby_faces = self.patch_candidates(brush, dabs);
         let mut edge_faces = HashMap::<(usize, usize), Vec<usize>>::new();
-        for (fi, &face) in self.triangles.iter().enumerate() {
-            if !nearby_faces[fi]
-                || !self.face_visible(fi)
+        for fi in nearby_faces {
+            let face = self.triangles[fi];
+            if !self.face_visible(fi)
                 || !self.topology_face_in_region(fi, face, brush, dabs, stencils)
             {
                 continue;
@@ -1066,8 +1123,9 @@ impl Mesh {
         for _ in 0..2 {
             let mut active = vec![false; self.vertices.len()];
             let nearby_faces = self.patch_candidates(brush, dabs);
-            for (fi, &t) in self.triangles.iter().enumerate() {
-                if nearby_faces[fi] && self.in_patch(fi, t, brush, dabs, stencils) {
+            for fi in nearby_faces {
+                let t = self.triangles[fi];
+                if self.in_patch(fi, t, brush, dabs, stencils) {
                     for i in t {
                         active[i] = true;
                     }
@@ -1250,18 +1308,23 @@ impl Mesh {
         unmasked_only: bool,
         optimize_valence: bool,
     ) -> usize {
+        let nearby_faces = self.patch_candidates(brush, dabs);
+        if nearby_faces.is_empty() {
+            return 0;
+        }
         let protected = self.adaptive_protected_vertices(unmasked_only);
         let mut edges: Vec<((usize, usize), OrientedFaceEdge)> = Vec::new();
         let mut local_vertices = vec![false; self.vertices.len()];
-        let mut valences = optimize_valence.then(|| vec![0; self.vertices.len()]);
-        let nearby_faces = self.patch_candidates(brush, dabs);
-        for (i, &[a, b, c]) in self.triangles.iter().enumerate() {
-            if let Some(valences) = &mut valences {
-                for v in [a, b, c] {
-                    valences[v] += 1;
-                }
+        let valences = optimize_valence.then(|| {
+            let mut valences = vec![0; self.vertices.len()];
+            for &vertex in self.triangles.iter().flatten() {
+                valences[vertex] += 1;
             }
-            if !nearby_faces[i] || !self.in_patch(i, [a, b, c], brush, dabs, stencils) {
+            valences
+        });
+        for i in nearby_faces {
+            let [a, b, c] = self.triangles[i];
+            if !self.in_patch(i, [a, b, c], brush, dabs, stencils) {
                 continue;
             }
             for (a, b, c) in [(a, b, c), (b, c, a), (c, a, b)] {
@@ -1422,8 +1485,9 @@ impl Mesh {
             relief.then(|| relief::Sampling::new(brush, Region { dabs, stencils }, target));
         let mut candidates = BTreeMap::new();
         let nearby_faces = self.patch_candidates(brush, dabs);
-        for (fi, &t) in self.triangles.iter().enumerate() {
-            if !nearby_faces[fi] || !self.in_patch(fi, t, brush, dabs, stencils) {
+        for fi in nearby_faces {
+            let t = self.triangles[fi];
+            if !self.in_patch(fi, t, brush, dabs, stencils) {
                 continue;
             }
             let [a, b, c] = t;
@@ -1593,12 +1657,12 @@ impl Mesh {
             unmasked_only,
             preserve_surface,
         } = options;
-        let protected = self.adaptive_protected_vertices(unmasked_only);
         let mut candidates = BTreeMap::new();
-        let nearby_faces = self.patch_candidates(brush, dabs);
-        for (fi, &t) in self.triangles.iter().enumerate() {
-            let [a, b, c] = t;
-            if nearby_faces[fi] && self.in_patch(fi, t, brush, dabs, stencils) {
+        let mut blocks = CollapseFaceBlocks::default();
+        let nearby_faces = self.patch_candidates_impl(brush, dabs, Some(&mut blocks));
+        for fi in nearby_faces {
+            let t @ [a, b, c] = self.triangles[fi];
+            if self.in_patch(fi, t, brush, dabs, stencils) {
                 for (a, b) in [(a, b), (b, c), (c, a)] {
                     let length = (self.vertices[a] - self.vertices[b]).len();
                     if length < threshold {
@@ -1610,6 +1674,7 @@ impl Mesh {
         if candidates.is_empty() {
             return 0;
         }
+        let protected = self.adaptive_protected_vertices(unmasked_only);
         let mut relevant = vec![false; self.vertices.len()];
         for &(a, b) in candidates.keys() {
             relevant[a] = true;
@@ -1617,15 +1682,20 @@ impl Mesh {
         }
         if preserve_surface {
             let endpoints = relevant.clone();
-            for t in &self.triangles {
-                if t.iter().any(|&i| endpoints[i]) {
-                    for &i in t {
+            let vertices: Vec<_> = endpoints
+                .iter()
+                .enumerate()
+                .filter_map(|(i, &active)| active.then_some(i))
+                .collect();
+            blocks.for_each_face(self, &vertices, |_, face| {
+                if face.iter().any(|&i| endpoints[i]) {
+                    for i in face {
                         relevant[i] = true;
                     }
                 }
-            }
+            });
         }
-        let (neighbors, incident) = self.collapse_adjacency(&relevant);
+        let adjacency = self.collapse_adjacency(&relevant, &blocks);
         let mut candidates: Vec<_> = candidates.into_iter().collect();
         candidates.sort_by(|(a, x), (b, y)| x.total_cmp(y).then(a.cmp(b)));
         let mut blocked = HashSet::new();
@@ -1711,17 +1781,19 @@ impl Mesh {
                     continue;
                 }
             }
-            if incident[a]
+            if adjacency
+                .incident(a)
                 .iter()
-                .chain(&incident[b])
+                .chain(adjacency.incident(b))
                 .any(|&i| !self.face_visible(i))
             {
                 continue;
             }
             if !stencils.is_empty() {
-                let points: Vec<_> = incident[a]
+                let points: Vec<_> = adjacency
+                    .incident(a)
                     .iter()
-                    .chain(&incident[b])
+                    .chain(adjacency.incident(b))
                     .flat_map(|&i| self.triangles[i].map(|v| self.vertices[v]))
                     .collect();
                 if !(Region { dabs, stencils }).permits_reconnection(brush, &points) {
@@ -1729,10 +1801,16 @@ impl Mesh {
                 }
             }
             if !self.polygroups.is_empty() {
-                let a_groups: std::collections::HashSet<_> =
-                    incident[a].iter().map(|&i| self.polygroups[i]).collect();
-                let b_groups: std::collections::HashSet<_> =
-                    incident[b].iter().map(|&i| self.polygroups[i]).collect();
+                let a_groups: std::collections::HashSet<_> = adjacency
+                    .incident(a)
+                    .iter()
+                    .map(|&i| self.polygroups[i])
+                    .collect();
+                let b_groups: std::collections::HashSet<_> = adjacency
+                    .incident(b)
+                    .iter()
+                    .map(|&i| self.polygroups[i])
+                    .collect();
                 if a_groups != b_groups {
                     continue;
                 }
@@ -1744,21 +1822,20 @@ impl Mesh {
             };
             if !self.safe_edge_collapse(
                 [a, b],
-                &neighbors,
-                &incident,
+                &adjacency,
                 threshold,
                 preserve_surface,
                 minimum_quality,
             ) {
                 continue;
             }
-            blocked.extend(neighbors[a].iter().copied());
-            blocked.extend(neighbors[b].iter().copied());
+            blocked.extend(adjacency.neighbors(a).iter().copied());
+            blocked.extend(adjacency.neighbors(b).iter().copied());
             if preserve_surface {
                 // Adjacent changed faces must not pass the fold guard against
                 // each other's old positions and then fold in combination.
-                for &i in neighbors[a].iter().chain(&neighbors[b]) {
-                    blocked.extend(neighbors[i].iter().copied());
+                for &i in adjacency.neighbors(a).iter().chain(adjacency.neighbors(b)) {
+                    blocked.extend(adjacency.neighbors(i).iter().copied());
                 }
             }
             blocked.extend([a, b]);
@@ -1910,16 +1987,16 @@ impl Mesh {
         self.compact_vertex_merges(&merged);
         Some((position, representative))
     }
-    pub(super) fn safe_edge_collapse(
+    fn safe_edge_collapse(
         &self,
         [a, b]: [usize; 2],
-        neighbors: &[Vec<usize>],
-        incident: &[Vec<usize>],
+        adjacency: &CollapseAdjacency,
         threshold: f32,
         preserve_surface: bool,
         minimum_quality: f32,
     ) -> bool {
-        let shared: Vec<_> = incident[a]
+        let shared: Vec<_> = adjacency
+            .incident(a)
             .iter()
             .copied()
             .filter(|&i| self.triangles[i].contains(&b))
@@ -1936,10 +2013,11 @@ impl Mesh {
                     .find(|&v| v != a && v != b)
             })
             .collect();
-        let common: Vec<_> = neighbors[a]
+        let common: Vec<_> = adjacency
+            .neighbors(a)
             .iter()
             .copied()
-            .filter(|n| neighbors[b].binary_search(n).is_ok())
+            .filter(|n| adjacency.neighbors(b).binary_search(n).is_ok())
             .collect();
         if common.len() != 2
             || opposite.len() != 2
@@ -1957,8 +2035,8 @@ impl Mesh {
         }
         let position = (self.vertices[a] + self.vertices[b]) * 0.5;
         let mut local_keys = HashSet::new();
-        let mut affected = incident[a].clone();
-        affected.extend(&incident[b]);
+        let mut affected = adjacency.incident(a).to_vec();
+        affected.extend_from_slice(adjacency.incident(b));
         affected.sort_unstable();
         affected.dedup();
         for index in affected {
@@ -1996,21 +2074,21 @@ impl Mesh {
                 return false;
             }
         }
-        !preserve_surface || self.collapse_preserves_folds(a, b, position, neighbors, incident)
+        !preserve_surface || self.collapse_preserves_folds(a, b, position, adjacency)
     }
     fn collapse_preserves_folds(
         &self,
         a: usize,
         b: usize,
         position: Vec3,
-        neighbors: &[Vec<usize>],
-        incident: &[Vec<usize>],
+        adjacency: &CollapseAdjacency,
     ) -> bool {
-        let mut faces: Vec<_> = neighbors[a]
+        let mut faces: Vec<_> = adjacency
+            .neighbors(a)
             .iter()
-            .chain(&neighbors[b])
+            .chain(adjacency.neighbors(b))
             .chain([&a, &b])
-            .flat_map(|&i| incident[i].iter().copied())
+            .flat_map(|&i| adjacency.incident(i).iter().copied())
             .collect();
         faces.sort_unstable();
         faces.dedup();
@@ -2043,33 +2121,78 @@ impl Mesh {
         }
         true
     }
-    pub(super) fn collapse_adjacency(
+    fn collapse_adjacency(
         &self,
         relevant: &[bool],
-    ) -> (Vec<Vec<usize>>, Vec<Vec<usize>>) {
-        let mut neighbors = vec![Vec::new(); self.vertices.len()];
-        let mut incident = vec![Vec::new(); self.vertices.len()];
-        for (index, &[a, b, c]) in self.triangles.iter().enumerate() {
+        blocks: &CollapseFaceBlocks,
+    ) -> CollapseAdjacency {
+        #[cfg(test)]
+        let scan_start = super::topology_benchmarks::scan_start();
+        let mut vertices = Vec::new();
+        let slots: Vec<_> = relevant
+            .iter()
+            .enumerate()
+            .map(|(i, &relevant)| {
+                if relevant {
+                    let slot = vertices.len();
+                    vertices.push(i);
+                    slot
+                } else {
+                    usize::MAX
+                }
+            })
+            .collect();
+        let mut neighbors = vec![Vec::new(); vertices.len()];
+        let mut incident = vec![Vec::new(); vertices.len()];
+        #[cfg(test)]
+        let mut visited = 0;
+        blocks.for_each_face(self, &vertices, |index, [a, b, c]| {
+            #[cfg(test)]
+            {
+                visited += 1;
+            }
             for (i, j, k) in [(a, b, c), (b, c, a), (c, a, b)] {
-                if relevant[i] {
-                    neighbors[i].extend([j, k]);
-                    incident[i].push(index);
+                let slot = slots[i];
+                if slot != usize::MAX {
+                    neighbors[slot].extend([j, k]);
+                    incident[slot].push(index);
                 }
             }
+        });
+        for ns in &mut neighbors {
+            ns.sort_unstable();
+            ns.dedup();
         }
-        for (i, ns) in neighbors.iter_mut().enumerate() {
-            if relevant[i] {
-                ns.sort_unstable();
-                ns.dedup();
-            }
+        #[cfg(test)]
+        if let Some(start) = scan_start {
+            super::topology_benchmarks::record_adjacency_scan(
+                start,
+                relevant.len() + vertices.len(),
+                visited,
+            );
         }
-        (neighbors, incident)
+        CollapseAdjacency {
+            slots,
+            neighbors,
+            incident,
+        }
     }
     /// Classify each shared vertex once before scanning faces. An outcode's
     /// common bit means all three corners lie beyond the same brush-box plane.
     /// This only rejects distant faces; the exact footprint/normal/visibility
     /// checks still decide membership. Rebuild after every topology/position edit.
-    fn patch_candidates(&self, brush: &Brush, dabs: &[Dab]) -> Vec<bool> {
+    fn patch_candidates(&self, brush: &Brush, dabs: &[Dab]) -> Vec<usize> {
+        self.patch_candidates_impl(brush, dabs, None)
+    }
+
+    fn patch_candidates_impl(
+        &self,
+        brush: &Brush,
+        dabs: &[Dab],
+        mut blocks: Option<&mut CollapseFaceBlocks>,
+    ) -> Vec<usize> {
+        #[cfg(test)]
+        let scan_start = super::topology_benchmarks::scan_start();
         let reach = if matches!(
             brush.effective_stroke_mode(),
             super::StrokeMode::DragRect | super::StrokeMode::DragDot
@@ -2082,10 +2205,18 @@ impl Mesh {
             .vertices
             .iter()
             .fold(0_f32, |m, p| m.max(p.0.abs()).max(p.1.abs()).max(p.2.abs()));
-        let mut nearby = vec![false; self.triangles.len()];
+        let mut nearby = Vec::new();
+        let mut union = (dabs.len() > 1).then(|| vec![false; self.triangles.len()]);
+        let mut codes = Vec::new();
+        #[cfg(test)]
+        let (mut active_dabs, mut scanned_dabs) = (0, 0);
         for dab in dabs {
             if brush.pressure && dab.pressure <= 0. {
                 continue;
+            }
+            #[cfg(test)]
+            {
+                active_dabs += 1;
             }
             let magnitude = magnitude
                 .max(dab.center.0.abs())
@@ -2094,21 +2225,72 @@ impl Mesh {
             let radius = dab.radius * reach + 16. * f32::EPSILON * (magnitude + dab.radius + 1.);
             let low = dab.center - Vec3(radius, radius, radius);
             let high = dab.center + Vec3(radius, radius, radius);
-            let codes: Vec<u8> = self
-                .vertices
+            codes.clear();
+            codes.extend(self.vertices.iter().map(|p| {
+                u8::from(p.0 < low.0)
+                    | (u8::from(p.0 > high.0) << 1)
+                    | (u8::from(p.1 < low.1) << 2)
+                    | (u8::from(p.1 > high.1) << 3)
+                    | (u8::from(p.2 < low.2) << 4)
+                    | (u8::from(p.2 > high.2) << 5)
+            }));
+            // If one brush-box plane excludes every vertex it excludes every triangle.
+            if codes
                 .iter()
-                .map(|p| {
-                    u8::from(p.0 < low.0)
-                        | (u8::from(p.0 > high.0) << 1)
-                        | (u8::from(p.1 < low.1) << 2)
-                        | (u8::from(p.1 > high.1) << 3)
-                        | (u8::from(p.2 < low.2) << 4)
-                        | (u8::from(p.2 > high.2) << 5)
+                .try_fold(0x3f, |common, code| {
+                    let common = common & code;
+                    (common != 0).then_some(common)
                 })
-                .collect();
-            for (near, &[a, b, c]) in nearby.iter_mut().zip(&self.triangles) {
-                *near |= codes[a] & codes[b] & codes[c] == 0;
+                .is_some()
+            {
+                continue;
             }
+            #[cfg(test)]
+            {
+                scanned_dabs += 1;
+            }
+            let mut add = |i| {
+                if let Some(union) = &mut union {
+                    union[i] = true;
+                } else {
+                    nearby.push(i);
+                }
+            };
+            if let Some(blocks) = blocks.take() {
+                for (block, faces) in self.triangles.chunks(COLLAPSE_FACE_BLOCK).enumerate() {
+                    let (mut low, mut high) = (usize::MAX, 0);
+                    for (offset, &[a, b, c]) in faces.iter().enumerate() {
+                        low = low.min(a).min(b).min(c);
+                        high = high.max(a).max(b).max(c);
+                        if codes[a] & codes[b] & codes[c] == 0 {
+                            add(block * COLLAPSE_FACE_BLOCK + offset);
+                        }
+                    }
+                    blocks.bounds.push((low, high));
+                }
+            } else {
+                for (i, &[a, b, c]) in self.triangles.iter().enumerate() {
+                    if codes[a] & codes[b] & codes[c] == 0 {
+                        add(i);
+                    }
+                }
+            }
+        }
+        if let Some(union) = union {
+            nearby.extend(
+                union
+                    .into_iter()
+                    .enumerate()
+                    .filter_map(|(i, near)| near.then_some(i)),
+            );
+        }
+        #[cfg(test)]
+        if let Some(start) = scan_start {
+            super::topology_benchmarks::record_candidate_scan(
+                start,
+                self.vertices.len() * (1 + active_dabs),
+                self.triangles.len() * scanned_dabs,
+            );
         }
         nearby
     }
@@ -2444,7 +2626,7 @@ mod tests {
                                     let precise = mesh
                                         .in_patch_impl::<false>(face, t, &brush, &dabs, projected);
                                     assert_eq!(
-                                        candidates[face]
+                                        candidates.binary_search(&face).is_ok()
                                             && mesh.in_patch(face, t, &brush, &dabs, projected),
                                         precise
                                     );
@@ -2493,7 +2675,7 @@ mod tests {
                             ..dab()
                         };
                         assert_eq!(
-                            mesh.patch_candidates(&brush, &[d])[0]
+                            !mesh.patch_candidates(&brush, &[d]).is_empty()
                                 && mesh.in_patch(0, [0, 1, 2], &brush, &[d], &[]),
                             mesh.in_patch_impl::<false>(0, [0, 1, 2], &brush, &[d], &[])
                         );
@@ -2674,18 +2856,22 @@ mod tests {
             ns.dedup();
         }
         let relevant: Vec<_> = mesh.vertices.iter().map(|p| p.2 > 0.7).collect();
-        let (local_neighbors, local_incident) = mesh.collapse_adjacency(&relevant);
+        let brush = Brush::new(Kind::Standard);
+        let mut blocks = CollapseFaceBlocks::default();
+        mesh.patch_candidates_impl(&brush, &[dab()], Some(&mut blocks));
+        assert!(blocks.bounds.len() > 1);
+        let local = mesh.collapse_adjacency(&relevant, &blocks);
         for i in 0..relevant.len() {
             if relevant[i] {
-                assert_eq!(local_neighbors[i], neighbors[i]);
-                assert_eq!(local_incident[i], incident[i]);
+                assert_eq!(local.neighbors(i), neighbors[i].as_slice());
+                assert_eq!(local.incident(i), incident[i].as_slice());
             } else {
-                assert!(local_neighbors[i].is_empty());
-                assert!(local_incident[i].is_empty());
+                assert!(local.neighbors(i).is_empty());
+                assert!(local.incident(i).is_empty());
             }
         }
         assert!(
-            local_neighbors.iter().flatten().any(|&i| !relevant[i]),
+            local.neighbors.iter().flatten().any(|&i| !relevant[i]),
             "candidate neighborhoods must include off-patch neighbors"
         );
     }
@@ -3352,6 +3538,18 @@ mod tests {
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod group_tests {
     use super::*;
+    #[test]
+    fn adaptive_protection_respects_hidden_groups_without_hidden_faces() {
+        let mut mesh = Mesh::starting_sphere();
+        mesh.vertex_groups[0].visible = false;
+        assert!(mesh.hidden_faces.is_empty());
+        assert!(
+            mesh.adaptive_protected_vertices(false)
+                .into_iter()
+                .all(|v| v)
+        );
+    }
+
     #[test]
     fn adaptive_topology_keeps_face_visibility_and_hidden_positions() {
         let mut m = crate::sculpt::Mesh::starting_sphere();

@@ -2,13 +2,13 @@
 
 [Documentation home](../README.md#documentation)
 
-Updated 20 October 2026.
+Updated 28 November 2026.
 
 **Shipped:** all seven priorities, edge loops and creases, and the modeling workflows below.
 
 **Next feedback:** try perspective navigation and modeling with a mouse or tablet. Their automated and rendered checks have passed; hands-on feedback will guide interaction refinements. Stroke stabilisation passed its tablet check on 14 October 2026.
 
-This page records delivery scope and acceptance checks. For everyday controls, start with the [user guides](../README.md#documentation). [Longer-term candidates](#longer-term-candidates) are possibilities, not commitments.
+This page records delivery scope and acceptance checks. For everyday controls, start with the [user guides](../README.md#documentation). See [later workflows](#workflows-added-after-the-initial-milestones) for features added after the initial milestones.
 
 ## Current foundation
 
@@ -233,7 +233,7 @@ Community reports informed these choices. They describe individual experiences, 
 - Unexpected dynamic brush sizing motivates settings independent of sculpt brushes and retained user choices.
 - Hidden state affecting operations motivates visible protection state and actionable rejection messages.
 
-Curve/mesh instancing authoring, arbitrary Boolean fusion and full component modeling feature parity are outside these milestones. See [Modeling](guide/modeling.md#pen-modeling) for shipped behavior and limits.
+See [Modeling](guide/modeling.md#pen-modeling) for the component tools and their limits.
 
 ## Detail projection after remeshing (#6)
 
@@ -241,17 +241,21 @@ The Mesh panel can preserve a hidden reference copy and preview detail transfer 
 
 Projection transfers detail along locally averaged surface directions, with nearest-hit, distance and fold safeguards. Fine detail needs enough target vertices. It preserves topology and does not provide sculpt layers or global intersection repair. Automated and rendered validation accompanies the implementation; physical tablet review remains a hands-on check.
 
+## Workflows added after the initial milestones
+
+- [Texture painting and UV editing](guide/textures.md) supports UV unwrapping, island editing, image painting, and exchange with external paint apps.
+- [Editable Boolean stacks](guide/modeling.md#cut-and-combine-solids-with-a-boolean-stack) combine, subtract, and intersect submodels with voxel or surface-preserving results.
+- [Experimental guided quad retopology](guide/modeling.md#guide-a-retopology-preview) previews a new quad layout for a closed manifold mesh.
+- [Reusable models and object brushes](guide/instances.md) covers live arrays, path assemblies, and captured objects you can place with a brush.
+
 ## Longer term candidates
 
-These are separate possibilities, outside the seven priorities above. Each needs its own scope before implementation.
+These possibilities need their own scope before implementation.
 
 | Candidate | Intended use |
 | --- | --- |
 | Sculpt layers and morph targets | Adjust or remove a set of sculpted changes without undoing later work |
-| Advanced material channels | Vertex colour, roughness and metallic painting are implemented; textures, opacity, emission and layered materials remain future work |
-| Quad retopology | Rebuild cleaner topology, using detail projection to recover the reference surface |
-| Boolean operations | Combine or subtract submodels for construction and hard-surface work |
-| Texture painting and UV workflows | Prepare textured assets for other applications |
+| Advanced material channels | Add opacity, emission, and layered materials |
 
 ## Delivery checks
 
