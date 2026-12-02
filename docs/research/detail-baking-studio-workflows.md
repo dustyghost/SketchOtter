@@ -116,3 +116,18 @@ curved seam and hard-edge independent renderer acceptance, antialiasing, and
 saved bake settings remain before artist acceptance. Displacement is still
 slice 3. The output is a separate candidate, so there is no scene texture
 assignment or Undo transaction to commit in this increment.
+
+## 3D normal comparison slice — 2 December 2026
+
+The candidate now includes immutable GPU review snapshots and an optional
+three-view comparison of detailed source, unmodified target and baked target.
+The views share an orthographic camera, bounds, light and neutral material.
+The fragment shader decodes the exported 16-bit image using interpolated,
+unnormalized MikkTSpace T/B/N and the declared Y orientation. It samples padding
+for lighting while retaining the raw coverage mask for diagnostics. Geometry
+and silhouette are never displaced by this normal preview.
+
+This delivers the in-app 3D normal comparison portion of slice 2. Controlled
+curved/seamed capture and pixel regressions supplement the existing planar
+Blender check; they do not replace independent curved-asset or artist acceptance.
+Smoothed source normals, antialiasing, retained settings and displacement remain.

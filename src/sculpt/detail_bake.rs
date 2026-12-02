@@ -47,6 +47,21 @@ pub enum SampleStatus {
     InvalidDirection,
 }
 
+impl SampleStatus {
+    /// Stable lossless code shared by exported masks and GPU diagnostics.
+    pub fn code(self) -> u8 {
+        match self {
+            Self::Uncovered => 0,
+            Self::Valid => 255,
+            Self::Missed => 32,
+            Self::Opposed => 64,
+            Self::Ambiguous => 96,
+            Self::OverlappingUv => 128,
+            Self::InvalidDirection => 160,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct DetailSample {
     pub status: SampleStatus,

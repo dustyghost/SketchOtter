@@ -40,6 +40,35 @@ needed. Distance zero on one side is allowed; both distances cannot be zero.
   **Light angle** to inspect changes. These are UV-space lighting diagnostics;
   they do not establish correct 3D seams, silhouette, or renderer compatibility.
 
+### Compare the actual surfaces in 3D
+
+Choose **Compare in 3D…** after baking. The separate window shows the detailed
+source, unmodified target, and target with the decoded normal image under the
+same orthographic camera, light and neutral material. All three use the same
+position, scale and framing; models are not individually fitted or moved.
+
+Drag to orbit all views together, right/middle drag to pan, and use the wheel to
+zoom. **Comparison light** moves the shared light. **Reset comparison view**
+restores the review camera without changing the project's camera. The source
+uses the geometric face normals captured by this baker. The baked target uses
+its original positions and split normals, per-corner MikkTSpace tangents, and
+bilinear sampling of the actual 16-bit image. Its silhouette must remain the
+same as the unmodified target: normal maps cannot restore geometric relief.
+
+Failed projection samples remain coloured on the baked surface. Padded RGB can
+support lighting at island borders, but **Show coverage on target** still shows
+those texels as uncovered. Padding never becomes a valid hit. Hidden faces are
+excluded, and unmapped target faces remain diagnostic rather than silently
+receiving a normal. Inspect seams while orbiting and moving the light; the
+UV-space views remain available in the original bake window.
+
+Closing the comparison keeps the candidate for export. Discarding the bake,
+closing the bake window, or changing its scene/options closes the comparison
+and releases its snapshots. 3D comparison supports sources up to 1,000,000
+triangles; larger sources can still produce an export candidate, with the
+3D-review limit reported explicitly. Offscreen review buffers are capped at
+3072×1536 pixels.
+
 Changing geometry, the active target, source selection or bake settings discards
 the candidate. **Cancel operation**, Escape, the window close button, or
 **Discard and close** preserves the original project. Read-only baking and
@@ -77,10 +106,10 @@ once at each pixel centre, with no antialiasing or custom cage. Source normals
 are geometric face normals, not smoothed source normals. MikkTSpace generation
 has no cancellation callback and completes its bounded stage before cancellation
 is observed. Image compression and file flushing also complete their current
-stage before cancellation. Independent acceptance with seamed, curved organic
-assets and hard-surface props is still required. The current planar Blender
+stage before cancellation. Artist acceptance and independent-renderer checks with seamed, curved organic
+assets and hard-surface props are still required. The current planar Blender
 check, when run, only validates an analytic orientation/handedness fixture.
 
 Displacement/bump output, float EXR, subdivision-limit reference evaluation,
-3D reconstructed preview, problem picking, custom cages and saved bake settings
+problem picking, custom cages and saved bake settings
 are not delivered by this slice. Issue #13 remains In progress.

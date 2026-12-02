@@ -63,6 +63,8 @@ pub struct NormalMap {
     pub status: Vec<SampleStatus>,
     pub report: DetailBakeReport,
     pub padded: usize,
+    /// Padding support is separate from the raw hit validity.
+    pub(crate) padding_mask: Vec<bool>,
     /// Maximum world-normal vector error after 16-bit encode/decode.
     pub max_normal_error: f32,
     /// Target and reconstructed model-space normals for UV lighting inspection.
@@ -221,7 +223,7 @@ impl Mesh {
                 review[i] = [Vec3::default(); 2];
             }
         }
-        let padded = pad(
+        let (padded, padding_mask) = pad(
             &mut pixels,
             &status,
             options.capture.size as usize,
@@ -236,6 +238,7 @@ impl Mesh {
             status,
             report,
             padded,
+            padding_mask,
             max_normal_error: max_error,
             review,
         })
@@ -248,7 +251,7 @@ fn pad(
     size: usize,
     steps: u32,
     cancel: &impl Fn() -> bool,
-) -> Result<usize, String> {
+) -> Result<(usize, Vec<bool>), String> {
     let mut filled: Vec<bool> = status.iter().map(|s| *s == SampleStatus::Valid).collect();
     let mut frontier: Vec<usize> = filled
         .iter()
@@ -290,7 +293,12 @@ fn pad(
     if cancel() {
         return Err("Normal bake cancelled".into());
     }
-    Ok(padded)
+    for (i, value) in filled.iter_mut().enumerate() {
+        if status[i] == SampleStatus::Valid {
+            *value = false;
+        }
+    }
+    Ok((padded, filled))
 }
 
 #[cfg(all(test, not(feature = "focused-retopology")))]

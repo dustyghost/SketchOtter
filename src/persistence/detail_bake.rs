@@ -1,10 +1,7 @@
 //! A new directory per candidate; completion metadata is written last.
 use crate::sculpt::{
     Mesh,
-    detail_bake::{
-        SampleStatus,
-        normals::{NormalMap, Tangents},
-    },
+    detail_bake::normals::{NormalMap, Tangents},
 };
 use image::ImageEncoder;
 use std::{
@@ -49,7 +46,7 @@ pub fn export_normal_candidate(
         if cancel() {
             return Err("Normal export cancelled".into());
         }
-        let validity: Vec<u8> = map.status.iter().map(|s| status_code(*s)).collect();
+        let validity: Vec<u8> = map.status.iter().map(|s| s.code()).collect();
         let file =
             fs::File::create_new(directory.join("validity.png")).map_err(|e| e.to_string())?;
         image::codecs::png::PngEncoder::new(&file)
@@ -120,15 +117,4 @@ pub fn export_normal_candidate(
         let _ = fs::remove_dir(directory);
     }
     result
-}
-pub(crate) fn status_code(status: SampleStatus) -> u8 {
-    match status {
-        SampleStatus::Uncovered => 0,
-        SampleStatus::Valid => 255,
-        SampleStatus::Missed => 32,
-        SampleStatus::Opposed => 64,
-        SampleStatus::Ambiguous => 96,
-        SampleStatus::OverlappingUv => 128,
-        SampleStatus::InvalidDirection => 160,
-    }
 }

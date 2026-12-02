@@ -73,6 +73,13 @@ fn normal_bake_padding_preserves_failures_and_cancellation() {
         .unwrap();
     assert_eq!(map.report.valid, 64);
     assert!(map.padded > 0);
+    assert_eq!(map.padding_mask.iter().filter(|&&v| v).count(), map.padded);
+    assert!(
+        map.padding_mask
+            .iter()
+            .zip(&map.status)
+            .all(|(&padding, status)| !padding || *status == SampleStatus::Uncovered)
+    );
     for (p, s) in map.pixels.iter().zip(&map.status) {
         assert_eq!(p[3] == 65535, *s == SampleStatus::Valid);
     }

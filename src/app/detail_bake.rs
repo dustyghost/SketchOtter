@@ -17,9 +17,13 @@ struct Key {
     source: ProjectionSource,
     options: NormalBakeOptions,
 }
+struct Candidate {
+    map: Arc<NormalMap>,
+    review: Result<Arc<crate::viewport::bake_review::Scene>, String>,
+}
 #[derive(Default)]
 pub(super) struct State {
-    worker: Option<BackgroundJob<NormalMap>>,
+    worker: Option<BackgroundJob<Candidate>>,
     export: Option<BackgroundJob<()>>,
     key: Option<Key>,
     progress: Arc<AtomicU32>,
@@ -73,9 +77,19 @@ impl App {
                 let progress = Arc::new(AtomicU32::new(0));
                 let worker_progress = progress.clone();
                 let worker = BackgroundJob::start("sketchotter-normal-bake", move |cancel| {
-                    target.bake_normal_map(&source, key.options, &cancel, &|p| {
-                        worker_progress.store((p * 1000.) as u32, Ordering::Relaxed)
-                    })
+                    let map =
+                        Arc::new(target.bake_normal_map(&source, key.options, &cancel, &|p| {
+                            worker_progress.store((p * 850.) as u32, Ordering::Relaxed)
+                        })?);
+                    let review = crate::viewport::bake_review::Scene::new(
+                        &target,
+                        &source,
+                        map.clone(),
+                        &cancel,
+                    )
+                    .map(Arc::new);
+                    worker_progress.store(1000, Ordering::Relaxed);
+                    Ok(Candidate { map, review })
                 })?;
                 self.ui.detail_bake.clear_candidate();
                 self.ui.detail_bake.busy = true;
@@ -137,10 +151,16 @@ impl App {
             self.detail_bake.worker = None;
             self.ui.detail_bake.busy = false;
             match result {
-                Ok(map) if self.detail_bake.key.is_some() && self.ui.detail_bake.open => {
-                    self.ui.detail_bake.candidate = Some(Arc::new(map));
-                    self.ui.detail_bake.notice =
-                        "Candidate ready. Inspect coverage before export.".into();
+                Ok(candidate) if self.detail_bake.key.is_some() && self.ui.detail_bake.open => {
+                    self.ui.detail_bake.candidate = Some(candidate.map);
+                    self.ui.detail_bake.notice = match candidate.review {
+                        Ok(scene) => {
+                            self.ui.detail_bake.review = Some(scene);
+                            "Candidate ready. Compare in 3D and inspect coverage before export."
+                                .into()
+                        }
+                        Err(error) => format!("Candidate ready for export. {error}"),
+                    };
                 }
                 Ok(_) => {}
                 Err(error) => self.ui.detail_bake.notice = error,
@@ -198,12 +218,15 @@ mod tests {
             "{}",
             app.ui.detail_bake.notice
         );
+        assert!(app.ui.detail_bake.review.is_some());
+        app.ui.detail_bake.comparison_open = true;
         assert!(app.document.project() == before);
         assert_eq!(app.document.history_counts(), history);
         assert_eq!(app.document.is_dirty(), dirty);
         app.ui.detail_bake.options.padding += 1;
         app.poll_detail_bake(&egui::Context::default());
         assert!(app.ui.detail_bake.candidate.is_none());
+        assert!(app.ui.detail_bake.review.is_none() && !app.ui.detail_bake.comparison_open);
         app.detail_bake_command(BakeCommand::Preview).unwrap();
         let mut geometry = app.document.geometry_snapshot();
         geometry.mesh.vertices[0].2 += 0.01;

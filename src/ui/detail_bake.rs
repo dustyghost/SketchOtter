@@ -28,6 +28,10 @@ pub(crate) struct Controls {
     pub exporting: bool,
     pub progress: f32,
     pub candidate: Option<Arc<NormalMap>>,
+    pub review: Option<Arc<crate::viewport::bake_review::Scene>>,
+    pub canvas: crate::viewport::bake_review::Canvas,
+    pub comparison_open: bool,
+    camera: crate::viewport::bake_review::Camera,
     pub notice: String,
     pub export_directory: String,
     view: usize,
@@ -38,6 +42,9 @@ impl Controls {
     pub fn clear_candidate(&mut self) {
         self.candidate = None;
         self.image = None;
+        self.review = None;
+        self.comparison_open = false;
+        self.canvas.clear();
     }
     fn image(&mut self, ctx: &egui::Context) {
         let Some(map) = &self.candidate else {
@@ -136,6 +143,7 @@ impl UiState {
                         ui.label(format!("Valid {} · missed {} · opposed {} · ambiguous {} · UV overlap {} · invalid direction {} · uncovered {}", r.valid, r.missed, r.opposed, r.ambiguous, r.overlapping_uv, r.invalid_direction, r.uncovered));
                         ui.weak(format!("{} padded pixels · max encoded normal vector error {:.6}", map.padded, map.max_normal_error));
                         ui.label("Coverage: green valid · red missed · orange opposed · magenta ambiguous · yellow UV overlap · cyan invalid direction · dark uncovered.");
+                        if ui.add_enabled(state.review.is_some(), egui::Button::new("Compare in 3D…")).clicked() { state.comparison_open = true; }
                         ui.separator();
                         ui.label("Export to a new directory (existing directories are preserved)");
                         ui.text_edit_singleline(&mut state.export_directory);
@@ -161,6 +169,22 @@ impl UiState {
         if !open || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             state.open = false;
             commands.push(Command::DetailBake(BakeCommand::Cancel));
+        }
+        if state.comparison_open
+            && let Some(scene) = &state.review
+        {
+            egui::Window::new("Detail bake — 3D comparison")
+                .open(&mut state.comparison_open).default_width(1080.).default_height(580.)
+                .show(ctx, |ui| {
+                    ui.label("Same camera and light in all views. Drag to orbit · right/middle drag to pan · wheel to zoom.");
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("Reset comparison view").clicked() { state.camera = Default::default(); }
+                        ui.add(egui::Slider::new(&mut state.camera.light, 0. ..=std::f32::consts::TAU).text("Comparison light"));
+                        ui.checkbox(&mut state.camera.coverage, "Show coverage on target");
+                    });
+                    ui.weak("Neutral review material. Normal mapping changes shading, never the target silhouette. Failed samples remain coloured; coverage retains the raw hit mask.");
+                    state.canvas.show(ui, scene.clone(), &mut state.camera);
+                });
         }
         commands
     }
@@ -253,11 +277,21 @@ mod tests {
                 .unwrap();
             }
         }
-        state.detail_bake.candidate = Some(Arc::new(map));
+        let map = Arc::new(map);
+        state.detail_bake.review = Some(Arc::new(
+            crate::viewport::bake_review::Scene::new(&target, &source, map.clone(), &|| false)
+                .unwrap(),
+        ));
+        state.detail_bake.candidate = Some(map);
         state.detail_bake.notice =
             "Analytic slope candidate — inspect coverage and lighting".into();
         let ctx = egui::Context::default();
         let mut capture = crate::viewport::UiCapture::new([1100, 1000]);
+        state
+            .detail_bake
+            .canvas
+            .initialize(capture.state.target_format);
+        ctx.style_mut(|style| style.animation_time = 0.);
         let commands = std::cell::RefCell::new(Vec::new());
         let frame = |state: &mut UiState, events: Vec<egui::Event>| {
             commands.borrow_mut().clear();
@@ -350,5 +384,72 @@ mod tests {
                 .any(|command| matches!(command, Command::DetailBake(BakeCommand::Export))),
             "export control is clickable"
         );
+        let out = frame(&mut state, vec![]);
+        let point = out
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t)
+                    if t.galley.text() == "Compare in 3D…"
+                        && s.clip_rect.contains(t.pos + t.galley.size() * 0.5) =>
+                {
+                    Some(t.pos + t.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .expect("3D comparison button visible");
+        capture.render(&ctx, out);
+        for pressed in [true, false] {
+            let out = frame(
+                &mut state,
+                vec![
+                    egui::Event::PointerMoved(point),
+                    egui::Event::PointerButton {
+                        pos: point,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: Default::default(),
+                    },
+                ],
+            );
+            capture.render(&ctx, out);
+        }
+        assert!(state.detail_bake.comparison_open);
+        for _ in 0..3 {
+            let out = frame(&mut state, vec![]);
+            capture.render(&ctx, out);
+        }
+        let out = frame(&mut state, vec![]);
+        let pixels = capture.render(&ctx, out);
+        capture.save(directory.join("three-dimensional-comparison.png"), &pixels);
+        let canvas = egui::Pos2::new(500., 450.);
+        let before = state.detail_bake.camera.yaw;
+        for events in [
+            vec![
+                egui::Event::PointerMoved(canvas),
+                egui::Event::PointerButton {
+                    pos: canvas,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: Default::default(),
+                },
+            ],
+            vec![egui::Event::PointerMoved(canvas + egui::vec2(40., 20.))],
+            vec![egui::Event::PointerButton {
+                pos: canvas + egui::vec2(40., 20.),
+                button: egui::PointerButton::Primary,
+                pressed: false,
+                modifiers: Default::default(),
+            }],
+        ] {
+            let out = frame(&mut state, events);
+            capture.render(&ctx, out);
+        }
+        assert_ne!(
+            state.detail_bake.camera.yaw, before,
+            "comparison orbits from pointer input"
+        );
+        state.detail_bake.clear_candidate();
+        assert!(!state.detail_bake.comparison_open && state.detail_bake.review.is_none());
     }
 }

@@ -190,6 +190,7 @@ impl App {
     pub fn with_wgpu(state: &eframe::egui_wgpu::RenderState) -> Result<Self, String> {
         let mut app = Self::new();
         app.viewport.initialize_renderer(state)?;
+        app.ui.detail_bake.canvas.initialize(state.target_format);
         let info = state.adapter.get_info();
         if app.frame_trace.is_some() {
             eprintln!(
