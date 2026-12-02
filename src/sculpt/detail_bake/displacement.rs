@@ -197,7 +197,7 @@ impl Reconstruction {
                 }
             }
         }
-        for triangle in out.vertices.chunks_exact_mut(3) {
+        for triangle in out.vertices.as_chunks_mut::<3>().0 {
             let base = (triangle[1].position - triangle[0].position)
                 .cross(triangle[2].position - triangle[0].position);
             let q: [Vec3; 3] = std::array::from_fn(|k| {

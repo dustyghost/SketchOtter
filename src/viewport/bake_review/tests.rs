@@ -234,7 +234,9 @@ fn normal_bake_comparison_pixels() {
         },
     );
     let cyan = wire
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|p| p[0] < 100 && p[1] > 150 && p[2] > 200)
         .count();
     assert!(
@@ -253,7 +255,9 @@ fn normal_bake_comparison_pixels() {
         },
     );
     let magenta = marker
-        .chunks_exact(4)
+        .as_chunks::<4>()
+        .0
+        .iter()
         .filter(|p| p[0] > 200 && p[1] < 110 && p[2] > 120)
         .count();
     assert!(

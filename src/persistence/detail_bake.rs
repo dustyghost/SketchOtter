@@ -158,6 +158,7 @@ pub fn export_candidate(
         file.write_all(&serde_json::to_vec_pretty(&metadata).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
         file.sync_all().map_err(|e| e.to_string())?;
+        #[cfg(unix)]
         fs::File::open(directory)
             .and_then(|f| f.sync_all())
             .map_err(|e| e.to_string())?;
@@ -276,7 +277,7 @@ fn write_reference(
             )
             .map_err(|e| e.to_string())?;
         }
-        for (i, triangle) in reference.vertices.chunks_exact(3).enumerate() {
+        for (i, triangle) in reference.vertices.as_chunks::<3>().0.iter().enumerate() {
             let a = i * 3 + 1;
             let b = a + 1;
             let c = a + 2;
@@ -295,6 +296,6 @@ fn write_reference(
         obj.get_ref().sync_all().map_err(|e| e.to_string())?;
     }
     Ok(
-        serde_json::json!({"file":"reference.obj","reconstructed_preview":"displaced-preview.obj","evaluation":"linear barycentric interpolation of current target triangles; no Catmull-Clark subdivision", "direction":"normalized barycentric interpolation of welded angle-weighted target vertex normals", "refinement_per_edge":reference.refinement,"requested_refinement":settings.refinement,"triangles":reference.vertices.len()/3,"invalid_triangles_kept_original":reference.vertices.chunks_exact(3).filter(|t|t.iter().any(|v|!v.valid)).count(),"receiving_settings":"Use explicit reference normals for displacement direction; do not subdivide or recalculate the reference normals before displacement. Recalculate shading normals after displacement."}),
+        serde_json::json!({"file":"reference.obj","reconstructed_preview":"displaced-preview.obj","evaluation":"linear barycentric interpolation of current target triangles; no Catmull-Clark subdivision", "direction":"normalized barycentric interpolation of welded angle-weighted target vertex normals", "refinement_per_edge":reference.refinement,"requested_refinement":settings.refinement,"triangles":reference.vertices.len()/3,"invalid_triangles_kept_original":reference.vertices.as_chunks::<3>().0.iter().filter(|t|t.iter().any(|v|!v.valid)).count(),"receiving_settings":"Use explicit reference normals for displacement direction; do not subdivide or recalculate the reference normals before displacement. Recalculate shading normals after displacement."}),
     )
 }

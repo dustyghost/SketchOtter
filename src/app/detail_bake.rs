@@ -94,16 +94,16 @@ impl App {
                 self.ui.detail_bake.options.validate()?;
                 self.ui.detail_bake.displacement.validate()?;
                 let key = self.normal_bake_key().ok_or("Choose a detailed source")?;
-                if let ProjectionSource::Submodel(i) = key.source {
-                    if let Some(source) = self.document.model(i) {
-                        key.options
-                            .require_budget(self.document.mesh(), source.mesh)?;
-                    }
+                if let ProjectionSource::Submodel(i) = key.source
+                    && let Some(source) = self.document.model(i)
+                {
+                    key.options
+                        .require_budget(self.document.mesh(), source.mesh)?;
                 }
-                if let ProjectionSource::Level(level) = key.source {
-                    if let Some(source) = self.document.mesh_settings().stored_level(level) {
-                        key.options.require_budget(self.document.mesh(), source)?;
-                    }
+                if let ProjectionSource::Level(level) = key.source
+                    && let Some(source) = self.document.mesh_settings().stored_level(level)
+                {
+                    key.options.require_budget(self.document.mesh(), source)?;
                 }
                 let source = self.document.projection_source(key.source)?;
                 let cage = key

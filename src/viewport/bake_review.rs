@@ -45,7 +45,7 @@ pub(crate) struct Scene {
 impl Scene {
     pub fn locate_uv(&self, uv: [f32; 2]) -> Vec<Vec3> {
         let mut positions = Vec::new();
-        for t in self.target.chunks_exact(3) {
+        for t in self.target.as_chunks::<3>().0 {
             let a = t[0].uv;
             let b = t[1].uv;
             let c = t[2].uv;
