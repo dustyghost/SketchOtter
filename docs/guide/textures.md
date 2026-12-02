@@ -188,3 +188,5 @@ If local paint changed after export, Reload asks whether to keep it or replace i
 ![Visible UV guide above an edited paint layer in the PSD fixture](../images/psd-uv-guide.png)
 
 Projects with older PNG/EXR exchanges still reload their original image; choose New snapshot to create a layered working document.
+
+Geometric normal maps from a detailed source use the separate [Bake details review workflow](detail-baking.md). Colour capture below does not bake geometric detail.

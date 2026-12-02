@@ -12,6 +12,7 @@ use super::{
         bake::{BakeHit, spend},
     },
 };
+pub mod normals;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct DetailBakeOptions {
@@ -148,6 +149,17 @@ impl Mesh {
         cancel: &impl Fn() -> bool,
         progress: &impl Fn(f32),
     ) -> Result<DetailMap, String> {
+        self.capture_detail_map(source, options, cancel, progress, &mut |_, _, _, _| {})
+    }
+
+    fn capture_detail_map(
+        &self,
+        source: &Mesh,
+        options: DetailBakeOptions,
+        cancel: &impl Fn() -> bool,
+        progress: &impl Fn(f32),
+        visit: &mut impl FnMut(usize, usize, [f32; 3], &mut DetailSample),
+    ) -> Result<DetailMap, String> {
         options.validate()?;
         if cancel() {
             return Err("Detail bake cancelled".into());
@@ -247,7 +259,8 @@ impl Mesh {
                                 status: SampleStatus::Valid,
                                 height: hit.height,
                                 source_normal: hit.normal,
-                            }
+                            };
+                            visit(y * size + x, face, weights, sample);
                         }
                     }
                 }

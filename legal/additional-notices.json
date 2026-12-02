@@ -33,5 +33,10 @@
     "file": "4d9ea401f641937f6d84d912a84e8b05c579fc54b48d7f32e736c0a4c63af880.txt",
     "sha256": "4d9ea401f641937f6d84d912a84e8b05c579fc54b48d7f32e736c0a4c63af880",
     "source": "https://www.boost.org/doc/libs/release/boost/graph/boykov_kolmogorov_max_flow.hpp"
+  },
+  {
+    "file": "deebbb077f93d24588f6568213b75fdfd5a0c394a2a1bacf669476c808e9da36.txt",
+    "sha256": "deebbb077f93d24588f6568213b75fdfd5a0c394a2a1bacf669476c808e9da36",
+    "source": "https://docs.rs/crate/mikktspace/0.3.0/source/src/generated.rs"
   }
 ]

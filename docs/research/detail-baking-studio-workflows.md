@@ -99,3 +99,20 @@ These are proposed slices within #13, not additional tracked stories. AO, reusab
 Measure normal angular error, displacement reconstruction RMS/95th-percentile/maximum distance, valid coverage and seam discontinuity. Report invalid samples separately from error on valid samples. Choose numerical pass thresholds from analytic fixtures and representative asset scale before implementing acceptance tests. Do not substitute a single average error or screenshot for the other evidence.
 
 For artist review, observe whether an artist can identify the source/target, diagnose a deliberately missed region, rebake after a sculpt revision and reproduce the result in their receiving application. The key unanswered priorities are primary receiving engine/renderer, normal versus displacement frequency, typical asset sizes, UDIM use and custom cage frequency.
+
+## Normal candidate slice — 2 December 2026
+
+The separate Bake details review window now selects a submodel/stored-level
+source, generates per-corner MikkTSpace tangent-space normals in either Y
+orientation, retains explicit coverage diagnostics, pads only uncovered RGB,
+and exports a 16-bit PNG, validity mask, exact triangulated target and completion
+manifest. Candidates run in a cancellable background worker and are invalidated
+by scene/settings changes. The UV lighting check decodes the quantized map with
+the same inverse basis; it is not a full 3D preview. See the
+[normal review guide](../guide/detail-baking.md) for limits and receiving settings.
+
+This advances slice 2 without completing it. Full 3D source/target comparison,
+curved seam and hard-edge independent renderer acceptance, antialiasing, and
+saved bake settings remain before artist acceptance. Displacement is still
+slice 3. The output is a separate candidate, so there is no scene texture
+assignment or Undo transaction to commit in this increment.

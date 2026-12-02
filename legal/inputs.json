@@ -1,15 +1,15 @@
 {
-  "Cargo.lock": "a700983b3c2239ae558587ad6388f732e2a2a7f4282161162c1cb0fa417307b1",
-  "Cargo.toml": "80482a43a3a8e139a8acb90a1ebd67ba605b3fcc1784bf6669f6556f2da4cfea",
+  "Cargo.lock": "37c3096733488f2c71bc116c60ca4363cdebbdd8420c660b33bfdcde63ee19e5",
+  "Cargo.toml": "2ab3e13ddc4e26526a9f165f1bd12ba70f0c77b8337836239d222336f8f38269",
   "about.toml": "1d4e855a5c0d74f4df2880313c34d390270d845608f749c608808b61796e32cb",
   "scripts/generate-notices.py": "fe277a59bc163c4d49f10b86648c455f4f5712be01433a1578b539cca5068196",
   "legal/upstream/index.json": "4623eae8b8788a5e1b91dab26e292e1c88828055285923c0f2c8fb806feea14f",
   "legal/pending-review.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
-  "legal/additional-notices.json": "fa02832afcff4c2c731f2d0ff32ab23b7229e1501d4c0a7d644653e8a49114a3",
+  "legal/additional-notices.json": "55e54bd467ee1659506d185a4a0d7267d3373e41bb03415091534e8bd16f6ce5",
   "legal/font-metadata.json": "844f3511af96ad977e136ce75c271670bb005e74b908ef3cfe5d1ea394aefa63",
   "legal/notice-supplements.json": "35f889d7701100d22ebbb063b0b45942fbe0751fda301bc8570da5fefc521b4c",
   "legal/review-decisions.json": "3397f00556c43706af47dcceffefd8e0619a10284260fe4dc28a3e98598168de",
   "legal/release-review.json": "3e654494e8d6cb4ba62338a8f173e48083ff79ee780911eeef3d8a9d15371876",
-  "legal/third-party.json": "19379e6780c54060b370e3d4c16ca402abd48326a021b0f13e75b26636acb6ba",
-  "THIRD-PARTY-NOTICES.html": "e852eff7448d7312e76f93281773af354e7d13de6fa83e366c273f2838a3a9d1"
+  "legal/third-party.json": "66bfd432cdc68270d61da39027fe7ac3802fde075eeb1701995850e3a332a270",
+  "THIRD-PARTY-NOTICES.html": "be12576fa290767010d1d8953cf0221c1cac559521f143b7f05d00bbd40a996f"
 }
