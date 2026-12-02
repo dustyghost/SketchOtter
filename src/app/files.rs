@@ -309,6 +309,7 @@ impl App {
         match action {
             PendingAction::New => {
                 self.document.new_sphere();
+                self.reset_detail_bake_scene_inputs();
                 self.viewport.object_brush = None;
                 self.ui.instances = Default::default();
                 if self.ui.boolean_enabled {
@@ -323,6 +324,7 @@ impl App {
                     .and_then(|project| self.document.replace_project(project, &path));
                 match result {
                     Ok(()) => {
+                        self.reset_detail_bake_scene_inputs();
                         self.viewport.object_brush = None;
                         self.ui.instances = Default::default();
                         if self.ui.boolean_enabled {
@@ -341,6 +343,8 @@ impl App {
                     self.ui.status = format!("Could not recover project: {error}");
                     self.recovery_error = Some(error);
                     self.ui.recovery_open = true;
+                } else {
+                    self.reset_detail_bake_scene_inputs();
                 }
             }
             PendingAction::Quit => {

@@ -19,6 +19,7 @@ fn slope_scene(mirrored: bool, orientation: NormalOrientation) -> Arc<Scene> {
         },
         orientation,
         padding: 4,
+        ..Default::default()
     };
     let map = Arc::new(
         target
@@ -222,6 +223,111 @@ fn normal_bake_comparison_pixels() {
         miss[0] > 200 && miss[1] < 80,
         "misses stay red in the baked 3D view: {miss:?}"
     );
+    let scene = slope_scene(false, NormalOrientation::OpenGl);
+    let wire = frame(
+        &mut capture,
+        &canvas,
+        scene,
+        Camera {
+            bounds: true,
+            ..Default::default()
+        },
+    );
+    let cyan = wire
+        .chunks_exact(4)
+        .filter(|p| p[0] < 100 && p[1] > 150 && p[2] > 200)
+        .count();
+    assert!(
+        cyan > 20,
+        "outward bounds/cage wire must be visible: {cyan}"
+    );
+    let scene = slope_scene(false, NormalOrientation::OpenGl);
+    let marker = frame(
+        &mut capture,
+        &canvas,
+        scene,
+        Camera {
+            marker: Some(Vec3(0.5, 0.5, 0.)),
+            focus: Some(Vec3(0.5, 0.5, 0.)),
+            ..Default::default()
+        },
+    );
+    let magenta = marker
+        .chunks_exact(4)
+        .filter(|p| p[0] > 200 && p[1] < 110 && p[2] > 120)
+        .count();
+    assert!(
+        magenta > 10,
+        "target location marker must be visible: {magenta}"
+    );
+    // A constant height changes position only in displacement mode. Bump must not move the silhouette.
+    let target = plane(0.);
+    let source = plane(0.25);
+    let options = NormalBakeOptions {
+        capture: crate::sculpt::detail_bake::DetailBakeOptions {
+            size: 64,
+            inward: 0.5,
+            outward: 0.5,
+        },
+        ..Default::default()
+    };
+    let map = Arc::new(
+        target
+            .bake_normal_map(&source, options, &|| false, &|_| {})
+            .unwrap(),
+    );
+    let scene = Arc::new(Scene::new(&target, &source, map, &|| false).unwrap());
+    let camera = Camera {
+        yaw: 0.7,
+        pitch: 0.2,
+        light: 0.7,
+        ..Default::default()
+    };
+    let centroid = |pixels: &[u8], pane: usize| -> f32 {
+        let mut total = 0.;
+        let mut count = 0.;
+        for y in 20..380 {
+            for x in 10..290 {
+                let index = (y * 900 + pane * 300 + x) * 4;
+                if pixels[index] > 40 || pixels[index + 1] > 40 || pixels[index + 2] > 45 {
+                    total += x as f32;
+                    count += 1.;
+                }
+            }
+        }
+        assert!(count > 100.);
+        total / count
+    };
+    let bump = frame(
+        &mut capture,
+        &canvas,
+        scene.clone(),
+        Camera {
+            effect: Effect::Bump,
+            ..camera
+        },
+    );
+    assert!(
+        (centroid(&bump, 1) - centroid(&bump, 2)).abs() < 0.1,
+        "bump cannot move target geometry"
+    );
+    let displaced = frame(
+        &mut capture,
+        &canvas,
+        scene,
+        Camera {
+            effect: Effect::Displacement,
+            ..camera
+        },
+    );
+    assert!(
+        (centroid(&displaced, 0) - centroid(&displaced, 2)).abs() < 1.,
+        "displaced target must move to the source"
+    );
+    assert!(
+        (centroid(&displaced, 1) - centroid(&displaced, 2)).abs() > 5.,
+        "true displacement must move the silhouette"
+    );
     canvas.clear();
     assert!(
         canvas.gpu.lock().unwrap().is_none(),
@@ -259,6 +365,70 @@ fn normal_bake_comparison_pixels() {
             },
         );
         capture.save(directory.join("curved-seamed-coverage.png"), &pixels);
+        let mut target = grid(12, false);
+        for p in &mut target.vertices {
+            p.2 = 0.;
+        }
+        let mut source = grid(72, false);
+        for p in &mut source.vertices {
+            p.2 = 0.45 * (-4. * (p.0 * p.0 + p.1 * p.1)).exp();
+        }
+        let options = NormalBakeOptions {
+            capture: crate::sculpt::detail_bake::DetailBakeOptions {
+                size: 256,
+                inward: 0.2,
+                outward: 0.6,
+            },
+            padding: 8,
+            ..Default::default()
+        };
+        let map = Arc::new(
+            target
+                .bake_normal_map(&source, options, &|| false, &|_| {})
+                .unwrap(),
+        );
+        use crate::sculpt::detail_bake::displacement::{Precision, Settings};
+        for precision in [Precision::Full, Precision::Half, Precision::Integer16] {
+            let settings = Settings {
+                precision,
+                refinement: 8,
+                ..Default::default()
+            };
+            let name = match precision {
+                Precision::Full => "dome-full",
+                Precision::Half => "dome-half",
+                Precision::Integer16 => "dome-integer",
+            };
+            crate::persistence::detail_bake::export_candidate(
+                &directory.join(name),
+                &target,
+                &map,
+                settings,
+                "analytic dome: z=0.45*exp(-4*(x*x+y*y))",
+                &|| false,
+            )
+            .unwrap();
+        }
+        let scene = Arc::new(Scene::new(&target, &source, map, &|| false).unwrap());
+        for effect in [Effect::Normal, Effect::Bump, Effect::Displacement] {
+            let pixels = frame(
+                &mut capture,
+                &canvas,
+                scene.clone(),
+                Camera {
+                    effect,
+                    yaw: 1.25,
+                    pitch: 0.1,
+                    ..Default::default()
+                },
+            );
+            let name = match effect {
+                Effect::Normal => "normal-dome.png",
+                Effect::Bump => "bump-dome.png",
+                Effect::Displacement => "displacement-dome.png",
+            };
+            capture.save(directory.join(name), &pixels);
+        }
     }
 }
 
@@ -306,4 +476,38 @@ fn grid(divisions: usize, detailed: bool) -> Mesh {
     }
     mesh.uv.topology = mesh.triangles.clone();
     mesh
+}
+
+#[test]
+fn detail_bake_uv_problem_locations_preserve_distinct_overlapping_surfaces() {
+    let target = plane(0.);
+    let source = plane(0.1);
+    let map = Arc::new(
+        target
+            .bake_normal_map(
+                &source,
+                NormalBakeOptions {
+                    capture: crate::sculpt::detail_bake::DetailBakeOptions {
+                        size: 16,
+                        inward: 0.5,
+                        outward: 0.5,
+                    },
+                    ..Default::default()
+                },
+                &|| false,
+                &|_| {},
+            )
+            .unwrap(),
+    );
+    let mut scene = Scene::new(&target, &source, map, &|| false).unwrap();
+    let points = scene.locate_uv([0.25, 0.75]);
+    assert_eq!(points.len(), 1);
+    assert!((points[0] - Vec3(0.25, 0.75, 0.)).len() < 1e-6);
+    assert!(scene.locate_uv([2., 2.]).is_empty());
+    let mut other = scene.target.clone();
+    for v in &mut other {
+        v.position[2] += 0.5;
+    }
+    scene.target.extend(other);
+    assert_eq!(scene.locate_uv([0.25, 0.75]).len(), 2);
 }

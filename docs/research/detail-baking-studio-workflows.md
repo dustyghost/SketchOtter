@@ -131,3 +131,18 @@ This delivers the in-app 3D normal comparison portion of slice 2. Controlled
 curved/seamed capture and pixel regressions supplement the existing planar
 Blender check; they do not replace independent curved-asset or artist acceptance.
 Smoothed source normals, antialiasing, retained settings and displacement remain.
+
+## Scalar reconstruction and quality — 2 December 2026
+
+The current implementation supersedes the limitations of the earlier slices
+above. It includes signed half/full-float EXR or normalized integer height,
+separate normal/bump/displacement comparisons, explicit linearly refined
+reference meshes, smooth source normals, four-sample antialiasing, compatible
+custom cages, bounds wire, pixel-to-surface diagnostics and saved numeric
+settings. Displacement follows welded angle-weighted reference normals, while
+normal shading retains split corner normals and MikkTSpace tangents. The
+reference is explicitly not a renderer subdivision limit surface.
+
+See the [current guide](../guide/detail-baking.md) and
+[complete validation](../validation/complete-bake-2026-12-02/README.md) for limits,
+encoding, measured independent reconstruction, and remaining artist acceptance.

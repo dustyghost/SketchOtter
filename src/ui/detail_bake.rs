@@ -23,7 +23,9 @@ pub(crate) enum BakeCommand {
 pub(crate) struct Controls {
     pub open: bool,
     pub source: Option<ProjectionSource>,
+    pub cage: Option<usize>,
     pub options: NormalBakeOptions,
+    pub displacement: crate::sculpt::detail_bake::displacement::Settings,
     pub busy: bool,
     pub exporting: bool,
     pub progress: f32,
@@ -31,12 +33,17 @@ pub(crate) struct Controls {
     pub review: Option<Arc<crate::viewport::bake_review::Scene>>,
     pub canvas: crate::viewport::bake_review::Canvas,
     pub comparison_open: bool,
-    camera: crate::viewport::bake_review::Camera,
+    pub(crate) camera: crate::viewport::bake_review::Camera,
     pub notice: String,
     pub export_directory: String,
     view: usize,
     light: f32,
     image: Option<egui::TextureHandle>,
+    #[cfg(test)]
+    pub(crate) image_visible_rect: Option<egui::Rect>,
+    locations: Vec<Vec3>,
+    location: usize,
+    pixel_notice: String,
 }
 impl Controls {
     pub fn clear_candidate(&mut self) {
@@ -45,6 +52,11 @@ impl Controls {
         self.review = None;
         self.comparison_open = false;
         self.canvas.clear();
+        self.locations.clear();
+        self.pixel_notice.clear();
+        self.camera.marker = None;
+        self.camera.focus = None;
+        self.camera.pan = [0.; 2];
     }
     fn image(&mut self, ctx: &egui::Context) {
         let Some(map) = &self.candidate else {
@@ -75,6 +87,19 @@ impl Controls {
                         SampleStatus::InvalidDirection => Color32::from_rgb(40, 180, 240),
                     };
                 }
+                if self.view == 4 {
+                    let range = map
+                        .report
+                        .height_range
+                        .map_or(1., |[a, b]| a.abs().max(b.abs()))
+                        .max(1e-6);
+                    let value = (map.heights[i] / range).clamp(-1., 1.);
+                    return Color32::from_rgb(
+                        (128. + 127. * value.max(0.)) as u8,
+                        (128. - 70. * value.abs()) as u8,
+                        (128. + 127. * (-value).max(0.)) as u8,
+                    );
+                }
                 let n = map.review[i][usize::from(self.view == 3)];
                 let value = ((0.15 + 0.85 * n.dot(light).max(0.)).sqrt() * 255.) as u8;
                 Color32::from_gray(value)
@@ -102,13 +127,13 @@ impl UiState {
         }
         let state = &mut self.detail_bake;
         let mut open = true;
-        egui::Window::new("Bake details — normal review").open(&mut open)
+        egui::Window::new("Bake details — map review").open(&mut open)
             .default_width(570.).default_height(700.).resizable(true).show(ctx, |ui| {
                 egui::ScrollArea::vertical().max_height((ui.available_height() - 38.).max(120.)).show(ui, |ui| {
                     let name = document.model(document.active_model_index()).unwrap().name;
                     ui.label(format!("Target receiving the map: {name}"));
                     ui.weak(format!("{} triangles · level {} · current triangulated surface", document.mesh().triangles.len(), document.mesh_settings().level()));
-                    ui.label("Normal maps change shading. Geometry and silhouette stay unchanged.");
+                    ui.label("Normal and bump change shading. Displacement moves the explicit reference surface.");
                     ui.label("Generate current UVs in UV layout first. Both source and target stay editable.");
                     ui.add_enabled_ui(!state.busy && !state.exporting, |ui| {
                         egui::ComboBox::from_label("Detailed source").selected_text(source_label(document, state.source)).show_ui(ui, |ui| {
@@ -119,10 +144,14 @@ impl UiState {
                                 if level != document.mesh_settings().level() { ui.selectable_value(&mut state.source, Some(ProjectionSource::Level(level)), format!("Stored subdivision level {level}")); }
                             }
                         });
+                        egui::ComboBox::from_label("Projection cage").selected_text(state.cage.map_or("Uniform distances".to_owned(),|i|source_label(document,Some(ProjectionSource::Submodel(i))))).show_ui(ui,|ui| {
+                            ui.selectable_value(&mut state.cage,None,"Uniform distances");
+                            for (i,name) in document.submodel_names().enumerate() {if i!=document.active_model_index() {ui.selectable_value(&mut state.cage,Some(i),name);}}
+                        });
                         ui.horizontal_wrapped(|ui| {
                             ui.label("Projection distance (model units)");
                             ui.add(egui::DragValue::new(&mut state.options.capture.inward).prefix("Inward ").speed(0.01).range(0. ..=1000.));
-                            ui.add(egui::DragValue::new(&mut state.options.capture.outward).prefix("Outward ").speed(0.01).range(0. ..=1000.));
+                            ui.add_enabled(state.cage.is_none(),egui::DragValue::new(&mut state.options.capture.outward).prefix("Outward ").speed(0.01).range(0. ..=1000.));
                         });
                         egui::ComboBox::from_label("Resolution").selected_text(state.options.capture.size.to_string()).show_ui(ui, |ui| {
                             for size in [64, 128, 256, 512, 1024] { ui.selectable_value(&mut state.options.capture.size, size, size.to_string()); }
@@ -131,7 +160,21 @@ impl UiState {
                             for orientation in [NormalOrientation::OpenGl, NormalOrientation::DirectX] { ui.selectable_value(&mut state.options.orientation, orientation, orientation.label()); }
                         });
                         ui.add(egui::DragValue::new(&mut state.options.padding).prefix("Padding pixels ").range(0..=32));
-                        if ui.add_enabled(state.source.is_some(), egui::Button::new("Bake normal preview")).clicked() { commands.push(Command::DetailBake(BakeCommand::Preview)); }
+                        ui.collapsing("Quality and displacement output",|ui| {
+                        egui::ComboBox::from_label("Source normals").selected_text(state.options.source_normals.label()).show_ui(ui,|ui| {use crate::sculpt::detail_bake::normals::SourceNormals;for mode in [SourceNormals::Smooth,SourceNormals::Geometric] {ui.selectable_value(&mut state.options.source_normals,mode,mode.label());}});
+                        egui::ComboBox::from_label("Antialiasing").selected_text(if state.options.antialiasing==1 {"1 sample"} else {"4 subpixel samples"}).show_ui(ui,|ui| {ui.selectable_value(&mut state.options.antialiasing,1,"1 sample");ui.selectable_value(&mut state.options.antialiasing,2,"4 subpixel samples");});
+                        if state.cage.is_some() {ui.weak("Cage vertices must match the target and lie outward. The cage bounds each ray; height stores its normal component, not sideways displacement.");}
+
+                        egui::ComboBox::from_label("Height / displacement output").selected_text(state.displacement.precision.label()).show_ui(ui,|ui| {
+                            use crate::sculpt::detail_bake::displacement::Precision;
+                            for precision in [Precision::Full,Precision::Half,Precision::Integer16] {ui.selectable_value(&mut state.displacement.precision,precision,precision.label());}
+                        });
+                        if state.displacement.precision==crate::sculpt::detail_bake::displacement::Precision::Integer16 {
+                            ui.horizontal_wrapped(|ui| {ui.add(egui::DragValue::new(&mut state.displacement.encoding.midlevel).prefix("Neutral ").speed(0.01).range(0. ..=1.));ui.add(egui::DragValue::new(&mut state.displacement.encoding.scale).prefix("Model-unit range ").speed(0.01).range(0.000001..=2000.));});
+                        } else {ui.weak("Float distances use model units: zero is the reference, scale is one.");}
+                        egui::ComboBox::from_label("Displacement refinement per edge").selected_text(state.displacement.refinement.to_string()).show_ui(ui,|ui| {for n in [1,2,4,8,16,32] {ui.selectable_value(&mut state.displacement.refinement,n,n.to_string());}});
+                        });
+                        if ui.add_enabled(state.source.is_some(), egui::Button::new("Bake detail preview")).clicked() { commands.push(Command::DetailBake(BakeCommand::Preview)); }
                     });
                     if state.busy || state.exporting {
                         ui.add(egui::ProgressBar::new(state.progress).show_percentage());
@@ -147,22 +190,37 @@ impl UiState {
                         ui.separator();
                         ui.label("Export to a new directory (existing directories are preserved)");
                         ui.text_edit_singleline(&mut state.export_directory);
-                        if ui.add_enabled(!state.busy && !state.exporting && !state.export_directory.trim().is_empty(), egui::Button::new("Export normal candidate…")).clicked() { commands.push(Command::DetailBake(BakeCommand::Export)); }
-                        ui.weak("16-bit PNG + validity mask + exact triangulated OBJ + settings manifest. Not assigned to paint textures; no scene Undo step is needed.");
+                        if ui.add_enabled(!state.busy && !state.exporting && !state.export_directory.trim().is_empty(), egui::Button::new("Export bake candidate…")).clicked() { commands.push(Command::DetailBake(BakeCommand::Export)); }
+                        ui.weak("Normal PNG + signed height/displacement + validity + exact reference + manifest. Inputs and authored textures are preserved.");
                         let mut changed = false;
                         ui.horizontal_wrapped(|ui| {
-                            for (view, label) in ["Normal image", "Coverage", "Target lighting", "Baked lighting"].iter().enumerate() { changed |= ui.selectable_value(&mut state.view, view, *label).changed(); }
+                            for (view, label) in ["Normal image", "Coverage", "Target lighting", "Baked lighting", "Signed height"].iter().enumerate() { changed |= ui.selectable_value(&mut state.view, view, *label).changed(); }
                         });
-                        if state.view >= 2 { changed |= ui.add(egui::Slider::new(&mut state.light, 0. ..=std::f32::consts::TAU).text("Light angle")).changed(); }
+                        if (2..=3).contains(&state.view) { changed |= ui.add(egui::Slider::new(&mut state.light, 0. ..=std::f32::consts::TAU).text("Light angle")).changed(); }
                         ui.weak("UV lighting inspection uses the decoded map at valid sample centres. This is not a 3D or independent-renderer comparison.");
                         if changed || state.image.is_none() { state.image(ctx); }
                         if let Some(texture) = &state.image {
                             let side = ui.available_width().min(440.);
-                            ui.add(egui::Image::new((texture.id(), egui::vec2(side, side))));
+                            let response=ui.add(egui::Image::new((texture.id(), egui::vec2(side, side))).sense(egui::Sense::click()));
+                            #[cfg(test)]
+                            { state.image_visible_rect=Some(response.rect.intersect(ui.clip_rect())); }
+                            if response.clicked()&&let Some(p)=response.interact_pointer_pos() {
+                                let uv=[((p.x-response.rect.left())/response.rect.width()).clamp(0.,0.999999),1.-((p.y-response.rect.top())/response.rect.height()).clamp(0.,0.999999)];
+                                let size=state.candidate.as_ref().unwrap().options.capture.size as usize;
+                                let x=(uv[0]*size as f32) as usize;let y=(((1.-uv[1])*size as f32) as usize).min(size-1);
+                                let status=state.candidate.as_ref().unwrap().status[y*size+x];
+                                state.pixel_notice=format!("Pixel ({x}, {y}): {}",status.label());
+                                state.locations=state.review.as_ref().map_or_else(Vec::new,|scene|scene.locate_uv(uv));state.location=0;
+                                if let Some(&p)=state.locations.first() {state.camera.marker=Some(p);state.camera.focus=Some(p);state.camera.pan=[0.;2];state.camera.zoom=state.camera.zoom.max(1.5);state.comparison_open=true;}
+                            }
+                            ui.weak("Click a pixel to locate its target reference point in 3D.");
+                            ui.label(&state.pixel_notice);
+                            if state.locations.len()>1 {ui.horizontal_wrapped(|ui| {ui.label(format!("Up to {} overlapping target locations",state.locations.len()));if ui.button("Next target location").clicked() {state.location=(state.location+1)%state.locations.len();let p=state.locations[state.location];state.camera.marker=Some(p);state.camera.focus=Some(p);state.comparison_open=true;}});}
+
                         }
 
                     }
-                    ui.weak("Review limits: 1024 pixels, 100,000 target triangles, one sample per pixel, no cage editing. Tangent generation finishes its bounded stage before cancellation takes effect.");
+                    ui.weak("Review limits: 1024 pixels and 100,000 target triangles. Normal/tangent generation finishes its bounded stage before cancellation takes effect. Numeric settings are saved; source and cage choices stay session-specific.");
                 });
                 if ui.button("Discard and close").clicked() { commands.push(Command::DetailBake(BakeCommand::Cancel)); state.open = false; }
             });
@@ -181,8 +239,13 @@ impl UiState {
                         if ui.button("Reset comparison view").clicked() { state.camera = Default::default(); }
                         ui.add(egui::Slider::new(&mut state.camera.light, 0. ..=std::f32::consts::TAU).text("Comparison light"));
                         ui.checkbox(&mut state.camera.coverage, "Show coverage on target");
+                        ui.checkbox(&mut state.camera.bounds,"Show bounds / cage wire");
+                        egui::ComboBox::from_label("Effect").selected_text(state.camera.effect.label()).show_ui(ui,|ui| {use crate::viewport::bake_review::Effect;for effect in [Effect::Normal,Effect::Bump,Effect::Displacement] {ui.selectable_value(&mut state.camera.effect,effect,effect.label());}});
+                        if state.camera.effect!=crate::viewport::bake_review::Effect::Normal {ui.add(egui::Slider::new(&mut state.camera.strength,0. ..=2.).text("Preview amount"));}
                     });
-                    ui.weak("Neutral review material. Normal mapping changes shading, never the target silhouette. Failed samples remain coloured; coverage retains the raw hit mask.");
+                    ui.weak("Neutral review material. Normal/bump are shading only; displacement moves a refined linear-triangle reference. Use one effect to avoid double detail. Failed samples remain coloured.");
+                    ui.weak(format!("Reference: {} subdivisions per triangle edge · {} · no renderer subdivision",scene.refinement,scene.settings.precision.label()));
+                    if state.camera.bounds {ui.weak("Cyan: outward bounds/cage · orange: inward bounds. Wire joins ray endpoints at target vertices.");}
                     state.canvas.show(ui, scene.clone(), &mut state.camera);
                 });
         }
@@ -353,7 +416,7 @@ mod tests {
             .iter()
             .find_map(|s| match &s.shape {
                 egui::Shape::Text(t)
-                    if t.galley.text() == "Export normal candidate…"
+                    if t.galley.text() == "Export bake candidate…"
                         && s.clip_rect.contains(t.pos + t.galley.size() * 0.5) =>
                 {
                     Some(t.pos + t.galley.size() * 0.5)

@@ -216,6 +216,8 @@ impl App {
                 Err(error) => app.ui.status = format!("Could not load preferences: {error}"),
             }
         }
+        app.ui.detail_bake.options = app.ui.preferences.detail_bake.normal;
+        app.ui.detail_bake.displacement = app.ui.preferences.detail_bake.displacement;
         let _ = app
             .document
             .set_history_retention(app.ui.preferences.history_retention);

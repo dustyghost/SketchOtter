@@ -12,9 +12,10 @@ use super::{
         bake::{BakeHit, spend},
     },
 };
+pub mod displacement;
 pub mod normals;
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DetailBakeOptions {
     pub size: u32,
     pub inward: f32,
@@ -48,6 +49,17 @@ pub enum SampleStatus {
 }
 
 impl SampleStatus {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Uncovered => "Uncovered",
+            Self::Valid => "Valid",
+            Self::Missed => "Missed",
+            Self::Opposed => "Opposed",
+            Self::Ambiguous => "Ambiguous",
+            Self::OverlappingUv => "Overlapping UV",
+            Self::InvalidDirection => "Invalid direction",
+        }
+    }
     /// Stable lossless code shared by exported masks and GPU diagnostics.
     pub fn code(self) -> u8 {
         match self {
@@ -116,7 +128,7 @@ impl DetailMap {
 
 /// Linear scalar encoding: distance = (sample - midlevel) * scale.
 /// Scale is in model units. This is normalized integer height, not half float.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct HeightEncoding {
     pub midlevel: f32,
     pub scale: f32,
@@ -153,6 +165,12 @@ impl HeightEncoding {
     }
 }
 
+struct Capture<'a> {
+    offset: [f64; 2],
+    work: &'a mut usize,
+    cage: Option<&'a Mesh>,
+}
+
 impl Mesh {
     /// Capture a separate source surface without changing either input or maps.
     /// Unmapped and hidden target faces stay uncovered. Sculpt masks do not
@@ -164,16 +182,30 @@ impl Mesh {
         cancel: &impl Fn() -> bool,
         progress: &impl Fn(f32),
     ) -> Result<DetailMap, String> {
-        self.capture_detail_map(source, options, cancel, progress, &mut |_, _, _, _| {})
+        let mut work = 250_000_000;
+        self.capture_detail_map_at(
+            source,
+            options,
+            cancel,
+            progress,
+            Capture {
+                offset: [0.5; 2],
+                work: &mut work,
+                cage: None,
+            },
+            &mut |_, _, _, _, _, _| {},
+        )
     }
 
-    fn capture_detail_map(
+    #[allow(clippy::too_many_arguments)]
+    fn capture_detail_map_at(
         &self,
         source: &Mesh,
         options: DetailBakeOptions,
         cancel: &impl Fn() -> bool,
         progress: &impl Fn(f32),
-        visit: &mut impl FnMut(usize, usize, [f32; 3], &mut DetailSample),
+        context: Capture<'_>,
+        visit: &mut impl FnMut(usize, usize, [f32; 3], usize, [f32; 3], &mut DetailSample),
     ) -> Result<DetailMap, String> {
         options.validate()?;
         if cancel() {
@@ -202,13 +234,13 @@ impl Mesh {
             return Err("The target has no visible UV-mapped faces".into());
         }
         let surface = Surface::new(source, cancel)?;
-        let shading = self.surface_shading();
+        let directions = self.angle_weighted_normals();
         let size = options.size as usize;
         let mut result = DetailMap {
             size: options.size,
             samples: vec![DetailSample::default(); size * size],
         };
-        let mut work = 250_000_000;
+        let work = context.work;
         progress(0.);
         for (face, triangle) in self.triangles.iter().enumerate() {
             if cancel() {
@@ -230,11 +262,11 @@ impl Mesh {
                     return Err("Detail bake cancelled".into());
                 }
                 for x in lo[0]..hi[0] {
-                    spend(&mut work, cancel)?;
+                    spend(work, cancel)?;
                     let Some(weights) = coverage(
                         [
-                            (x as f64 + 0.5) / size as f64,
-                            (y as f64 + 0.5) / size as f64,
+                            (x as f64 + context.offset[0]) / size as f64,
+                            (y as f64 + context.offset[1]) / size as f64,
                         ],
                         uv,
                     ) else {
@@ -252,18 +284,32 @@ impl Mesh {
                         p + self.vertices[triangle[k]] * weights[k]
                     });
                     let normal = (0..3).fold(Vec3::default(), |n, k| {
-                        n + shading.vertices[shading.triangles[face][k]].1 * weights[k]
+                        n + directions[triangle[k]] * weights[k]
                     });
                     if normal.len() < 1e-8 || !normal.len().is_finite() {
                         sample.status = SampleStatus::InvalidDirection;
                         continue;
                     }
+                    let reference_normal = normal.norm();
+                    let (direction, outward) = if let Some(cage) = context.cage {
+                        let point = (0..3).fold(Vec3::default(), |p, k| {
+                            p + cage.vertices[triangle[k]] * weights[k]
+                        });
+                        let delta = point - position;
+                        if delta.len() < 1e-8 || delta.norm().dot(reference_normal) <= 0.01 {
+                            sample.status = SampleStatus::InvalidDirection;
+                            continue;
+                        }
+                        (delta.norm(), delta.len())
+                    } else {
+                        (reference_normal, options.outward)
+                    };
                     match surface.bake_hit(
                         position,
-                        normal.norm(),
+                        direction,
                         options.inward,
-                        options.outward,
-                        &mut work,
+                        outward,
+                        work,
                         cancel,
                     )? {
                         BakeHit::Missed => sample.status = SampleStatus::Missed,
@@ -272,10 +318,10 @@ impl Mesh {
                         BakeHit::Hit(hit) => {
                             *sample = DetailSample {
                                 status: SampleStatus::Valid,
-                                height: hit.height,
+                                height: hit.height * direction.dot(reference_normal),
                                 source_normal: hit.normal,
                             };
-                            visit(y * size + x, face, weights, sample);
+                            visit(y * size + x, face, weights, hit.face, hit.weights, sample);
                         }
                     }
                 }

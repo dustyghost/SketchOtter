@@ -86,11 +86,7 @@ impl Document {
                 if level == self.mesh_settings().level() {
                     return Err("Choose a different subdivision level as the reference".into());
                 }
-                let mut geometry = Geometry::new(self.mesh().clone());
-                geometry.settings = self.mesh_settings().clone();
-                geometry.settings.validate(&geometry.mesh)?;
-                geometry.set_level(level)?;
-                Ok(geometry.mesh)
+                self.mesh_settings().snapshot_level(self.mesh(), level)
             }
         }
     }

@@ -80,6 +80,45 @@ impl MeshSettings {
     pub fn levels(&self) -> usize {
         self.lower.len() + self.upper.len() + 1
     }
+    pub(crate) fn stored_level(&self, level: usize) -> Option<&Mesh> {
+        if level == 0 || level > self.levels() || level == self.level() {
+            return None;
+        }
+        if level < self.level() {
+            self.lower.get(level - 1)
+        } else {
+            self.upper.get(self.upper.len() - (level - self.level()))
+        }
+    }
+    /// Resolve a read-only source without duplicating dormant levels.
+    pub(crate) fn snapshot_level(&self, current: &Mesh, level: usize) -> Result<Mesh, String> {
+        if level == 0 || level > self.levels() {
+            return Err("Subdivision level does not exist".into());
+        }
+        self.validate(current)?;
+        if level == self.level() {
+            return Ok(current.clone());
+        }
+        if level < self.level() {
+            let mut mesh = self.lower[level - 1].clone();
+            let count = mesh.vertices.len();
+            mesh.vertices.copy_from_slice(&current.vertices[..count]);
+            mesh.mask.copy_from_slice(&current.mask[..count]);
+            mesh.materials = current.reindex_materials(0..count);
+            for (low, high) in mesh.vertex_groups.iter_mut().zip(&current.vertex_groups) {
+                low.weights.copy_from_slice(&high.weights[..count]);
+            }
+            mesh.validate()?;
+            return Ok(mesh);
+        }
+        let mut mesh = current.clone();
+        for stored in self.upper.iter().rev().take(level - self.level()) {
+            let mut higher = stored.clone();
+            mesh.propagate_level_edits(&mut higher)?;
+            mesh = higher;
+        }
+        Ok(mesh)
+    }
     pub(super) fn validate_stack_memory(&self, mesh: &Mesh) -> Result<(), String> {
         let vertices = self
             .lower

@@ -1,5 +1,8 @@
 # Normal-map candidate validation — 2 December 2026
 
+Historical slice evidence. Current capabilities and validation are described in
+[complete bake validation](../complete-bake-2026-12-02/README.md).
+
 Extends PR #230's read-only geometric capture with per-corner MikkTSpace normal
 encoding, a separate Bake details review window, and transactional candidate
 export. The [user guide](../../guide/detail-baking.md) documents the supported

@@ -4,6 +4,7 @@ use super::{Surface, Vec3, xyz};
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Hit {
     pub face: usize,
+    pub weights: [f32; 3],
     pub height: f32,
     pub normal: Vec3,
 }
@@ -112,6 +113,7 @@ impl Surface<'_> {
                 let length = dot(n, n).sqrt();
                 let candidate = Hit {
                     face,
+                    weights: [(1. - u - v) as f32, u as f32, v as f32],
                     height: t as f32,
                     normal: Vec3(
                         (n[0] / length) as f32,

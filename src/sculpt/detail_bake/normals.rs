@@ -4,7 +4,7 @@
 use super::*;
 use crate::sculpt::SurfaceShading;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum NormalOrientation {
     #[default]
     OpenGl,
@@ -22,11 +22,29 @@ impl NormalOrientation {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum SourceNormals {
+    Geometric,
+    #[default]
+    Smooth,
+}
+impl SourceNormals {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Geometric => "Geometric source faces",
+            Self::Smooth => "Smooth source — respect hard edges",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
 pub struct NormalBakeOptions {
     pub capture: DetailBakeOptions,
     pub orientation: NormalOrientation,
     pub padding: u32,
+    pub antialiasing: u32,
+    pub source_normals: SourceNormals,
 }
 impl Default for NormalBakeOptions {
     fn default() -> Self {
@@ -38,16 +56,56 @@ impl Default for NormalBakeOptions {
             },
             orientation: NormalOrientation::OpenGl,
             padding: 4,
+            antialiasing: 1,
+            source_normals: SourceNormals::Smooth,
         }
     }
 }
 impl NormalBakeOptions {
+    pub(crate) fn working_bytes(
+        self,
+        target_vertices: usize,
+        target_triangles: usize,
+        source_vertices: usize,
+        source_triangles: usize,
+    ) -> usize {
+        let source_stride = if self.source_normals == SourceNormals::Smooth {
+            224
+        } else {
+            96
+        };
+        source_triangles
+            .saturating_mul(source_stride)
+            .saturating_add(source_vertices.saturating_mul(24))
+            .saturating_add(target_triangles.saturating_mul(160))
+            .saturating_add(target_vertices.saturating_mul(32))
+            .saturating_add(
+                (self.capture.size as usize)
+                    .saturating_pow(2)
+                    .saturating_mul(96),
+            )
+    }
+    pub(crate) fn require_budget(self, target: &Mesh, source: &Mesh) -> Result<(), String> {
+        let bytes = self.working_bytes(
+            target.vertices.len(),
+            target.triangles.len(),
+            source.vertices.len(),
+            source.triangles.len(),
+        );
+        if bytes > 768 * 1024 * 1024 {
+            return Err(format!(
+                "Bake working memory is estimated at {} MiB; reduce resolution, use a lighter source, or choose geometric source normals (768 MiB review budget)",
+                bytes / (1024 * 1024)
+            ));
+        }
+        Ok(())
+    }
     pub fn validate(self) -> Result<(), String> {
         self.capture.validate()?;
         // Bound candidate + raw capture + review images on the supported laptop.
-        if self.capture.size > 1024 || self.padding > 32 {
+        if self.capture.size > 1024 || self.padding > 32 || ![1, 2].contains(&self.antialiasing) {
             return Err(
-                "Normal review supports up to 1024 pixels and 0–32 pixels of padding".into(),
+                "Bake review supports up to 1024 pixels, 0–32 pixels of padding and 1×1 or 2×2 antialiasing".into(),
             );
         }
         Ok(())
@@ -60,6 +118,9 @@ pub struct NormalMap {
     /// Linear RGB, 16-bit UNORM. Invalid texels are neutral with alpha zero;
     /// padding copies RGB only and never changes validity or alpha.
     pub pixels: Vec<[u16; 4]>,
+    /// Signed model-unit displacement along the reference normal.
+    pub heights: Vec<f32>,
+    pub(crate) cage_positions: Option<Vec<Vec3>>,
     pub status: Vec<SampleStatus>,
     pub report: DetailBakeReport,
     pub padded: usize,
@@ -177,56 +238,190 @@ impl Mesh {
         cancel: &impl Fn() -> bool,
         progress: &impl Fn(f32),
     ) -> Result<NormalMap, String> {
+        self.bake_normal_map_with_cage(source, None, options, cancel, progress)
+    }
+    pub fn bake_normal_map_with_cage(
+        &self,
+        source: &Mesh,
+        cage: Option<&Mesh>,
+        mut options: NormalBakeOptions,
+        cancel: &impl Fn() -> bool,
+        progress: &impl Fn(f32),
+    ) -> Result<NormalMap, String> {
+        self.validate()?;
+        source.validate()?;
+        if let Some(cage) = cage {
+            options.capture.outward = validate_cage(self, cage)?;
+        }
         options.validate()?;
+        options.require_budget(self, source)?;
         let tangents = Tangents::new(self, cancel)?;
-        let count = options.capture.size as usize * options.capture.size as usize;
+        let source_shading =
+            (options.source_normals == SourceNormals::Smooth).then(|| source.surface_shading());
+        let size = options.capture.size as usize;
+        let count = size * size;
+        let mut sums = vec![Vec3::default(); count];
+        let mut heights = vec![0.; count];
+        let mut counts = vec![0u8; count];
+        let mut owners = vec![u32::MAX; count];
+        let mut status = vec![SampleStatus::Uncovered; count];
+        let passes = options.antialiasing * options.antialiasing;
+        let mut work = 250_000_000;
+        for pass in 0..passes {
+            let n = options.antialiasing;
+            let offset = [
+                ((pass % n) as f64 + 0.5) / n as f64,
+                ((pass / n) as f64 + 0.5) / n as f64,
+            ];
+            let captured = self.capture_detail_map_at(
+                source,
+                options.capture,
+                cancel,
+                &|p| progress((pass as f32 + p) / passes as f32 * 0.9),
+                Capture {
+                    offset,
+                    work: &mut work,
+                    cage,
+                },
+                &mut |index, face, weights, source_face, source_weights, sample| {
+                    if owners[index] != u32::MAX && owners[index] as usize != face {
+                        let old = owners[index] as usize;
+                        let shared = self.triangles[old]
+                            .iter()
+                            .filter(|v| self.triangles[face].contains(v))
+                            .count();
+                        let same_chart = self.triangles[old].iter().enumerate().all(|(k, v)| {
+                            self.triangles[face]
+                                .iter()
+                                .position(|other| other == v)
+                                .is_none_or(|j| self.uv.corners[old][k] == self.uv.corners[face][j])
+                        });
+                        if shared < 2
+                            || !same_chart
+                            || tangents.corners[old][0][3] != tangents.corners[face][0][3]
+                        {
+                            sample.status = SampleStatus::Ambiguous;
+                            return;
+                        }
+                    }
+                    let [t, b, n] = tangents.basis(face, weights);
+                    let determinant = t.dot(b.cross(n));
+                    if !determinant.is_finite() || determinant.abs() < 1e-8 {
+                        sample.status = SampleStatus::InvalidDirection;
+                        return;
+                    }
+                    let source_normal =
+                        source_shading
+                            .as_ref()
+                            .map_or(sample.source_normal, |shading| {
+                                (0..3)
+                                    .fold(Vec3::default(), |v, k| {
+                                        v + shading.vertices[shading.triangles[source_face][k]].1
+                                            * source_weights[k]
+                                    })
+                                    .norm()
+                            });
+                    if source_normal.len() < 0.5 {
+                        sample.status = SampleStatus::InvalidDirection;
+                        return;
+                    }
+                    let local = (Vec3(
+                        source_normal.dot(b.cross(n)),
+                        source_normal.dot(n.cross(t)),
+                        source_normal.dot(t.cross(b)),
+                    ) * determinant.signum())
+                    .norm();
+                    sums[index] = sums[index] + local;
+                    heights[index] += sample.height;
+                    counts[index] += 1;
+                    if owners[index] == u32::MAX {
+                        owners[index] = face as u32;
+                    }
+                },
+            )?;
+            for (i, sample) in captured.samples.into_iter().enumerate() {
+                if sample.status == SampleStatus::Uncovered {
+                    continue;
+                }
+                if status[i] == SampleStatus::Uncovered || rank(sample.status) > rank(status[i]) {
+                    status[i] = sample.status;
+                }
+            }
+        }
         let mut pixels = vec![[32768, 32768, 65535, 0]; count];
         let mut review = vec![[Vec3::default(); 2]; count];
+        let mut report = DetailBakeReport::default();
         let mut max_error = 0f32;
-        let captured = self.capture_detail_map(
-            source,
-            options.capture,
-            cancel,
-            &|p| progress(p * 0.9),
-            &mut |index, face, weights, sample| {
-                let [t, b, n] = tangents.basis(face, weights);
-                let determinant = t.dot(b.cross(n));
-                if !determinant.is_finite() || determinant.abs() < 1e-8 {
-                    sample.status = SampleStatus::InvalidDirection;
-                    return;
-                }
-                let source = sample.source_normal;
-                let local = Vec3(
-                    source.dot(b.cross(n)),
-                    source.dot(n.cross(t)),
-                    source.dot(t.cross(b)),
-                ) * determinant.signum();
-                let local = local.norm();
+        for i in 0..count {
+            if i.is_multiple_of(1024) && cancel() {
+                return Err("Detail bake cancelled".into());
+            }
+            if status[i] == SampleStatus::Valid && counts[i] > 0 {
+                let local = sums[i].norm();
                 let encoded = [local.0, local.1 * options.orientation.sign(), local.2]
                     .map(|v| ((v * 0.5 + 0.5).clamp(0., 1.) * 65535.).round() as u16);
-                pixels[index] = [encoded[0], encoded[1], encoded[2], 65535];
+                pixels[i] = [encoded[0], encoded[1], encoded[2], 65535];
+                heights[i] /= counts[i] as f32;
                 let decoded = encoded.map(|v| v as f32 / 65535. * 2. - 1.);
-                let reconstructed = (t * decoded[0]
-                    + b * (decoded[1] * options.orientation.sign())
-                    + n * decoded[2])
-                    .norm();
-                max_error = max_error.max((reconstructed - source).len());
-                review[index] = [n.norm(), reconstructed];
-            },
-        )?;
-        let report = captured.report();
-        let status: Vec<_> = captured.samples.into_iter().map(|s| s.status).collect();
-        // Later UV overlap owners can invalidate a previously written pixel.
-        for (i, status) in status.iter().enumerate() {
-            if *status != SampleStatus::Valid {
-                pixels[i] = [32768, 32768, 65535, 0];
-                review[i] = [Vec3::default(); 2];
+                let decoded = Vec3(
+                    decoded[0],
+                    decoded[1] * options.orientation.sign(),
+                    decoded[2],
+                );
+                let face = owners[i] as usize;
+                let uv = self.uv.corners[face].map(|p| [f64::from(p[0]), 1. - f64::from(p[1])]);
+                let point = [
+                    (i % size) as f64 / size as f64 + 0.5 / size as f64,
+                    (i / size) as f64 / size as f64 + 0.5 / size as f64,
+                ];
+                let area = (uv[1][0] - uv[0][0]) * (uv[2][1] - uv[0][1])
+                    - (uv[1][1] - uv[0][1]) * (uv[2][0] - uv[0][0]);
+                let b = ((point[0] - uv[0][0]) * (uv[2][1] - uv[0][1])
+                    - (point[1] - uv[0][1]) * (uv[2][0] - uv[0][0]))
+                    / area;
+                let c = ((uv[1][0] - uv[0][0]) * (point[1] - uv[0][1])
+                    - (uv[1][1] - uv[0][1]) * (point[0] - uv[0][0]))
+                    / area;
+                let mut weights = [
+                    (1. - b - c).max(0.) as f32,
+                    b.max(0.) as f32,
+                    c.max(0.) as f32,
+                ];
+                let sum = weights.iter().sum::<f32>();
+                for w in &mut weights {
+                    *w /= sum;
+                }
+                let [t, b, n] = tangents.basis(face, weights);
+                let reconstructed = (t * decoded.0 + b * decoded.1 + n * decoded.2).norm();
+                let expected = (t * local.0 + b * local.1 + n * local.2).norm();
+                max_error = max_error.max((reconstructed - expected).len());
+                review[i] = [n.norm(), reconstructed];
+                report.valid += 1;
+                report.height_range =
+                    Some(report.height_range.map_or([heights[i]; 2], |[lo, hi]| {
+                        [lo.min(heights[i]), hi.max(heights[i])]
+                    }));
+            } else {
+                heights[i] = 0.;
+                match status[i] {
+                    SampleStatus::Uncovered => report.uncovered += 1,
+                    SampleStatus::Missed => report.missed += 1,
+                    SampleStatus::Opposed => report.opposed += 1,
+                    SampleStatus::Ambiguous => report.ambiguous += 1,
+                    SampleStatus::OverlappingUv => report.overlapping_uv += 1,
+                    SampleStatus::InvalidDirection => report.invalid_direction += 1,
+                    SampleStatus::Valid => {
+                        status[i] = SampleStatus::InvalidDirection;
+                        report.invalid_direction += 1;
+                    }
+                }
             }
         }
         let (padded, padding_mask) = pad(
             &mut pixels,
+            &mut heights,
             &status,
-            options.capture.size as usize,
+            size,
             options.padding,
             cancel,
         )?;
@@ -235,6 +430,8 @@ impl Mesh {
             target_signature: tangents.signature(),
             options,
             pixels,
+            heights,
+            cage_positions: cage.map(|c| c.vertices.clone()),
             status,
             report,
             padded,
@@ -244,9 +441,53 @@ impl Mesh {
         })
     }
 }
+fn rank(status: SampleStatus) -> u8 {
+    match status {
+        SampleStatus::Uncovered => 0,
+        SampleStatus::Valid => 1,
+        SampleStatus::Missed => 2,
+        SampleStatus::Opposed => 3,
+        SampleStatus::Ambiguous => 4,
+        SampleStatus::InvalidDirection => 5,
+        SampleStatus::OverlappingUv => 6,
+    }
+}
+fn validate_cage(target: &Mesh, cage: &Mesh) -> Result<f32, String> {
+    cage.validate()?;
+    if target.vertices.len() != cage.vertices.len() || target.triangles != cage.triangles {
+        return Err(
+            "The cage must retain the target's exact vertex order and triangle topology".into(),
+        );
+    }
+    let directions = target.angle_weighted_normals();
+    let mut outward = 0f32;
+    for (i, (&p, &c)) in target.vertices.iter().zip(&cage.vertices).enumerate() {
+        let delta = c - p;
+        let length = delta.len();
+        if !length.is_finite()
+            || !(0.000001..=1000.).contains(&length)
+            || delta.norm().dot(directions[i]) <= 0.01
+        {
+            return Err(
+                "Each cage vertex must lie outward from its target, within 1000 model units".into(),
+            );
+        }
+        outward = outward.max(length);
+    }
+    for t in &target.triangles {
+        let [a, b, c] = t.map(|i| target.vertices[i]);
+        let original = (b - a).cross(c - a);
+        let [a, b, c] = t.map(|i| cage.vertices[i]);
+        if (b - a).cross(c - a).dot(original) <= 0. {
+            return Err("The cage contains a folded or reversed triangle".into());
+        }
+    }
+    Ok(outward)
+}
 
 fn pad(
     pixels: &mut [[u16; 4]],
+    heights: &mut [f32],
     status: &[SampleStatus],
     size: usize,
     steps: u32,
@@ -282,6 +523,7 @@ fn pad(
                 // Never cover a ray miss, ambiguity, opposed sheet or overlap.
                 if !filled[j] && status[j] == SampleStatus::Uncovered {
                     filled[j] = true;
+                    heights[j] = heights[i];
                     pixels[j] = [pixels[i][0], pixels[i][1], pixels[i][2], 0];
                     next.push(j);
                     padded += 1;

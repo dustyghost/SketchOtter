@@ -1,5 +1,8 @@
 # Three-dimensional normal comparison — 2 December 2026
 
+Historical slice evidence. Current capabilities and validation are described in
+[complete bake validation](../complete-bake-2026-12-02/README.md).
+
 Extends the [normal candidate review/export slice](../normal-bake-2026-12-02/README.md)
 with a separate GPU comparison window. This advances issue #13; it does not
 complete displacement or artist/independent-renderer acceptance.

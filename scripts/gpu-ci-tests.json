@@ -65,6 +65,7 @@
     "object_kit_library_and_strokes_offscreen_review",
     "ship_greebles_default_library_offscreen_review",
     "attached_array_controls_offscreen_review",
-    "normal_bake_comparison_pixels"
+    "normal_bake_comparison_pixels",
+    "detail_bake_controls_interaction"
   ]
 }

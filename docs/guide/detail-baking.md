@@ -1,115 +1,139 @@
-# Review and export a normal-map candidate
+# Bake and review geometric detail
 
 [Documentation home](../../README.md) · [UV layout](textures.md)
 
-**Bake details…** in **Mesh management** captures geometric normals from a detailed
-source onto the active, UV-mapped target. Search for **Bake details** to find the
-Mesh management controls. It changes shading only; it does not displace geometry
-or change the silhouette. This is a candidate review/export workflow, separate
-from ordinary colour painting. Neither input nor existing textures is replaced.
+**Bake details…** in **Mesh management** captures a detailed source onto the
+active UV-mapped target. Normal and bump change shading; displacement moves an
+explicit reference surface and can change its silhouette. Baking and export
+preserve both models, authored textures and Undo history.
 
-## Set up a pair
+## Prepare source and target
 
-1. Start with **New sphere** and sculpt a few broad ridges and grooves.
+1. Sculpt broad ridges and grooves on a **New sphere**.
 2. In Mesh management, expand **Detail projection** and choose **Keep reference
-   copy**. This saves the detailed surface as a hidden reference submodel.
-3. Remesh or simplify the active target using the existing mesh tools. Leave the
-   reference unchanged. Alternatively, choose another stored subdivision level
-   as the source in the bake window; it must differ from the active target level.
-4. Open **UV layout** and choose **Automatic unwrap**, or use authored seams.
-   Baking uses the current authored UV layout and never repacks it. The first
-   review supports one 0–1 tile and rejects degenerate or out-of-tile UVs.
-5. Return to Mesh management and open **Bake details…**. Check the target name
-   and level, then explicitly select the **Detailed source**.
+   copy** to retain the detailed surface as a reference submodel.
+3. Remesh or simplify the active target. Leave the reference unchanged. You can
+   instead use a different stored subdivision level as the detailed source.
+4. In **UV layout**, use **Automatic unwrap** or authored seams. Baking uses the
+   current layout without repacking. Use one 0–1 tile with nondegenerate UVs.
+5. Open **Bake details…**, check the receiving target name/level, and choose
+   **Detailed source** explicitly. Source topology may differ from the target.
 
-## Inspect a candidate
+Set **Inward** and **Outward** distances in model units. Start with a 256-pixel
+map and modest bounds; increasing bounds can introduce ambiguous intersections
+with nearby sheets. Either distance may be zero, but not both. Choose normal Y
+orientation and seam padding, then **Bake detail preview**.
 
-Choose independent **Inward** and **Outward** projection distances in model units,
-resolution, **OpenGL (+Y)** or **DirectX (−Y)** orientation, and padding in pixels.
-Choose **Bake normal preview**. Start at 256 pixels and increase bounds only as
-needed. Distance zero on one side is allowed; both distances cannot be zero.
+**Quality and displacement output** contains smoothed/geometric source normals,
+one or four subpixel samples, scalar precision, integer encoding and reference
+refinement. Smoothed source normals respect hard edges. Four-sample capture
+averages covered valid samples, conservatively rejects any failed covered
+sample, and never averages unrelated UV charts. Numeric settings are saved in
+preferences. Source/cage selections are session-specific and reset on New/Open.
 
-- **Normal image** shows linear RGB encoded normals. Neutral is approximately
-  `(0.5, 0.5, 1)`. Padding extends RGB into uncovered pixels only.
+### Optional custom cage
+
+Choose a separate submodel under **Projection cage**. Make it from a copy of the
+current target, retain exactly its vertex order and triangles, and move its
+vertices outward to enclose the source. Remeshing or changing topology makes it
+incompatible. Inward vertices, collapsed directions and reversed/folded cage
+triangles are rejected. The cage replaces the uniform outward bound; **Inward**
+still controls the inward search. Height records the ray hit's signed component
+along the welded reference normal, so lateral cage movement is not vector
+displacement. **Show bounds / cage wire** in 3D displays cyan outward/cage lines
+and orange inward lines.
+
+## Inspect the candidate
+
+- **Normal image** shows linear RGB encoded tangent normals. Neutral is
+  approximately `(0.5, 0.5, 1)`.
 - **Coverage** shows green valid, red missed, orange opposing, magenta ambiguous,
-  yellow overlapping UVs, cyan invalid directions and dark uncovered pixels.
-  Multiple distinct intersections are rejected rather than silently selecting a
-  sheet. Padding never turns these failed samples into valid ones.
-- **Target lighting** and **Baked lighting** compare target normals with normals
-  reconstructed from the quantized map at the same UV sample centres. Move
-  **Light angle** to inspect changes. These are UV-space lighting diagnostics;
-  they do not establish correct 3D seams, silhouette, or renderer compatibility.
+  yellow overlapping UVs, cyan invalid directions, and dark uncovered texels.
+  Distinct intersections are rejected instead of choosing a nearby sheet.
+- **Signed height** shows negative relief in blue and positive relief in orange.
+- **Target lighting** / **Baked lighting** compare UV-space shading from the
+  decoded map. **Light angle** moves their light.
 
-### Compare the actual surfaces in 3D
+Padding extends normal RGB and height into uncovered texels only. It does not
+turn failed or uncovered samples into valid hits. Click an image pixel to show
+its status and locate its target reference point in 3D. Overlapping UVs offer
+**Next target location** for up to 32 distinct surface locations.
 
-Choose **Compare in 3D…** after baking. The separate window shows the detailed
-source, unmodified target, and target with the decoded normal image under the
-same orthographic camera, light and neutral material. All three use the same
-position, scale and framing; models are not individually fitted or moved.
+### Compare in 3D
 
-Drag to orbit all views together, right/middle drag to pan, and use the wheel to
-zoom. **Comparison light** moves the shared light. **Reset comparison view**
-restores the review camera without changing the project's camera. The source
-uses the geometric face normals captured by this baker. The baked target uses
-its original positions and split normals, per-corner MikkTSpace tangents, and
-bilinear sampling of the actual 16-bit image. Its silhouette must remain the
-same as the unmodified target: normal maps cannot restore geometric relief.
+**Compare in 3D…** shows source, unchanged target and selected reconstruction
+under the same camera, light, neutral material, scale and framing. Drag to orbit,
+right/middle drag to pan, and wheel to zoom. **Comparison light** and **Reset
+comparison view** affect this review without changing the project camera.
 
-Failed projection samples remain coloured on the baked surface. Padded RGB can
-support lighting at island borders, but **Show coverage on target** still shows
-those texels as uncovered. Padding never becomes a valid hit. Hidden faces are
-excluded, and unmapped target faces remain diagnostic rather than silently
-receiving a normal. Inspect seams while orbiting and moving the light; the
-UV-space views remain available in the original bake window.
+The effect selector distinguishes:
 
-Closing the comparison keeps the candidate for export. Discarding the bake,
-closing the bake window, or changing its scene/options closes the comparison
-and releases its snapshots. 3D comparison supports sources up to 1,000,000
-triangles; larger sources can still produce an export candidate, with the
-3D-review limit reported explicitly. Offscreen review buffers are capped at
-3072×1536 pixels.
+- **Normal — shading detail**: decoded 16-bit tangent normal image, original
+  target positions, split normals and MikkTSpace tangents.
+- **Bump — shading from height**: gradients of the quantized scalar image;
+  geometry and silhouette stay unchanged.
+- **Displacement — changes geometry**: quantized height moves the refined
+  reference along its interpolated welded, angle-weighted vertex normals.
+  This changes geometry and silhouette. **Preview amount** scales that effect.
 
-Changing geometry, the active target, source selection or bake settings discards
-the candidate. **Cancel operation**, Escape, the window close button, or
-**Discard and close** preserves the original project. Read-only baking and
-export do not add an Undo step. Existing sculpt edits retain their normal history.
+Displacement uses linear refinement of the current triangles, not a subdivision
+limit surface. The selected edge refinement is reduced if needed to stay below
+500,000 reference triangles. Folded/reversed triangles or triangles without
+valid sampling support retain their original positions and are diagnostic.
+Inspect seams, thin walls, misses and grazing silhouettes while orbiting.
+Coverage remains available on the reconstructed target.
 
-## Export and receiving application
+Changing geometry, target, source, cage or output settings discards the
+candidate. **Cancel operation**, Escape, closing the bake window, or **Discard
+and close** preserves the project. Normal/tangent generation and image
+compression finish their current bounded stage before observing cancellation.
 
-Enter a **new directory** and choose **Export normal candidate…**. An existing
-directory is never overwritten. A completed export contains:
+## Export and reuse
 
-- `normal.png`: linear RGB 16-bit normalized integers, with alpha 65535 only for
-  valid samples. Padding copies RGB but leaves alpha zero. Ignore alpha when
-  using the RGB normal map for shading; consult the validity image separately.
-- `validity.png`: lossless status codes, listed in `bake.json`.
-- `target.obj`: exact target triangles, per-corner UVs and split shading normals.
-- `bake.json`: completion marker written last, source description, projection
-  units/bounds, MikkTSpace basis, normal orientation, sampling and coverage report.
+Enter a **new directory** and choose **Export bake candidate…**. Existing
+directories are never overwritten. A completed export contains:
 
-Use the exported OBJ as the receiving mesh. Preserve its triangulation and import
-its explicit normals without recalculation. Generate MikkTSpace tangents from
-those normals and UVs. Load the normal image as **Non-Color/data**, without sRGB
-decoding, and use the declared Y orientation. For Blender's Tangent Space Normal
-Map node, use OpenGL (+Y); a DirectX map needs its green channel inverted first.
-Do not subdivide or retriangulate this reference. Increasing texture resolution
-cannot recover source shape the projection did not hit.
+- `normal.png`: linear RGB UNORM16, with alpha 65535 only for valid samples.
+  Padding copies RGB while keeping alpha zero. Ignore alpha for normal shading;
+  use the validity image to inspect capture quality.
+- `validity.png`: lossless status codes documented in `bake.json`.
+- `target.obj`: exact target triangles, UVs and explicit split shading normals.
+- `displacement.exr`: actual 16-bit half or 32-bit float channels, signed distances
+  in model units, zero neutral, scale one. RGB channels contain identical values.
+  Alternatively `height.png` is a 16-bit normalized integer scalar image.
+- `reference.obj` and `displaced-preview.obj`: the exact refined linear
+  reference and its quantized reconstruction. Their explicit normals describe
+  the displacement directions. Invalid triangles are grouped and kept original.
+- Optional `cage.obj`, and `bake.json`, the completion marker written last.
 
-A failed/cancelled export removes its newly created incomplete files; previous
-export directories remain unchanged. Export runs on a frozen candidate, so later
-scene edits cannot alter the files being written.
+Load images as **Non-Color/data**, with sRGB decoding disabled. For integer
+height, `distance = (sample - midlevel) * scale`; the UI's **Neutral** is midlevel
+and **Model-unit range** is scale. Values outside that representable range are
+rejected rather than clipped. Half-float overflow is also rejected. The manifest
+records precision, signed range, quantization error, refinement and conventions.
 
-## Current limits
+For tangent normals, import `target.obj` with its explicit normals, preserve
+triangulation and generate MikkTSpace tangents. Use OpenGL (+Y) for Blender's
+Tangent Space Normal Map node; DirectX needs green-channel inversion. For
+geometric displacement, use `reference.obj` and its explicit direction normals,
+with the declared height units/encoding. Do not silently substitute Catmull–Clark
+or another reference surface. Normal, bump and displacement each encode the
+full detail: combining their full strengths doubles detail; the normal image
+is not a residual after displacement.
 
-Review is bounded to 1024² output and 100,000 target triangles. Projection samples
-once at each pixel centre, with no antialiasing or custom cage. Source normals
-are geometric face normals, not smoothed source normals. MikkTSpace generation
-has no cancellation callback and completes its bounded stage before cancellation
-is observed. Image compression and file flushing also complete their current
-stage before cancellation. Artist acceptance and independent-renderer checks with seamed, curved organic
-assets and hard-surface props are still required. The current planar Blender
-check, when run, only validates an analytic orientation/handedness fixture.
+Export freezes the candidate. Later scene edits cannot change files in flight.
+Failed/cancelled export removes its newly created incomplete files. A directory
+without the completed `bake.json` must not be treated as a finished bake.
 
-Displacement/bump output, float EXR, subdivision-limit reference evaluation,
-problem picking, custom cages and saved bake settings
-are not delivered by this slice. Issue #13 remains In progress.
+## Limits and validation
+
+Output is capped at 1024² and 100,000 target triangles. Temporary capture has a
+768 MiB estimate limit and a shared 250-million query-work budget; reduce map
+size or source complexity when refused. 3D review supports up to 1,000,000 source
+triangles and 3072×1536 offscreen pixels; an unsupported 3D source can still be
+exported. Scalar displacement cannot represent overhangs or lateral detail.
+
+See [complete bake validation](../validation/complete-bake-2026-12-02/README.md)
+for measured independent reconstruction and GPU checks. Representative artist
+acceptance remains a review step; issue #13 stays In progress until acceptance
+and merge. AO and reusable export presets belong to #69.

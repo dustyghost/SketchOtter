@@ -12,6 +12,7 @@ struct Uniforms {
     options: [f32; 4],
     light: [f32; 4],
     pan: [f32; 4],
+    extra: [f32; 4],
 }
 struct Target {
     size: [u32; 2],
@@ -24,10 +25,15 @@ struct Target {
 pub(super) struct Gpu {
     pub scene: Arc<Scene>,
     surface: wgpu::RenderPipeline,
+    bounds_pipeline: wgpu::RenderPipeline,
+    marker_pipeline: wgpu::RenderPipeline,
+    marker: wgpu::Buffer,
+    bounds: wgpu::Buffer,
     composite: wgpu::RenderPipeline,
     composite_layout: wgpu::BindGroupLayout,
     source: wgpu::Buffer,
     target_mesh: wgpu::Buffer,
+    displaced: wgpu::Buffer,
     uniforms: [wgpu::Buffer; 3],
     groups: [wgpu::BindGroup; 3],
     target: Option<Target>,
@@ -72,7 +78,7 @@ impl Gpu {
         };
         let uint_entry = |binding| wgpu::BindGroupLayoutEntry {
             binding,
-            visibility: wgpu::ShaderStages::FRAGMENT,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
             ty: wgpu::BindingType::Texture {
                 sample_type: wgpu::TextureSampleType::Uint,
                 view_dimension: wgpu::TextureViewDimension::D2,
@@ -82,7 +88,21 @@ impl Gpu {
         };
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("bake comparison"),
-            entries: &[uniform_entry, uint_entry(1), uint_entry(2)],
+            entries: &[
+                uniform_entry,
+                uint_entry(1),
+                uint_entry(2),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 3,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: false },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+            ],
         });
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("bake comparison"),
@@ -125,6 +145,63 @@ impl Gpu {
             }),
             multiview: None,
             cache: None,
+        });
+        const LINE_ATTRIBUTES: [wgpu::VertexAttribute; 2] =
+            wgpu::vertex_attr_array![0=>Float32x3,1=>Float32x3];
+        let line_pipeline = |depth_compare| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some("projection bounds"),
+                layout: Some(
+                    &device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                        label: None,
+                        bind_group_layouts: &[&layout],
+                        push_constant_ranges: &[],
+                    }),
+                ),
+                vertex: wgpu::VertexState {
+                    module: &shader,
+                    entry_point: Some("line_vertex"),
+                    compilation_options: Default::default(),
+                    buffers: &[wgpu::VertexBufferLayout {
+                        array_stride: std::mem::size_of::<LineVertex>() as u64,
+                        step_mode: wgpu::VertexStepMode::Vertex,
+                        attributes: &LINE_ATTRIBUTES,
+                    }],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::LineList,
+                    ..Default::default()
+                },
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: wgpu::TextureFormat::Depth32Float,
+                    depth_write_enabled: false,
+                    depth_compare,
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &shader,
+                    entry_point: Some("line_fragment"),
+                    compilation_options: Default::default(),
+                    targets: &[Some(COLOR.into())],
+                }),
+                multiview: None,
+                cache: None,
+            })
+        };
+        let bounds_pipeline = line_pipeline(wgpu::CompareFunction::LessEqual);
+        let marker_pipeline = line_pipeline(wgpu::CompareFunction::Always);
+        let marker = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("bake target location"),
+            size: 6 * std::mem::size_of::<LineVertex>() as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let bounds = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("projection bounds vertices"),
+            contents: bytemuck::cast_slice(&scene.bounds),
+            usage: wgpu::BufferUsages::VERTEX,
         });
         let size = scene.map.options.capture.size;
         let normal = texture(
@@ -180,6 +257,27 @@ impl Gpu {
                 depth_or_array_layers: 1,
             },
         );
+        let height = texture(
+            device,
+            [size, size],
+            wgpu::TextureFormat::R32Float,
+            wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        );
+        queue.write_texture(
+            height.as_image_copy(),
+            bytemuck::cast_slice(&scene.heights),
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(size * 4),
+                rows_per_image: Some(size),
+            },
+            wgpu::Extent3d {
+                width: size,
+                height: size,
+                depth_or_array_layers: 1,
+            },
+        );
+        let height_view = height.create_view(&Default::default());
         let normals_view = normal.create_view(&Default::default());
         let validity_view = validity.create_view(&Default::default());
         let uniforms = std::array::from_fn(|_| {
@@ -207,6 +305,10 @@ impl Gpu {
                         binding: 2,
                         resource: wgpu::BindingResource::TextureView(&validity_view),
                     },
+                    wgpu::BindGroupEntry {
+                        binding: 3,
+                        resource: wgpu::BindingResource::TextureView(&height_view),
+                    },
                 ],
             })
         });
@@ -218,6 +320,11 @@ impl Gpu {
         let target_mesh = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("bake target snapshot"),
             contents: bytemuck::cast_slice(&scene.target),
+            usage: wgpu::BufferUsages::VERTEX,
+        });
+        let displaced = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("displacement linear reference"),
+            contents: bytemuck::cast_slice(&scene.displaced),
             usage: wgpu::BufferUsages::VERTEX,
         });
         let composite_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -279,10 +386,15 @@ impl Gpu {
         Self {
             scene,
             surface,
+            bounds_pipeline,
+            marker_pipeline,
+            marker,
+            bounds,
             composite,
             composite_layout,
             source,
             target_mesh,
+            displaced,
             uniforms,
             groups,
             target: None,
@@ -350,7 +462,23 @@ impl Gpu {
         } else {
             -1.
         };
-        let c = self.scene.centre;
+        let c = camera.focus.unwrap_or(self.scene.centre);
+        if let Some(p) = camera.marker {
+            let size = self.scene.radius * 0.025 / camera.zoom;
+            let vertices: [LineVertex; 6] = std::array::from_fn(|i| {
+                let axis = match i / 2 {
+                    0 => Vec3(1., 0., 0.),
+                    1 => Vec3(0., 1., 0.),
+                    _ => Vec3(0., 0., 1.),
+                };
+                let point = p + axis * (if i % 2 == 0 { -size } else { size });
+                LineVertex {
+                    position: xyz(point),
+                    color: [1., 0.2, 0.7],
+                }
+            });
+            queue.write_buffer(&self.marker, 0, bytemuck::cast_slice(&vertices));
+        }
         let pane = size[0] / 3;
         for i in 0..3 {
             let width = if i == 2 { size[0] - pane * 2 } else { pane };
@@ -358,7 +486,22 @@ impl Gpu {
                 right: row(right),
                 up: row(up),
                 view: row(view),
-                centre: [c.0, c.1, c.2, self.scene.radius],
+                centre: [
+                    c.0,
+                    c.1,
+                    c.2,
+                    (if camera.bounds {
+                        self.scene.cage_radius
+                    } else {
+                        self.scene.radius
+                    }) + (camera.strength - 1.).abs()
+                        * self
+                            .scene
+                            .map
+                            .report
+                            .height_range
+                            .map_or(0., |[a, b]| a.abs().max(b.abs())),
+                ],
                 options: [
                     sign,
                     i as f32,
@@ -372,6 +515,16 @@ impl Gpu {
                     if camera.coverage { 1. } else { 0. },
                 ],
                 pan: [camera.pan[0], camera.pan[1], 0., 0.],
+                extra: [
+                    match camera.effect {
+                        Effect::Normal => 0.,
+                        Effect::Bump => 1.,
+                        Effect::Displacement => 2.,
+                    },
+                    camera.strength,
+                    0.,
+                    0.,
+                ],
             };
             queue.write_buffer(&self.uniforms[i], 0, bytemuck::bytes_of(&uniforms));
         }
@@ -404,6 +557,7 @@ impl Gpu {
         });
         pass.set_pipeline(&self.surface);
         for i in 0..3 {
+            pass.set_pipeline(&self.surface);
             let width = if i == 2 { size[0] - pane * 2 } else { pane };
             pass.set_viewport(
                 (pane * i as u32) as f32,
@@ -418,9 +572,22 @@ impl Gpu {
             if i == 0 {
                 pass.set_vertex_buffer(0, self.source.slice(..));
                 pass.draw(0..self.scene.source.len() as u32, 0..1);
+            } else if i == 2 && camera.effect == Effect::Displacement {
+                pass.set_vertex_buffer(0, self.displaced.slice(..));
+                pass.draw(0..self.scene.displaced.len() as u32, 0..1);
             } else {
                 pass.set_vertex_buffer(0, self.target_mesh.slice(..));
                 pass.draw(0..self.scene.target.len() as u32, 0..1);
+            }
+            if i > 0 && camera.bounds {
+                pass.set_pipeline(&self.bounds_pipeline);
+                pass.set_vertex_buffer(0, self.bounds.slice(..));
+                pass.draw(0..self.scene.bounds.len() as u32, 0..1);
+            }
+            if i > 0 && camera.marker.is_some() {
+                pass.set_pipeline(&self.marker_pipeline);
+                pass.set_vertex_buffer(0, self.marker.slice(..));
+                pass.draw(0..6, 0..1);
             }
         }
     }
