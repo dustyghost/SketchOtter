@@ -1,4 +1,5 @@
 //! Converts viewport gestures into camera movement and document sculpt dabs.
+pub(crate) mod bake_review;
 mod boolean;
 mod brush_preview;
 mod cage;

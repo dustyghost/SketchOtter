@@ -1,0 +1,50 @@
+{
+  "blender": "5.3.0",
+  "contract": "explicit split normals, Blender MikkTSpace, bilinear linear-data UNORM16, four subpixel capture samples",
+  "measurements": [
+    {
+      "fixture": "hard-cage-directx",
+      "samples": 12,
+      "maximum_degrees": 0.0008930920965571635,
+      "rms_degrees": 0.0008929635905831145,
+      "bitangent_signs": [
+        -1.0,
+        1.0
+      ],
+      "custom_cage": true
+    },
+    {
+      "fixture": "hard-cage-opengl",
+      "samples": 12,
+      "maximum_degrees": 0.0008930920965571635,
+      "rms_degrees": 0.0008929635905831145,
+      "bitangent_signs": [
+        -1.0,
+        1.0
+      ],
+      "custom_cage": true
+    },
+    {
+      "fixture": "hard-uniform-directx",
+      "samples": 12,
+      "maximum_degrees": 0.0008930920965571635,
+      "rms_degrees": 0.0008929635905831145,
+      "bitangent_signs": [
+        -1.0,
+        1.0
+      ],
+      "custom_cage": false
+    },
+    {
+      "fixture": "hard-uniform-opengl",
+      "samples": 12,
+      "maximum_degrees": 0.0008930920965571635,
+      "rms_degrees": 0.0008929635905831145,
+      "bitangent_signs": [
+        -1.0,
+        1.0
+      ],
+      "custom_cage": false
+    }
+  ]
+}

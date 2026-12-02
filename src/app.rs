@@ -17,6 +17,7 @@ mod boolean;
 mod cameras;
 mod commands;
 mod context_menu;
+mod detail_bake;
 mod diagnostics;
 mod exports;
 mod files;
@@ -50,6 +51,7 @@ pub struct App {
     closing: bool,
     mesh_job: Option<MeshJob>,
     texture_exchange: Option<textures::ExchangeJob>,
+    detail_bake: detail_bake::State,
     export_job: Option<
         crate::background_job::BackgroundJob<(
             std::path::PathBuf,
@@ -151,6 +153,7 @@ impl Default for App {
             closing: false,
             mesh_job: None,
             texture_exchange: None,
+            detail_bake: Default::default(),
             export_job: None,
             recovery: None,
             recovery_entries: Vec::new(),
@@ -187,6 +190,7 @@ impl App {
     pub fn with_wgpu(state: &eframe::egui_wgpu::RenderState) -> Result<Self, String> {
         let mut app = Self::new();
         app.viewport.initialize_renderer(state)?;
+        app.ui.detail_bake.canvas.initialize(state.target_format);
         let info = state.adapter.get_info();
         if app.frame_trace.is_some() {
             eprintln!(
@@ -212,6 +216,8 @@ impl App {
                 Err(error) => app.ui.status = format!("Could not load preferences: {error}"),
             }
         }
+        app.ui.detail_bake.options = app.ui.preferences.detail_bake.normal;
+        app.ui.detail_bake.displacement = app.ui.preferences.detail_bake.displacement;
         let _ = app
             .document
             .set_history_retention(app.ui.preferences.history_retention);
@@ -282,6 +288,7 @@ impl App {
         self.mesh_job.is_some()
             || self.export_job.is_some()
             || self.texture_exchange.is_some()
+            || self.detail_bake.busy()
             || self.projection.has_worker()
             || self.fusion.has_worker()
             || self.boolean.has_worker()
@@ -1317,6 +1324,9 @@ impl App {
                 self.dispatch(command, ctx);
             }
         }
+        for command in self.ui.detail_bake_window(ctx, &self.document) {
+            self.dispatch(command, ctx);
+        }
         for command in self.ui.uv_window(
             ctx,
             &self.document,
@@ -1506,6 +1516,7 @@ impl eframe::App for App {
         self.poll_mesh_job();
         self.poll_export(ctx);
         self.poll_texture_exchange(ctx);
+        self.poll_detail_bake(ctx);
         if self.texture_exchange.is_some() && !self.ui.uv.open {
             let mut cancel = false;
             egui::TopBottomPanel::top("texture_operation").show(ctx, |ui| {

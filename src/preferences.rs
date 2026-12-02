@@ -391,6 +391,7 @@ pub(crate) struct Preferences {
     pub external_paint_app: String,
     pub materials: MaterialLibrary,
     pub paint_inspection: crate::viewport::InspectionMode,
+    pub detail_bake: crate::sculpt::detail_bake::displacement::BakeSettings,
     pub lighting: crate::lighting::Lighting,
     #[serde(default)]
     pub paint_shortcuts_version: u32,
@@ -455,6 +456,7 @@ impl Default for Preferences {
             external_paint_app: String::new(),
             materials: MaterialLibrary::default(),
             paint_inspection: Default::default(),
+            detail_bake: Default::default(),
             lighting: Default::default(),
             paint_shortcuts_version: 2,
             search_shortcuts_version: 1,
@@ -532,6 +534,7 @@ impl Default for Preferences {
 }
 impl Preferences {
     pub fn validate(&self) -> Result<(), String> {
+        self.detail_bake.validate()?;
         self.mesh_capacity.validate()?;
         self.touch.validate()?;
         self.materials.validate()?;

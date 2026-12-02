@@ -298,6 +298,10 @@ impl UiState {
     /// workspace arrangement on disk until the artist explicitly keeps it.
     pub(crate) fn preferences_for_save(&self) -> Preferences {
         let mut preferences = self.preferences.clone();
+        preferences.detail_bake = crate::sculpt::detail_bake::displacement::BakeSettings {
+            normal: self.detail_bake.options,
+            displacement: self.detail_bake.displacement,
+        };
         if let Some(reveal) = &self.search.reveal
             && preferences.active_workspace == reveal.active
         {

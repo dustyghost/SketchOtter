@@ -12,6 +12,7 @@ pub(crate) mod alphas;
 mod appearance;
 mod cameras;
 mod design;
+pub(crate) mod detail_bake;
 mod material;
 mod operation_status;
 pub(crate) mod search;
@@ -58,6 +59,7 @@ pub(crate) struct UiState {
     pub(crate) search_blocks_frame: bool,
     pub instances: instances::Controls,
     pub uv: uv::UvControls,
+    pub detail_bake: detail_bake::Controls,
     pub viewport_controls: viewport_controls::ControlsState,
     pub(crate) cameras: cameras::Controls,
     pub viewport_menu: context_menu::ViewportMenuState,
@@ -162,6 +164,7 @@ impl Default for UiState {
             viewport_controls: Default::default(),
             cameras: Default::default(),
             uv: Default::default(),
+            detail_bake: Default::default(),
             viewport_menu: Default::default(),
             icons: Default::default(),
             pinned_menu_rects: Vec::new(),

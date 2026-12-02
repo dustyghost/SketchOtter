@@ -27,6 +27,7 @@ The main paths through the app are:
 | Subdivision or remesh jobs | `mesh_job.rs` | Compute privately; commit through the controller. |
 | Surface relaxation | `sculpt/relaxation.rs`, `app/projection.rs`, `document/projection.rs` | Fixed local reference fans, protected features, bounded cancellable work, shared preview/apply lifecycle. |
 | Detail projection | `sculpt/projection.rs`, `document/projection.rs`, `app/projection.rs` | Preserve reference submodels; preview privately and commit once. |
+| Raw detail-map capture | `sculpt/detail_bake.rs`, `sculpt/projection/bake.rs`, `document/projection.rs` | Read-only candidates with signed model-unit height and explicit validity; [studio scope](research/detail-baking-studio-workflows.md). Render previews and map export are still pending. |
 | Navigation or projection | `camera.rs`, `viewport/projection.rs`, `saved_camera.rs` | Live navigation is session-only; explicit bookmarks are project metadata. |
 | Gestures, picking, or drawing | `viewport/` | Picking and rendering share one immutable mesh snapshot per frame. |
 | Controls and menus | `ui/` | File and mesh operations belong outside widgets. |

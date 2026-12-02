@@ -276,6 +276,7 @@ impl App {
         let result: Result<(), String> = match command {
             Command::Camera(_) => unreachable!("camera commands handled above"),
             Command::Texture(command) => self.texture_command(command),
+            Command::DetailBake(command) => self.detail_bake_command(command),
             Command::UvUnwrap(automatic, padding) => {
                 self.start_mesh_job(Operation::UvUnwrap(automatic, padding))
             }
