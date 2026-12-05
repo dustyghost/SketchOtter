@@ -449,3 +449,111 @@ fn detail_bake_antialiasing_does_not_mix_disjoint_charts_on_shared_geometry() {
         .unwrap();
     assert_eq!(map.status[15 * 16], SampleStatus::Ambiguous);
 }
+
+#[test]
+fn high_resolution_bake_keeps_memory_and_display_bounded() {
+    let mut opts = options();
+    opts.capture.size = 4096;
+    opts.validate().unwrap();
+    opts.require_budget(&plane(0.), &slope()).unwrap();
+    assert!(opts.working_bytes(4, 2, 4, 2) < 768 * 1024 * 1024);
+    assert!(opts.working_bytes(4, 2, 500_000, 1_000_000) > 768 * 1024 * 1024);
+    assert_eq!(review_index(4096, 1024, 0), 2 * 4096 + 2);
+    assert_eq!(review_index(2048, 1024, 1024 * 1024 - 1), 2048 * 2048 - 1);
+    for i in 0..256 {
+        assert_eq!(review_index(16, 16, i), i);
+    }
+}
+
+/// Runs the real capture, tangent conversion, padding and transactional export.
+/// Keep this opt-in: one full 4K pass traces 16,777,216 independent rays.
+#[test]
+#[ignore = "manual native-resolution bake/export with measured runtime and RSS"]
+fn native_resolution_detail_bake_and_export() {
+    use crate::sculpt::detail_bake::displacement::{Precision, Settings};
+    let size: u32 = std::env::var("SKETCHOTTER_BAKE_SIZE")
+        .unwrap()
+        .parse()
+        .unwrap();
+    assert!([1024, 2048, 4096].contains(&size));
+    let directory = std::path::PathBuf::from(std::env::var("SKETCHOTTER_BAKE_OUTPUT").unwrap());
+    let target = plane(0.);
+    let mut opts = options();
+    opts.capture.size = size;
+    opts.padding = 4;
+    let start = std::time::Instant::now();
+    let map = target
+        .bake_normal_map(&slope(), opts, &|| false, &|_| {})
+        .unwrap();
+    let bake_time = start.elapsed();
+    let count = (size as usize).pow(2);
+    assert_eq!(map.report.valid, count);
+    assert_eq!(map.pixels.len(), count);
+    assert_eq!(map.heights.len(), count);
+    assert_eq!(map.review.len(), 1024 * 1024);
+    assert!(map.max_normal_error < 0.0001);
+    for (i, h) in map.heights.iter().enumerate() {
+        let x = (i % size as usize) as f32 + 0.5;
+        let y = (i / size as usize) as f32 + 0.5;
+        let expected = 0.1 * x / size as f32 + 0.2 * (1. - y / size as f32);
+        assert!((h - expected).abs() < 1e-6, "texel {i}: {h} != {expected}");
+        assert_eq!(map.status[i], SampleStatus::Valid);
+        assert_eq!(map.pixels[i][3], 65535);
+    }
+    let settings = Settings {
+        precision: Precision::Integer16,
+        ..Default::default()
+    };
+    crate::persistence::detail_bake::export_candidate(
+        &directory,
+        &target,
+        &map,
+        settings,
+        "analytic slope native bake",
+        &|| false,
+    )
+    .unwrap();
+    for file in ["normal.png", "height.png", "validity.png"] {
+        assert_eq!(
+            image::image_dimensions(directory.join(file)).unwrap(),
+            (size, size)
+        );
+    }
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(directory.join("bake.json")).unwrap()).unwrap();
+    assert_eq!(manifest["size"], size);
+    assert_eq!(manifest["report"]["valid"], count);
+    assert_eq!(manifest["complete"], true);
+    let cancelled = directory.with_extension("cancelled");
+    let calls = std::cell::Cell::new(0usize);
+    let error = crate::persistence::detail_bake::export_candidate(
+        &cancelled,
+        &target,
+        &map,
+        settings,
+        "cancel after normal PNG",
+        &|| {
+            calls.set(calls.get() + 1);
+            calls.get() >= 5
+        },
+    )
+    .unwrap_err();
+    assert!(error.contains("cancelled"), "{error}");
+    assert!(!cancelled.exists());
+    let cancel = std::cell::Cell::new(false);
+    let error = target
+        .bake_normal_map(&slope(), opts, &|| cancel.get(), &|p| {
+            if p > 0.01 {
+                cancel.set(true);
+            }
+        })
+        .err()
+        .unwrap();
+    assert!(error.contains("cancelled"));
+    println!(
+        "native {size}²: bake={bake_time:?}, total including export and cancellation={:?}, estimate={} MiB, valid={count}, output={}",
+        start.elapsed(),
+        opts.working_bytes(4, 2, 4, 2) / (1024 * 1024),
+        directory.display()
+    );
+}

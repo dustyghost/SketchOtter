@@ -203,7 +203,13 @@ impl Gpu {
             contents: bytemuck::cast_slice(&scene.bounds),
             usage: wgpu::BufferUsages::VERTEX,
         });
-        let size = scene.map.options.capture.size;
+        let size = scene.map.review_size() as u32;
+        let pixels: Vec<_> = (0..size as usize * size as usize)
+            .map(|r| scene.map.pixels[scene.map.review_index(r)])
+            .collect();
+        let heights: Vec<_> = (0..size as usize * size as usize)
+            .map(|r| scene.heights[scene.map.review_index(r)])
+            .collect();
         let normal = texture(
             device,
             [size, size],
@@ -212,7 +218,7 @@ impl Gpu {
         );
         queue.write_texture(
             normal.as_image_copy(),
-            bytemuck::cast_slice(scene.map.pixels.as_slice()),
+            bytemuck::cast_slice(&pixels),
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(size * 8),
@@ -230,12 +236,10 @@ impl Gpu {
             wgpu::TextureFormat::R8Uint,
             wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         );
-        let status: Vec<u8> = scene
-            .map
-            .status
-            .iter()
-            .enumerate()
-            .map(|(i, s)| {
+        let status: Vec<u8> = (0..size as usize * size as usize)
+            .map(|r| {
+                let i = scene.map.review_index(r);
+                let s = scene.map.status[i];
                 if scene.map.padding_mask[i] {
                     1
                 } else {
@@ -265,7 +269,7 @@ impl Gpu {
         );
         queue.write_texture(
             height.as_image_copy(),
-            bytemuck::cast_slice(&scene.heights),
+            bytemuck::cast_slice(&heights),
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
                 bytes_per_row: Some(size * 4),

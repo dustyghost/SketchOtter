@@ -69,6 +69,9 @@ impl NormalBakeOptions {
         source_vertices: usize,
         source_triangles: usize,
     ) -> usize {
+        // Conservative peak: 22 bytes of accumulators, 8 bytes of output,
+        // one-byte capture statuses, allocator/padding/export headroom. Review
+        // normals are capped separately; geometry estimates remain unchanged.
         let source_stride = if self.source_normals == SourceNormals::Smooth {
             224
         } else {
@@ -82,7 +85,12 @@ impl NormalBakeOptions {
             .saturating_add(
                 (self.capture.size as usize)
                     .saturating_pow(2)
-                    .saturating_mul(96),
+                    .saturating_mul(40),
+            )
+            .saturating_add(
+                (self.capture.size.min(1024) as usize)
+                    .pow(2)
+                    .saturating_mul(24),
             )
     }
     pub(crate) fn require_budget(self, target: &Mesh, source: &Mesh) -> Result<(), String> {
@@ -103,9 +111,9 @@ impl NormalBakeOptions {
     pub fn validate(self) -> Result<(), String> {
         self.capture.validate()?;
         // Bound candidate + raw capture + review images on the supported laptop.
-        if self.capture.size > 1024 || self.padding > 32 || ![1, 2].contains(&self.antialiasing) {
+        if self.padding > 32 || ![1, 2].contains(&self.antialiasing) {
             return Err(
-                "Bake review supports up to 1024 pixels, 0–32 pixels of padding and 1×1 or 2×2 antialiasing".into(),
+                "Bake supports up to 4096 pixels, 0–32 pixels of padding and 1×1 or 2×2 antialiasing".into(),
             );
         }
         Ok(())
@@ -130,6 +138,25 @@ pub struct NormalMap {
     pub max_normal_error: f32,
     /// Target and reconstructed model-space normals for UV lighting inspection.
     pub(crate) review: Vec<[Vec3; 2]>,
+}
+impl NormalMap {
+    pub(crate) fn review_size(&self) -> usize {
+        self.options.capture.size.min(1024) as usize
+    }
+    /// Nearest centre sample, shared by UV lighting and GPU review. Full-size
+    /// pixels, heights and validity remain authoritative for export and picking.
+    pub(crate) fn review_index(&self, index: usize) -> usize {
+        review_index(
+            self.options.capture.size as usize,
+            self.review_size(),
+            index,
+        )
+    }
+}
+fn review_index(size: usize, preview: usize, index: usize) -> usize {
+    let x = index % preview;
+    let y = index / preview;
+    ((2 * y + 1) * size / (2 * preview)) * size + (2 * x + 1) * size / (2 * preview)
 }
 
 pub(crate) struct Tangents<'a> {
@@ -339,17 +366,21 @@ impl Mesh {
                     }
                 },
             )?;
-            for (i, sample) in captured.samples.into_iter().enumerate() {
-                if sample.status == SampleStatus::Uncovered {
+            for (i, sample) in captured.into_iter().enumerate() {
+                if i.is_multiple_of(1024) && cancel() {
+                    return Err("Detail bake cancelled".into());
+                }
+                if sample == SampleStatus::Uncovered {
                     continue;
                 }
-                if status[i] == SampleStatus::Uncovered || rank(sample.status) > rank(status[i]) {
-                    status[i] = sample.status;
+                if status[i] == SampleStatus::Uncovered || rank(sample) > rank(status[i]) {
+                    status[i] = sample;
                 }
             }
         }
         let mut pixels = vec![[32768, 32768, 65535, 0]; count];
-        let mut review = vec![[Vec3::default(); 2]; count];
+        let review_size = size.min(1024);
+        let mut review = vec![[Vec3::default(); 2]; review_size * review_size];
         let mut report = DetailBakeReport::default();
         let mut max_error = 0f32;
         for i in 0..count {
@@ -395,7 +426,11 @@ impl Mesh {
                 let reconstructed = (t * decoded.0 + b * decoded.1 + n * decoded.2).norm();
                 let expected = (t * local.0 + b * local.1 + n * local.2).norm();
                 max_error = max_error.max((reconstructed - expected).len());
-                review[i] = [n.norm(), reconstructed];
+                let r =
+                    (i / size * review_size / size) * review_size + (i % size * review_size / size);
+                if review_index(size, review_size, r) == i {
+                    review[r] = [n.norm(), reconstructed];
+                }
                 report.valid += 1;
                 report.height_range =
                     Some(report.height_range.map_or([heights[i]; 2], |[lo, hi]| {
@@ -417,6 +452,11 @@ impl Mesh {
                 }
             }
         }
+        // These are never needed by padding or review/export. Release them
+        // before allocating the padding frontier (up to one index per texel).
+        drop(sums);
+        drop(counts);
+        drop(owners);
         let (padded, padding_mask) = pad(
             &mut pixels,
             &mut heights,
@@ -494,10 +534,10 @@ fn pad(
     cancel: &impl Fn() -> bool,
 ) -> Result<(usize, Vec<bool>), String> {
     let mut filled: Vec<bool> = status.iter().map(|s| *s == SampleStatus::Valid).collect();
-    let mut frontier: Vec<usize> = filled
+    let mut frontier: Vec<u32> = filled
         .iter()
         .enumerate()
-        .filter_map(|(i, &v)| v.then_some(i))
+        .filter_map(|(i, &v)| v.then_some(i as u32))
         .collect();
     let mut padded = 0;
     for _ in 0..steps {
@@ -509,6 +549,7 @@ fn pad(
             if work.is_multiple_of(1024) && cancel() {
                 return Err("Normal bake cancelled".into());
             }
+            let i = i as usize;
             let x = i % size;
             let y = i / size;
             for j in [
@@ -525,7 +566,7 @@ fn pad(
                     filled[j] = true;
                     heights[j] = heights[i];
                     pixels[j] = [pixels[i][0], pixels[i][1], pixels[i][2], 0];
-                    next.push(j);
+                    next.push(j as u32);
                     padded += 1;
                 }
             }

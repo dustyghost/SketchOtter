@@ -26,7 +26,8 @@ struct Candidate {
 #[derive(Default)]
 pub(super) struct State {
     worker: Option<BackgroundJob<Candidate>>,
-    export: Option<BackgroundJob<()>>,
+    export: Option<BackgroundJob<std::path::PathBuf>>,
+    open_folder: Option<BackgroundJob<()>>,
     key: Option<Key>,
     progress: Arc<AtomicU32>,
 }
@@ -143,6 +144,27 @@ impl App {
                 self.detail_bake.worker = Some(worker);
                 Ok(())
             }
+            BakeCommand::OpenFolder => {
+                let directory = self
+                    .ui
+                    .detail_bake
+                    .last_export_directory
+                    .clone()
+                    .ok_or("No completed export folder yet")?;
+                if !directory.is_dir() {
+                    return Err(format!(
+                        "Export folder is no longer available: {}",
+                        directory.display()
+                    ));
+                }
+                if self.detail_bake.open_folder.is_none() {
+                    self.detail_bake.open_folder = Some(BackgroundJob::start(
+                        "sketchotter-open-export",
+                        move |_| open_export_directory(&directory),
+                    )?);
+                }
+                Ok(())
+            }
             BakeCommand::Export => {
                 if self.detail_bake.busy() {
                     return Err("Wait for the current bake operation".into());
@@ -164,14 +186,15 @@ impl App {
                     &self.document,
                     self.ui.detail_bake.source,
                 );
-                let directory =
-                    std::path::PathBuf::from(self.ui.detail_bake.export_directory.trim());
+                let directory = std::path::absolute(self.ui.detail_bake.export_directory.trim())
+                    .map_err(|e| format!("Cannot resolve export folder: {e}"))?;
                 self.detail_bake.export = Some(BackgroundJob::start(
                     "sketchotter-normal-export",
                     move |cancel| {
                         persistence::detail_bake::export_candidate(
                             &directory, &target, &map, settings, &source, &cancel,
-                        )
+                        )?;
+                        Ok(directory.canonicalize().unwrap_or(directory))
                     },
                 )?);
                 self.ui.detail_bake.exporting = true;
@@ -215,16 +238,52 @@ impl App {
             self.detail_bake.export = None;
             self.ui.detail_bake.exporting = false;
             self.ui.detail_bake.notice = match result {
-                Ok(()) => {
-                    "Export complete. bake.json records encoding, reference and validity.".into()
+                Ok(directory) => {
+                    let notice = format!(
+                        "Export complete: {}. bake.json records encoding, reference and validity.",
+                        directory.display()
+                    );
+                    self.ui.detail_bake.last_export_directory = Some(directory);
+                    notice
                 }
                 Err(error) => error,
             };
         }
-        if self.detail_bake.busy() {
+        if let Some(result) = self.detail_bake.open_folder.as_mut().and_then(|w| w.poll()) {
+            self.detail_bake.open_folder = None;
+            if let Err(error) = result {
+                self.ui.detail_bake.notice = error;
+            }
+        }
+        if self.detail_bake.busy() || self.detail_bake.open_folder.is_some() {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
     }
+}
+
+// No shell: paths (including spaces and punctuation) are one literal argument.
+fn export_directory_command(directory: &std::path::Path) -> std::process::Command {
+    #[cfg(target_os = "windows")]
+    let program = "explorer.exe";
+    #[cfg(target_os = "macos")]
+    let program = "open";
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let program = "xdg-open";
+    let mut command = std::process::Command::new(program);
+    command.arg(directory);
+    command
+}
+fn open_export_directory(directory: &std::path::Path) -> Result<(), String> {
+    let status = export_directory_command(directory)
+        .status()
+        .map_err(|e| format!("Cannot open export folder {}: {e}", directory.display()))?;
+    if !status.success() {
+        return Err(format!(
+            "Cannot open export folder {} ({status}); open the displayed path in your file manager.",
+            directory.display()
+        ));
+    }
+    Ok(())
 }
 
 #[cfg(all(test, not(feature = "focused-retopology")))]
@@ -250,6 +309,136 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
     }
+    #[test]
+    fn detail_bake_completed_export_path_survives_preview_errors_and_cancel() {
+        let mut app = setup();
+        assert!(app.ui.detail_bake.last_export_directory.is_none());
+        assert!(app.detail_bake_command(BakeCommand::OpenFolder).is_err());
+        app.detail_bake_command(BakeCommand::Preview).unwrap();
+        finish(&mut app);
+        assert!(app.ui.detail_bake.last_export_directory.is_none());
+        let directory = std::env::temp_dir().join(format!(
+            "sketchotter-completed-export-{}-{}",
+            std::process::id(),
+            crate::sculpt::texture::Texture::new_id(),
+        ));
+        app.ui.detail_bake.export_directory = directory.display().to_string();
+        app.detail_bake_command(BakeCommand::Export).unwrap();
+        assert!(app.ui.detail_bake.last_export_directory.is_none());
+        assert!(
+            app.detail_bake.open_folder.is_none(),
+            "never open automatically"
+        );
+        finish(&mut app);
+        let completed = directory.canonicalize().unwrap();
+        assert_eq!(
+            app.ui.detail_bake.last_export_directory.as_ref(),
+            Some(&completed)
+        );
+        assert!(directory.join("bake.json").exists());
+        assert!(
+            app.ui
+                .detail_bake
+                .notice
+                .contains(&completed.display().to_string())
+        );
+        // A real failed export (existing directory) cannot claim a new path.
+        app.detail_bake_command(BakeCommand::Export).unwrap();
+        finish(&mut app);
+        assert!(
+            app.ui
+                .detail_bake
+                .notice
+                .contains("Choose a new export directory")
+        );
+        assert_eq!(
+            app.ui.detail_bake.last_export_directory.as_ref(),
+            Some(&completed)
+        );
+        // Poll a cancelled export result through exactly the normal completion path.
+        app.detail_bake.export = Some(
+            BackgroundJob::start("cancelled-export-state", |_| {
+                Err("Normal export cancelled".into())
+            })
+            .unwrap(),
+        );
+        finish(&mut app);
+        assert!(app.ui.detail_bake.notice.contains("cancelled"));
+        assert_eq!(
+            app.ui.detail_bake.last_export_directory.as_ref(),
+            Some(&completed)
+        );
+        app.detail_bake_command(BakeCommand::Preview).unwrap();
+        finish(&mut app);
+        app.detail_bake_command(BakeCommand::Cancel).unwrap();
+        assert_eq!(
+            app.ui.detail_bake.last_export_directory.as_ref(),
+            Some(&completed)
+        );
+        app.ui.detail_bake.export_directory = "another unexported folder".into();
+        let command = export_directory_command(&completed);
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            vec![completed.as_os_str()]
+        );
+        // Exercise the visible action without opening a desktop file manager.
+        let ctx = egui::Context::default();
+        ctx.style_mut(|s| s.animation_time = 0.);
+        let mut commands = Vec::new();
+        let mut frame = |events| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1200., 1800.),
+                    )),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| commands.extend(app.ui.detail_bake_window(ctx, &app.document)),
+            )
+        };
+        for _ in 0..3 {
+            frame(vec![]);
+        }
+        let output = frame(vec![]);
+        let button = output
+            .shapes
+            .iter()
+            .find_map(|s| match &s.shape {
+                egui::Shape::Text(t) if t.galley.text() == "Open folder" => {
+                    Some(t.pos + t.galley.size() * 0.5)
+                }
+                _ => None,
+            })
+            .expect("completed folder action is visible even after candidate discarded");
+        assert!(output.shapes.iter().any(|s| matches!(&s.shape,
+            egui::Shape::Text(t) if t.galley.text() == completed.display().to_string())));
+        for pressed in [true, false] {
+            frame(vec![
+                egui::Event::PointerMoved(button),
+                egui::Event::PointerButton {
+                    pos: button,
+                    button: egui::PointerButton::Primary,
+                    pressed,
+                    modifiers: Default::default(),
+                },
+            ]);
+        }
+        assert!(
+            commands
+                .iter()
+                .any(|c| matches!(c, Command::DetailBake(BakeCommand::OpenFolder)))
+        );
+        assert!(app.detail_bake.open_folder.is_none());
+        std::fs::remove_dir_all(directory).unwrap();
+        assert!(
+            app.detail_bake_command(BakeCommand::OpenFolder)
+                .unwrap_err()
+                .contains("no longer available")
+        );
+    }
+
     #[test]
     fn detail_bake_candidate_is_read_only_and_settings_or_scene_edits_invalidate_it() {
         let mut app = setup();

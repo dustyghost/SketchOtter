@@ -18,6 +18,7 @@ pub(crate) enum BakeCommand {
     Preview,
     Cancel,
     Export,
+    OpenFolder,
 }
 #[derive(Default)]
 pub(crate) struct Controls {
@@ -36,6 +37,7 @@ pub(crate) struct Controls {
     pub(crate) camera: crate::viewport::bake_review::Camera,
     pub notice: String,
     pub export_directory: String,
+    pub(crate) last_export_directory: Option<std::path::PathBuf>,
     view: usize,
     light: f32,
     image: Option<egui::TextureHandle>,
@@ -63,11 +65,11 @@ impl Controls {
             return;
         };
         let light = Vec3(self.light.cos(), self.light.sin(), 0.8).norm();
-        let pixels = map
-            .status
-            .iter()
-            .enumerate()
-            .map(|(i, status)| {
+        let size = map.review_size();
+        let pixels = (0..size * size)
+            .map(|r| {
+                let i = map.review_index(r);
+                let status = &map.status[i];
                 if self.view == 0 {
                     let p = map.pixels[i];
                     return Color32::from_rgb(
@@ -100,12 +102,11 @@ impl Controls {
                         (128. + 127. * (-value).max(0.)) as u8,
                     );
                 }
-                let n = map.review[i][usize::from(self.view == 3)];
+                let n = map.review[r][usize::from(self.view == 3)];
                 let value = ((0.15 + 0.85 * n.dot(light).max(0.)).sqrt() * 255.) as u8;
                 Color32::from_gray(value)
             })
             .collect();
-        let size = map.options.capture.size as usize;
         let image = egui::ColorImage::new([size, size], pixels);
         if let Some(texture) = &mut self.image {
             texture.set(image, egui::TextureOptions::NEAREST);
@@ -154,7 +155,7 @@ impl UiState {
                             ui.add_enabled(state.cage.is_none(),egui::DragValue::new(&mut state.options.capture.outward).prefix("Outward ").speed(0.01).range(0. ..=1000.));
                         });
                         egui::ComboBox::from_label("Resolution").selected_text(state.options.capture.size.to_string()).show_ui(ui, |ui| {
-                            for size in [64, 128, 256, 512, 1024] { ui.selectable_value(&mut state.options.capture.size, size, size.to_string()); }
+                            for size in [64, 128, 256, 512, 1024, 2048, 4096] { ui.selectable_value(&mut state.options.capture.size, size, size.to_string()); }
                         });
                         egui::ComboBox::from_label("Normal orientation").selected_text(state.options.orientation.label()).show_ui(ui, |ui| {
                             for orientation in [NormalOrientation::OpenGl, NormalOrientation::DirectX] { ui.selectable_value(&mut state.options.orientation, orientation, orientation.label()); }
@@ -220,7 +221,13 @@ impl UiState {
                         }
 
                     }
-                    ui.weak("Review limits: 1024 pixels and 100,000 target triangles. Normal/tangent generation finishes its bounded stage before cancellation takes effect. Numeric settings are saved; source and cage choices stay session-specific.");
+                    if let Some(directory) = &state.last_export_directory {
+                        ui.separator();
+                        ui.label("Last completed export (this session)");
+                        ui.add(egui::Label::new(directory.display().to_string()).selectable(true));
+                        if ui.button("Open folder").clicked() { commands.push(Command::DetailBake(BakeCommand::OpenFolder)); }
+                    }
+                    ui.weak("Native export: up to 4096². Display previews sample at most 1024²; small failures may be missed on screen—inspect full-resolution validity.png. Targets: up to 100,000 triangles. Memory (768 MiB) and ray-search budgets can refuse heavy bakes, especially 2×2 antialiasing at 4K. Normal/tangent generation finishes its bounded stage before cancellation takes effect. Numeric settings are saved; source and cage choices stay session-specific.");
                 });
                 if ui.button("Discard and close").clicked() { commands.push(Command::DetailBake(BakeCommand::Cancel)); state.open = false; }
             });

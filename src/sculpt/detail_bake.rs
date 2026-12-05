@@ -183,7 +183,15 @@ impl Mesh {
         progress: &impl Fn(f32),
     ) -> Result<DetailMap, String> {
         let mut work = 250_000_000;
-        self.capture_detail_map_at(
+        options.validate()?;
+        if cancel() {
+            return Err("Detail bake cancelled".into());
+        }
+        let mut result = DetailMap {
+            size: options.size,
+            samples: vec![DetailSample::default(); (options.size as usize).pow(2)],
+        };
+        let status = self.capture_detail_map_at(
             source,
             options,
             cancel,
@@ -193,8 +201,18 @@ impl Mesh {
                 work: &mut work,
                 cage: None,
             },
-            &mut |_, _, _, _, _, _| {},
-        )
+            &mut |index, _, _, _, _, sample| result.samples[index] = *sample,
+        )?;
+        for (sample, status) in result.samples.iter_mut().zip(status) {
+            sample.status = status;
+            if status != SampleStatus::Valid {
+                *sample = DetailSample {
+                    status,
+                    ..Default::default()
+                };
+            }
+        }
+        Ok(result)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -206,7 +224,7 @@ impl Mesh {
         progress: &impl Fn(f32),
         context: Capture<'_>,
         visit: &mut impl FnMut(usize, usize, [f32; 3], usize, [f32; 3], &mut DetailSample),
-    ) -> Result<DetailMap, String> {
+    ) -> Result<Vec<SampleStatus>, String> {
         options.validate()?;
         if cancel() {
             return Err("Detail bake cancelled".into());
@@ -236,10 +254,9 @@ impl Mesh {
         let surface = Surface::new(source, cancel)?;
         let directions = self.angle_weighted_normals();
         let size = options.size as usize;
-        let mut result = DetailMap {
-            size: options.size,
-            samples: vec![DetailSample::default(); size * size],
-        };
+        // Only ownership/validity survives a pass. Hit payloads go straight to
+        // the consumer, avoiding a 20-byte raw sample per export texel.
+        let mut result = vec![SampleStatus::Uncovered; size * size];
         let work = context.work;
         progress(0.);
         for (face, triangle) in self.triangles.iter().enumerate() {
@@ -272,14 +289,12 @@ impl Mesh {
                     ) else {
                         continue;
                     };
-                    let sample = &mut result.samples[y * size + x];
-                    if sample.status != SampleStatus::Uncovered {
-                        *sample = DetailSample {
-                            status: SampleStatus::OverlappingUv,
-                            ..Default::default()
-                        };
+                    let status = &mut result[y * size + x];
+                    if *status != SampleStatus::Uncovered {
+                        *status = SampleStatus::OverlappingUv;
                         continue;
                     }
+                    let mut sample = DetailSample::default();
                     let position = (0..3).fold(Vec3::default(), |p, k| {
                         p + self.vertices[triangle[k]] * weights[k]
                     });
@@ -287,7 +302,7 @@ impl Mesh {
                         n + directions[triangle[k]] * weights[k]
                     });
                     if normal.len() < 1e-8 || !normal.len().is_finite() {
-                        sample.status = SampleStatus::InvalidDirection;
+                        *status = SampleStatus::InvalidDirection;
                         continue;
                     }
                     let reference_normal = normal.norm();
@@ -297,7 +312,7 @@ impl Mesh {
                         });
                         let delta = point - position;
                         if delta.len() < 1e-8 || delta.norm().dot(reference_normal) <= 0.01 {
-                            sample.status = SampleStatus::InvalidDirection;
+                            *status = SampleStatus::InvalidDirection;
                             continue;
                         }
                         (delta.norm(), delta.len())
@@ -316,14 +331,22 @@ impl Mesh {
                         BakeHit::Opposed => sample.status = SampleStatus::Opposed,
                         BakeHit::Ambiguous => sample.status = SampleStatus::Ambiguous,
                         BakeHit::Hit(hit) => {
-                            *sample = DetailSample {
+                            sample = DetailSample {
                                 status: SampleStatus::Valid,
                                 height: hit.height * direction.dot(reference_normal),
                                 source_normal: hit.normal,
                             };
-                            visit(y * size + x, face, weights, hit.face, hit.weights, sample);
+                            visit(
+                                y * size + x,
+                                face,
+                                weights,
+                                hit.face,
+                                hit.weights,
+                                &mut sample,
+                            );
                         }
                     }
+                    *status = sample.status;
                 }
                 progress(
                     (face as f32 + (y - lo[1] + 1) as f32 / (hi[1] - lo[1]).max(1) as f32)
