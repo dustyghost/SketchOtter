@@ -1,0 +1,121 @@
+{
+  "blender": "5.3.0",
+  "reference": "explicit triangulated reference, explicit welded normal direction, no renderer subdivision",
+  "units": "model units",
+  "measurements": [
+    {
+      "fixture": "dome-full",
+      "precision": "32-bit float EXR",
+      "vertices": 55296,
+      "rms": 0.00013109965534826039,
+      "p95": 0.00033097642472157407,
+      "maximum": 0.0006809762502271721,
+      "producer_mesh_max_component_error": 8.943397528105024e-08
+    },
+    {
+      "fixture": "dome-half",
+      "precision": "16-bit float EXR",
+      "vertices": 55296,
+      "rms": 0.00013306071648248343,
+      "p95": 0.00032895373708713427,
+      "maximum": 0.0007188348731074767,
+      "producer_mesh_max_component_error": 8.046875010769838e-08
+    },
+    {
+      "fixture": "dome-integer",
+      "precision": "16-bit integer PNG",
+      "vertices": 55296,
+      "rms": 0.00013109983988964316,
+      "p95": 0.00032983605290493045,
+      "maximum": 0.0006815223654780822,
+      "producer_mesh_max_component_error": 8.271501250600721e-08
+    },
+    {
+      "fixture": "negative-full",
+      "precision": "32-bit float EXR",
+      "vertices": 384,
+      "rms": 3.5643577533939212e-09,
+      "p95": 3.564357753393921e-09,
+      "maximum": 3.564357753393921e-09,
+      "producer_mesh_max_component_error": 3.564357753393921e-09
+    },
+    {
+      "fixture": "negative-half",
+      "precision": "16-bit float EXR",
+      "vertices": 384,
+      "rms": 2.4121093749995826e-05,
+      "p95": 2.4121093749995826e-05,
+      "maximum": 2.4121093749995826e-05,
+      "producer_mesh_max_component_error": 1.0937499933527661e-09
+    },
+    {
+      "fixture": "negative-integer",
+      "precision": "16-bit integer PNG",
+      "vertices": 384,
+      "rms": 3.1104564666706302e-06,
+      "p95": 3.1104564666706302e-06,
+      "maximum": 3.1104564666706302e-06,
+      "producer_mesh_max_component_error": 4.5646667001797425e-10
+    },
+    {
+      "fixture": "positive-full",
+      "precision": "32-bit float EXR",
+      "vertices": 384,
+      "rms": 0.0,
+      "p95": 0.0,
+      "maximum": 0.0,
+      "producer_mesh_max_component_error": 0.0
+    },
+    {
+      "fixture": "positive-half",
+      "precision": "16-bit float EXR",
+      "vertices": 384,
+      "rms": 0.0,
+      "p95": 0.0,
+      "maximum": 0.0,
+      "producer_mesh_max_component_error": 0.0
+    },
+    {
+      "fixture": "positive-integer",
+      "precision": "16-bit integer PNG",
+      "vertices": 384,
+      "rms": 4.76837158203125e-06,
+      "p95": 4.76837158203125e-06,
+      "maximum": 4.76837158203125e-06,
+      "producer_mesh_max_component_error": 1.6284179560344114e-09
+    },
+    {
+      "fixture": "ramp-full",
+      "precision": "32-bit float EXR",
+      "vertices": 384,
+      "rms": 0.0006278389951868606,
+      "p95": 0.0015625014901161083,
+      "maximum": 0.0023437522351741763,
+      "producer_mesh_max_component_error": 1.9371509563104183e-08
+    },
+    {
+      "fixture": "ramp-half",
+      "precision": "16-bit float EXR",
+      "vertices": 384,
+      "rms": 0.0006262452695166112,
+      "p95": 0.0015625000000000222,
+      "maximum": 0.0023437500000000333,
+      "producer_mesh_max_component_error": 1.4062499997802291e-08
+    },
+    {
+      "fixture": "ramp-integer",
+      "precision": "16-bit integer PNG",
+      "vertices": 384,
+      "rms": 0.0006280215620745073,
+      "p95": 0.001564043760299727,
+      "maximum": 0.0023460745811462735,
+      "producer_mesh_max_component_error": 1.6654548629091437e-08
+    }
+  ],
+  "silhouette": {
+    "source_vs_displacement_iou": 0.9990562699068066,
+    "target_vs_normal_iou": 1.0,
+    "target_vs_bump_iou": 1.0,
+    "target_vs_displacement_iou": 0.8765763661840261
+  }
+}

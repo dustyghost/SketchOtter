@@ -1,5 +1,6 @@
 //! Bounded detail transfer along a coherent normal field. Topology stays intact.
 use super::{Mesh, Vec3, math::closest_triangle};
+pub(crate) mod bake;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ProjectionOptions {

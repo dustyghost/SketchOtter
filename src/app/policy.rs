@@ -860,6 +860,7 @@ impl<'a> EditorPolicy<'a> {
     }
     pub fn command(&self, command: &Command) -> Result<(), &'static str> {
         let intent = match command {
+            Command::DetailBake(crate::ui::detail_bake::BakeCommand::Cancel) => Intent::CancelJob,
             Command::Action(action) => return self.action(action),
             Command::Path(_) => Intent::Path,
             Command::OpenRetopology if self.ui.path_brush_active => Intent::Path,

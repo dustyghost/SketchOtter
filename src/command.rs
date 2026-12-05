@@ -33,6 +33,7 @@ pub(crate) enum CameraCommand {
 }
 
 pub(crate) enum Command {
+    DetailBake(crate::ui::detail_bake::BakeCommand),
     Camera(CameraCommand),
     Instances(InstanceCommand),
     Texture(crate::app::textures::TextureCommand),

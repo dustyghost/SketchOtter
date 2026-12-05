@@ -62,7 +62,7 @@ impl UiCapture {
     pub fn new(size: [i32; 2]) -> Self {
         Self::with_format(size, COLOR)
     }
-    pub(super) fn with_format(size: [i32; 2], format: wgpu::TextureFormat) -> Self {
+    pub(crate) fn with_format(size: [i32; 2], format: wgpu::TextureFormat) -> Self {
         let mut state = Headless::new().state;
         state.target_format = format;
         state.renderer = Arc::new(egui::mutex::RwLock::new(egui_wgpu::Renderer::new(

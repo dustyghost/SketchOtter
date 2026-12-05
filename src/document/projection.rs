@@ -7,6 +7,24 @@ pub enum ProjectionSource {
     Level(usize),
 }
 impl Document {
+    /// Read-only geometric capture from a separate model or stored level.
+    /// Candidate results do not enter document history or replace authored maps.
+    pub fn bake_detail_map(
+        &self,
+        source: ProjectionSource,
+        options: crate::sculpt::detail_bake::DetailBakeOptions,
+        cancel: &impl Fn() -> bool,
+        progress: &impl Fn(f32),
+    ) -> Result<crate::sculpt::detail_bake::DetailMap, String> {
+        options.validate()?;
+        if cancel() {
+            return Err("Detail bake cancelled".into());
+        }
+        let source = self.projection_source(source)?;
+        self.mesh()
+            .bake_detail_map(&source, options, cancel, progress)
+    }
+
     /// A normal saved submodel keeps the exact active surface, even after remesh
     /// or adaptive sculpting discards the target's subdivision stack.
     pub fn preserve_projection_reference(&mut self) -> Result<usize, String> {
@@ -68,11 +86,7 @@ impl Document {
                 if level == self.mesh_settings().level() {
                     return Err("Choose a different subdivision level as the reference".into());
                 }
-                let mut geometry = Geometry::new(self.mesh().clone());
-                geometry.settings = self.mesh_settings().clone();
-                geometry.settings.validate(&geometry.mesh)?;
-                geometry.set_level(level)?;
-                Ok(geometry.mesh)
+                self.mesh_settings().snapshot_level(self.mesh(), level)
             }
         }
     }
@@ -190,5 +204,77 @@ impl Document {
         let mut geometry = self.geometry_snapshot();
         geometry.mesh = mesh;
         self.replace_geometry_recorded(geometry, label, settings)
+    }
+}
+
+#[cfg(all(test, not(feature = "focused-retopology")))]
+mod detail_bake_tests {
+    use super::*;
+    use crate::sculpt::detail_bake::{DetailBakeOptions, SampleStatus, tests::plane};
+
+    #[test]
+    fn detail_bake_resolves_models_and_levels_without_document_edits() {
+        let mut document = Document::default();
+        document.replace_geometry(Geometry::new(plane(0.))).unwrap();
+        let reference = document.preserve_projection_reference().unwrap();
+        // Kept references are hidden at model level but remain valid sources.
+        let options = DetailBakeOptions {
+            size: 16,
+            inward: 0.2,
+            outward: 0.2,
+        };
+        let before = document.project();
+        let revision = document.display_revision();
+        let dirty = document.is_dirty();
+        let result = document
+            .bake_detail_map(
+                ProjectionSource::Submodel(reference),
+                options,
+                &|| false,
+                &|_| {},
+            )
+            .unwrap();
+        assert!(
+            result
+                .samples
+                .iter()
+                .all(|s| s.status == SampleStatus::Valid && s.height == 0.)
+        );
+        assert!(document.project() == before);
+        assert_eq!(document.display_revision(), revision);
+        assert_eq!(document.is_dirty(), dirty);
+        assert!(
+            document
+                .bake_detail_map(
+                    ProjectionSource::Submodel(document.active_model_index()),
+                    options,
+                    &|| false,
+                    &|_| {}
+                )
+                .is_err()
+        );
+        document.geometry.subdivide().unwrap();
+        document.set_mesh_level(1).unwrap();
+        let before = document.project();
+        let result = document
+            .bake_detail_map(ProjectionSource::Level(2), options, &|| false, &|_| {})
+            .unwrap();
+        assert!(
+            result
+                .samples
+                .iter()
+                .any(|s| s.status == SampleStatus::Valid)
+        );
+        assert!(document.project() == before);
+        assert!(
+            document
+                .bake_detail_map(ProjectionSource::Level(1), options, &|| false, &|_| {})
+                .is_err()
+        );
+        assert!(
+            document
+                .bake_detail_map(ProjectionSource::Level(99), options, &|| false, &|_| {})
+                .is_err()
+        );
     }
 }
