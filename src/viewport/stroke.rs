@@ -201,6 +201,7 @@ mod tests {
                         pending,
                         None,
                         None,
+                        None,
                     );
                     assert!(
                         scene.geometry.mesh.mask.iter().all(|&m| m == 0.),

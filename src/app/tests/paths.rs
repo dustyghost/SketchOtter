@@ -1469,3 +1469,42 @@ fn path_brush_closes_drafts_and_smooths_every_corner_from_the_tool_strip() {
     click(&mut app, &ctx, open);
     assert!(!app.document.paths()[0].closed);
 }
+
+#[test]
+fn tube_brush_viewport_draw_cancel_and_apply() {
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    assert!(app.ui.tube_brush_active);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let before = app.document.project();
+    let history = app.document.history_counts();
+    let a = guide_screen(rect, -0.5, 0.05);
+    let b = guide_screen(rect, -0.1, 0.05);
+    let draw = |app: &mut App| {
+        click(app, &ctx, a);
+        click(app, &ctx, b);
+        navigation_frame(app, &ctx, vec![]);
+    };
+    draw(&mut app);
+    assert!(app.document.project() == before);
+    let tool = &app.viewport.paths;
+    assert!(
+        tool.tube.as_ref().unwrap().has_preview(),
+        "points={:?}, preview error={:?}, status={}",
+        tool.draft.as_ref().map(|p| p.points.len()),
+        tool.tube.as_ref().unwrap().error,
+        app.ui.status
+    );
+    navigation_frame(&mut app, &ctx, vec![slice_key(egui::Key::Escape, true)]);
+    navigation_frame(&mut app, &ctx, vec![slice_key(egui::Key::Escape, false)]);
+    assert!(app.document.project() == before);
+    assert!(!app.viewport.paths.tube.as_ref().unwrap().has_preview());
+
+    draw(&mut app);
+    navigation_frame(&mut app, &ctx, vec![slice_key(egui::Key::Enter, true)]);
+    assert_eq!(app.document.paths().len(), 1, "{}", app.ui.status);
+    assert_eq!(app.document.instances().sets.len(), 1);
+    assert_eq!(app.document.mesh(), &before.mesh);
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+}

@@ -47,11 +47,21 @@ impl Document {
             ring_orientation: None,
         })
     }
-    pub(crate) fn create_path_draft(&mut self, mut path: SurfacePath) -> Result<u64, String> {
-        if self.paths().len() >= paths::MAX_PATHS {
+    pub(crate) fn create_path_draft(&mut self, path: SurfacePath) -> Result<u64, String> {
+        let mut next = self.geometry_snapshot();
+        let id = self.append_path_draft(&mut next, path)?;
+        self.replace_geometry_named(next, "Create path")?;
+        Ok(id)
+    }
+
+    pub(super) fn append_path_draft(
+        &self,
+        next: &mut Geometry,
+        mut path: SurfacePath,
+    ) -> Result<u64, String> {
+        if next.paths.len() >= paths::MAX_PATHS {
             return Err("Paths are limited to 128 per project".into());
         }
-        let mut next = self.geometry.clone();
         if next.scene.active_metadata.model_id == 0 {
             let last = std::iter::once(next.scene.active_metadata.model_id)
                 .chain(next.submodels.iter().map(|m| m.metadata.model_id))
@@ -83,7 +93,6 @@ impl Document {
             path.reproject(self.mesh(), 0.01)?;
         }
         next.paths.push(path);
-        self.replace_geometry_named(next, "Create path")?;
         Ok(id)
     }
     pub fn update_path(&mut self, path: SurfacePath) -> Result<(), String> {

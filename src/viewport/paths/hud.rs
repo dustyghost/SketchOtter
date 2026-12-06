@@ -99,6 +99,7 @@ impl PathEditor {
             && !ctx.wants_keyboard_input()
             && ctx.input(|input| input.key_pressed(egui::Key::Enter));
         self.commit_gesture |= enter;
+        let tube_active = self.tube.is_some();
 
         let mut new_axis = None;
         egui::Area::new(egui::Id::new("path_brush_hud"))
@@ -110,7 +111,7 @@ impl PathEditor {
                     ui.set_max_width((viewport.width() - 48.).clamp(160., 540.));
                     ui.add_enabled_ui(enabled, |ui| {
                         ui.horizontal_wrapped(|ui| {
-                            ui.strong(format!("Path Brush · {}", brush.label()));
+                            ui.strong(format!("{} · {}", if tube_active { "Tube" } else { "Path Brush" }, brush.label()));
                             egui::ComboBox::from_id_salt("path_brush_mode")
                                 .selected_text("Mode")
                                 .show_ui(ui, |ui| {
@@ -118,13 +119,15 @@ impl PathEditor {
                                         for mode in
                                             [PathBrush::Surface, PathBrush::Free, PathBrush::Ring]
                                         {
-                                            ui.selectable_value(&mut brush, mode, mode.label());
+                                            if !tube_active || mode != PathBrush::Ring {
+                                                ui.selectable_value(&mut brush, mode, mode.label());
+                                            }
                                         }
                                     });
                                 });
                             if drawing
                                 && ui
-                                    .add_enabled(can_complete, egui::Button::new("Complete path"))
+                                    .add_enabled(can_complete, egui::Button::new(if tube_active { "Apply tube" } else { "Complete path" }))
                                     .clicked()
                             {
                                 self.commit_gesture = true;
@@ -145,6 +148,9 @@ impl PathEditor {
                                 self.exit_brush = true;
                             }
                         });
+                        if let Some(tube) = &mut self.tube {
+                            tube.controls(ui, saved && !editing);
+                        }
                         if brush == PathBrush::Ring {
                             egui::ComboBox::from_id_salt("new_ring_axis")
                                 .selected_text(format!("New ring · {:?}", self.ring_axis))
@@ -191,6 +197,12 @@ impl PathEditor {
                                             }
                                         }
                                     });
+                            });
+                        }
+                        if tube_active && drawing {
+                            ui.horizontal(|ui| {
+                                ui.selectable_value(&mut self.tool, PathTool::Add, "Draw");
+                                ui.selectable_value(&mut self.tool, PathTool::Move, "Move points");
                             });
                         }
                         let Some(path) = self.draft.as_mut() else {

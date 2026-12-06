@@ -1,0 +1,222 @@
+//! Apply a Tube brush path and its live assembly as one document transaction.
+use super::*;
+use crate::sculpt::{
+    instances::{self, Layout, Set, Source, Thickness, tube},
+    paths::SurfacePath,
+};
+
+impl Document {
+    pub(crate) fn apply_tube(
+        &mut self,
+        mut path: SurfacePath,
+        radius: f32,
+        thickness: Thickness,
+    ) -> Result<(u64, u64), String> {
+        if self.instance_preview_active() {
+            return Err(
+                "Apply or cancel the current instance preview before creating a tube".into(),
+            );
+        }
+        if !(tube::MIN_RADIUS..=tube::MAX_RADIUS).contains(&radius) {
+            return Err("Tube radius is out of range".into());
+        }
+        let mut next = self.geometry_snapshot();
+        let path_id = if path.id == 0 {
+            path.name = "Tube path".into();
+            self.append_path_draft(&mut next, path)?
+        } else {
+            let saved = self.path(path.id).ok_or("Tube path is missing")?;
+            if saved != &path {
+                return Err("Save the edits to this path before creating a tube from it".into());
+            }
+            path.id
+        };
+        let library = &mut next.scene.instances;
+        let mut source = tube::source_unassigned()?;
+        let asset = if let Some(existing) = library.assets.iter().find(|a| {
+            a.name == source.name
+                && a.mesh == source.mesh
+                && a.pivot == source.pivot
+                && a.forward == source.forward
+                && a.up == source.up
+        }) {
+            existing.id
+        } else {
+            if library.assets.len() >= instances::MAX_ASSETS {
+                return Err("The project's captured source library is full".into());
+            }
+            source.id = library
+                .assets
+                .iter()
+                .map(|a| a.id)
+                .max()
+                .unwrap_or(0)
+                .checked_add(1)
+                .ok_or("Object identity limit reached")?;
+            let id = source.id;
+            library.assets.push(source);
+            id
+        };
+        let set_id = self.next_instance_set_id()?;
+        let recipe = tube::recipe(path_id, asset, radius, thickness);
+        let saved = next
+            .paths
+            .iter()
+            .find(|p| p.id == path_id)
+            .ok_or("Tube path is missing")?;
+        tube::check_bends(saved, &recipe)?;
+        let set = Set {
+            id: set_id,
+            name: "Tube".into(),
+            visible: true,
+            adjustments: Vec::new(),
+            layout: Layout::Path(recipe),
+        };
+        set.generated(
+            &next.paths,
+            |s| match s {
+                Source::Asset(id) => library
+                    .assets
+                    .iter()
+                    .find(|a| a.id == id)
+                    .map(|a| a.mesh.as_ref()),
+                _ => None,
+            },
+            &|| false,
+        )?;
+        library.sets.push(set);
+        self.replace_geometry_named(next, "Create tube")?;
+        Ok((path_id, set_id))
+    }
+}
+
+#[cfg(all(test, not(feature = "focused-retopology")))]
+mod tests {
+    use super::*;
+    use crate::sculpt::{
+        Vec3,
+        instances::{BakeDestination, BakeRequest, BakeScope, ThicknessMode},
+        paths::{PathMode, PathPoint},
+    };
+    use std::collections::HashMap;
+
+    fn draft(points: &[(f32, f32)], closed: bool) -> SurfacePath {
+        SurfacePath {
+            id: 0,
+            target: 0,
+            name: "Drawn hose".into(),
+            mode: PathMode::Free,
+            points: points
+                .iter()
+                .map(|&(x, y)| PathPoint {
+                    position: Vec3(x, y, 0.),
+                    normal: Vec3(0., 0., 1.),
+                })
+                .collect(),
+            closed,
+            smoothing: 1.,
+            corner_rounding: Vec::new(),
+            seam: 0,
+            surface_signature: 0,
+            attached_route: None,
+            offset: 0.,
+            ring_orientation: None,
+        }
+    }
+
+    fn closed_shell(mesh: &Mesh) {
+        assert!(!mesh.triangles.is_empty());
+        let mut edges = HashMap::new();
+        for &[a, b, c] in &mesh.triangles {
+            let area = (mesh.vertices[b] - mesh.vertices[a])
+                .cross(mesh.vertices[c] - mesh.vertices[a])
+                .len();
+            assert!(area > 1e-9);
+            for (i, j) in [(a, b), (b, c), (c, a)] {
+                let edge = edges.entry((i.min(j), i.max(j))).or_insert((0, 0));
+                edge.0 += 1;
+                edge.1 += if i < j { 1 } else { -1 };
+            }
+        }
+        assert!(edges.values().all(|&(n, dir)| n == 2 && dir == 0));
+    }
+
+    #[test]
+    fn tube_brush_apply_edit_bake_and_undo() {
+        let mut d = Document::default();
+        let before = d.project();
+        let taper = Thickness {
+            mode: ThicknessMode::Taper,
+            start: 1.,
+            end: 0.6,
+            ..Default::default()
+        };
+        let path = draft(&[(-1., 0.), (-0.5, 0.35), (0.5, -0.35), (1., 0.)], false);
+        let (id, set) = d.apply_tube(path, 0.035, taper).unwrap();
+        assert_eq!(d.history_counts(), (1, 0));
+        assert_eq!(d.mesh(), &before.mesh);
+        {
+            let resolved = d.instance_placements().unwrap();
+            assert_eq!(resolved.len(), 1);
+            closed_shell(resolved.meshes.get(&(set, 0)).unwrap());
+        }
+        let saved = d.project();
+        d.undo();
+        assert!(d.project() == before);
+        d.redo();
+        assert!(d.project() == saved);
+        let mut reopened = Document::default();
+        reopened
+            .replace_project(
+                serde_json::from_slice(&serde_json::to_vec(&saved).unwrap()).unwrap(),
+                "tube.clay",
+            )
+            .unwrap();
+        assert_eq!(
+            d.instance_placements().unwrap(),
+            reopened.instance_placements().unwrap()
+        );
+        let before_reshape = d.instance_placements().unwrap();
+        let mut path = d.path(id).unwrap().clone();
+        path.points[1].position.2 += 0.15;
+        d.update_path(path).unwrap();
+        assert_ne!(
+            d.instance_placements().unwrap().meshes,
+            before_reshape.meshes
+        );
+        let mut result = d.geometry_snapshot();
+        result
+            .bake_instances(
+                BakeRequest {
+                    scope: BakeScope::Set(set),
+                    destination: BakeDestination::New,
+                    fuse: false,
+                },
+                &|| false,
+            )
+            .unwrap();
+        assert!(result.scene.instances.sets.is_empty());
+        assert_eq!(d.mesh(), &before.mesh);
+    }
+
+    #[test]
+    fn tube_brush_rejects_unsafe_bend_and_welds_closed_seam() {
+        let mut d = Document::default();
+        let before = d.project();
+        let path = draft(&[(-1., 0.), (0., 0.), (-0.9, 0.1)], false);
+        assert!(d.apply_tube(path, 0.3, Thickness::default()).is_err());
+        assert!(d.project() == before);
+        assert_eq!(d.history_counts(), (0, 0));
+        let loop_points: Vec<_> = (0..12)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::TAU / 12.;
+                (a.cos(), a.sin())
+            })
+            .collect();
+        let (_, set) = d
+            .apply_tube(draft(&loop_points, true), 0.07, Thickness::default())
+            .unwrap();
+        let mesh = &d.instance_placements().unwrap().meshes[&(set, 0)];
+        closed_shell(mesh);
+    }
+}

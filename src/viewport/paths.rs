@@ -12,6 +12,8 @@ use crate::{
 use eframe::egui::{self, Color32, Pos2, Stroke, Vec2};
 use std::collections::BTreeSet;
 mod hud;
+mod tube;
+pub(crate) use tube::TubeDraft;
 pub(crate) mod transform;
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -104,6 +106,7 @@ pub(crate) struct PathEditor {
     pub tool: PathTool,
     pub ring_axis: RingAxis,
     pub brush: Option<PathBrush>,
+    pub tube: Option<TubeDraft>,
     pub commit_gesture: bool,
     pub confirm_delete: Option<u64>,
     pub notice: Option<String>,
@@ -331,6 +334,9 @@ impl PathEditor {
             self.camera_drag = Some(PathNavigation::Orbit);
             return true;
         }
+        if self.tube.is_some() && self.tool == PathTool::Move && self.editable_draft() {
+            return true;
+        }
         self.resume_draft();
         if self.editable_draft() && self.draft.as_ref().is_some_and(|p| p.closed) {
             return true;
@@ -344,7 +350,9 @@ impl PathEditor {
         if !unfinished {
             self.select(Self::new_draft(document, mode));
         }
-        if brush == PathBrush::Free && self.draft.as_ref().is_some_and(|p| p.points.is_empty()) {
+        if (brush == PathBrush::Free || self.tube.is_some())
+            && self.draft.as_ref().is_some_and(|p| p.points.is_empty())
+        {
             self.draft.as_mut().unwrap().smoothing = 1.;
         }
         self.tool = if brush == PathBrush::Ring {
@@ -909,7 +917,8 @@ impl PathEditor {
                     {
                         self.add(point, Some(index));
                         self.insert_on_path = false;
-                        self.commit_gesture = true;
+                        self.commit_gesture = self.tube.is_none()
+                            || self.draft.as_ref().is_some_and(|path| path.id != 0);
                     }
                 } else if self.ring_move {
                     if let Some(plane) = self.ring_plane

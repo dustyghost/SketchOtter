@@ -79,6 +79,7 @@ pub(crate) struct UiState {
     pub tool_change: Option<Action>,
     pub tool_change_error: Option<String>,
     pub path_brush_active: bool,
+    pub tube_brush_active: bool,
     pub paths_history_ready: bool,
     pub paths_history_reason: Option<&'static str>,
     pub paths_preview_active: bool,
@@ -182,6 +183,7 @@ impl Default for UiState {
             tool_change: None,
             tool_change_error: None,
             path_brush_active: false,
+            tube_brush_active: false,
             paths_history_ready: true,
             paths_history_reason: None,
             paths_preview_active: false,
@@ -923,7 +925,7 @@ impl UiState {
                                 design::brush_tile_with_icon(
                                     ui,
                                     "Path Brush",
-                                    self.path_brush_active,
+                                    self.path_brush_active && !self.tube_brush_active,
                                     width,
                                     |ctx| Some(design::icon(ctx, Glyph::Path)),
                                 )
@@ -934,6 +936,22 @@ impl UiState {
                         {
                             commands
                                 .push(Command::Path(crate::command::PathCommand::ActivateBrush));
+                        }
+                        if ui
+                            .add_enabled_ui(document.active_visible(), |ui| {
+                                design::brush_tile_with_icon(
+                                    ui,
+                                    "Tube",
+                                    self.tube_brush_active,
+                                    width,
+                                    |ctx| Some(design::icon(ctx, Glyph::Path)),
+                                )
+                                .on_hover_text("Draw a live tube you can bend and taper")
+                                .clicked()
+                            })
+                            .inner
+                        {
+                            commands.push(Command::Path(crate::command::PathCommand::ActivateTube));
                         }
                         instances::library_tiles(
                             ui,

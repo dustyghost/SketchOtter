@@ -171,6 +171,12 @@ In **Presets**, **Import brush…** and **Import library…** open a file picker
 
 Choose **Capture model icon** under **Brush settings → Brush preset settings**, or expand **Brush library management** in the library to preview the active model as a thumbnail. Select **Use as brush icon**, optionally **Save PNG**, or cancel. **Restore default icon** brings back the built-in illustration. Icons are embedded in projects and exported presets.
 
+## Draw a tube
+
+Choose **Tube** in the **Brush Library**, then tap points or drag to draw a cable or hose. **Free** draws in a view plane; orbit as you work to place points in depth. Choose **Surface** before drawing to follow the active model, and use **Offset** to lift the centre of the tube off that surface. Select **Move points** to adjust the curve. Change **Radius** or turn on **Taper** to change the end sizes without moving the curve.
+
+**Apply tube** or **Enter** adds one live path object as a single Undo step. **Cancel** leaves the scene untouched. You can also select an existing saved guide and choose **Tube from this path**. Open **Editable paths** to reshape the saved curve, or **Instances → Edit path assembly** to refine thickness. Use **Bake set…** to turn it into a separately sculptable mesh. Open paths have solid caps; a closed loop has a welded seam. Tight bends may need a smaller radius or smoother path.
+
 ## Detail brush
 
 Detail cuts a narrow groove with raised shoulders. Use Subtract for a sharp ridge. It supports alpha, pressure, masking, and symmetry.

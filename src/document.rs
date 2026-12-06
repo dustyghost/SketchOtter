@@ -19,6 +19,7 @@ mod modeling_groups;
 mod path_stroke;
 mod paths;
 mod primitive;
+mod tube;
 pub use path_stroke::{PathStrokeOptions, PathStrokePreview, PathStrokeRequest, PathStrokeSession};
 mod panels;
 mod projection;

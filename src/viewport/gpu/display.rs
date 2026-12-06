@@ -441,17 +441,17 @@ impl DisplayMesh {
         }))
     }
     pub fn new(document: &Document) -> Self {
-        Self::build(document, false, None, None, None)
+        Self::build(document, false, None, None, None, None)
     }
     pub(super) fn new_cached(document: &Document, cache: &mut ShadingCache) -> Self {
         cache.prepare(document.source_revision());
-        Self::build(document, false, None, None, Some(cache))
+        Self::build(document, false, None, None, None, Some(cache))
     }
     pub(super) fn preview(document: &Document) -> Self {
-        Self::build(document, true, None, None, None)
+        Self::build(document, true, None, None, None, None)
     }
     pub fn with_active_mesh(document: &Document, mesh: &Mesh) -> Self {
-        Self::build(document, true, Some(mesh), None, None)
+        Self::build(document, true, Some(mesh), None, None, None)
     }
     /// A cage drag keeps the source revision fixed. Reuse the dense stroke's
     /// canonical face fans, including hidden faces, for its temporary normals.
@@ -483,13 +483,17 @@ impl DisplayMesh {
         Self::with_active_mesh(document, mesh)
     }
     pub fn with_boolean_result(document: &Document, mesh: &Mesh) -> Self {
-        Self::build(document, true, None, Some(mesh), None)
+        Self::build(document, true, None, Some(mesh), None, None)
+    }
+    pub(in crate::viewport) fn with_tube_preview(document: &Document, mesh: &Mesh) -> Self {
+        Self::build(document, true, None, None, Some(mesh), None)
     }
     fn build(
         document: &Document,
         preview: bool,
         active_mesh: Option<&Mesh>,
         boolean_result: Option<&Mesh>,
+        tube_preview: Option<&Mesh>,
         mut source_cache: Option<&mut ShadingCache>,
     ) -> Self {
         let active = document.active_model_index();
@@ -537,21 +541,21 @@ impl DisplayMesh {
         let instances = document.instance_placements().unwrap_or_default();
         let instance_metadata = crate::sculpt::ModelMetadata::default();
         let instance_settings = crate::sculpt::MeshSettings::default();
+        let tube_slot = document.model_count() + instances.len();
         for index in std::iter::once(active)
             .chain((0..document.model_count()).filter(|i| *i != active))
-            .chain(document.model_count()..document.model_count() + instances.len())
+            .chain(document.model_count()..tube_slot + usize::from(tube_preview.is_some()))
         {
             if index < document.model_count() && !document.source_is_displayed(index) {
                 continue;
             }
             let resolved = index
                 .checked_sub(document.model_count())
-                .map(|i| &instances[i]);
+                .and_then(|i| instances.get(i));
             let generated = resolved.and_then(|&(id, slot, _)| instances.meshes.get(&(id, slot)));
-            let placement = index
-                .checked_sub(document.model_count())
+            let placement = resolved
                 .filter(|_| generated.is_none())
-                .map(|i| instances[i].2);
+                .map(|entry| entry.2);
             if let Some(&(id, _, p)) = resolved
                 && document.array_copy_is_source_duplicate(id, p)
             {
@@ -564,6 +568,13 @@ impl DisplayMesh {
                     metadata: &instance_metadata,
                     settings: &instance_settings,
                     mesh,
+                }
+            } else if let Some(mesh) = tube_preview.filter(|_| index == tube_slot) {
+                crate::document::ModelRef {
+                    name: "Tube preview",
+                    metadata: &instance_metadata,
+                    mesh,
+                    settings: &instance_settings,
                 }
             } else if let Some(mesh) = generated {
                 crate::document::ModelRef {

@@ -3,6 +3,8 @@ use crate::sculpt::paths::PathMode;
 pub(crate) enum PathCommand {
     Open,
     ActivateBrush,
+    ActivateTube,
+    ApplyTube,
     New(PathMode),
     NewRing,
     Select(u64),
