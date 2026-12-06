@@ -2,7 +2,11 @@
 use super::*;
 use crate::{
     background_job::BackgroundJob,
-    sculpt::{Mesh, Symmetry, fusion::Boundary, repair::Repair},
+    sculpt::{
+        Mesh, Symmetry,
+        fusion::Boundary,
+        repair::{Options as RepairOptions, Repair, Strategy as RepairStrategy},
+    },
 };
 use std::sync::Arc;
 
@@ -20,10 +24,9 @@ pub(super) struct State {
     rims: Vec<Boundary>,
     included: Vec<bool>,
     draft: Option<Repair>,
-    draft_choices: Option<(Vec<bool>, u32, u32)>,
+    draft_choices: Option<(Vec<bool>, RepairOptions)>,
     display: Option<Arc<Mesh>>,
-    spacing: u32,
-    fairing: u32,
+    options: RepairOptions,
     original: bool,
     notice: String,
 }
@@ -53,8 +56,6 @@ impl App {
             revision: self.document.display_revision(),
             model: self.document.active_model_id(),
             symmetry: self.document.symmetry().clone(),
-            spacing: 100,
-            fairing: 30,
             job: Some(BackgroundJob::start(
                 "detect-sculpt-holes",
                 move |cancel| {
@@ -80,12 +81,12 @@ impl App {
         let source = self.document.mesh().clone();
         let rims = self.repair.rims.clone();
         let included = self.repair.included.clone();
-        let (spacing, fairing) = (self.repair.spacing, self.repair.fairing);
-        self.repair.draft_choices = Some((included.clone(), spacing, fairing));
+        let options = self.repair.options;
+        self.repair.draft_choices = Some((included.clone(), options));
         self.repair.job = Some(BackgroundJob::start(
             "preview-sculpt-seals",
             move |cancel| {
-                crate::sculpt::repair::preview(&source, &rims, &included, spacing, fairing, cancel)
+                crate::sculpt::repair::preview(&source, &rims, &included, options, cancel)
                     .map(|repair| Output::Patch(Box::new(repair)))
             },
         )?);
@@ -96,11 +97,7 @@ impl App {
             return Err("Mesh changed. Cancel and detect holes again.".into());
         }
         if self.repair.draft_choices.as_ref()
-            != Some(&(
-                self.repair.included.clone(),
-                self.repair.spacing,
-                self.repair.fairing,
-            ))
+            != Some(&(self.repair.included.clone(), self.repair.options))
         {
             return Err("Repair choices changed. Preview the repairs again.".into());
         }
@@ -115,8 +112,8 @@ impl App {
         let mut geometry = self.document.geometry_snapshot();
         geometry.mesh = draft.mesh.clone();
         let summary = format!(
-            "{} holes sealed · {} holes left open. Closure alone does not prove a valid solid.",
-            draft.sealed, draft.remaining
+            "{} holes sealed · {} holes left open · {} quads · {} triangles. Closure alone does not prove a valid solid.",
+            draft.sealed, draft.remaining, draft.quads, draft.triangles
         );
         self.document
             .replace_geometry_named(geometry, "Seal holes")?;
@@ -159,8 +156,8 @@ impl App {
                 Ok(Output::Patch(draft)) => {
                     let draft = *draft;
                     self.repair.notice = format!(
-                        "{} ready · {} left open (excluded or rejected)",
-                        draft.sealed, draft.remaining
+                        "{} ready · {} left open · {} quads · {} triangles",
+                        draft.sealed, draft.remaining, draft.quads, draft.triangles
                     );
                     self.repair.display = Some(Arc::new(draft.mesh.clone()));
                     self.repair.draft = Some(draft);
@@ -191,10 +188,21 @@ impl App {
                             if let Some(draft) = &self.repair.draft { ui.label(&draft.outcomes[index]); }
                         }
                     });
-                    changed |= ui.add(egui::Slider::new(&mut self.repair.spacing, 25..=200).text("Spacing (% median rim edge)")).changed();
-                    changed |= ui.add(egui::Slider::new(&mut self.repair.fairing, 0..=100).text("Interior smoothing (%)")).changed();
+                    let before = self.repair.options;
+                    egui::ComboBox::from_label("Patch topology").selected_text(self.repair.options.strategy.label()).show_ui(ui, |ui| {
+                        for strategy in [RepairStrategy::Adaptive, RepairStrategy::Quads] {
+                            ui.selectable_value(&mut self.repair.options.strategy, strategy, strategy.label());
+                        }
+                    });
+                    if self.repair.options.strategy == RepairStrategy::Adaptive {
+                        ui.add(egui::Slider::new(&mut self.repair.options.spacing, 25..=200).text("Spacing (% median rim edge)"));
+                        ui.add(egui::Slider::new(&mut self.repair.options.fairing, 0..=100).text("Interior smoothing (%)"));
+                    } else {
+                        ui.weak("Quad rows follow the fixed rim. Odd or irregular rims may need explicitly reported triangles. No automatic Adaptive fallback.");
+                    }
+                    changed |= before != self.repair.options;
                     ui.checkbox(&mut self.repair.original, "Show original openings");
-                    ui.weak("Use viewport Wireframe to inspect the proposed triangles. The missing shape is estimated from the rim; inspect every repair.");
+                    ui.weak("Use viewport Wireframe to inspect the proposed patch. The missing shape is estimated from the rim; inspect every repair.");
                     preview = ui.add_enabled(!self.repair.rims.is_empty(), egui::Button::new("Preview repairs")).clicked();
                     apply = ui.add_enabled(!changed && self.repair.draft.as_ref().is_some_and(|d| d.sealed > 0), egui::Button::new("Apply accepted repairs")).clicked();
                 });
@@ -308,9 +316,9 @@ mod tests {
         app.repair.included[0] = !app.repair.included[0];
         assert!(app.apply_repair().is_err());
         app.repair.included[0] = !app.repair.included[0];
-        app.repair.spacing += 1;
+        app.repair.options.spacing += 1;
         assert!(app.apply_repair().is_err());
-        app.repair.spacing -= 1;
+        app.repair.options.spacing -= 1;
         assert_eq!(app.document.geometry_snapshot(), original);
         assert_eq!(app.document.history_counts(), history);
         app.apply_repair().unwrap();
@@ -337,6 +345,10 @@ mod tests {
         crate::persistence::save_project(path.to_str().unwrap(), &app.document.project()).unwrap();
         let reopened = crate::persistence::load_project(path.to_str().unwrap()).unwrap();
         assert_eq!(reopened.mesh, expected);
+        crate::sculpt::repair::tests::assert_rendered_patch_outward(
+            &reopened.mesh,
+            original.mesh.triangles.len(),
+        );
         assert_eq!(reopened.submodels, app.document.project().submodels);
         std::fs::remove_file(path).unwrap();
         app.dispatch(Command::SealHoles, &ctx);
@@ -347,6 +359,58 @@ mod tests {
             .select_submodel(1 - original.scene.active_index)
             .unwrap();
         assert!(app.apply_repair().is_err());
+    }
+    #[test]
+    fn sculpt_quad_entry_preview_strategy_stale_apply_undo_redo_and_clay_round_trip() {
+        for mesh in [
+            crate::sculpt::repair::tests::even_curved(),
+            crate::sculpt::repair::tests::odd_curved(),
+        ] {
+            let (mut app, ctx) = setup();
+            app.document
+                .replace_geometry(crate::sculpt::Geometry::new(mesh))
+                .unwrap();
+            let original = app.document.geometry_snapshot();
+            let history = app.document.history_counts();
+            app.dispatch(Command::SealHoles, &ctx);
+            finish(&mut app, &ctx);
+            app.repair.included =
+                crate::sculpt::repair::tests::top_only(app.document.mesh(), &app.repair.rims);
+            app.repair.options.strategy = RepairStrategy::Quads;
+            app.preview_repair().unwrap();
+            finish(&mut app, &ctx);
+            let draft = app.repair.draft.as_ref().unwrap();
+            assert_eq!(draft.sealed, 1, "{}", app.repair.notice);
+            assert!(draft.quads > 0);
+            let expected = draft.mesh.clone();
+            crate::sculpt::repair::tests::assert_rendered_patch_outward(
+                &expected,
+                original.mesh.triangles.len(),
+            );
+            assert_eq!(app.document.geometry_snapshot(), original);
+            assert_eq!(app.document.history_counts(), history);
+            app.repair.options.strategy = RepairStrategy::Adaptive;
+            assert!(app.apply_repair().is_err());
+            app.repair.options.strategy = RepairStrategy::Quads;
+            app.apply_repair().unwrap();
+            assert_eq!(app.document.mesh(), &expected);
+            assert_eq!(app.document.history_counts().0, history.0 + 1);
+            app.dispatch(Command::Undo, &ctx);
+            assert_eq!(app.document.geometry_snapshot(), original);
+            app.dispatch(Command::Redo, &ctx);
+            assert_eq!(app.document.mesh(), &expected);
+            let path = std::env::temp_dir()
+                .join(format!("sketchotter-quad-seal-{}.clay", std::process::id()));
+            crate::persistence::save_project(path.to_str().unwrap(), &app.document.project())
+                .unwrap();
+            let reopened = crate::persistence::load_project(path.to_str().unwrap()).unwrap();
+            assert_eq!(reopened.mesh, expected);
+            crate::sculpt::repair::tests::assert_rendered_patch_outward(
+                &reopened.mesh,
+                original.mesh.triangles.len(),
+            );
+            std::fs::remove_file(path).unwrap();
+        }
     }
     #[test]
     fn sculpt_seal_final_closure_supports_brushing_smoothing_and_explicit_remesh() {

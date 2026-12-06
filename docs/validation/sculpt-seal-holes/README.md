@@ -1,9 +1,13 @@
-# Sculpt hole sealing: first slice
+# Sculpt hole sealing
 
 Local implementation for #228; shared cap quality work contributes to #125.
 This does not close either issue's full acceptance checklist. PR #225 already
 shipped Modeling cap previews, Basic, Quad-oriented, Adaptive, and Grid Fill.
 Those controls remain the Modeling baseline.
+
+The quad-oriented follow-up is documented in [Quad-oriented Sculpt hole repair](quad-solver.md).
+The validation below records the original Adaptive slice; follow-up evidence is
+recorded separately.
 
 ## Artist workflow
 

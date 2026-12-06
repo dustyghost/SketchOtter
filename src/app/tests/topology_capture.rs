@@ -509,3 +509,119 @@ fn sculpt_seal_holes_offscreen_review() {
         });
     }
 }
+
+#[test]
+#[ignore = "manual Vulkan review of Sculpt quad repair and explicit odd-rim mixed output"]
+fn sculpt_quad_holes_offscreen_review() {
+    use crate::sculpt::{
+        Geometry,
+        repair::tests::{even_curved, odd_curved, top_only},
+    };
+    let directory = std::env::var("CLAY_GUIDE_PREVIEW")
+        .unwrap_or_else(|_| "/tmp/sketchotter-sculpt-quads-review".into());
+    let directory = std::path::Path::new(&directory);
+    std::fs::create_dir_all(directory).unwrap();
+    for (name, mesh, mixed) in [("even", even_curved(), false), ("odd", odd_curved(), true)] {
+        let mut g = Guide::new(directory, [1250, 1050]);
+        g.interactive = true;
+        g.panel(Tool::Mesh, Dock::Right);
+        g.app
+            .document
+            .replace_geometry(Geometry::new(mesh))
+            .unwrap();
+        g.app.camera.yaw = 0.25;
+        g.app.camera.pitch = -0.23;
+        g.app.camera.zoom = 0.48;
+        g.frame(vec![]);
+        reach_sidebar_control(&mut g, "Seal holes");
+        click_guide_label(&mut g, "Seal holes");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        loop {
+            g.frame(vec![]);
+            if g.text_positions
+                .iter()
+                .any(|(t, _)| t == "Choose openings, then Preview repairs.")
+            {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "detection timed out");
+        }
+        let rims = crate::sculpt::fusion::boundaries(g.app.document.mesh()).unwrap();
+        let included = top_only(g.app.document.mesh(), &rims);
+        for (index, rim) in rims.iter().enumerate() {
+            if !included[index] {
+                click_guide_label(
+                    &mut g,
+                    &format!(
+                        "Hole {} · {} edges · perimeter {:.3} model units",
+                        index + 1,
+                        rim.vertices.len(),
+                        rim.perimeter
+                    ),
+                );
+            }
+        }
+        click_guide_label(&mut g, "Adaptive triangles");
+        click_guide_label(&mut g, "Quad-oriented");
+        let original = g.app.document.geometry_snapshot();
+        let history = g.app.document.history_counts();
+        click_guide_label(&mut g, "Preview repairs");
+        loop {
+            g.frame(vec![]);
+            if g.app.viewport.session.projection_preview.is_some() {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "quad preview failed: {:?}",
+                g.text_positions
+            );
+        }
+        let preview = g
+            .app
+            .viewport
+            .session
+            .projection_preview
+            .as_ref()
+            .unwrap()
+            .as_ref()
+            .clone();
+        let quads = preview.quads.len() - original.mesh.quads.len();
+        let triangles = preview.triangles.len() - original.mesh.triangles.len() - 2 * quads;
+        assert!(quads > 0);
+        assert_eq!(triangles > 0, mixed);
+        assert!(
+            g.text_positions
+                .iter()
+                .any(|(t, _)| t.contains(&format!("{quads} quads · {triangles} triangles"))),
+            "{:?}",
+            g.text_positions
+        );
+        if mixed {
+            assert!(
+                g.text_positions
+                    .iter()
+                    .any(|(t, _)| t.contains("Mixed patch"))
+            );
+        }
+        assert_eq!(
+            crate::sculpt::fusion::boundaries(&preview).unwrap().len(),
+            1
+        );
+        assert_eq!(g.app.document.geometry_snapshot(), original);
+        g.save(&format!("sculpt-quad-{name}-shaded"));
+        g.app.ui.wire = true;
+        g.app.ui.wire_triangles = false;
+        g.save(&format!("sculpt-quad-{name}-wireframe"));
+        click_guide_label(&mut g, "Show original openings");
+        assert!(g.app.viewport.session.projection_preview.is_none());
+        click_guide_label(&mut g, "Show original openings");
+        click_guide_label(&mut g, "Apply accepted repairs");
+        assert_eq!(g.app.document.mesh(), &preview);
+        assert_eq!(g.app.document.history_counts().0, history.0 + 1);
+        click_guide_label(&mut g, "Undo");
+        assert_eq!(g.app.document.geometry_snapshot(), original);
+        click_guide_label(&mut g, "Redo");
+        assert_eq!(g.app.document.mesh(), &preview);
+    }
+}

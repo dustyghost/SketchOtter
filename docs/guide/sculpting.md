@@ -338,8 +338,16 @@ on the far side. Use **All holes**, **None**, individual checkboxes or click the
 rim highlights to keep intentional openings open. Sizes are rim perimeters in
 model units.
 
-Choose **Preview repairs**, then inspect the shaded result and viewport Wireframe.
-**Show original openings** compares the draft with the original. Lower **Spacing**
+Choose **Patch topology → Adaptive triangles** or **Quad-oriented**, then
+**Preview repairs** and inspect the shaded result and viewport Wireframe.
+Quad-oriented fits structured rows where possible and otherwise pairs boundary
+triangles into quality-checked quads. The preview reports actual quads and
+standalone triangles. Odd fixed rims need an explicitly labelled mixed patch;
+a triangle-only or poor quad result is rejected. Select Adaptive yourself if
+wanted: the tool never switches to it silently. Quad-oriented supports up to 128
+rim edges, including supported curved rims beyond Modeling's 5% tolerance. Its
+layout density follows the fixed rim. [Quad solver details and limits](../validation/sculpt-seal-holes/quad-solver.md).
+**Show original openings** compares the draft with the original. In Adaptive, lower **Spacing**
 adds triangles; **Interior smoothing** affects only new vertices. Every hole shows
 whether it is ready, excluded or rejected and why. Changing choices requires a
 fresh preview. **Apply accepted repairs** records one **Seal holes** Undo step;

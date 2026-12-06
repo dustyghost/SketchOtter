@@ -1,4 +1,4 @@
-Add a previewable Sculpt hole-sealing workflow
+Add previewable Adaptive and quad-oriented Sculpt hole repair
 
 Refs #228 and #125. This is a first slice; neither issue is claimed complete.
 
@@ -8,6 +8,15 @@ shows numbered highlights through the model, and offers all/none and individual
 choices. Preview reports each included patch as ready or rejected with a reason;
 excluded and rejected holes are counted as remaining open. Apply accepted repairs
 commits the exact preview in one "Seal holes" Undo step. Cancel/Escape discards it.
+
+The Patch topology selector keeps Adaptive triangles and adds Quad-oriented.
+The quad solver fits structured Coons rows on compatible even rims and otherwise
+quality-pairs a boundary-only triangle seed. It supports Sculpt curved rims beyond
+the Modeling 5% tolerance, up to the explicit Sculpt depth limit and 128 rim edges.
+The preview reports actual quads and standalone triangles. Odd/irregular mixed
+patches are explicitly labelled; triangle-only or unsafe quad output is rejected
+with no silent switch to Adaptive. Every fitted/rendered half is checked for
+outward winding and nondegeneracy, not just logical quad counts.
 
 The implementation shares the existing adaptive cap builder, seam connectivity,
 attribute transport, surface validation and history path. It adds a Sculpt-only
@@ -29,26 +38,30 @@ No #178 performance or #13 baking work is included.
 
 Validation
 
-- 9 focused repair/workflow tests passed, including unsafe-rim/thin-sheet rejection,
+- 15 focused repair/workflow tests passed, including unsafe-rim/thin-sheet rejection,
   attributes/protection, stale choices, Undo/Redo, actual .clay save/load, final
   closure, brushing/smoothing and explicit remeshing.
 - 16 existing Modeling/manual-cap/Grid Fill/preview regressions passed.
-- Sculpt controls and existing Grid Fill Vulkan reviews passed on software Vulkan.
-  Inspected shaded/wireframe and post-brush/smooth captures. The Grid review's
-  first attempt stopped with exit 143; a retry with two software-renderer threads
-  and optional image saving disabled passed both fixtures.
+- The fitted-quad regression rejects a valid logical quad after fitting leaves no
+  wholly outward render diagonal. Final render halves are checked again on reopen.
+- Sculpt Quad-oriented controls (even and odd) and the retained Adaptive Vulkan
+  review passed on software Vulkan.
+  Inspected quad wireframe and mixed-output labels. The even curved fixture gives
+  nine quads / zero triangles, and the odd fixture one quad / one triangle.
+  The original slice's Grid review evidence remains in README.md.
 - Changed Rust formatting and git diff --check passed. Builds used one compiler
   job and the shared build lock.
 
 Hardware GPU/native-window/stylus behavior and production-scale cancellation
 latency remain unverified. Full-suite, lint and configured GPU CI remain for CI
-under repository rules. Detailed evidence and captures are in the adjacent README.
+under repository rules. Detailed follow-up evidence and captures are in quad-solver.md; the adjacent
+README records the original Adaptive slice.
 
 Limits and follow-up
 
 The missing shape is estimated from the rim; tangent continuity with surrounding
 sculpt detail is not guaranteed. Overhanging/projectively ambiguous rims and depth
-over 50% of span require manual reconstruction. Broader tangent fitting, adaptive
+over 50% of span require manual reconstruction. Broader tangent fitting, user-controlled quad density, adaptive
 decimation/error controls, density transitions, production-asset coverage and artist
 acceptance remain staged. Zero open rims does not establish absence of pre-existing
 self-intersections or a globally valid solid. See README.md for the artist checklist.

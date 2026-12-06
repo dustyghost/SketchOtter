@@ -258,6 +258,12 @@ impl Mesh {
                 super::grid::fill(self, &mut out, &cycle, normal, scale, options)?;
                 continue;
             }
+            if options.strategy == CapStrategy::Quads && options.sculpt {
+                let BoundaryProjection { normal, scale, .. } =
+                    checked_boundary_projection(self, &cycle, true)?;
+                super::sculpt_quads::fill(self, &mut out, &cycle, normal, scale, cancel)?;
+                continue;
+            }
             let (triangles, quad) = triangulate_boundary_with_depth(self, &cycle, options.sculpt)?;
             match options.strategy {
                 CapStrategy::Quads => {
@@ -325,7 +331,7 @@ pub(in crate::sculpt::modeling) fn triangulate_boundary(
     triangulate_boundary_with_depth(mesh, cycle, false)
 }
 
-fn triangulate_boundary_with_depth(
+pub(super) fn triangulate_boundary_with_depth(
     mesh: &Mesh,
     cycle: &[usize],
     sculpt: bool,
