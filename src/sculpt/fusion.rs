@@ -8,6 +8,7 @@ mod spatial;
 pub(crate) use intersection::{FusionReport, fuse, join_open_ends};
 pub(crate) use spatial::validate_connector as validate_added_faces;
 pub(crate) use spatial::validate_panel_faces;
+pub(crate) use spatial::validate_panel_faces as validate_patch_faces;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct JoinOptions {
@@ -126,7 +127,14 @@ pub(crate) fn boundaries_cancellable(
 }
 
 pub(crate) fn validate_surface(mesh: &Mesh) -> Result<(), String> {
-    validated_boundaries(mesh, &|| false).map(|_| ())
+    validate_surface_cancellable(mesh, &|| false)
+}
+
+pub(crate) fn validate_surface_cancellable(
+    mesh: &Mesh,
+    cancel: &dyn Fn() -> bool,
+) -> Result<(), String> {
+    validated_boundaries(mesh, cancel).map(|_| ())
 }
 
 fn validated_boundaries(mesh: &Mesh, cancel: &dyn Fn() -> bool) -> Result<Vec<Boundary>, String> {

@@ -31,6 +31,7 @@ pub(crate) mod policy;
 mod projection;
 mod recovery;
 mod references;
+mod repair;
 pub(crate) mod textures;
 mod tool_change;
 
@@ -46,6 +47,7 @@ pub struct App {
     job_settings: Option<crate::diagnostics::EditSettings>,
     projection: projection::ProjectionState,
     fusion: fusion::FusionState,
+    repair: repair::State,
     boolean: boolean::State,
     paths: paths::PathState,
     closing: bool,
@@ -148,6 +150,7 @@ impl Default for App {
             job_settings: None,
             projection: Default::default(),
             fusion: Default::default(),
+            repair: Default::default(),
             boolean: Default::default(),
             paths: Default::default(),
             closing: false,
@@ -457,6 +460,7 @@ impl App {
         }
         self.ui.preferences.lighting.install(ui.ctx());
         crate::viewport::set_flat_shading(ui.ctx(), self.ui.flat_shading);
+        self.repair_window(ui.ctx());
         self.boolean_preview(ui.ctx());
         if self.ui.boolean_enabled {
             self.viewport
@@ -935,6 +939,7 @@ impl App {
         let selected_mask =
             selected.is_some_and(|i| self.document.brushes()[i].kind == crate::sculpt::Kind::Mask);
         let clear_available = self.document.primitive().is_none() && self.document.active_visible();
+        self.sync_repair_view();
         self.viewport.show(
             ui,
             &mut self.document,

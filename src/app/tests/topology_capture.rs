@@ -374,3 +374,138 @@ fn boundary_grid_offscreen_review() {
         assert_eq!(g.app.document.geometry_snapshot(), before);
     }
 }
+
+#[test]
+#[ignore = "manual Vulkan review of Sculpt hole sealing through artist controls"]
+fn sculpt_seal_holes_offscreen_review() {
+    use crate::sculpt::{
+        Geometry,
+        repair::tests::{curved, top_only},
+    };
+    let directory = std::env::var("CLAY_GUIDE_PREVIEW")
+        .unwrap_or_else(|_| "/tmp/sketchotter-seal-review".into());
+    let directory = std::path::Path::new(&directory);
+    std::fs::create_dir_all(directory).unwrap();
+    let mut g = Guide::new(directory, [1250, 1050]);
+    g.interactive = true;
+    g.panel(Tool::Mesh, Dock::Right);
+    g.app
+        .document
+        .replace_geometry(Geometry::new(curved()))
+        .unwrap();
+    g.app.camera.yaw = 0.25;
+    g.app.camera.pitch = -0.25;
+    g.app.camera.zoom = 0.52;
+    g.frame(vec![]);
+    reach_sidebar_control(&mut g, "Seal holes");
+    click_guide_label(&mut g, "Seal holes");
+    assert!(!g.app.ui.modeling.active);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        g.frame(vec![]);
+        if g.text_positions
+            .iter()
+            .any(|(t, _)| t == "Choose openings, then Preview repairs.")
+        {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "detection did not finish: {}",
+            g.app.ui.status
+        );
+    }
+    g.save("sculpt-seal-detected-rims");
+    let rims = crate::sculpt::fusion::boundaries(g.app.document.mesh()).unwrap();
+    let includes = top_only(g.app.document.mesh(), &rims);
+    for (index, rim) in rims.iter().enumerate() {
+        if !includes[index] {
+            click_guide_label(
+                &mut g,
+                &format!(
+                    "Hole {} · {} edges · perimeter {:.3} model units",
+                    index + 1,
+                    rim.vertices.len(),
+                    rim.perimeter
+                ),
+            );
+        }
+    }
+    let original = g.app.document.geometry_snapshot();
+    let history = g.app.document.history_counts();
+    click_guide_label(&mut g, "Preview repairs");
+    loop {
+        g.frame(vec![]);
+        if g.app.viewport.session.projection_preview.is_some() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "preview did not finish: {:?}",
+            g.text_positions
+        );
+    }
+    let preview = g
+        .app
+        .viewport
+        .session
+        .projection_preview
+        .as_ref()
+        .unwrap()
+        .as_ref()
+        .clone();
+    assert_eq!(
+        crate::sculpt::fusion::boundaries(&preview).unwrap().len(),
+        1
+    );
+    g.save("sculpt-seal-curved-shaded");
+    g.app.ui.wire = true;
+    g.app.ui.wire_triangles = true;
+    g.save("sculpt-seal-curved-wireframe");
+    click_guide_label(&mut g, "Show original openings");
+    assert!(g.app.viewport.session.projection_preview.is_none());
+    assert_eq!(g.app.document.geometry_snapshot(), original);
+    click_guide_label(&mut g, "Show original openings");
+    click_guide_label(&mut g, "Apply accepted repairs");
+    assert_eq!(g.app.document.mesh(), &preview);
+    assert_eq!(g.app.document.history_counts().0, history.0 + 1);
+    g.save("sculpt-seal-applied");
+    click_guide_label(&mut g, "Undo");
+    assert_eq!(g.app.document.geometry_snapshot(), original);
+    click_guide_label(&mut g, "Redo");
+    for kind in [crate::sculpt::Kind::Inflate, crate::sculpt::Kind::Smooth] {
+        g.app.ui.selected = g
+            .app
+            .document
+            .brushes()
+            .iter()
+            .position(|b| b.kind == kind)
+            .unwrap();
+        let mut brush = g.app.document.brushes()[g.app.ui.selected].clone();
+        brush.radius = 65.;
+        brush.strength = 0.15;
+        g.app
+            .document
+            .update_brush(g.app.ui.selected, brush)
+            .unwrap();
+        let rect = g.frame(vec![]).0;
+        let scale = rect.width().min(rect.height()) * 0.35 * g.app.camera.zoom;
+        let (right, up, _) = g.app.camera.basis();
+        let p = crate::sculpt::Vec3(0., -0.9, 0.32);
+        let at = rect.center() + Vec2::new(p.dot(right), -p.dot(up)) * scale;
+        let before = g.app.document.mesh().clone();
+        g.stroke(at - Vec2::new(25., 0.), at + Vec2::new(25., 0.));
+        assert_ne!(
+            g.app.document.mesh(),
+            &before,
+            "brush should cross the repaired seam"
+        );
+        crate::sculpt::fusion::validate_surface(g.app.document.mesh()).unwrap();
+        g.app.ui.wire = false;
+        g.save(if kind == crate::sculpt::Kind::Inflate {
+            "sculpt-seal-brushed"
+        } else {
+            "sculpt-seal-smoothed"
+        });
+    }
+}

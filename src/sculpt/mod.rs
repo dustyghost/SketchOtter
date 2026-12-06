@@ -125,3 +125,5 @@ mod stamp_profile;
 pub(crate) mod test_support;
 
 pub(crate) use modeling::{CapOptions, CapStrategy};
+
+pub(crate) mod repair;

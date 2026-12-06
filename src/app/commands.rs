@@ -922,6 +922,7 @@ impl App {
                 self.cancel_projection();
                 Ok(())
             }
+            Command::SealHoles => self.open_repair(),
             command @ (Command::Subdivide
             | Command::Remesh
             | Command::CancelMeshJob

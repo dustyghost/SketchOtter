@@ -33,6 +33,7 @@ pub(crate) enum CameraCommand {
 }
 
 pub(crate) enum Command {
+    SealHoles,
     DetailBake(crate::ui::detail_bake::BakeCommand),
     Camera(CameraCommand),
     Instances(InstanceCommand),

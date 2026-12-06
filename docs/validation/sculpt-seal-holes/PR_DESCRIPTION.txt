@@ -1,0 +1,54 @@
+Add a previewable Sculpt hole-sealing workflow
+
+Refs #228 and #125. This is a first slice; neither issue is claimed complete.
+
+Sculptors can choose Mesh → Seal holes on the active editable submodel without
+component selection or entering Modeling. The tool detects actual open rims,
+shows numbered highlights through the model, and offers all/none and individual
+choices. Preview reports each included patch as ready or rejected with a reason;
+excluded and rejected holes are counted as remaining open. Apply accepted repairs
+commits the exact preview in one "Seal holes" Undo step. Cancel/Escape discards it.
+
+The implementation shares the existing adaptive cap builder, seam connectivity,
+attribute transport, surface validation and history path. It adds a Sculpt-only
+curved-rim path (simple projected rims, depth within 50% of span), cancellable
+workers, bounded candidate intersection checks, and rejection of folded or
+extremely narrow final patch triangles. The original vertices, faces and rim
+edges stay fixed. Preview settings changes discard the draft; geometry, active
+submodel, stack, entering Modeling and symmetry changes prevent stale Apply.
+
+Hidden or masked rims are rejected. Symmetry adds no automatic copies, so excluded
+openings remain open. Single-level/editable-mesh and Thickness prerequisites are
+explicit; Apply preserves dynamic/adaptive sculpt settings. Original materials,
+vertex groups, masks, creases and UV corners are retained; new vertices blend
+supported attributes and new faces start unmapped with group 0.
+
+PR #225 already shipped Modeling previews, Basic, Quad-oriented, Adaptive and Grid
+Fill. This change retains that baseline and does not re-deliver those features.
+No #178 performance or #13 baking work is included.
+
+Validation
+
+- 9 focused repair/workflow tests passed, including unsafe-rim/thin-sheet rejection,
+  attributes/protection, stale choices, Undo/Redo, actual .clay save/load, final
+  closure, brushing/smoothing and explicit remeshing.
+- 16 existing Modeling/manual-cap/Grid Fill/preview regressions passed.
+- Sculpt controls and existing Grid Fill Vulkan reviews passed on software Vulkan.
+  Inspected shaded/wireframe and post-brush/smooth captures. The Grid review's
+  first attempt stopped with exit 143; a retry with two software-renderer threads
+  and optional image saving disabled passed both fixtures.
+- Changed Rust formatting and git diff --check passed. Builds used one compiler
+  job and the shared build lock.
+
+Hardware GPU/native-window/stylus behavior and production-scale cancellation
+latency remain unverified. Full-suite, lint and configured GPU CI remain for CI
+under repository rules. Detailed evidence and captures are in the adjacent README.
+
+Limits and follow-up
+
+The missing shape is estimated from the rim; tangent continuity with surrounding
+sculpt detail is not guaranteed. Overhanging/projectively ambiguous rims and depth
+over 50% of span require manual reconstruction. Broader tangent fitting, adaptive
+decimation/error controls, density transitions, production-asset coverage and artist
+acceptance remain staged. Zero open rims does not establish absence of pre-existing
+self-intersections or a globally valid solid. See README.md for the artist checklist.

@@ -12,6 +12,29 @@ impl Mesh {
         symmetry: &ModelingSymmetry,
         options: CapOptions,
     ) -> Result<Mesh, String> {
+        self.manual_topology_checked(edit, edges, vertices, symmetry, options, &|| false)
+    }
+
+    pub(crate) fn sculpt_boundary_patch(
+        &self,
+        edges: &[[usize; 2]],
+        options: CapOptions,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<Mesh, String> {
+        let symmetry = ModelingSymmetry::new(self, &crate::sculpt::Symmetry::default())?;
+        self.manual_topology_checked(TopologyEdit::Fill, edges, &[], &symmetry, options, cancel)
+    }
+
+    fn manual_topology_checked(
+        &self,
+        edit: TopologyEdit,
+        edges: &[[usize; 2]],
+        vertices: &[usize],
+        symmetry: &ModelingSymmetry,
+        options: CapOptions,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<Mesh, String> {
+        crate::sculpt::fusion::cancelled(cancel)?;
         if vertices
             .iter()
             .chain(edges.iter().flatten())
@@ -23,7 +46,8 @@ impl Mesh {
         if !self.uv.is_empty() && !self.uv.current(self) && !self.triangles.is_empty() {
             let mut source = self.clone();
             source.preserve_model_uvs(self, &BTreeMap::new());
-            return source.manual_topology(edit, edges, vertices, symmetry, options);
+            return source
+                .manual_topology_checked(edit, edges, vertices, symmetry, options, cancel);
         }
         let points: Vec<_> = vertices
             .iter()
@@ -37,15 +61,16 @@ impl Mesh {
         } else if edit == TopologyEdit::CreateFace && (3..=4).contains(&points.len()) {
             self.create_selected_face(&points, symmetry)?
         } else {
-            self.fill_selected_boundary(edit, edges, &points, symmetry, options)?
+            self.fill_selected_boundary(edit, edges, &points, symmetry, options, cancel)?
         };
         // Surviving vertex indices and hard edges are unchanged. Refresh the
         // topology key so the new faces do not disable shading on unrelated edges.
         if !self.shading_edges().is_empty() {
             out.set_shading_seams(self.shading_edges().to_vec());
         }
+        crate::sculpt::fusion::cancelled(cancel)?;
         manifold(&out)?;
-        crate::sculpt::fusion::validate_surface(&out)?;
+        crate::sculpt::fusion::validate_surface_cancellable(&out, cancel)?;
         symmetry.validate_result(&out).map_err(|error| {
             if options.strategy == CapStrategy::Basic {
                 error
@@ -188,6 +213,7 @@ impl Mesh {
         vertices: &[usize],
         symmetry: &ModelingSymmetry,
         options: CapOptions,
+        cancel: &dyn Fn() -> bool,
     ) -> Result<Mesh, String> {
         let selected = if edit == TopologyEdit::CreateFace {
             let wanted: BTreeSet<_> = vertices
@@ -224,14 +250,15 @@ impl Mesh {
         out.polygroups.resize(self.triangles.len(), 0);
         out.hidden_faces.resize(self.triangles.len(), false);
         for mut cycle in loops {
+            crate::sculpt::fusion::cancelled(cancel)?;
             cycle.reverse(); // Opposite winding on each shared boundary edge.
             if options.strategy == CapStrategy::Grid {
                 let BoundaryProjection { normal, scale, .. } =
-                    checked_boundary_projection(self, &cycle)?;
+                    checked_boundary_projection(self, &cycle, false)?;
                 super::grid::fill(self, &mut out, &cycle, normal, scale, options)?;
                 continue;
             }
-            let (triangles, quad) = triangulate_boundary(self, &cycle)?;
+            let (triangles, quad) = triangulate_boundary_with_depth(self, &cycle, options.sculpt)?;
             match options.strategy {
                 CapStrategy::Quads => {
                     let rim_normal = normal(
@@ -246,7 +273,24 @@ impl Mesh {
                     super::caps::quad_cap(&mut out, triangles, rim_normal);
                 }
                 CapStrategy::Adaptive => {
-                    super::caps::adaptive_cap(self, &mut out, triangles, &cycle, options)?;
+                    let first = out.triangles.len();
+                    super::caps::adaptive_cap(self, &mut out, triangles, &cycle, options, cancel)?;
+                    if options.sculpt {
+                        let projection = checked_boundary_projection(self, &cycle, true)?;
+                        for face in &out.triangles[first..] {
+                            let [a, b, c] = face.map(|v| out.vertices[v]);
+                            let area = (b - a).cross(c - a);
+                            let longest = [(b - a), (c - b), (a - c)]
+                                .into_iter()
+                                .map(|e| e.dot(e))
+                                .fold(0_f32, f32::max);
+                            if area.dot(projection.normal) <= projection.scale.powi(2) * 1e-10
+                                || longest / area.len() > 100.
+                            {
+                                return Err("Repair would create folded or extremely narrow triangles; use a different spacing or reconstruct this rim manually".into());
+                            }
+                        }
+                    }
                 }
                 CapStrategy::Grid => unreachable!(),
                 CapStrategy::Basic => {
@@ -268,8 +312,8 @@ impl Mesh {
             }
             out.uv.topology = out.triangles.clone();
         }
-        crate::sculpt::fusion::validate_added_faces(&out, self.triangles.len(), &|| false)
-            .map_err(|_| "The proposed face intersects an existing surface; change the boundary or remove the obstruction".to_string())?;
+        crate::sculpt::fusion::validate_patch_faces(&out, self.triangles.len(), cancel)
+            .map_err(|reason| format!("Boundary patch rejected: {reason}"))?;
         Ok(out)
     }
 }
@@ -278,11 +322,19 @@ pub(in crate::sculpt::modeling) fn triangulate_boundary(
     mesh: &Mesh,
     cycle: &[usize],
 ) -> Result<(Vec<[usize; 3]>, bool), String> {
+    triangulate_boundary_with_depth(mesh, cycle, false)
+}
+
+fn triangulate_boundary_with_depth(
+    mesh: &Mesh,
+    cycle: &[usize],
+    sculpt: bool,
+) -> Result<(Vec<[usize; 3]>, bool), String> {
     let BoundaryProjection {
         normal: n,
         scale,
         points,
-    } = checked_boundary_projection(mesh, cycle)?;
+    } = checked_boundary_projection(mesh, cycle, sculpt)?;
     let quad = cycle.len() == 4
         && (0..4).all(|i| orient_2d(points[i], points[(i + 1) % 4], points[(i + 2) % 4]) > 1e-10);
     let triangles = if quad {
@@ -323,7 +375,11 @@ struct BoundaryProjection {
     points: Vec<[f64; 2]>,
 }
 
-fn checked_boundary_projection(mesh: &Mesh, cycle: &[usize]) -> Result<BoundaryProjection, String> {
+fn checked_boundary_projection(
+    mesh: &Mesh,
+    cycle: &[usize],
+    sculpt: bool,
+) -> Result<BoundaryProjection, String> {
     if !(3..=MAX_BOUNDARY).contains(&cycle.len()) {
         return Err(format!(
             "Boundary filling supports 3–{MAX_BOUNDARY} boundary vertices"
@@ -346,11 +402,10 @@ fn checked_boundary_projection(mesh: &Mesh, cycle: &[usize]) -> Result<BoundaryP
     if scale < 1e-8 || n.len() < 0.9 {
         return Err("The selected boundary is collapsed or has ambiguous winding".into());
     }
-    if cycle
-        .iter()
-        .any(|&v| (mesh.vertices[v] - origin).dot(n).abs() > scale * 0.05)
-    {
-        return Err("Boundary filling needs a planar or mildly nonplanar boundary (depth within 5% of its span)".into());
+    if cycle.iter().any(|&v| {
+        (mesh.vertices[v] - origin).dot(n).abs() > scale * if sculpt { 0.5 } else { 0.05 }
+    }) {
+        return Err(if sculpt { "Repair supports simple projected rims with depth within 50% of span; this opening needs manual reconstruction" } else { "Boundary filling needs a planar or mildly nonplanar boundary (depth within 5% of its span)" }.into());
     }
     let u = (mesh.vertices[cycle[1]] - origin).norm();
     let v = n.cross(u).norm();
