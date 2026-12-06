@@ -330,8 +330,8 @@ impl UiState {
             .map_or(egui::pos2(rect.left() + 24., launcher_y), |layout| {
                 layout.launcher
             });
-        // The launcher shares the foreground with the transform toolbar. Keep
-        // it from covering transform mode/space buttons as that toolbar grows.
+        // Keep the launcher from covering transform mode/space buttons as
+        // the transform toolbar grows.
         if let Some(toolbar) = transform_toolbar
             && toolbar.intersects(egui::Rect::from_min_size(
                 launcher_position,
@@ -346,8 +346,10 @@ impl UiState {
             }
         }
         // Keep a route back to the editor even when all user controls have been removed.
+        // Viewport overlays belong below windows: foreground Areas paint and
+        // receive input over ordinary dialogs, even when those dialogs are active.
         let launcher = egui::Area::new(egui::Id::new("viewport_controls_launcher"))
-            .order(egui::Order::Foreground)
+            .order(egui::Order::Background)
             .default_size(egui::vec2(240., 40.))
             .movable(false)
             .fixed_pos(launcher_position)
@@ -404,7 +406,7 @@ impl UiState {
                         + egui::vec2(control.offset[0], control.offset[1])
                 });
             let area = egui::Area::new(id)
-                .order(egui::Order::Foreground)
+                .order(egui::Order::Background)
                 // Avoid the default Area estimate covering the model before
                 // the first measured frame, swallowing an early stroke press.
                 .default_size(size)
