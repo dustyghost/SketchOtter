@@ -148,7 +148,6 @@ pub(crate) mod tests {
                 strategy: Strategy::Adaptive,
                 spacing,
                 fairing,
-                ..Default::default()
             },
             cancel,
         )
