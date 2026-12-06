@@ -957,7 +957,7 @@ impl UiState {
                             // The opted-in child UI does not wrap like a plain
                             // tile. Keep these tools on the same explicit grid
                             // so adding one can't force the sidebar wider.
-                            if (document.brushes().len() + index + 1) % columns == 0 {
+                            if (document.brushes().len() + index + 1).is_multiple_of(columns) {
                                 ui.end_row();
                             }
                         }
