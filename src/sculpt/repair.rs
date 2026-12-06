@@ -4,8 +4,8 @@ use super::{CapOptions, CapStrategy, Mesh};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Strategy {
-    #[default]
     Adaptive,
+    #[default]
     Quads,
 }
 impl Strategy {
@@ -25,7 +25,7 @@ pub(crate) struct Options {
 impl Default for Options {
     fn default() -> Self {
         Self {
-            strategy: Strategy::Adaptive,
+            strategy: Strategy::Quads,
             spacing: 100,
             fairing: 30,
         }
@@ -145,6 +145,7 @@ pub(crate) mod tests {
             rims,
             included,
             Options {
+                strategy: Strategy::Adaptive,
                 spacing,
                 fairing,
                 ..Default::default()
@@ -198,6 +199,14 @@ pub(crate) mod tests {
     #[test]
     #[ignore = "manual exact dense sculpt regression; set CLAY_DENSE_REPAIR_PROJECT to a copied recovery .clay"]
     fn dense_quad_exact_recovery_review() {
+        exact_saved_review(Strategy::Quads);
+    }
+    #[test]
+    #[ignore = "manual Adaptive regression on a stable saved scene copy"]
+    fn adaptive_exact_saved_scene_review() {
+        exact_saved_review(Strategy::Adaptive);
+    }
+    fn exact_saved_review(strategy: Strategy) {
         let path = std::env::var("CLAY_DENSE_REPAIR_PROJECT").unwrap();
         let project = crate::persistence::load_project(&path).unwrap();
         let source = &project.mesh;
@@ -216,7 +225,7 @@ pub(crate) mod tests {
             &rims,
             &vec![true; rims.len()],
             Options {
-                strategy: Strategy::Quads,
+                strategy,
                 ..Default::default()
             },
             &|| false,
@@ -230,9 +239,30 @@ pub(crate) mod tests {
             result.triangles,
             result.mesh.vertices.len() - source.vertices.len()
         );
+        if strategy == Strategy::Adaptive
+            && std::env::var_os("CLAY_EXPECT_ADAPTIVE_REJECTION").is_some()
+        {
+            assert_eq!(result.sealed, 0);
+            assert_eq!(result.mesh, *source);
+            assert!(
+                result
+                    .outcomes
+                    .iter()
+                    .any(|s| s.contains("The boundary would produce a folded or collapsed face")),
+                "{:?}",
+                result.outcomes
+            );
+            return;
+        }
         assert_eq!(result.sealed, rims.len(), "{:?}", result.outcomes);
         assert_eq!(result.remaining, 0);
-        assert!(result.quads >= result.triangles);
+        match strategy {
+            Strategy::Quads => assert!(result.quads >= result.triangles),
+            Strategy::Adaptive => {
+                assert_eq!(result.quads, 0);
+                assert!(result.triangles > 0);
+            }
+        }
         assert_eq!(
             &result.mesh.vertices[..source.vertices.len()],
             &source.vertices
@@ -510,99 +540,105 @@ pub(crate) mod tests {
     }
     #[test]
     fn dense_quad_cancel_and_obstructing_sheet_fail_without_partial_geometry() {
-        let mut source = dense_loop(256);
-        let first = source.vertices.len();
-        source.vertices.extend([
-            Vec3(-0.4, 0., -0.3),
-            Vec3(0.4, 0., -0.3),
-            Vec3(0., 0.4, 0.4),
-        ]);
-        source.mask.resize(source.vertices.len(), 0.);
-        source.push_polygon(&[first, first + 1, first + 2], 0, false);
-        let rims = boundaries_cancellable(&source, &|| false).unwrap();
-        let included: Vec<_> = rims.iter().map(|r| r.vertices.contains(&0)).collect();
-        let result = super::preview(
-            &source,
-            &rims,
-            &included,
-            Options {
-                strategy: Strategy::Quads,
-                ..Default::default()
-            },
-            &|| false,
-        )
-        .unwrap();
-        assert_eq!(result.sealed, 0, "{:?}", result.outcomes);
-        assert_eq!(result.mesh, source);
-        assert!(
-            result.outcomes.iter().any(|s| s.contains("intersect")),
-            "{:?}",
-            result.outcomes
-        );
-        let checks = std::cell::Cell::new(0);
-        let cancel = || {
-            checks.set(checks.get() + 1);
-            checks.get() > 300
-        };
-        assert!(
-            super::preview(
+        for strategy in [Strategy::Quads, Strategy::Adaptive] {
+            let mut source = dense_loop(256);
+            let first = source.vertices.len();
+            source.vertices.extend([
+                Vec3(-0.4, 0., -0.3),
+                Vec3(0.4, 0., -0.3),
+                Vec3(0., 0.4, 0.4),
+            ]);
+            source.mask.resize(source.vertices.len(), 0.);
+            source.push_polygon(&[first, first + 1, first + 2], 0, false);
+            let rims = boundaries_cancellable(&source, &|| false).unwrap();
+            let included: Vec<_> = rims.iter().map(|r| r.vertices.contains(&0)).collect();
+            let result = super::preview(
                 &source,
                 &rims,
                 &included,
                 Options {
-                    strategy: Strategy::Quads,
+                    strategy,
                     ..Default::default()
                 },
-                &cancel
+                &|| false,
             )
-            .is_err()
-        );
+            .unwrap();
+            assert_eq!(result.sealed, 0, "{:?}", result.outcomes);
+            assert_eq!(result.mesh, source);
+            assert!(
+                result.outcomes.iter().any(|s| s.contains("intersect")),
+                "{:?}",
+                result.outcomes
+            );
+            let checks = std::cell::Cell::new(0);
+            let cancel = || {
+                checks.set(checks.get() + 1);
+                checks.get() > 300
+            };
+            assert!(
+                super::preview(
+                    &source,
+                    &rims,
+                    &included,
+                    Options {
+                        strategy,
+                        ..Default::default()
+                    },
+                    &cancel
+                )
+                .is_err()
+            );
+        }
     }
+
     #[test]
     fn dense_quad_attributes_and_unmapped_new_uvs_are_preserved() {
-        let mut source = dense_loop(256);
-        source.materials = vec![
-            crate::sculpt::Material::from_srgb([0.3, 0.5, 0.7], 0.4, 0.);
-            source.vertices.len()
-        ];
-        source.create_vertex_group("Rim".into(), 0., true).unwrap();
-        source.creases = vec![[0, 1]];
-        source.set_shading_seams(vec![[0, 1]]);
-        source.uv.topology = source.triangles.clone();
-        source.uv.corners = vec![[[0., 0.], [1., 0.], [0., 1.]]; source.triangles.len()];
-        let rims = boundaries_cancellable(&source, &|| false).unwrap();
-        let result = super::preview(
-            &source,
-            &rims,
-            &top_only(&source, &rims),
-            Options {
-                strategy: Strategy::Quads,
-                ..Default::default()
-            },
-            &|| false,
-        )
-        .unwrap();
-        assert_eq!(result.sealed, 1, "{:?}", result.outcomes);
-        let out = result.mesh;
-        assert_eq!(&out.materials[..source.materials.len()], &source.materials);
-        assert!(
-            out.materials
-                .iter()
-                .all(|m| (m.roughness - 0.4).abs() < 1e-5)
-        );
-        assert_eq!(
-            &out.vertex_groups[0].weights[..source.vertices.len()],
-            &source.vertex_groups[0].weights
-        );
-        assert_eq!(out.creases, source.creases);
-        assert_eq!(out.shading_edges(), source.shading_edges());
-        assert!(out.uv.current(&out));
-        assert_eq!(
-            &out.uv.corners[..source.triangles.len()],
-            &source.uv.corners
-        );
-        assert!((source.triangles.len()..out.triangles.len()).all(|f| !out.uv.mapped(f)));
+        for strategy in [Strategy::Quads, Strategy::Adaptive] {
+            let mut source = dense_loop(256);
+            source.materials = vec![
+                crate::sculpt::Material::from_srgb([0.3, 0.5, 0.7], 0.4, 0.);
+                source.vertices.len()
+            ];
+            source.create_vertex_group("Rim".into(), 0., true).unwrap();
+            source.creases = vec![[0, 1]];
+            source.set_shading_seams(vec![[0, 1]]);
+            source.uv.topology = source.triangles.clone();
+            source.uv.corners = vec![[[0., 0.], [1., 0.], [0., 1.]]; source.triangles.len()];
+            let rims = boundaries_cancellable(&source, &|| false).unwrap();
+            let result = super::preview(
+                &source,
+                &rims,
+                &top_only(&source, &rims),
+                Options {
+                    strategy,
+                    ..Default::default()
+                },
+                &|| false,
+            )
+            .unwrap();
+            assert_eq!(result.sealed, 1, "{:?}", result.outcomes);
+            let out = result.mesh;
+            assert_eq!(&out.materials[..source.materials.len()], &source.materials);
+            assert!(
+                out.materials
+                    .iter()
+                    .all(|m| (m.roughness - 0.4).abs() < 1e-5)
+            );
+            assert_eq!(
+                &out.vertex_groups[0].weights[..source.vertices.len()],
+                &source.vertex_groups[0].weights
+            );
+            assert_eq!(out.creases, source.creases);
+            assert_eq!(out.shading_edges(), source.shading_edges());
+            assert!(out.uv.current(&out));
+            assert_eq!(
+                &out.uv.corners[..source.triangles.len()],
+                &source.uv.corners
+            );
+            assert!((source.triangles.len()..out.triangles.len()).all(|f| !out.uv.mapped(f)));
+        }
     }
+
     #[test]
     #[ignore = "manual bounded scaling measurements for dense curved rims"]
     fn dense_quad_scaling_review() {

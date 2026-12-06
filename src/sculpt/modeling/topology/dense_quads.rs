@@ -80,6 +80,30 @@ pub(super) fn fill(
     cycle: &[usize],
     cancel: &dyn Fn() -> bool,
 ) -> Result<(), String> {
+    fill_with_options(source, mesh, cycle, None, cancel)
+}
+
+/// Fixed-rim, triangle-only Sculpt Adaptive layout (dense rims or failed seeds).
+pub(super) fn fill_triangles(
+    source: &Mesh,
+    mesh: &mut Mesh,
+    cycle: &[usize],
+    options: CapOptions,
+    cancel: &dyn Fn() -> bool,
+) -> Result<(), String> {
+    if !(25..=200).contains(&options.spacing) || options.fairing > 100 {
+        return Err("Cap spacing must be 25–200% and fairing 0–100%".into());
+    }
+    fill_with_options(source, mesh, cycle, Some(options), cancel)
+}
+
+fn fill_with_options(
+    source: &Mesh,
+    mesh: &mut Mesh,
+    cycle: &[usize],
+    adaptive: Option<CapOptions>,
+    cancel: &dyn Fn() -> bool,
+) -> Result<(), String> {
     let frame = Frame::new(source, cycle)?;
     let mut cdt = Cdt::new();
     let mut boundary = Vec::with_capacity(cycle.len());
@@ -134,9 +158,11 @@ pub(super) fn fill(
         .iter()
         .map(|p| p.y)
         .fold(f64::NEG_INFINITY, f64::max);
-    let grid_budget = (ATTRIBUTE_WORK / cycle.len()).clamp(16, GRID_POINTS);
-    let mut step =
-        (median * 1.5).max(((maxx - minx) * (maxy - miny) / grid_budget as f64).sqrt() * 1.1);
+    let density = adaptive.map_or(1., |o| o.spacing as f64 / 100.);
+    let grid_limit = ((GRID_POINTS as f64 / (density * density)) as usize).clamp(16, GRID_POINTS);
+    let grid_budget = (ATTRIBUTE_WORK / cycle.len()).clamp(16, grid_limit);
+    let mut step = (median * 1.5 * density)
+        .max(((maxx - minx) * (maxy - miny) / grid_budget as f64).sqrt() * 1.1);
     while (((maxx - minx) / step).ceil() as usize + 1)
         * (((maxy - miny) / step).ceil() as usize + 1)
         > grid_budget
@@ -166,7 +192,7 @@ pub(super) fn fill(
             l * POINT_CLEARANCE,
         )?;
     }
-    let mut spacing = median * 2.;
+    let mut spacing = median * 2. * density;
     let mut sample_work = cycle.len();
     while spacing < step * 1.5 {
         let count = (perimeter / spacing).ceil() as usize;
@@ -285,6 +311,7 @@ pub(super) fn fill(
     {
         return Err("Dense patch exceeds the configured mesh capacity; increase capacity or divide the repair".into());
     }
+    let first_vertex = mesh.vertices.len();
     let mut vertices = vec![usize::MAX; points.len()];
     vertices[..cycle.len()].copy_from_slice(cycle);
     for i in cycle.len()..points.len() {
@@ -301,6 +328,19 @@ pub(super) fn fill(
         }
     }
     let triangles: Vec<_> = faces.iter().map(|f| f.map(|v| vertices[v])).collect();
+    if let Some(options) = adaptive {
+        crate::sculpt::fusion::cancelled(cancel)?;
+        if options.fairing > 0 {
+            super::caps::fair_cap_interior(
+                mesh,
+                &triangles,
+                first_vertex,
+                (median * frame.scale as f64 * density * 0.15) as f32,
+                options.fairing as f32 / 100.,
+            );
+        }
+        crate::sculpt::fusion::cancelled(cancel)?;
+    }
     let worst = triangles
         .iter()
         .map(|t| {
@@ -310,15 +350,32 @@ pub(super) fn fill(
                 .into_iter()
                 .map(|e| e.dot(e))
                 .fold(0_f32, f32::max);
-            (longest / cross.len(), cross.dot(frame.normal))
+            (
+                if longest.is_finite() && cross.len().is_finite() {
+                    longest / cross.len()
+                } else {
+                    f32::INFINITY
+                },
+                cross.dot(frame.normal),
+            )
         })
-        .max_by(|a, b| a.0.total_cmp(&b.0));
-    if let Some((aspect, orientation)) = worst
-        && (aspect > 20. || orientation <= frame.scale * frame.scale * 1e-10)
-    {
+        .fold((0_f32, f32::INFINITY), |(aspect, orientation), (a, o)| {
+            (aspect.max(a), orientation.min(o))
+        });
+    let (aspect, orientation) = worst;
+    if aspect > 20. || orientation <= frame.scale * frame.scale * 1e-10 {
         return Err(format!(
             "Dense patch has a narrow or folded rendered face (worst aspect {aspect:.1}, limit 20); regularize the local rim spacing or divide this opening"
         ));
+    }
+    if adaptive.is_some() {
+        for (i, face) in triangles.iter().enumerate() {
+            if i % 128 == 0 {
+                crate::sculpt::fusion::cancelled(cancel)?;
+            }
+            mesh.push_polygon(face, 0, false);
+        }
+        return Ok(());
     }
     pair_general(mesh, &triangles, frame.normal, cancel)?;
     super::sculpt_quads::quality(mesh, first_quad, first_face, frame.normal, frame.scale)?;

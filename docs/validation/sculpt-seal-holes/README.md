@@ -151,3 +151,5 @@ CI per repository instructions; no PR or remote branch was created.
 ![After actual viewport brush and smooth strokes](sculpt-seal-smoothed.png)
 
 Dense Quad-oriented follow-up: [method, fixtures, results and limits](dense-rims.md).
+
+Current opening default and Adaptive seed retry: [validation and limits](default-and-adaptive.md).

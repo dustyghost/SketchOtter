@@ -2,8 +2,9 @@
 
 This extends #228's Quad-oriented choice above the small solver's 128-edge
 threshold. It does not raise the expensive small-layout search budget or switch
-to Adaptive. Modeling strategies, Adaptive, other submodels and user files are
-unchanged. No global remesh is used.
+to Adaptive. Modeling strategies, other submodels and user files are unchanged. A later
+[Adaptive retry/default follow-up](default-and-adaptive.md) reuses this layout
+without quad pairing for dense Adaptive rims and for invalid small-rim seeds. No global remesh is used.
 
 ## Method and supported limits
 

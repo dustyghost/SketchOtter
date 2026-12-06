@@ -190,7 +190,7 @@ impl App {
                     });
                     let before = self.repair.options;
                     egui::ComboBox::from_label("Patch topology").selected_text(self.repair.options.strategy.label()).show_ui(ui, |ui| {
-                        for strategy in [RepairStrategy::Adaptive, RepairStrategy::Quads] {
+                        for strategy in [RepairStrategy::Quads, RepairStrategy::Adaptive] {
                             ui.selectable_value(&mut self.repair.options.strategy, strategy, strategy.label());
                         }
                     });
@@ -284,6 +284,36 @@ mod tests {
         }
     }
     #[test]
+    fn sculpt_seal_opens_with_quads_and_resets_after_explicit_adaptive_choice() {
+        let (mut app, ctx) = setup();
+        assert_eq!(RepairOptions::default().strategy, RepairStrategy::Quads);
+        app.dispatch(Command::SealHoles, &ctx);
+        finish(&mut app, &ctx);
+        assert_eq!(app.repair.options.strategy, RepairStrategy::Quads);
+        assert_eq!(
+            crate::sculpt::CapOptions::default().strategy,
+            crate::sculpt::CapStrategy::Basic
+        );
+        app.repair.options.strategy = RepairStrategy::Adaptive;
+        let _ = ctx.run(
+            egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: Default::default(),
+                }],
+                ..Default::default()
+            },
+            |ctx| app.repair_window(ctx),
+        );
+        assert!(!app.repair.open);
+        app.dispatch(Command::SealHoles, &ctx);
+        finish(&mut app, &ctx);
+        assert_eq!(app.repair.options.strategy, RepairStrategy::Quads);
+    }
+    #[test]
     fn sculpt_seal_entry_preview_apply_undo_redo_save_and_stale_guard() {
         let (mut app, ctx) = setup();
         app.document.duplicate_model(false).unwrap();
@@ -302,6 +332,7 @@ mod tests {
         assert_eq!(app.repair.rims.len(), 2);
         app.repair.included =
             crate::sculpt::repair::tests::top_only(app.document.mesh(), &app.repair.rims);
+        app.repair.options.strategy = RepairStrategy::Adaptive;
         app.preview_repair().unwrap();
         finish(&mut app, &ctx);
         assert_eq!(
@@ -353,6 +384,7 @@ mod tests {
         std::fs::remove_file(path).unwrap();
         app.dispatch(Command::SealHoles, &ctx);
         finish(&mut app, &ctx);
+        app.repair.options.strategy = RepairStrategy::Adaptive;
         app.preview_repair().unwrap();
         finish(&mut app, &ctx);
         app.document
@@ -380,7 +412,7 @@ mod tests {
             app.preview_repair().unwrap();
             finish(&mut app, &ctx);
             let draft = app.repair.draft.as_ref().unwrap();
-            assert_eq!(draft.sealed, 1, "{}", app.repair.notice);
+            assert_eq!(draft.sealed, 1, "{:?}", draft.outcomes);
             assert!(draft.quads > 0);
             let expected = draft.mesh.clone();
             crate::sculpt::repair::tests::assert_rendered_patch_outward(
@@ -414,68 +446,77 @@ mod tests {
     }
     #[test]
     fn dense_quad_preview_cancel_history_and_reopen_are_atomic() {
-        let (mut app, ctx) = setup();
-        app.document
-            .replace_geometry(crate::sculpt::Geometry::new(
-                crate::sculpt::repair::tests::trimmed_sphere(56),
-            ))
-            .unwrap();
-        let original = app.document.geometry_snapshot();
-        let history = app.document.history_counts();
-        app.dispatch(Command::SealHoles, &ctx);
-        finish(&mut app, &ctx);
-        app.repair.options.strategy = RepairStrategy::Quads;
-        let start = std::time::Instant::now();
-        app.preview_repair().unwrap();
-        eprintln!("Dense preview dispatch returned in {:?}", start.elapsed());
-        assert!(app.repair.job.is_some());
-        app.repair.job.as_ref().unwrap().cancel();
-        finish(&mut app, &ctx);
-        assert!(app.repair.draft.is_none());
-        assert_eq!(app.document.geometry_snapshot(), original);
-        assert_eq!(app.document.history_counts(), history);
-        app.preview_repair().unwrap();
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
-        while app.repair.job.is_some() {
-            let _ = ctx.run(Default::default(), |ctx| app.repair_window(ctx));
-            assert!(std::time::Instant::now() < deadline);
-            std::thread::sleep(std::time::Duration::from_millis(5));
+        for strategy in [RepairStrategy::Quads, RepairStrategy::Adaptive] {
+            let (mut app, ctx) = setup();
+            app.document
+                .replace_geometry(crate::sculpt::Geometry::new(
+                    crate::sculpt::repair::tests::trimmed_sphere(56),
+                ))
+                .unwrap();
+            let original = app.document.geometry_snapshot();
+            let history = app.document.history_counts();
+            app.dispatch(Command::SealHoles, &ctx);
+            finish(&mut app, &ctx);
+            app.repair.options.strategy = strategy;
+            let start = std::time::Instant::now();
+            app.preview_repair().unwrap();
+            eprintln!("Dense preview dispatch returned in {:?}", start.elapsed());
+            assert!(app.repair.job.is_some());
+            app.repair.job.as_ref().unwrap().cancel();
+            finish(&mut app, &ctx);
+            assert!(app.repair.draft.is_none());
+            assert_eq!(app.document.geometry_snapshot(), original);
+            assert_eq!(app.document.history_counts(), history);
+            app.preview_repair().unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+            while app.repair.job.is_some() {
+                let _ = ctx.run(Default::default(), |ctx| app.repair_window(ctx));
+                assert!(std::time::Instant::now() < deadline);
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            let draft = app.repair.draft.as_ref().unwrap();
+            assert_eq!(draft.sealed, 1, "{:?}", draft.outcomes);
+            assert_eq!(draft.remaining, 0);
+            let expected = draft.mesh.clone();
+            assert_eq!(app.document.geometry_snapshot(), original);
+            assert_eq!(app.document.history_counts(), history);
+            app.repair.options.strategy = if strategy == RepairStrategy::Quads {
+                RepairStrategy::Adaptive
+            } else {
+                RepairStrategy::Quads
+            };
+            assert!(app.apply_repair().is_err());
+            app.repair.options.strategy = strategy;
+            app.apply_repair().unwrap();
+            assert_eq!(app.document.mesh(), &expected);
+            assert_eq!(app.document.history_counts().0, history.0 + 1);
+            app.dispatch(Command::Undo, &ctx);
+            assert_eq!(app.document.geometry_snapshot(), original);
+            app.dispatch(Command::Redo, &ctx);
+            assert_eq!(app.document.mesh(), &expected);
+            let path = std::env::temp_dir().join(format!(
+                "sketchotter-dense-quad-{}.clay",
+                std::process::id()
+            ));
+            crate::persistence::save_project(path.to_str().unwrap(), &app.document.project())
+                .unwrap();
+            let reopened = crate::persistence::load_project(path.to_str().unwrap()).unwrap();
+            assert_eq!(reopened.mesh, expected);
+            let n = crate::sculpt::Vec3(0.61, -0.78, 0.09).norm();
+            for t in &reopened.mesh.triangles[original.mesh.triangles.len()..] {
+                let [a, b, c] = t.map(|i| reopened.mesh.vertices[i]);
+                assert!((b - a).cross(c - a).dot(n) > 1e-10);
+            }
+            std::fs::remove_file(path).unwrap();
         }
-        let draft = app.repair.draft.as_ref().unwrap();
-        assert_eq!(draft.sealed, 1, "{}", app.repair.notice);
-        assert_eq!(draft.remaining, 0);
-        let expected = draft.mesh.clone();
-        assert_eq!(app.document.geometry_snapshot(), original);
-        assert_eq!(app.document.history_counts(), history);
-        app.repair.options.strategy = RepairStrategy::Adaptive;
-        assert!(app.apply_repair().is_err());
-        app.repair.options.strategy = RepairStrategy::Quads;
-        app.apply_repair().unwrap();
-        assert_eq!(app.document.mesh(), &expected);
-        assert_eq!(app.document.history_counts().0, history.0 + 1);
-        app.dispatch(Command::Undo, &ctx);
-        assert_eq!(app.document.geometry_snapshot(), original);
-        app.dispatch(Command::Redo, &ctx);
-        assert_eq!(app.document.mesh(), &expected);
-        let path = std::env::temp_dir().join(format!(
-            "sketchotter-dense-quad-{}.clay",
-            std::process::id()
-        ));
-        crate::persistence::save_project(path.to_str().unwrap(), &app.document.project()).unwrap();
-        let reopened = crate::persistence::load_project(path.to_str().unwrap()).unwrap();
-        assert_eq!(reopened.mesh, expected);
-        let n = crate::sculpt::Vec3(0.61, -0.78, 0.09).norm();
-        for t in &reopened.mesh.triangles[original.mesh.triangles.len()..] {
-            let [a, b, c] = t.map(|i| reopened.mesh.vertices[i]);
-            assert!((b - a).cross(c - a).dot(n) > 1e-10);
-        }
-        std::fs::remove_file(path).unwrap();
     }
+
     #[test]
     fn sculpt_seal_final_closure_supports_brushing_smoothing_and_explicit_remesh() {
         let (mut app, ctx) = setup();
         app.dispatch(Command::SealHoles, &ctx);
         finish(&mut app, &ctx);
+        app.repair.options.strategy = RepairStrategy::Adaptive;
         app.preview_repair().unwrap();
         finish(&mut app, &ctx);
         assert_eq!(

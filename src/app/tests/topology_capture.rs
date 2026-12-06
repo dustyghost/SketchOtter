@@ -431,6 +431,8 @@ fn sculpt_seal_holes_offscreen_review() {
             );
         }
     }
+    click_guide_label(&mut g, "Quad-oriented");
+    click_guide_label(&mut g, "Adaptive triangles");
     let original = g.app.document.geometry_snapshot();
     let history = g.app.document.history_counts();
     click_guide_label(&mut g, "Preview repairs");
@@ -561,8 +563,7 @@ fn sculpt_quad_holes_offscreen_review() {
                 );
             }
         }
-        click_guide_label(&mut g, "Adaptive triangles");
-        click_guide_label(&mut g, "Quad-oriented");
+        assert!(g.text_positions.iter().any(|(t, _)| t == "Quad-oriented"));
         let original = g.app.document.geometry_snapshot();
         let history = g.app.document.history_counts();
         click_guide_label(&mut g, "Preview repairs");
@@ -671,8 +672,15 @@ fn dense_quad_holes_offscreen_review() {
     let rims = crate::sculpt::fusion::boundaries(g.app.document.mesh()).unwrap();
     assert_eq!(rims.len(), 1);
     assert!(rims[0].vertices.len() > 128);
-    click_guide_label(&mut g, "Adaptive triangles");
-    click_guide_label(&mut g, "Quad-oriented");
+    assert!(
+        g.text_positions.iter().any(|(t, _)| t == "Quad-oriented"),
+        "Sculpt must open with Quads selected"
+    );
+    let adaptive = std::env::var_os("CLAY_DENSE_REVIEW_ADAPTIVE").is_some();
+    if adaptive {
+        click_guide_label(&mut g, "Quad-oriented");
+        click_guide_label(&mut g, "Adaptive triangles");
+    }
     let original = g.app.document.geometry_snapshot();
     let history = g.app.document.history_counts();
     let start = std::time::Instant::now();
@@ -707,18 +715,34 @@ fn dense_quad_holes_offscreen_review() {
         .clone();
     let quads = preview.quads.len() - original.mesh.quads.len();
     let triangles = preview.triangles.len() - original.mesh.triangles.len() - 2 * quads;
-    assert!(quads >= triangles);
-    assert!(
-        g.text_positions
-            .iter()
-            .any(|(t, _)| t.contains("Dense fixed-rim layout"))
-    );
+    eprintln!("Dense UI output: {quads} logical quads, {triangles} standalone triangles");
+    if adaptive {
+        assert_eq!(quads, 0);
+        assert!(triangles > 0);
+    } else {
+        assert!(quads >= triangles);
+    }
+    if !adaptive {
+        assert!(
+            g.text_positions
+                .iter()
+                .any(|(t, _)| t.contains("Dense fixed-rim layout"))
+        );
+    }
     assert_eq!(g.app.document.geometry_snapshot(), original);
     assert_eq!(g.app.document.history_counts(), history);
-    g.save("dense-quad-shaded");
+    g.save(if adaptive {
+        "dense-adaptive-shaded"
+    } else {
+        "dense-quad-shaded"
+    });
     g.app.ui.wire = true;
     g.app.ui.wire_triangles = false;
-    g.save("dense-quad-wireframe");
+    g.save(if adaptive {
+        "dense-adaptive-wireframe"
+    } else {
+        "dense-quad-wireframe"
+    });
     click_guide_label(&mut g, "Show original openings");
     assert!(g.app.viewport.session.projection_preview.is_none());
     click_guide_label(&mut g, "Show original openings");

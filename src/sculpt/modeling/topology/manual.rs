@@ -262,13 +262,33 @@ impl Mesh {
                 super::dense_quads::fill(self, &mut out, &cycle, cancel)?;
                 continue;
             }
+            if options.strategy == CapStrategy::Adaptive && options.sculpt && cycle.len() > 128 {
+                super::dense_quads::fill_triangles(self, &mut out, &cycle, options, cancel)?;
+                continue;
+            }
             if options.strategy == CapStrategy::Quads && options.sculpt {
                 let BoundaryProjection { normal, scale, .. } =
                     checked_boundary_projection(self, &cycle, true)?;
                 super::sculpt_quads::fill(self, &mut out, &cycle, normal, scale, cancel)?;
                 continue;
             }
-            let (triangles, quad) = triangulate_boundary_with_depth(self, &cycle, options.sculpt)?;
+            let (triangles, quad) = match triangulate_boundary_with_depth(
+                self,
+                &cycle,
+                options.sculpt,
+            ) {
+                Ok(seed) => seed,
+                Err(seed_reason) if options.sculpt && options.strategy == CapStrategy::Adaptive => {
+                    // Ear-cut boundary-only seeds can contain collapsed collinear
+                    // ears on a sound stepped rim. Rebuild with fixed constraints,
+                    // interior vertices and triangle-only output, then run the
+                    // same final welded/render/intersection validation below.
+                    super::dense_quads::fill_triangles(self,&mut out,&cycle,options,cancel)
+                        .map_err(|reason|format!("Adaptive boundary seed rejected ({seed_reason}); constrained triangle retry rejected: {reason}"))?;
+                    continue;
+                }
+                Err(reason) => return Err(reason),
+            };
             match options.strategy {
                 CapStrategy::Quads => {
                     let rim_normal = normal(
@@ -504,6 +524,56 @@ mod tests {
     fn apply(mesh: &Mesh, edit: TopologyEdit, vertices: &[usize]) -> Result<Mesh, String> {
         let symmetry = ModelingSymmetry::new(mesh, &Symmetry::default()).unwrap();
         mesh.edit_model_topology(edit, &[], &[], vertices, &symmetry)
+    }
+    #[test]
+    fn sculpt_adaptive_constrained_retry_preserves_collinear_rim_and_controls() {
+        let points: Vec<_> = (0..256)
+            .map(|i| {
+                let t = (i % 64) as f32 / 64.;
+                let (x, y) = match i / 64 {
+                    0 => (-1. + 2. * t, -1.),
+                    1 => (1., -1. + 2. * t),
+                    2 => (1. - 2. * t, 1.),
+                    _ => (-1., 1. - 2. * t),
+                };
+                [x, y, 0.2 * x + 0.1 * y]
+            })
+            .collect();
+        let source = tube(&points);
+        let cycle: Vec<_> = (0..256).collect();
+        assert!(
+            triangulate_boundary_with_depth(&source, &cycle, true).is_err(),
+            "control must exercise the rejected ear-cut seed"
+        );
+        let edges: Vec<_> = (0..256).map(|i| [i, (i + 1) % 256]).collect();
+        let mut counts = Vec::new();
+        for (spacing, fairing) in [(100, 0), (200, 0), (100, 100)] {
+            let options = CapOptions {
+                strategy: CapStrategy::Adaptive,
+                sculpt: true,
+                spacing,
+                fairing,
+                ..Default::default()
+            };
+            let out = source
+                .sculpt_boundary_patch(&edges, options, &|| false)
+                .unwrap();
+            assert_eq!(out.quads.len(), source.quads.len());
+            assert_eq!(&out.vertices[..source.vertices.len()], &source.vertices);
+            assert_eq!(&out.triangles[..source.triangles.len()], &source.triangles);
+            let n = Vec3(-0.2, -0.1, 1.).norm();
+            for face in &out.triangles[source.triangles.len()..] {
+                let [a, b, c] = face.map(|v| out.vertices[v]);
+                let cross = (b - a).cross(c - a);
+                assert!(cross.dot(n) > 1e-10);
+            }
+            assert_eq!(crate::sculpt::fusion::boundaries(&out).unwrap().len(), 1);
+            counts.push(out.triangles.len());
+        }
+        assert!(
+            counts[0] > counts[1],
+            "coarser target spacing must reduce triangle count"
+        );
     }
     #[test]
     fn manual_topology_caps_triangles_quads_concavity_and_mild_depth() {

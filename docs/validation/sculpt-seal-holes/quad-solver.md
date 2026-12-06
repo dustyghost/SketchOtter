@@ -1,7 +1,9 @@
 # Quad-oriented Sculpt hole repair
 
 Follow-up to the first #228 slice, with shared cap work relevant to #125.
-The existing Adaptive triangle strategy remains the default and selectable.
+Sculpt Seal holes opens with Quad-oriented selected. Adaptive triangles remains
+an explicit alternative. Closing and reopening resets the choice to Quads;
+Modeling defaults are unchanged.
 This does not claim full acceptance of either issue.
 
 ## Controls and topology
@@ -39,7 +41,8 @@ surface tangent matching.
   8,192 edges. It constrains every original edge, grades interior samples, fits
   interior heights and pairs quality-checked faces on a general graph. See
   [dense-rim validation](dense-rims.md) for results and resource/geometry limits.
-  Adaptive keeps its existing limits.
+  Dense Adaptive uses the same bounded constrained layout with triangle-only
+  output; small seed failures can also retry it. See [default and Adaptive follow-up](default-and-adaptive.md).
 - Rims must project to a simple outline and remain within Sculpt's explicit 50%
   depth/span restriction. This is not Modeling's old 5% restriction. The span is
   the maximum distance from the first rim vertex; depth uses the rim area normal.

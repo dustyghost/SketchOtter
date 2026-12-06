@@ -300,7 +300,7 @@ fn improve_adaptive_triangles(mesh: &Mesh, triangles: &mut [Triangle], first_ver
 }
 
 // One bounded fairing pass. Only vertices created by this cap can move.
-fn fair_cap_interior(
+pub(super) fn fair_cap_interior(
     mesh: &mut Mesh,
     triangles: &[Triangle],
     first_vertex: usize,
