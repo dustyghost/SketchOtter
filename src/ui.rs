@@ -920,38 +920,46 @@ impl UiState {
                                 ui.end_row();
                             }
                         }
-                        if ui
-                            .add_enabled_ui(document.active_visible(), |ui| {
-                                design::brush_tile_with_icon(
-                                    ui,
-                                    "Path Brush",
-                                    self.path_brush_active && !self.tube_brush_active,
-                                    width,
-                                    |ctx| Some(design::icon(ctx, Glyph::Path)),
-                                )
-                                .on_hover_text("Draw and edit paths in the viewport")
-                                .clicked()
-                            })
-                            .inner
+                        use crate::command::PathCommand;
+                        for (index, (label, selected, help, command)) in [
+                            (
+                                "Path Brush",
+                                self.path_brush_active && !self.tube_brush_active,
+                                "Draw and edit paths in the viewport",
+                                PathCommand::ActivateBrush,
+                            ),
+                            (
+                                "Tube",
+                                self.tube_brush_active,
+                                "Draw a live tube you can bend and taper",
+                                PathCommand::ActivateTube,
+                            ),
+                        ]
+                        .into_iter()
+                        .enumerate()
                         {
-                            commands
-                                .push(Command::Path(crate::command::PathCommand::ActivateBrush));
-                        }
-                        if ui
-                            .add_enabled_ui(document.active_visible(), |ui| {
-                                design::brush_tile_with_icon(
-                                    ui,
-                                    "Tube",
-                                    self.tube_brush_active,
-                                    width,
-                                    |ctx| Some(design::icon(ctx, Glyph::Path)),
-                                )
-                                .on_hover_text("Draw a live tube you can bend and taper")
-                                .clicked()
-                            })
-                            .inner
-                        {
-                            commands.push(Command::Path(crate::command::PathCommand::ActivateTube));
+                            if ui
+                                .add_enabled_ui(document.active_visible(), |ui| {
+                                    design::brush_tile_with_icon(
+                                        ui,
+                                        label,
+                                        selected,
+                                        width,
+                                        |ctx| Some(design::icon(ctx, Glyph::Path)),
+                                    )
+                                    .on_hover_text(help)
+                                    .clicked()
+                                })
+                                .inner
+                            {
+                                commands.push(Command::Path(command));
+                            }
+                            // The opted-in child UI does not wrap like a plain
+                            // tile. Keep these tools on the same explicit grid
+                            // so adding one can't force the sidebar wider.
+                            if (document.brushes().len() + index + 1) % columns == 0 {
+                                ui.end_row();
+                            }
                         }
                         instances::library_tiles(
                             ui,
