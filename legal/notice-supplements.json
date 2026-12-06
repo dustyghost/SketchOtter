@@ -62,5 +62,28 @@
     "declaration": "crate:objc2@0.6.4/Cargo.toml",
     "declaration_sha256": "74bfa13bee2c7362432f22886f9749743c78d32eed5916e26a06ff56ae84c901",
     "notice_context": "MIT is selected from the published package declaration. Both the historical project notice and the later project MIT notice are retained below."
+  },
+  "block2@0.6.2|MIT": {
+    "authors": [
+      "Mads Marquart <mads@marquart.dk>"
+    ],
+    "declaration": "crate:block2@0.6.2/Cargo.toml",
+    "declaration_sha256": "e325c51f01145af3e11f2ee5ce7c47f10697d936c1d90b9ee81a0cf4f700f6d7",
+    "notice_context": "The published crate declares MIT. Both the historical project notice and the later project MIT notice are retained below."
+  },
+  "objc2-uniform-type-identifiers@0.3.2|MIT": {
+    "authors": [],
+    "declaration": "crate:objc2-uniform-type-identifiers@0.3.2/Cargo.toml",
+    "declaration_sha256": "e518dc711b168d7bd12d196827531e4276ffdf12c991e2428550e9b01fb761e8",
+    "notice_context": "MIT is selected from the published package declaration. Both the historical project notice and the later project MIT notice are retained below."
+  },
+  "dispatch2@0.3.1|MIT": {
+    "authors": [
+      "Mads Marquart",
+      "Mary"
+    ],
+    "declaration": "crate:dispatch2@0.3.1/Cargo.toml",
+    "declaration_sha256": "f246cf8997c346fdcabb8925ad5be967f397fd8b92630ef7bcc9bdce5d33f775",
+    "notice_context": "MIT is selected from the published package declaration. Both the historical project notice and the later project MIT notice are retained below."
   }
 }
