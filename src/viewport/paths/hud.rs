@@ -89,6 +89,8 @@ impl PathEditor {
                 .draft
                 .as_ref()
                 .is_some_and(|p| p.points.len() >= if p.closed { 3 } else { 2 });
+        let can_complete =
+            can_complete && self.tube.as_ref().is_none_or(|tube| tube.error.is_none());
         let saved = self.draft.as_ref().is_some_and(|p| p.id != 0);
         let gesture = self.gesture_active();
         let enabled =

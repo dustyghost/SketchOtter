@@ -5861,7 +5861,7 @@ fn tube_brush_offscreen_review() {
     click_guide_label(&mut g, "Tube");
     assert!(g.app.ui.tube_brush_active, "{}", g.app.ui.status);
     let (rect, _) = g.frame(vec![]);
-    for (x, y) in [(0.43, 0.81), (0.55, 0.69), (0.68, 0.77), (0.80, 0.61)] {
+    for (x, y) in [(0.24, 0.92), (0.43, 0.83), (0.62, 0.91), (0.81, 0.82)] {
         let point = Pos2::new(
             rect.left() + rect.width() * x,
             rect.top() + rect.height() * y,
@@ -5878,6 +5878,7 @@ fn tube_brush_offscreen_review() {
         "{}",
         g.app.ui.status
     );
+    assert!(g.app.viewport.paths.tube.as_ref().unwrap().error.is_none());
     g.save("01-tube-live-preview");
     click_guide_label(&mut g, "Apply tube");
     assert_eq!(g.app.document.paths().len(), 1, "{}", g.app.ui.status);

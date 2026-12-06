@@ -61,16 +61,21 @@ pub(crate) fn check_bends(path: &SurfacePath, recipe: &PathAssembly) -> Result<(
         return Err("Draw a longer curve for the tube".into());
     }
     let mut samples = path.sample(length / 192.)?;
-    if path.closed
-        && let Some(&first) = samples.first()
-    {
-        samples.push(PathSample {
-            distance: length,
-            ..first
-        });
+    // The path sampler reports the tangent of the current polyline segment.
+    // Compare over roughly two output rings rather than across one tiny sample:
+    // a chord boundary isn't a kink in the actual meshed tube.
+    const WINDOW: usize = 4;
+    if path.closed {
+        for i in 0..WINDOW.min(samples.len()) {
+            let first = samples[i];
+            samples.push(PathSample {
+                distance: length + first.distance,
+                ..first
+            });
+        }
     }
-    for pair in samples.windows(2) {
-        let [a, b] = [pair[0], pair[1]];
+    for window in samples.windows(WINDOW + 1) {
+        let [a, b] = [window[0], window[WINDOW]];
         let span = b.distance - a.distance;
         if span <= 1e-6 {
             continue;
