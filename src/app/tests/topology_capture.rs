@@ -374,3 +374,384 @@ fn boundary_grid_offscreen_review() {
         assert_eq!(g.app.document.geometry_snapshot(), before);
     }
 }
+
+#[test]
+#[ignore = "manual Vulkan review of Sculpt hole sealing through artist controls"]
+fn sculpt_seal_holes_offscreen_review() {
+    use crate::sculpt::{
+        Geometry,
+        repair::tests::{curved, top_only},
+    };
+    let directory = std::env::var("CLAY_GUIDE_PREVIEW")
+        .unwrap_or_else(|_| "/tmp/sketchotter-seal-review".into());
+    let directory = std::path::Path::new(&directory);
+    std::fs::create_dir_all(directory).unwrap();
+    let mut g = Guide::new(directory, [1250, 1050]);
+    g.interactive = true;
+    g.panel(Tool::Mesh, Dock::Right);
+    g.app
+        .document
+        .replace_geometry(Geometry::new(curved()))
+        .unwrap();
+    g.app.camera.yaw = 0.25;
+    g.app.camera.pitch = -0.25;
+    g.app.camera.zoom = 0.52;
+    g.frame(vec![]);
+    reach_sidebar_control(&mut g, "Seal holes");
+    click_guide_label(&mut g, "Seal holes");
+    assert!(!g.app.ui.modeling.active);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        g.frame(vec![]);
+        if g.text_positions
+            .iter()
+            .any(|(t, _)| t == "Choose openings, then Preview repairs.")
+        {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "detection did not finish: {}",
+            g.app.ui.status
+        );
+    }
+    g.save("sculpt-seal-detected-rims");
+    let rims = crate::sculpt::fusion::boundaries(g.app.document.mesh()).unwrap();
+    let includes = top_only(g.app.document.mesh(), &rims);
+    for (index, rim) in rims.iter().enumerate() {
+        if !includes[index] {
+            click_guide_label(
+                &mut g,
+                &format!(
+                    "Hole {} · {} edges · perimeter {:.3} model units",
+                    index + 1,
+                    rim.vertices.len(),
+                    rim.perimeter
+                ),
+            );
+        }
+    }
+    click_guide_label(&mut g, "Quad-oriented");
+    click_guide_label(&mut g, "Adaptive triangles");
+    let original = g.app.document.geometry_snapshot();
+    let history = g.app.document.history_counts();
+    click_guide_label(&mut g, "Preview repairs");
+    loop {
+        g.frame(vec![]);
+        if g.app.viewport.session.projection_preview.is_some() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "preview did not finish: {:?}",
+            g.text_positions
+        );
+    }
+    let preview = g
+        .app
+        .viewport
+        .session
+        .projection_preview
+        .as_ref()
+        .unwrap()
+        .as_ref()
+        .clone();
+    assert_eq!(
+        crate::sculpt::fusion::boundaries(&preview).unwrap().len(),
+        1
+    );
+    g.save("sculpt-seal-curved-shaded");
+    g.app.ui.wire = true;
+    g.app.ui.wire_triangles = true;
+    g.save("sculpt-seal-curved-wireframe");
+    click_guide_label(&mut g, "Show original openings");
+    assert!(g.app.viewport.session.projection_preview.is_none());
+    assert_eq!(g.app.document.geometry_snapshot(), original);
+    click_guide_label(&mut g, "Show original openings");
+    click_guide_label(&mut g, "Apply accepted repairs");
+    assert_eq!(g.app.document.mesh(), &preview);
+    assert_eq!(g.app.document.history_counts().0, history.0 + 1);
+    g.save("sculpt-seal-applied");
+    click_guide_label(&mut g, "Undo");
+    assert_eq!(g.app.document.geometry_snapshot(), original);
+    click_guide_label(&mut g, "Redo");
+    for kind in [crate::sculpt::Kind::Inflate, crate::sculpt::Kind::Smooth] {
+        g.app.ui.selected = g
+            .app
+            .document
+            .brushes()
+            .iter()
+            .position(|b| b.kind == kind)
+            .unwrap();
+        let mut brush = g.app.document.brushes()[g.app.ui.selected].clone();
+        brush.radius = 65.;
+        brush.strength = 0.15;
+        g.app
+            .document
+            .update_brush(g.app.ui.selected, brush)
+            .unwrap();
+        let rect = g.frame(vec![]).0;
+        let scale = rect.width().min(rect.height()) * 0.35 * g.app.camera.zoom;
+        let (right, up, _) = g.app.camera.basis();
+        let p = crate::sculpt::Vec3(0., -0.9, 0.32);
+        let at = rect.center() + Vec2::new(p.dot(right), -p.dot(up)) * scale;
+        let before = g.app.document.mesh().clone();
+        g.stroke(at - Vec2::new(25., 0.), at + Vec2::new(25., 0.));
+        assert_ne!(
+            g.app.document.mesh(),
+            &before,
+            "brush should cross the repaired seam"
+        );
+        crate::sculpt::fusion::validate_surface(g.app.document.mesh()).unwrap();
+        g.app.ui.wire = false;
+        g.save(if kind == crate::sculpt::Kind::Inflate {
+            "sculpt-seal-brushed"
+        } else {
+            "sculpt-seal-smoothed"
+        });
+    }
+}
+
+#[test]
+#[ignore = "manual Vulkan review of Sculpt quad repair and explicit odd-rim mixed output"]
+fn sculpt_quad_holes_offscreen_review() {
+    use crate::sculpt::{
+        Geometry,
+        repair::tests::{even_curved, odd_curved, top_only},
+    };
+    let directory = std::env::var("CLAY_GUIDE_PREVIEW")
+        .unwrap_or_else(|_| "/tmp/sketchotter-sculpt-quads-review".into());
+    let directory = std::path::Path::new(&directory);
+    std::fs::create_dir_all(directory).unwrap();
+    for (name, mesh, mixed) in [("even", even_curved(), false), ("odd", odd_curved(), true)] {
+        let mut g = Guide::new(directory, [1250, 1050]);
+        g.interactive = true;
+        g.panel(Tool::Mesh, Dock::Right);
+        g.app
+            .document
+            .replace_geometry(Geometry::new(mesh))
+            .unwrap();
+        g.app.camera.yaw = 0.25;
+        g.app.camera.pitch = -0.23;
+        g.app.camera.zoom = 0.48;
+        g.frame(vec![]);
+        reach_sidebar_control(&mut g, "Seal holes");
+        click_guide_label(&mut g, "Seal holes");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        loop {
+            g.frame(vec![]);
+            if g.text_positions
+                .iter()
+                .any(|(t, _)| t == "Choose openings, then Preview repairs.")
+            {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "detection timed out");
+        }
+        let rims = crate::sculpt::fusion::boundaries(g.app.document.mesh()).unwrap();
+        let included = top_only(g.app.document.mesh(), &rims);
+        for (index, rim) in rims.iter().enumerate() {
+            if !included[index] {
+                click_guide_label(
+                    &mut g,
+                    &format!(
+                        "Hole {} · {} edges · perimeter {:.3} model units",
+                        index + 1,
+                        rim.vertices.len(),
+                        rim.perimeter
+                    ),
+                );
+            }
+        }
+        assert!(g.text_positions.iter().any(|(t, _)| t == "Quad-oriented"));
+        let original = g.app.document.geometry_snapshot();
+        let history = g.app.document.history_counts();
+        click_guide_label(&mut g, "Preview repairs");
+        loop {
+            g.frame(vec![]);
+            if g.app.viewport.session.projection_preview.is_some() {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "quad preview failed: {:?}",
+                g.text_positions
+            );
+        }
+        let preview = g
+            .app
+            .viewport
+            .session
+            .projection_preview
+            .as_ref()
+            .unwrap()
+            .as_ref()
+            .clone();
+        let quads = preview.quads.len() - original.mesh.quads.len();
+        let triangles = preview.triangles.len() - original.mesh.triangles.len() - 2 * quads;
+        assert!(quads > 0);
+        assert_eq!(triangles > 0, mixed);
+        assert!(
+            g.text_positions
+                .iter()
+                .any(|(t, _)| t.contains(&format!("{quads} quads · {triangles} triangles"))),
+            "{:?}",
+            g.text_positions
+        );
+        if mixed {
+            assert!(
+                g.text_positions
+                    .iter()
+                    .any(|(t, _)| t.contains("Mixed patch"))
+            );
+        }
+        assert_eq!(
+            crate::sculpt::fusion::boundaries(&preview).unwrap().len(),
+            1
+        );
+        assert_eq!(g.app.document.geometry_snapshot(), original);
+        g.save(&format!("sculpt-quad-{name}-shaded"));
+        g.app.ui.wire = true;
+        g.app.ui.wire_triangles = false;
+        g.save(&format!("sculpt-quad-{name}-wireframe"));
+        click_guide_label(&mut g, "Show original openings");
+        assert!(g.app.viewport.session.projection_preview.is_none());
+        click_guide_label(&mut g, "Show original openings");
+        click_guide_label(&mut g, "Apply accepted repairs");
+        assert_eq!(g.app.document.mesh(), &preview);
+        assert_eq!(g.app.document.history_counts().0, history.0 + 1);
+        click_guide_label(&mut g, "Undo");
+        assert_eq!(g.app.document.geometry_snapshot(), original);
+        click_guide_label(&mut g, "Redo");
+        assert_eq!(g.app.document.mesh(), &preview);
+    }
+}
+
+#[test]
+#[ignore = "manual dense-rim Sculpt workflow; optional copied CLAY_DENSE_REPAIR_PROJECT"]
+fn dense_quad_holes_offscreen_review() {
+    use crate::sculpt::Geometry;
+    let directory = std::env::var("CLAY_GUIDE_PREVIEW")
+        .unwrap_or_else(|_| "/tmp/sketchotter-dense-ui-review".into());
+    let directory = std::path::Path::new(&directory);
+    std::fs::create_dir_all(directory).unwrap();
+    let mut g = Guide::new(directory, [1250, 1000]);
+    g.interactive = true;
+    g.panel(Tool::Mesh, Dock::Right);
+    if let Ok(path) = std::env::var("CLAY_DENSE_REPAIR_PROJECT") {
+        g.app
+            .document
+            .replace_project(crate::persistence::load_project(&path).unwrap(), &path)
+            .unwrap();
+    } else {
+        g.app
+            .document
+            .replace_geometry(Geometry::new(crate::sculpt::repair::tests::trimmed_sphere(
+                112,
+            )))
+            .unwrap();
+    }
+    g.app.camera.yaw = 1.425;
+    g.app.camera.pitch = 0.9;
+    g.app.camera.zoom = 0.8;
+    g.app.camera.pan = Vec2::new(140., 0.);
+    g.frame(vec![]);
+    reach_sidebar_control(&mut g, "Seal holes");
+    click_guide_label(&mut g, "Seal holes");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
+    loop {
+        g.frame_with_readback(vec![], false);
+        if g.text_positions
+            .iter()
+            .any(|(t, _)| t == "Choose openings, then Preview repairs.")
+        {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline);
+    }
+    let rims = crate::sculpt::fusion::boundaries(g.app.document.mesh()).unwrap();
+    assert_eq!(rims.len(), 1);
+    assert!(rims[0].vertices.len() > 128);
+    assert!(
+        g.text_positions.iter().any(|(t, _)| t == "Quad-oriented"),
+        "Sculpt must open with Quads selected"
+    );
+    let adaptive = std::env::var_os("CLAY_DENSE_REVIEW_ADAPTIVE").is_some();
+    if adaptive {
+        click_guide_label(&mut g, "Quad-oriented");
+        click_guide_label(&mut g, "Adaptive triangles");
+    }
+    let original = g.app.document.geometry_snapshot();
+    let history = g.app.document.history_counts();
+    let start = std::time::Instant::now();
+    click_guide_label(&mut g, "Preview repairs");
+    let mut frames = 0;
+    loop {
+        g.frame_with_readback(vec![], false);
+        frames += 1;
+        if g.app.viewport.session.projection_preview.is_some() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{:?}",
+            g.text_positions
+        );
+    }
+    eprintln!(
+        "Dense native UI path: {} rim edges, preview ready after {:?}, {} interactive render frames",
+        rims[0].vertices.len(),
+        start.elapsed(),
+        frames
+    );
+    let preview = g
+        .app
+        .viewport
+        .session
+        .projection_preview
+        .as_ref()
+        .unwrap()
+        .as_ref()
+        .clone();
+    let quads = preview.quads.len() - original.mesh.quads.len();
+    let triangles = preview.triangles.len() - original.mesh.triangles.len() - 2 * quads;
+    eprintln!("Dense UI output: {quads} logical quads, {triangles} standalone triangles");
+    if adaptive {
+        assert_eq!(quads, 0);
+        assert!(triangles > 0);
+    } else {
+        assert!(quads >= triangles);
+    }
+    if !adaptive {
+        assert!(
+            g.text_positions
+                .iter()
+                .any(|(t, _)| t.contains("Dense fixed-rim layout"))
+        );
+    }
+    assert_eq!(g.app.document.geometry_snapshot(), original);
+    assert_eq!(g.app.document.history_counts(), history);
+    g.save(if adaptive {
+        "dense-adaptive-shaded"
+    } else {
+        "dense-quad-shaded"
+    });
+    g.app.ui.wire = true;
+    g.app.ui.wire_triangles = false;
+    g.save(if adaptive {
+        "dense-adaptive-wireframe"
+    } else {
+        "dense-quad-wireframe"
+    });
+    click_guide_label(&mut g, "Show original openings");
+    assert!(g.app.viewport.session.projection_preview.is_none());
+    click_guide_label(&mut g, "Show original openings");
+    click_guide_label(&mut g, "Apply accepted repairs");
+    assert_eq!(g.app.document.mesh(), &preview);
+    assert_eq!(g.app.document.history_counts().0, history.0 + 1);
+    click_guide_label(&mut g, "Undo");
+    assert_eq!(g.app.document.geometry_snapshot(), original);
+    click_guide_label(&mut g, "Redo");
+    assert_eq!(g.app.document.mesh(), &preview);
+    g.app.document.mesh().validate_closed().unwrap();
+}

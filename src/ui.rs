@@ -1650,6 +1650,13 @@ impl UiState {
             document.mesh().quads.len(),
             document.mesh().triangles.len() - document.mesh().quads.len() * 2
         ));
+        if !self.modeling.active
+            && ui
+                .add_enabled(!self.mesh_busy, egui::Button::new("Seal holes"))
+                .clicked()
+        {
+            commands.push(Command::SealHoles);
+        }
         ui.add_enabled_ui(!self.mesh_busy, |ui| {
             ui.horizontal_wrapped(|ui| {
                 if ui.selectable_label(!settings.dynamic && !settings.adaptive.enabled,"Subdivision").customize(Action::SubdivisionMode).clicked() { commands.push(Command::SetDynamicMesh(false)); }

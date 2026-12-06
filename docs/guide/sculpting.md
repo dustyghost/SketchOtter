@@ -330,6 +330,42 @@ Decimate removes short edges without applying a smoothing pass or adding vertice
 
 Adaptive sculpting does not fuse overlapping parts. Use [voxel remeshing](modeling.md#mesh-management) for fusion.
 
+## Seal holes
+
+In Sculpt mode, open **Mesh → Seal holes** to detect actual open
+rims on the active submodel. Orbit to inspect the numbered rims, including those
+on the far side. Use **All holes**, **None**, individual checkboxes or click the
+rim highlights to keep intentional openings open. Sizes are rim perimeters in
+model units.
+
+Choose **Patch topology → Adaptive triangles** or **Quad-oriented**, then
+**Preview repairs** and inspect the shaded result and viewport Wireframe.
+Quad-oriented fits structured rows where possible and otherwise pairs boundary
+triangles into quality-checked quads. The preview reports actual quads and
+standalone triangles. Odd fixed rims need an explicitly labelled mixed patch;
+a triangle-only or poor quad result is rejected. Select Adaptive yourself if
+wanted: the tool never switches to it silently. Quad-oriented supports up to 128
+rim edges, including supported curved rims beyond Modeling's 5% tolerance. Its
+layout density follows the fixed rim. [Quad solver details and limits](../validation/sculpt-seal-holes/quad-solver.md).
+**Show original openings** compares the draft with the original. In Adaptive, lower **Spacing**
+adds triangles; **Interior smoothing** affects only new vertices. Every hole shows
+whether it is ready, excluded or rejected and why. Changing choices requires a
+fresh preview. **Apply accepted repairs** records one **Seal holes** Undo step;
+**Cancel**, window close and **Escape** discard the draft.
+
+This local repair leaves the source surface fixed and supports simple projected
+curved/concave rims, including rims beyond the Modeling cap depth tolerance.
+Masked and hidden rims are rejected, as are ambiguous, folded, intersecting or
+extremely narrow patches. Symmetry adds no automatic copies: include each real
+opening explicitly. Use one editable subdivision level and apply or disable
+Thickness first. The tool explains conversion/level prerequisites instead of
+silently discarding them. New cap UVs are unmapped. No whole-model remesh runs.
+
+The proposed missing shape is estimated from the rim; inspect continuity before
+brushing across the seam. Remaining rims are reported, and zero rims alone does
+not establish that the model is a valid solid. See the [repair limits, attribute
+policy and artist checklist](../validation/sculpt-seal-holes/README.md).
+
 ## Undo and redo
 
 Use **Edit → Undo / Redo** or **Ctrl+Z / Ctrl+Shift+Z**. Tooltips and the Edit menu name the next action and show available steps.

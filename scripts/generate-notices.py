@@ -116,7 +116,7 @@ def main():
         title = html.escape(f"{record['name']} {record['version']} — {record['license']}")
         parts.append(f'<details><summary>{title}</summary><a href="{html.escape(record["repository"], quote=True)}">Source repository</a><pre>{html.escape(record["text"])}</pre></details>')
     parts.append('</html>')
-    (ROOT / "THIRD-PARTY-NOTICES.html").write_text("\n".join(parts) + "\n")
+    (ROOT / "THIRD-PARTY-NOTICES.html").write_text("\n".join(parts).replace("\r\n", "\n") + "\n")
     hashes = {name: hashlib.sha256((ROOT / name).read_bytes()).hexdigest()
               for name in ("Cargo.lock", "Cargo.toml", "about.toml", "scripts/generate-notices.py",
                            "legal/upstream/index.json", "legal/pending-review.json", "legal/additional-notices.json",

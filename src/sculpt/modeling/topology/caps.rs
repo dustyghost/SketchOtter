@@ -18,6 +18,8 @@ pub(crate) struct CapOptions {
     pub fairing: u32,
     pub grid_span: usize,
     pub grid_offset: usize,
+    /// Sculpt-only height-field repair; Modeling keeps its existing tolerance.
+    pub sculpt: bool,
 }
 
 impl Default for CapOptions {
@@ -28,6 +30,7 @@ impl Default for CapOptions {
             fairing: 30,
             grid_span: 0,
             grid_offset: 0,
+            sculpt: false,
         }
     }
 }
@@ -177,6 +180,7 @@ pub(super) fn adaptive_cap(
     seed: Vec<Triangle>,
     cycle: &[usize],
     options: CapOptions,
+    cancel: &dyn Fn() -> bool,
 ) -> Result<(), String> {
     if !(25..=200).contains(&options.spacing) || options.fairing > 100 {
         return Err("Cap spacing must be 25–200% and fairing 0–100%".into());
@@ -193,6 +197,7 @@ pub(super) fn adaptive_cap(
     for triangle in seed {
         pending.push((triangle, [[1., 0., 0.], [0., 1., 0.], [0., 0., 1.]], 0));
         while let Some((face, weights, depth)) = pending.pop() {
+            crate::sculpt::fusion::cancelled(cancel)?;
             let [a, b, c] = face.map(|v| mesh.vertices[v]);
             let area = (b - a).cross(c - a).len() * 0.5;
             if area <= target_area || depth == 4 {
@@ -295,7 +300,7 @@ fn improve_adaptive_triangles(mesh: &Mesh, triangles: &mut [Triangle], first_ver
 }
 
 // One bounded fairing pass. Only vertices created by this cap can move.
-fn fair_cap_interior(
+pub(super) fn fair_cap_interior(
     mesh: &mut Mesh,
     triangles: &[Triangle],
     first_vertex: usize,

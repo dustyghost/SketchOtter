@@ -166,7 +166,10 @@ impl<'a> Index<'a> {
         let mut todo = vec![0];
         while let Some(id) = todo.pop() {
             if *budget == 0 {
-                return Err("Panel intersection search budget exceeded; select fewer groups or simplify the source".into());
+                return Err(
+                    "Intersection search budget exceeded; simplify the source before retrying"
+                        .into(),
+                );
             }
             *budget -= 1;
             if (*budget).is_multiple_of(256) {
@@ -412,7 +415,7 @@ pub(crate) fn validate_panel_faces(
             },
         )?;
         if hit {
-            return Err("The panel surface contains intersecting faces".into());
+            return Err("The proposed patch contains intersecting faces".into());
         }
     }
     Ok(())

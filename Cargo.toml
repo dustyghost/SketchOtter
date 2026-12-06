@@ -29,6 +29,7 @@ bytemuck = { version = "1", features = ["derive"] }
 boolmesh = { version = "=0.2.2", default-features = false }
 clay-retopology = { path = "crates/clay-retopology" }
 mikktspace = { version = "=0.3.0", default-features = false, features = ["glam"] }
+spade = "=2.15.1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # Match eframe's existing locked dependencies; no windowing-stack upgrade.

@@ -3,10 +3,12 @@ use super::*;
 mod caps;
 pub(crate) use caps::{CapOptions, CapStrategy};
 mod chains;
+mod dense_quads;
 mod grid;
 pub(super) mod manual;
 mod points;
 mod regions;
+mod sculpt_quads;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TopologyEdit {
     DeleteFaces,
