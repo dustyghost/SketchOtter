@@ -13,9 +13,7 @@ pub(super) fn fill(
     cancel: &dyn Fn() -> bool,
 ) -> Result<(), String> {
     if cycle.len() > MAX_RIM {
-        return Err(format!(
-            "Quad-oriented repair supports up to {MAX_RIM} rim edges; choose Adaptive for a larger opening"
-        ));
+        return super::dense_quads::fill(source, mesh, cycle, cancel);
     }
     crate::sculpt::fusion::cancelled(cancel)?;
     let first_quad = mesh.quads.len();
@@ -53,7 +51,7 @@ pub(super) fn fill(
     Ok(())
 }
 
-fn quality(
+pub(super) fn quality(
     mesh: &Mesh,
     first_quad: usize,
     first_face: usize,

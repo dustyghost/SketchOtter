@@ -3,6 +3,7 @@ use super::*;
 mod caps;
 pub(crate) use caps::{CapOptions, CapStrategy};
 mod chains;
+mod dense_quads;
 mod grid;
 pub(super) mod manual;
 mod points;

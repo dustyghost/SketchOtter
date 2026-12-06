@@ -625,3 +625,109 @@ fn sculpt_quad_holes_offscreen_review() {
         assert_eq!(g.app.document.mesh(), &preview);
     }
 }
+
+#[test]
+#[ignore = "manual dense-rim Sculpt workflow; optional copied CLAY_DENSE_REPAIR_PROJECT"]
+fn dense_quad_holes_offscreen_review() {
+    use crate::sculpt::Geometry;
+    let directory = std::env::var("CLAY_GUIDE_PREVIEW")
+        .unwrap_or_else(|_| "/tmp/sketchotter-dense-ui-review".into());
+    let directory = std::path::Path::new(&directory);
+    std::fs::create_dir_all(directory).unwrap();
+    let mut g = Guide::new(directory, [1250, 1000]);
+    g.interactive = true;
+    g.panel(Tool::Mesh, Dock::Right);
+    if let Ok(path) = std::env::var("CLAY_DENSE_REPAIR_PROJECT") {
+        g.app
+            .document
+            .replace_project(crate::persistence::load_project(&path).unwrap(), &path)
+            .unwrap();
+    } else {
+        g.app
+            .document
+            .replace_geometry(Geometry::new(crate::sculpt::repair::tests::trimmed_sphere(
+                112,
+            )))
+            .unwrap();
+    }
+    g.app.camera.yaw = 1.425;
+    g.app.camera.pitch = 0.9;
+    g.app.camera.zoom = 0.8;
+    g.app.camera.pan = Vec2::new(140., 0.);
+    g.frame(vec![]);
+    reach_sidebar_control(&mut g, "Seal holes");
+    click_guide_label(&mut g, "Seal holes");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(180);
+    loop {
+        g.frame_with_readback(vec![], false);
+        if g.text_positions
+            .iter()
+            .any(|(t, _)| t == "Choose openings, then Preview repairs.")
+        {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline);
+    }
+    let rims = crate::sculpt::fusion::boundaries(g.app.document.mesh()).unwrap();
+    assert_eq!(rims.len(), 1);
+    assert!(rims[0].vertices.len() > 128);
+    click_guide_label(&mut g, "Adaptive triangles");
+    click_guide_label(&mut g, "Quad-oriented");
+    let original = g.app.document.geometry_snapshot();
+    let history = g.app.document.history_counts();
+    let start = std::time::Instant::now();
+    click_guide_label(&mut g, "Preview repairs");
+    let mut frames = 0;
+    loop {
+        g.frame_with_readback(vec![], false);
+        frames += 1;
+        if g.app.viewport.session.projection_preview.is_some() {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "{:?}",
+            g.text_positions
+        );
+    }
+    eprintln!(
+        "Dense native UI path: {} rim edges, preview ready after {:?}, {} interactive render frames",
+        rims[0].vertices.len(),
+        start.elapsed(),
+        frames
+    );
+    let preview = g
+        .app
+        .viewport
+        .session
+        .projection_preview
+        .as_ref()
+        .unwrap()
+        .as_ref()
+        .clone();
+    let quads = preview.quads.len() - original.mesh.quads.len();
+    let triangles = preview.triangles.len() - original.mesh.triangles.len() - 2 * quads;
+    assert!(quads >= triangles);
+    assert!(
+        g.text_positions
+            .iter()
+            .any(|(t, _)| t.contains("Dense fixed-rim layout"))
+    );
+    assert_eq!(g.app.document.geometry_snapshot(), original);
+    assert_eq!(g.app.document.history_counts(), history);
+    g.save("dense-quad-shaded");
+    g.app.ui.wire = true;
+    g.app.ui.wire_triangles = false;
+    g.save("dense-quad-wireframe");
+    click_guide_label(&mut g, "Show original openings");
+    assert!(g.app.viewport.session.projection_preview.is_none());
+    click_guide_label(&mut g, "Show original openings");
+    click_guide_label(&mut g, "Apply accepted repairs");
+    assert_eq!(g.app.document.mesh(), &preview);
+    assert_eq!(g.app.document.history_counts().0, history.0 + 1);
+    click_guide_label(&mut g, "Undo");
+    assert_eq!(g.app.document.geometry_snapshot(), original);
+    click_guide_label(&mut g, "Redo");
+    assert_eq!(g.app.document.mesh(), &preview);
+    g.app.document.mesh().validate_closed().unwrap();
+}

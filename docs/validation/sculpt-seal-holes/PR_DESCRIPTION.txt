@@ -1,4 +1,4 @@
-Add previewable Adaptive and quad-oriented Sculpt hole repair
+Add previewable Sculpt hole repair with dense fixed-rim quad layouts
 
 Refs #228 and #125. This is a first slice; neither issue is claimed complete.
 
@@ -12,7 +12,10 @@ commits the exact preview in one "Seal holes" Undo step. Cancel/Escape discards 
 The Patch topology selector keeps Adaptive triangles and adds Quad-oriented.
 The quad solver fits structured Coons rows on compatible even rims and otherwise
 quality-pairs a boundary-only triangle seed. It supports Sculpt curved rims beyond
-the Modeling 5% tolerance, up to the explicit Sculpt depth limit and 128 rim edges.
+the Modeling 5% tolerance. Above 128 edges a separate bounded constrained layout
+handles dense rims without splitting or moving the original boundary; the old
+small solver budget stays fixed. Dense fitting uses graded interior samples and
+harmonic heights, then a general-graph quad matcher appropriate for cyclic duals.
 The preview reports actual quads and standalone triangles. Odd/irregular mixed
 patches are explicitly labelled; triangle-only or unsafe quad output is rejected
 with no silent switch to Adaptive. Every fitted/rendered half is checked for
@@ -38,23 +41,36 @@ No #178 performance or #13 baking work is included.
 
 Validation
 
-- 15 focused repair/workflow tests passed, including unsafe-rim/thin-sheet rejection,
+- 21 focused repair/workflow tests passed, including unsafe-rim/thin-sheet rejection,
   attributes/protection, stale choices, Undo/Redo, actual .clay save/load, final
   closure, brushing/smoothing and explicit remeshing.
 - 16 existing Modeling/manual-cap/Grid Fill/preview regressions passed.
 - The fitted-quad regression rejects a valid logical quad after fitting leaves no
   wholly outward render diagonal. Final render halves are checked again on reopen.
-- Sculpt Quad-oriented controls (even and odd) and the retained Adaptive Vulkan
-  review passed on software Vulkan.
+- Sculpt Quad-oriented controls (small even/odd and the exact dense sculpt) and
+  the retained Adaptive Vulkan review passed on software Vulkan.
   Inspected quad wireframe and mixed-output labels. The even curved fixture gives
   nine quads / zero triangles, and the odd fixture one quad / one triangle.
   The original slice's Grid review evidence remains in README.md.
 - Changed Rust formatting and git diff --check passed. Builds used one compiler
   job and the shared build lock.
 
-Hardware GPU/native-window/stylus behavior and production-scale cancellation
+- Exact read-only recovery copy: 61,151 vertices / 60,877 logical faces, one
+  546-edge curved/stepped rim. Preview 12.043 s in unoptimized tests, 3,357 quads
+  plus 284 explicitly labelled triangles, 3,227 new interior vertices. Every
+  original rim edge gains exactly one opposing cap face; source geometry stays
+  exact. Euler/parity, closed surface, final render orientation and .clay reload
+  pass; whole-process high-water RSS 114,528 KiB.
+- Curved unevenly sampled scaling fixtures pass through 2,049 edges (10.032 s
+  unoptimized detection+preview, 50,296 KiB process high-water). Separate jagged
+  even/odd and comparable 58k-vertex trimmed-sphere fixtures pass. Extreme jagged
+  geometry rejects with an explicit quality reason instead of weakening gates.
+- Pinned Spade/allocator-api2/robust dependencies have generated license notices;
+  298 notices and input hashes verified.
+
+Hardware GPU/native release latency/stylus behavior and worst-case cancellation
 latency remain unverified. Full-suite, lint and configured GPU CI remain for CI
-under repository rules. Detailed follow-up evidence and captures are in quad-solver.md; the adjacent
+under repository rules. Detailed follow-up evidence and captures are in quad-solver.md and dense-rims.md; the adjacent
 README records the original Adaptive slice.
 
 Limits and follow-up
@@ -62,6 +78,6 @@ Limits and follow-up
 The missing shape is estimated from the rim; tangent continuity with surrounding
 sculpt detail is not guaranteed. Overhanging/projectively ambiguous rims and depth
 over 50% of span require manual reconstruction. Broader tangent fitting, user-controlled quad density, adaptive
-decimation/error controls, density transitions, production-asset coverage and artist
+decimation/error controls, fully regular all-quad flow, broader asset coverage and artist
 acceptance remain staged. Zero open rims does not establish absence of pre-existing
 self-intersections or a globally valid solid. See README.md for the artist checklist.

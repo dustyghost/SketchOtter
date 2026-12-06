@@ -198,7 +198,7 @@ impl App {
                         ui.add(egui::Slider::new(&mut self.repair.options.spacing, 25..=200).text("Spacing (% median rim edge)"));
                         ui.add(egui::Slider::new(&mut self.repair.options.fairing, 0..=100).text("Interior smoothing (%)"));
                     } else {
-                        ui.weak("Quad rows follow the fixed rim. Odd or irregular rims may need explicitly reported triangles. No automatic Adaptive fallback.");
+                        ui.weak("The rim stays fixed. Dense rims use a bounded local layout. Any required triangles are reported; no automatic Adaptive fallback.");
                     }
                     changed |= before != self.repair.options;
                     ui.checkbox(&mut self.repair.original, "Show original openings");
@@ -411,6 +411,65 @@ mod tests {
             );
             std::fs::remove_file(path).unwrap();
         }
+    }
+    #[test]
+    fn dense_quad_preview_cancel_history_and_reopen_are_atomic() {
+        let (mut app, ctx) = setup();
+        app.document
+            .replace_geometry(crate::sculpt::Geometry::new(
+                crate::sculpt::repair::tests::trimmed_sphere(56),
+            ))
+            .unwrap();
+        let original = app.document.geometry_snapshot();
+        let history = app.document.history_counts();
+        app.dispatch(Command::SealHoles, &ctx);
+        finish(&mut app, &ctx);
+        app.repair.options.strategy = RepairStrategy::Quads;
+        let start = std::time::Instant::now();
+        app.preview_repair().unwrap();
+        eprintln!("Dense preview dispatch returned in {:?}", start.elapsed());
+        assert!(app.repair.job.is_some());
+        app.repair.job.as_ref().unwrap().cancel();
+        finish(&mut app, &ctx);
+        assert!(app.repair.draft.is_none());
+        assert_eq!(app.document.geometry_snapshot(), original);
+        assert_eq!(app.document.history_counts(), history);
+        app.preview_repair().unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+        while app.repair.job.is_some() {
+            let _ = ctx.run(Default::default(), |ctx| app.repair_window(ctx));
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let draft = app.repair.draft.as_ref().unwrap();
+        assert_eq!(draft.sealed, 1, "{}", app.repair.notice);
+        assert_eq!(draft.remaining, 0);
+        let expected = draft.mesh.clone();
+        assert_eq!(app.document.geometry_snapshot(), original);
+        assert_eq!(app.document.history_counts(), history);
+        app.repair.options.strategy = RepairStrategy::Adaptive;
+        assert!(app.apply_repair().is_err());
+        app.repair.options.strategy = RepairStrategy::Quads;
+        app.apply_repair().unwrap();
+        assert_eq!(app.document.mesh(), &expected);
+        assert_eq!(app.document.history_counts().0, history.0 + 1);
+        app.dispatch(Command::Undo, &ctx);
+        assert_eq!(app.document.geometry_snapshot(), original);
+        app.dispatch(Command::Redo, &ctx);
+        assert_eq!(app.document.mesh(), &expected);
+        let path = std::env::temp_dir().join(format!(
+            "sketchotter-dense-quad-{}.clay",
+            std::process::id()
+        ));
+        crate::persistence::save_project(path.to_str().unwrap(), &app.document.project()).unwrap();
+        let reopened = crate::persistence::load_project(path.to_str().unwrap()).unwrap();
+        assert_eq!(reopened.mesh, expected);
+        let n = crate::sculpt::Vec3(0.61, -0.78, 0.09).norm();
+        for t in &reopened.mesh.triangles[original.mesh.triangles.len()..] {
+            let [a, b, c] = t.map(|i| reopened.mesh.vertices[i]);
+            assert!((b - a).cross(c - a).dot(n) > 1e-10);
+        }
+        std::fs::remove_file(path).unwrap();
     }
     #[test]
     fn sculpt_seal_final_closure_supports_brushing_smoothing_and_explicit_remesh() {

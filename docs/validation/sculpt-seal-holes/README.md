@@ -149,3 +149,5 @@ CI per repository instructions; no PR or remote branch was created.
 ![The same preview with triangle wireframe](sculpt-seal-curved-wireframe.png)
 
 ![After actual viewport brush and smooth strokes](sculpt-seal-smoothed.png)
+
+Dense Quad-oriented follow-up: [method, fixtures, results and limits](dense-rims.md).

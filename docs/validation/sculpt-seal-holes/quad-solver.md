@@ -13,7 +13,7 @@ quad is rendered as two triangles; those render halves are not counted as two
 standalone triangle faces. **Show wireframe** displays quad edges when triangle
 wire display is disabled in Wire settings.
 
-The solver first tries the existing structured Coons grid construction, extended
+For rims with at most 128 edges, the solver first tries the existing structured Coons grid construction, extended
 to the Sculpt curved-rim projection. Compatible even rims get interior rows with
 one edge for each original boundary edge. If a sound grid does not fit, the same
 Quad-oriented strategy tries the existing boundary-triangle pairing solver and
@@ -35,8 +35,11 @@ surface tangent matching.
 
 ## Limits and safety
 
-- Quad-oriented supports up to 128 rim edges. Larger openings are explicitly
-  rejected with advice to choose Adaptive. Adaptive keeps its existing limits.
+- Quad-oriented uses a separate bounded dense solver above 128 rim edges, up to
+  8,192 edges. It constrains every original edge, grades interior samples, fits
+  interior heights and pairs quality-checked faces on a general graph. See
+  [dense-rim validation](dense-rims.md) for results and resource/geometry limits.
+  Adaptive keeps its existing limits.
 - Rims must project to a simple outline and remain within Sculpt's explicit 50%
   depth/span restriction. This is not Modeling's old 5% restriction. The span is
   the maximum distance from the first rim vertex; depth uses the rim area normal.
@@ -51,7 +54,8 @@ surface tangent matching.
 - Original rim vertices, connectivity, unrelated faces, other submodels, masks,
   materials/colours, groups, creases and existing UV corners remain preserved.
   New grid vertices blend attributes from opposite rim sides; added faces use
-  group 0 and have unmapped custom UVs. The pairing path introduces no vertices.
+  group 0 and have unmapped custom UVs. The small pairing path introduces no vertices. Dense attributes blend the nearest
+  sampled original rim edge, and dense heights use a positive-weight harmonic fit.
 - Preview/Apply equality, one-step Undo/Redo, Cancel/Escape and stale mesh/model/
   symmetry/options protection continue to apply. There is no global remesh or
   automatic symmetry duplication.

@@ -258,6 +258,10 @@ impl Mesh {
                 super::grid::fill(self, &mut out, &cycle, normal, scale, options)?;
                 continue;
             }
+            if options.strategy == CapStrategy::Quads && options.sculpt && cycle.len() > 128 {
+                super::dense_quads::fill(self, &mut out, &cycle, cancel)?;
+                continue;
+            }
             if options.strategy == CapStrategy::Quads && options.sculpt {
                 let BoundaryProjection { normal, scale, .. } =
                     checked_boundary_projection(self, &cycle, true)?;

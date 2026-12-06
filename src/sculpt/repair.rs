@@ -94,6 +94,9 @@ pub(crate) fn preview(
                 let quads = candidate.quads.len() - mesh.quads.len();
                 let triangles = candidate.triangles.len() - mesh.triangles.len() - 2 * quads;
                 let mut outcome = format!("Ready · {quads} quads · {triangles} triangles");
+                if options.strategy == Strategy::Quads && rim.vertices.len() > 128 {
+                    outcome.push_str(" · Dense fixed-rim layout");
+                }
                 if options.strategy == Strategy::Quads && triangles > 0 {
                     outcome.push_str(if rim.vertices.len().is_multiple_of(2) {
                         " · Mixed patch: triangles retained for layout quality"
@@ -128,6 +131,7 @@ pub(crate) fn preview(
 pub(crate) mod tests {
     use super::*;
     use crate::sculpt::Vec3;
+    use std::collections::BTreeMap;
     fn preview(
         source: &Mesh,
         rims: &[Boundary],
@@ -190,6 +194,454 @@ pub(crate) mod tests {
         rims.iter()
             .map(|r| r.vertices.iter().all(|&v| mesh.vertices[v].2 > -1.))
             .collect()
+    }
+    #[test]
+    #[ignore = "manual exact dense sculpt regression; set CLAY_DENSE_REPAIR_PROJECT to a copied recovery .clay"]
+    fn dense_quad_exact_recovery_review() {
+        let path = std::env::var("CLAY_DENSE_REPAIR_PROJECT").unwrap();
+        let project = crate::persistence::load_project(&path).unwrap();
+        let source = &project.mesh;
+        let start = std::time::Instant::now();
+        let rims = boundaries_cancellable(source, &|| false).unwrap();
+        eprintln!(
+            "Dense source: {} vertices, {} logical faces, rims {:?}; detection {:?}",
+            source.vertices.len(),
+            source.triangles.len() - source.quads.len(),
+            rims.iter().map(|r| r.vertices.len()).collect::<Vec<_>>(),
+            start.elapsed()
+        );
+        let start = std::time::Instant::now();
+        let result = super::preview(
+            source,
+            &rims,
+            &vec![true; rims.len()],
+            Options {
+                strategy: Strategy::Quads,
+                ..Default::default()
+            },
+            &|| false,
+        )
+        .unwrap();
+        eprintln!(
+            "Dense preview {:?}: {:?}; {} quads, {} triangles, {} added vertices",
+            start.elapsed(),
+            result.outcomes,
+            result.quads,
+            result.triangles,
+            result.mesh.vertices.len() - source.vertices.len()
+        );
+        assert_eq!(result.sealed, rims.len(), "{:?}", result.outcomes);
+        assert_eq!(result.remaining, 0);
+        assert!(result.quads >= result.triangles);
+        assert_eq!(
+            &result.mesh.vertices[..source.vertices.len()],
+            &source.vertices
+        );
+        assert_eq!(
+            &result.mesh.triangles[..source.triangles.len()],
+            &source.triangles
+        );
+        assert_eq!(&result.mesh.quads[..source.quads.len()], &source.quads);
+        let mut cap_edges: BTreeMap<[usize; 2], Vec<[usize; 2]>> = BTreeMap::new();
+        for &[a, b, c] in &result.mesh.triangles[source.triangles.len()..] {
+            for [a, b] in [[a, b], [b, c], [c, a]] {
+                cap_edges
+                    .entry([a.min(b), a.max(b)])
+                    .or_default()
+                    .push([a, b]);
+            }
+        }
+        for rim in &rims {
+            for (&a, &b) in rim
+                .vertices
+                .iter()
+                .zip(rim.vertices.iter().cycle().skip(1))
+                .take(rim.vertices.len())
+            {
+                assert_eq!(
+                    cap_edges[&[a.min(b), a.max(b)]],
+                    vec![[b, a]],
+                    "each original rim edge must gain exactly one oppositely wound cap face"
+                );
+            }
+        }
+        let added = result.mesh.vertices.len() - source.vertices.len();
+        assert_eq!(
+            2 * result.quads + result.triangles,
+            rims[0].vertices.len() + 2 * added - 2,
+            "connected disk Euler/parity check"
+        );
+        assert_eq!(&result.mesh.mask[..source.mask.len()], &source.mask);
+        assert_eq!(
+            &result.mesh.materials[..source.materials.len()],
+            &source.materials
+        );
+        assert_eq!(
+            &result.mesh.hidden_faces[..source.hidden_faces.len()],
+            &source.hidden_faces
+        );
+        assert_eq!(
+            &result.mesh.polygroups[..source.polygroups.len()],
+            &source.polygroups
+        );
+        assert_eq!(result.mesh.creases, source.creases);
+        for (group, old) in result.mesh.vertex_groups.iter().zip(&source.vertex_groups) {
+            assert_eq!(&group.weights[..old.weights.len()], &old.weights);
+        }
+        result.mesh.validate_closed().unwrap();
+        let normal = rims[0]
+            .vertices
+            .iter()
+            .copied()
+            .zip(rims[0].vertices.iter().copied().cycle().skip(1))
+            .take(rims[0].vertices.len())
+            .fold(Vec3::default(), |sum, (a, b)| {
+                sum + source.vertices[a].cross(source.vertices[b])
+            })
+            .norm()
+            * -1.;
+        for t in &result.mesh.triangles[source.triangles.len()..] {
+            let [a, b, c] = t.map(|i| result.mesh.vertices[i]);
+            assert!((b - a).cross(c - a).dot(normal) > 1e-10);
+        }
+        if let Ok(out) = std::env::var("CLAY_DENSE_REPAIR_OUTPUT") {
+            let mut repaired = project.clone();
+            repaired.mesh = result.mesh;
+            crate::persistence::save_project(&out, &repaired).unwrap();
+            let reopened = crate::persistence::load_project(&out).unwrap();
+            assert_eq!(reopened.mesh, repaired.mesh);
+            for t in &reopened.mesh.triangles[source.triangles.len()..] {
+                let [a, b, c] = t.map(|i| reopened.mesh.vertices[i]);
+                assert!((b - a).cross(c - a).dot(normal) > 1e-10);
+            }
+        }
+        if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+            for l in status.lines().filter(|l| l.starts_with("VmHWM:")) {
+                eprintln!("Dense test {l}");
+            }
+        }
+    }
+    pub(crate) fn dense_loop(count: usize) -> Mesh {
+        let points: Vec<_> = (0..count)
+            .map(|i| {
+                let f = i as f32 / count as f32;
+                let t = std::f32::consts::TAU * f + 0.2 * (std::f32::consts::TAU * f).sin();
+                let radius = 1. + 0.08 * (3. * t).cos() + if i % 2 == 0 { 0.002 } else { -0.002 };
+                [
+                    radius * t.cos(),
+                    0.8 * radius * t.sin(),
+                    0.2 * (2. * t).cos() + 0.025 * ((i / 11) % 2) as f32,
+                ]
+            })
+            .collect();
+        fixture(&points, true)
+    }
+    // Same smooth shape at every resolution, so scaling measures vertex count
+    // rather than increasing the frequency/steepness of discontinuous steps.
+    fn dense_scaling_loop(count: usize) -> Mesh {
+        let points: Vec<_> = (0..count)
+            .map(|i| {
+                let f = i as f32 / count as f32;
+                let t = std::f32::consts::TAU * f + 0.2 * (std::f32::consts::TAU * f).sin();
+                let r = 1. + 0.08 * (3. * t).cos();
+                [r * t.cos(), 0.8 * r * t.sin(), 0.2 * (2. * t).cos()]
+            })
+            .collect();
+        fixture(&points, true)
+    }
+    #[test]
+    fn dense_quad_extremely_jagged_rim_fails_quality_without_changes() {
+        let source = dense_loop(2048);
+        let rims = boundaries_cancellable(&source, &|| false).unwrap();
+        let result = super::preview(
+            &source,
+            &rims,
+            &top_only(&source, &rims),
+            Options {
+                strategy: Strategy::Quads,
+                ..Default::default()
+            },
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(result.sealed, 0);
+        assert_eq!(result.mesh, source);
+        assert!(
+            result
+                .outcomes
+                .iter()
+                .any(|s| s.contains("narrow or folded rendered face")),
+            "{:?}",
+            result.outcomes
+        );
+    }
+    pub(crate) fn trimmed_sphere(divisions: u32) -> Mesh {
+        use crate::sculpt::{Primitive, PrimitiveKind};
+        let mut primitive = Primitive::for_kind(PrimitiveKind::Cube);
+        primitive.divisions = [divisions; 3];
+        let mut sphere = primitive.mesh().unwrap();
+        for v in &mut sphere.vertices {
+            *v = v.norm();
+        }
+        let n = Vec3(0.61, -0.78, 0.09).norm();
+        let u = n.cross(Vec3(0., 0., 1.)).norm();
+        let v = n.cross(u);
+        let mut out = Mesh::default();
+        let mut indices = BTreeMap::new();
+        for q in sphere.quads {
+            let center = q
+                .iter()
+                .fold(Vec3::default(), |sum, &i| sum + sphere.vertices[i])
+                * (0.25);
+            if center.dot(n)
+                > 0.55 + 0.065 * (center.dot(u) * 5.).sin() * (center.dot(v) * 3.).cos()
+            {
+                continue;
+            }
+            let q = q.map(|i| {
+                *indices.entry(i).or_insert_with(|| {
+                    let j = out.vertices.len();
+                    out.vertices.push(sphere.vertices[i]);
+                    out.mask.push(0.);
+                    j
+                })
+            });
+            out.push_polygon(&q, 0, false);
+        }
+        out
+    }
+    #[test]
+    fn dense_quad_even_odd_uneven_nonplanar_rims_keep_exact_seams() {
+        for count in [512, 513] {
+            let source = dense_loop(count);
+            let rims = boundaries_cancellable(&source, &|| false).unwrap();
+            let included = top_only(&source, &rims);
+            let result = super::preview(
+                &source,
+                &rims,
+                &included,
+                Options {
+                    strategy: Strategy::Quads,
+                    ..Default::default()
+                },
+                &|| false,
+            )
+            .unwrap();
+            assert_eq!(result.sealed, 1, "n={count}: {:?}", result.outcomes);
+            assert_eq!(result.remaining, 1);
+            assert!(result.quads >= result.triangles);
+            assert_eq!(result.triangles % 2, count % 2);
+            assert!(
+                result
+                    .outcomes
+                    .iter()
+                    .any(|s| s.contains("Dense fixed-rim"))
+            );
+            if count % 2 == 1 {
+                assert!(result.outcomes.iter().any(|s| s.contains("odd fixed rim")));
+            }
+            assert_eq!(
+                &result.mesh.vertices[..source.vertices.len()],
+                &source.vertices
+            );
+            assert_eq!(
+                &result.mesh.triangles[..source.triangles.len()],
+                &source.triangles
+            );
+            assert_eq!(&result.mesh.quads[..source.quads.len()], &source.quads);
+            assert_rendered_patch_outward(&result.mesh, source.triangles.len());
+            crate::sculpt::fusion::validate_surface(&result.mesh).unwrap();
+        }
+    }
+    #[test]
+    fn dense_quad_trimmed_sphere_has_comparable_context_and_preserves_protection() {
+        let mut source = trimmed_sphere(112);
+        let normal = Vec3(0.61, -0.78, 0.09).norm();
+        for (i, p) in source.vertices.iter().enumerate() {
+            if p.dot(normal) < -0.8 {
+                source.mask[i] = 0.7;
+            }
+        }
+        let hidden = source
+            .triangles
+            .iter()
+            .position(|t| t.iter().all(|&i| source.vertices[i].dot(normal) < -0.8))
+            .unwrap();
+        source.hidden_faces[hidden] = true;
+        let rims = boundaries_cancellable(&source, &|| false).unwrap();
+        assert_eq!(rims.len(), 1);
+        assert!(rims[0].vertices.len() > 128);
+        assert!(source.vertices.len() > 55_000);
+        eprintln!(
+            "Synthetic dense sphere: {} vertices, {} logical faces, {} rim edges",
+            source.vertices.len(),
+            source.triangles.len() - source.quads.len(),
+            rims[0].vertices.len()
+        );
+        let result = super::preview(
+            &source,
+            &rims,
+            &[true],
+            Options {
+                strategy: Strategy::Quads,
+                ..Default::default()
+            },
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(result.sealed, 1, "{:?}", result.outcomes);
+        assert_eq!(result.remaining, 0);
+        assert!(result.quads >= result.triangles);
+        assert!(result.mesh.vertices.len() - source.vertices.len() < 32768);
+        assert_eq!(
+            &result.mesh.vertices[..source.vertices.len()],
+            &source.vertices
+        );
+        assert_eq!(&result.mesh.mask[..source.mask.len()], &source.mask);
+        assert_eq!(
+            &result.mesh.hidden_faces[..source.hidden_faces.len()],
+            &source.hidden_faces
+        );
+        for t in &result.mesh.triangles[source.triangles.len()..] {
+            let [a, b, c] = t.map(|i| result.mesh.vertices[i]);
+            assert!((b - a).cross(c - a).dot(normal) > 1e-10);
+        }
+        result.mesh.validate_closed().unwrap();
+    }
+    #[test]
+    fn dense_quad_cancel_and_obstructing_sheet_fail_without_partial_geometry() {
+        let mut source = dense_loop(256);
+        let first = source.vertices.len();
+        source.vertices.extend([
+            Vec3(-0.4, 0., -0.3),
+            Vec3(0.4, 0., -0.3),
+            Vec3(0., 0.4, 0.4),
+        ]);
+        source.mask.resize(source.vertices.len(), 0.);
+        source.push_polygon(&[first, first + 1, first + 2], 0, false);
+        let rims = boundaries_cancellable(&source, &|| false).unwrap();
+        let included: Vec<_> = rims.iter().map(|r| r.vertices.contains(&0)).collect();
+        let result = super::preview(
+            &source,
+            &rims,
+            &included,
+            Options {
+                strategy: Strategy::Quads,
+                ..Default::default()
+            },
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(result.sealed, 0, "{:?}", result.outcomes);
+        assert_eq!(result.mesh, source);
+        assert!(
+            result.outcomes.iter().any(|s| s.contains("intersect")),
+            "{:?}",
+            result.outcomes
+        );
+        let checks = std::cell::Cell::new(0);
+        let cancel = || {
+            checks.set(checks.get() + 1);
+            checks.get() > 300
+        };
+        assert!(
+            super::preview(
+                &source,
+                &rims,
+                &included,
+                Options {
+                    strategy: Strategy::Quads,
+                    ..Default::default()
+                },
+                &cancel
+            )
+            .is_err()
+        );
+    }
+    #[test]
+    fn dense_quad_attributes_and_unmapped_new_uvs_are_preserved() {
+        let mut source = dense_loop(256);
+        source.materials = vec![
+            crate::sculpt::Material::from_srgb([0.3, 0.5, 0.7], 0.4, 0.);
+            source.vertices.len()
+        ];
+        source.create_vertex_group("Rim".into(), 0., true).unwrap();
+        source.creases = vec![[0, 1]];
+        source.set_shading_seams(vec![[0, 1]]);
+        source.uv.topology = source.triangles.clone();
+        source.uv.corners = vec![[[0., 0.], [1., 0.], [0., 1.]]; source.triangles.len()];
+        let rims = boundaries_cancellable(&source, &|| false).unwrap();
+        let result = super::preview(
+            &source,
+            &rims,
+            &top_only(&source, &rims),
+            Options {
+                strategy: Strategy::Quads,
+                ..Default::default()
+            },
+            &|| false,
+        )
+        .unwrap();
+        assert_eq!(result.sealed, 1, "{:?}", result.outcomes);
+        let out = result.mesh;
+        assert_eq!(&out.materials[..source.materials.len()], &source.materials);
+        assert!(
+            out.materials
+                .iter()
+                .all(|m| (m.roughness - 0.4).abs() < 1e-5)
+        );
+        assert_eq!(
+            &out.vertex_groups[0].weights[..source.vertices.len()],
+            &source.vertex_groups[0].weights
+        );
+        assert_eq!(out.creases, source.creases);
+        assert_eq!(out.shading_edges(), source.shading_edges());
+        assert!(out.uv.current(&out));
+        assert_eq!(
+            &out.uv.corners[..source.triangles.len()],
+            &source.uv.corners
+        );
+        assert!((source.triangles.len()..out.triangles.len()).all(|f| !out.uv.mapped(f)));
+    }
+    #[test]
+    #[ignore = "manual bounded scaling measurements for dense curved rims"]
+    fn dense_quad_scaling_review() {
+        let mut rows = Vec::new();
+        for count in [256, 512, 1024, 2048, 2049] {
+            let source = dense_scaling_loop(count);
+            let start = std::time::Instant::now();
+            let rims = boundaries_cancellable(&source, &|| false).unwrap();
+            let result = super::preview(
+                &source,
+                &rims,
+                &top_only(&source, &rims),
+                Options {
+                    strategy: Strategy::Quads,
+                    ..Default::default()
+                },
+                &|| false,
+            )
+            .unwrap();
+            assert_eq!(result.sealed, 1, "n={count}: {:?}", result.outcomes);
+            assert_eq!(result.triangles % 2, count % 2);
+            assert_eq!(
+                &result.mesh.vertices[..source.vertices.len()],
+                &source.vertices
+            );
+            assert_rendered_patch_outward(&result.mesh, source.triangles.len());
+            crate::sculpt::fusion::validate_surface(&result.mesh).unwrap();
+            let row = serde_json::json!({"rim_edges":count,"milliseconds":start.elapsed().as_millis(),"quads":result.quads,"triangles":result.triangles,"new_vertices":result.mesh.vertices.len()-source.vertices.len()});
+            eprintln!("{row}");
+            rows.push(row);
+        }
+        if let Ok(path) = std::env::var("CLAY_DENSE_SCALING_OUTPUT") {
+            std::fs::write(path, serde_json::to_vec_pretty(&rows).unwrap()).unwrap();
+        }
+        if let Ok(status) = std::fs::read_to_string("/proc/self/status") {
+            for l in status.lines().filter(|l| l.starts_with("VmHWM:")) {
+                eprintln!("Scaling {l}");
+            }
+        }
     }
     pub(crate) fn even_curved() -> Mesh {
         let xy = [
