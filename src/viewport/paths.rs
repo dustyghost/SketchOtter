@@ -771,6 +771,22 @@ impl PathEditor {
                 .filter(|(_, _, distance, ..)| *distance < 24.)
                 .min_by(|a, b| a.2.total_cmp(&b.2))
                 .map(|(index, fraction, _, a, b, t)| (index, fraction, a, b, t))
+        } else if !path.has_attached_route() {
+            // Between adjacent fillets, the visible segment runs from
+            // the first corner's exit to the next corner's entry.
+            let corners: Vec<_> = (0..n).map(|i| path.corner_curve(i)).collect();
+            (0..edge_count)
+                .filter_map(|i| {
+                    let a = *corners[i].last()?;
+                    let b = *corners[(i + 1) % n].first()?;
+                    let screen_a = scene.project(path.display_position(a));
+                    let edge = scene.project(path.display_position(b)) - screen_a;
+                    let t = ((pos - screen_a).dot(edge) / edge.length_sq().max(1e-6)).clamp(0., 1.);
+                    let distance = (screen_a + edge * t).distance(pos);
+                    (distance < 24.).then_some((i + 1, t, distance, a, b, t))
+                })
+                .min_by(|a, b| a.2.total_cmp(&b.2))
+                .map(|(index, fraction, _, a, b, t)| (index, fraction, a, b, t))
         } else {
             self.insertion_station(scene, pos)
                 .map(|(index, t)| (index, t, path.points[index - 1], path.points[index % n], t))
@@ -1547,6 +1563,48 @@ impl PathEditor {
                     egui::FontId::proportional(12.),
                     seam_color,
                 );
+            }
+        }
+        if options.enabled
+            && !self.frozen
+            && let Some(pos) = pos.filter(|&pos| {
+                response.rect.contains(pos) && ui.ctx().layer_id_at(pos) == Some(response.layer_id)
+            })
+            && let Some(path) = &self.draft
+        {
+            let anchor = if self.branch_pick {
+                self.branch_anchor(scene, pos)
+            } else if self.insert_on_path && self.tube.is_some() {
+                self.tube_insertion(scene, pos).map(|(insert_at, point)| {
+                    crate::sculpt::paths::PathBranchAnchor::Segment { insert_at, point }
+                })
+            } else {
+                None
+            };
+            let marker = match anchor {
+                Some(crate::sculpt::paths::PathBranchAnchor::Point(index)) => {
+                    path.points.get(index).copied()
+                }
+                Some(crate::sculpt::paths::PathBranchAnchor::Segment { point, .. }) => Some(point),
+                None => self
+                    .branch_origin
+                    .and_then(|_| path.points.first().copied()),
+            };
+            if let Some(point) = marker {
+                let position = path.display_position(point);
+                if scene.visible_depth(position) {
+                    controls::marker(
+                        painter,
+                        scene.project(position),
+                        if self.insert_on_path {
+                            controls::Marker::Circle
+                        } else {
+                            controls::Marker::Diamond
+                        },
+                        controls::ACTION,
+                        true,
+                    );
+                }
             }
         }
         for (i, _, start, handle) in self.free_axes(scene) {

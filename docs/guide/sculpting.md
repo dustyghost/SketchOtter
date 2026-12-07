@@ -199,20 +199,25 @@ Closed loops have no end shapes.
 
 ## Branch a path or Tube
 
-Select an editable saved path. Select an existing control and choose **Branch
-from point**, or choose **Add branch…** and click a point or segment on the
-selected guide. The branch starts at that shared junction. Draw away from it
-and choose **Finish branch**. With Tube and freehand drawing, lifting the pen
-creates the separate live branch Tube automatically. **Cancel branch** or
-Escape leaves the saved trunk unchanged.
+Select a saved path or tap a live tube. For a tube, **Insert point** and
+**Add branch** sit together in **Brush settings**. Insert adds a control to
+the selected section; it does not create another section.
 
-A ring around a control marks a junction. Move that control on either connected
-path to move the shared point. The rest of each route remains separately
-editable, including its thickness, rotation and end shapes. To move one
-connected point independently, select it and choose **Detach this point**.
-A junction links paths on the same model using the same mode and offset.
-Choose a point on an unrounded part of an editable path; computed rings and
-rounded corner controls are not junctions.
+Choose **Add branch**, start on the highlighted guide or an existing
+point, then drag away and lift to create a live Tube branch. You can also
+tap the junction first and draw away from it with a second stroke. If
+placing points, or using Editable paths without Tube, tap the junction,
+place the remaining points, and choose **Finish branch**. **Cancel branch**
+or Escape leaves the original path unchanged.
+
+A connected path is listed once, with selectable sections. Tap a
+section in the sidebar or tap its tube in the viewport. Profile, radius,
+thickness, rotation and end shapes apply only to the chosen section.
+A ring marks a shared junction: moving it from either section moves the
+shared point. Choose **Detach this section here** to edit its point
+independently. Sections share the same model, path mode and offset.
+Start on an unrounded control or a straight span between rounded corners;
+computed rings do not support junctions.
 
 Tubes stay separate by default. Select a junction joining at least two visible
 Tubes and choose **Preview Tube weld…**. Compare the separate tubes and the

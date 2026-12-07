@@ -1860,6 +1860,13 @@ fn path_branch_draft_cancels_without_changing_the_trunk() {
     let trunk = app.document.paths()[0].id;
     app.viewport.paths.selected = Some(0);
     app.dispatch(Command::Path(PathCommand::AddBranch), &ctx);
+    // A stale selection must not secretly choose where the branch starts.
+    assert!(app.viewport.paths.branch_pick);
+    assert!(app.viewport.paths.branch_origin.is_none());
+    let anchor = app.document.path(trunk).unwrap().points[0].position;
+    let pos = project_guide_world(&app, rect, anchor);
+    navigation_frame(&mut app, &ctx, vec![]);
+    click(&mut app, &ctx, pos);
     assert!(app.viewport.paths.branch_origin.is_some());
     assert_eq!(app.viewport.paths.draft.as_ref().unwrap().points.len(), 1);
     assert_eq!(app.document.geometry_snapshot(), initial);
@@ -1871,6 +1878,15 @@ fn path_branch_draft_cancels_without_changing_the_trunk() {
 
 #[test]
 fn path_branch_tube_segment_draw_is_one_undo_and_preserves_trunk_recipe() {
+    branch_tube_from_segment(false);
+}
+
+#[test]
+fn path_branch_tube_drag_from_highlight_adds_branch_on_lift() {
+    branch_tube_from_segment(true);
+}
+
+fn branch_tube_from_segment(drag_from_guide: bool) {
     use crate::sculpt::{
         Vec3,
         instances::{Thickness, tube::Profile},
@@ -1901,10 +1917,22 @@ fn path_branch_tube_segment_draw_is_one_undo_and_preserves_trunk_recipe() {
     let b = trunk_curve.points[1].position;
     let junction_pos = project_guide_world(&app, rect, (a + b) * 0.5);
     app.viewport.paths.selected = None;
-    app.dispatch(Command::Path(PathCommand::AddBranch), &ctx);
-    assert!(app.viewport.paths.branch_pick);
+    let add_branch = path_hud_button(&mut app, &ctx, "Add branch");
+    click(&mut app, &ctx, add_branch);
+    assert!(app.viewport.paths.branch_pick, "{}", app.ui.status);
     navigation_frame(&mut app, &ctx, vec![]);
-    click(&mut app, &ctx, junction_pos);
+    if drag_from_guide {
+        navigation_frame(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(junction_pos),
+                primary_event(junction_pos, true),
+            ],
+        );
+    } else {
+        click(&mut app, &ctx, junction_pos);
+    }
     assert!(
         matches!(app.viewport.paths.branch_origin, Some((id, PathBranchAnchor::Segment { insert_at: 1, .. })) if id == trunk),
         "{}",
@@ -1912,13 +1940,32 @@ fn path_branch_tube_segment_draw_is_one_undo_and_preserves_trunk_recipe() {
     );
     assert_eq!(app.document.geometry_snapshot(), initial);
     let end = junction_pos - egui::vec2(0., 110.);
-    click(&mut app, &ctx, end);
+    if drag_from_guide {
+        navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+        navigation_frame(&mut app, &ctx, vec![primary_event(end, false)]);
+    } else {
+        click(&mut app, &ctx, end);
+    }
     assert_eq!(app.document.paths().len(), 2, "{}", app.ui.status);
     assert_eq!(app.document.path(trunk).unwrap().points.len(), 3);
     assert_eq!(app.document.instances().sets.len(), 2);
     assert_eq!(app.document.instances().sets[0].layout, source_recipe);
     assert_eq!(app.document.path_junctions()[0].members.len(), 2);
     assert_eq!(app.document.history_counts().0, count + 1);
+    let branch = app.document.paths()[1].id;
+    assert_eq!(app.viewport.paths.draft.as_ref().unwrap().id, branch);
+    if drag_from_guide {
+        let stem_name = format!("Section 1 · {}", app.document.path(trunk).unwrap().name);
+        let stem_row = path_hud_button(&mut app, &ctx, &stem_name);
+        navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(stem_row)]);
+        click(&mut app, &ctx, stem_row);
+        assert_eq!(app.viewport.paths.draft.as_ref().unwrap().id, trunk);
+        let branch_name = format!("Section 2 · {}", app.document.path(branch).unwrap().name);
+        let branch_row = path_hud_button(&mut app, &ctx, &branch_name);
+        navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(branch_row)]);
+        click(&mut app, &ctx, branch_row);
+        assert_eq!(app.viewport.paths.draft.as_ref().unwrap().id, branch);
+    }
     app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.geometry_snapshot(), initial);
 }

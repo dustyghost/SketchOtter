@@ -337,7 +337,7 @@ impl SurfacePath {
         result.push(*self.points.last().unwrap());
         result
     }
-    fn corner_curve(&self, index: usize) -> Vec<PathPoint> {
+    pub(crate) fn corner_curve(&self, index: usize) -> Vec<PathPoint> {
         let n = self.points.len();
         let amount = self.corner_rounding(index);
         if amount == 0. {

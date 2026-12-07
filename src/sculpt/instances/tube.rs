@@ -243,6 +243,45 @@ pub(crate) fn check_bends(path: &SurfacePath, recipe: &PathAssembly) -> Result<(
     Ok(())
 }
 
+/// Keep path edits saveable, including edits propagated to other junction members.
+pub(crate) fn check_edited_bends(
+    before: &crate::sculpt::Geometry,
+    after: &crate::sculpt::Geometry,
+) -> Result<(), String> {
+    let library = &after.scene.instances;
+    for set in &library.sets {
+        if let Layout::Path(recipe) = &set.layout
+            && recipe.bend
+            && matches!(recipe.middle.source, Source::Asset(id) if library.assets.iter().any(|asset| asset.id == id && is_source_name(&asset.name)))
+            && let Some(path) = after.paths.iter().find(|path| path.id == recipe.path)
+        {
+            let same_curve = before
+                .paths
+                .iter()
+                .find(|old| old.id == path.id)
+                .is_some_and(|old| {
+                    old.points == path.points
+                        && old.mode == path.mode
+                        && old.smoothing == path.smoothing
+                        && old.offset == path.offset
+                        && old.ring_orientation == path.ring_orientation
+                        && old.corner_rounding == path.corner_rounding
+                        && old.closed == path.closed
+                        && old.seam == path.seam
+                        && old.attached_route == path.attached_route
+                });
+            let same_radius = before.scene.instances.sets.iter().find(|old| old.id == set.id).is_some_and(|old| {
+                matches!(&old.layout, Layout::Path(old) if old.scale == recipe.scale && old.thickness == recipe.thickness)
+            });
+            if !same_curve || !same_radius {
+                check_bends(path, recipe)
+                    .map_err(|reason| format!("Tube ‘{}’: {reason}", path.name))?;
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Peak ratio of requested radius to allowed radius and its path fraction.
 pub(crate) fn bend_load(path: &SurfacePath, recipe: &PathAssembly) -> Result<(f32, f32), String> {
     let length: f32 = path

@@ -619,10 +619,10 @@ impl App {
             }
             PathCommand::AddBranch => {
                 self.viewport.paths.begin_branch(&self.document)?;
-                self.ui.status = if self.viewport.paths.branch_pick {
-                    "Tap a point or segment on the selected path to place the junction."
+                self.ui.status = if self.viewport.paths.tube_draws_on_lift() {
+                    "Start on the highlighted guide, drag out and lift to add a branch."
                 } else {
-                    "Draw the branch away from the junction."
+                    "Tap the highlighted guide to set the branch start."
                 }
                 .into();
                 self.viewport.wait_for_release();
@@ -654,6 +654,7 @@ impl App {
                     .tube
                     .as_ref()
                     .ok_or("Choose Tube in the Brush Library")?;
+                let is_branch = self.viewport.paths.branch_origin.is_some();
                 let (id, _) = if let Some((trunk, anchor)) = self.viewport.paths.branch_origin {
                     self.document.apply_tube_branch(
                         trunk,
@@ -678,7 +679,11 @@ impl App {
                 self.paths.selected_path = Some(id);
                 // Creation already consumed this stroke's release. Do not
                 // block the next pen contact when it starts on a curve point.
-                self.ui.status = "Tube created. Drag a point to reshape it, or draw another tube in a clear area.".into();
+                self.ui.status = if is_branch {
+                    "Branch added. Select a section to edit its Tube settings."
+                } else {
+                    "Tube created. Drag a point to reshape it, or draw another tube in a clear area."
+                }.into();
             }
             PathCommand::ActivateBrush => {
                 if self.viewport.paths.tube.is_some() {
@@ -826,10 +831,26 @@ impl App {
                     }
                 } else {
                     let id = path.id;
-                    self.document.update_path_with_section_scale(
+                    let result = self.document.update_path_with_section_scale(
                         path,
                         self.viewport.paths.transform.pending_section_scale,
-                    )?;
+                    );
+                    if let Err(error) = result {
+                        if self.viewport.paths.tube.is_some()
+                            && let Some(saved) = self.document.path(id)
+                        {
+                            // A drag is an automatic commit in Tube. Restore the
+                            // valid curve so the artist can adjust its settings or
+                            // retry immediately, rather than locking the panel
+                            // behind a rejected draft.
+                            let selected = self.viewport.paths.selected;
+                            self.viewport.paths.select(saved.clone());
+                            self.viewport.paths.selected =
+                                selected.filter(|&index| index < saved.points.len());
+                            return Err(format!("Edit not applied. {error}"));
+                        }
+                        return Err(error);
+                    }
                     id
                 };
                 self.viewport

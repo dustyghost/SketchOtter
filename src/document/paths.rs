@@ -156,6 +156,7 @@ impl Document {
                 }
             }
         }
+        crate::sculpt::instances::tube::check_edited_bends(&self.geometry, &next)?;
         self.replace_geometry_named(next, "Edit path")
     }
     pub fn detach_path(&mut self, id: u64) -> Result<(), String> {
@@ -168,6 +169,7 @@ impl Document {
         let mut next = self.geometry.clone();
         *next.paths.iter_mut().find(|p| p.id == id).unwrap() = path;
         junctions::remove_members(&mut next, |member| member.path == id);
+        crate::sculpt::instances::tube::check_edited_bends(&self.geometry, &next)?;
         self.replace_geometry_named(next, "Detach path from surface")
     }
     pub fn delete_path(&mut self, id: u64) -> Result<(), String> {
@@ -205,6 +207,7 @@ impl Document {
         let mut next = self.geometry.clone();
         *next.paths.iter_mut().find(|p| p.id == id).unwrap() = path;
         self.sync_junction_points(&mut next, id, max_distance)?;
+        crate::sculpt::instances::tube::check_edited_bends(&self.geometry, &next)?;
         self.replace_geometry_named(next, "Reproject path")
     }
     pub fn path_samples(&self, id: u64, spacing: f32) -> Result<Vec<PathSample>, String> {

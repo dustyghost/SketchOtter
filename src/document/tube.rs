@@ -257,6 +257,7 @@ impl Document {
                 .map_err(|error| format!("The trunk cannot accept the branch here: {error}"))?;
         }
         let set = self.append_tube_set(&mut next, id, radius, thickness, profile)?;
+        tube::check_edited_bends(&self.geometry, &next)?;
         self.replace_geometry_named(next, "Create Tube branch")?;
         Ok((id, set))
     }
@@ -869,6 +870,64 @@ mod tests {
             d.apply_tube(path, 0.25, Thickness::default(), tube::Profile::Round)
                 .is_err()
         );
+    }
+
+    #[test]
+    fn tube_edit_bend_keeps_project_saveable_and_undo_atomic() {
+        let mut d = Document::default();
+        let mut path = draft(&[(-1., 0.), (0., 0.), (1., 0.)], false);
+        path.smoothing = 0.;
+        let (id, _) = d
+            .apply_tube(path, 0.08, Thickness::default(), tube::Profile::Round)
+            .unwrap();
+        let before = d.project();
+        before.validate().unwrap();
+        let history = d.history_counts();
+        let mut edit = d.path(id).unwrap().clone();
+        edit.points[1].position.1 = 0.8;
+        let error = d.update_path(edit.clone()).unwrap_err();
+        assert!(
+            error.contains("This bend is too tight for the tube"),
+            "{error}"
+        );
+        assert!(d.project() == before);
+        assert_eq!(d.history_counts(), history);
+
+        edit.points[1].position.1 = 0.01;
+        d.update_path(edit).unwrap();
+        d.project().validate().unwrap();
+        assert_eq!(d.history_counts(), (history.0 + 1, 0));
+        d.undo();
+        assert!(d.project() == before);
+    }
+
+    #[test]
+    fn tube_edit_bend_checks_linked_tube_when_editing_a_guide_only_branch() {
+        let mut d = Document::default();
+        let mut path = draft(&[(-1., 0.), (0., 0.), (1., 0.)], false);
+        path.smoothing = 0.;
+        let (tube, _) = d
+            .apply_tube(path, 0.08, Thickness::default(), tube::Profile::Round)
+            .unwrap();
+        let (branch, _) = d
+            .create_path_branch(
+                tube,
+                PathBranchAnchor::Point(1),
+                draft(&[(0., 0.), (0., 2.)], false),
+            )
+            .unwrap();
+        let before = d.project();
+        before.validate().unwrap();
+        let history = d.history_counts();
+        let mut edit = d.path(branch).unwrap().clone();
+        edit.points[0].position.1 = 0.8;
+        let error = d.update_path(edit).unwrap_err();
+        assert!(
+            error.contains("This bend is too tight for the tube"),
+            "{error}"
+        );
+        assert!(d.project() == before);
+        assert_eq!(d.history_counts(), history);
     }
 
     #[test]

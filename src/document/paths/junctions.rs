@@ -23,6 +23,7 @@ impl Document {
     ) -> Result<(u64, u64), String> {
         let mut next = self.geometry_snapshot();
         let ids = self.append_path_branch(&mut next, trunk, anchor, branch)?;
+        crate::sculpt::instances::tube::check_edited_bends(&self.geometry, &next)?;
         self.replace_geometry_named(next, "Create path branch")?;
         Ok(ids)
     }
@@ -96,6 +97,7 @@ impl Document {
             },
         )?;
         self.sync_junction_points(&mut next, trunk, 0.01)?;
+        crate::sculpt::instances::tube::check_edited_bends(&self.geometry, &next)?;
         self.replace_geometry_named(next, "Join path controls")?;
         Ok(junction)
     }

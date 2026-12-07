@@ -3,6 +3,10 @@ use super::*;
 use crate::sculpt::paths::PathBranchAnchor;
 
 impl PathEditor {
+    pub(crate) fn tube_draws_on_lift(&self) -> bool {
+        self.tube.as_ref().is_some_and(|tube| !tube.place_points)
+    }
+
     pub(crate) fn begin_branch(&mut self, document: &Document) -> Result<(), String> {
         let trunk = self
             .draft
@@ -15,14 +19,16 @@ impl PathEditor {
         if trunk.target != document.active_model_id() {
             return Err("Select the path's original submodel first".into());
         }
-        if let Some(index) = self.selected {
-            self.seed_branch(document, PathBranchAnchor::Point(index))
-        } else {
-            self.branch_pick = true;
-            self.insert_on_path = false;
-            self.extend_on_path = false;
-            Ok(())
+        if trunk.is_stale(document.mesh()) {
+            return Err("Reproject this surface path before adding a branch".into());
         }
+        if trunk.ring_orientation.is_some() {
+            return Err("A fitted ring cannot be branched. Use an editable curve instead.".into());
+        }
+        self.branch_pick = true;
+        self.insert_on_path = false;
+        self.extend_on_path = false;
+        Ok(())
     }
 
     pub(crate) fn cancel_branch(&mut self, document: &Document) -> bool {
@@ -54,7 +60,7 @@ impl PathEditor {
             PathBranchAnchor::Segment { point, .. } => point,
         };
         let mut branch = Self::new_draft(document, mode);
-        branch.name = format!("Branch {}", document.paths().len() + 1);
+        branch.name = "Branch".into();
         branch.points.push(point);
         branch.smoothing = 1.;
         branch.offset = trunk.offset;
@@ -71,19 +77,39 @@ impl PathEditor {
         Ok(())
     }
 
-    pub(super) fn pick_branch(&mut self, document: &Document, scene: &Scene, pos: Pos2) {
-        let anchor = self
-            .nearest_point(scene, pos)
+    pub(super) fn branch_anchor(&self, scene: &Scene, pos: Pos2) -> Option<PathBranchAnchor> {
+        let path = self.draft.as_ref()?;
+        self.nearest_point(scene, pos)
+            .filter(|&index| path.corner_rounding(index) == 0.)
             .map(PathBranchAnchor::Point)
             .or_else(|| {
+                // Branch planning must agree with the document's anchor rules.
+                if path.has_attached_route() {
+                    return None;
+                }
                 self.tube_insertion(scene, pos)
                     .map(|(insert_at, point)| PathBranchAnchor::Segment { insert_at, point })
-            });
-        let result = anchor
-            .ok_or_else(|| "Tap the selected path at a point or along a segment".to_owned())
+            })
+    }
+
+    pub(super) fn pick_branch(&mut self, document: &Document, scene: &Scene, pos: Pos2) {
+        let result = self
+            .branch_anchor(scene, pos)
+            .ok_or_else(|| {
+                "Start on the highlighted guide or an unrounded control point".to_owned()
+            })
             .and_then(|anchor| self.seed_branch(document, anchor));
         self.notice = Some(match result {
-            Ok(()) => "Junction placed. Draw the branch away from this point.".into(),
+            Ok(()) => {
+                if self.tube_draws_on_lift() {
+                    // Treat this press as the start of a draw-and-lift stroke. A
+                    // plain tap leaves just the anchor, ready for a second stroke.
+                    self.draw_before = self.draft.clone();
+                    self.drawing = true;
+                    self.last_draw = Some(pos);
+                }
+                "Junction placed. Draw away from it to extend the branch.".into()
+            }
             Err(error) => error,
         });
     }
