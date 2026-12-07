@@ -346,9 +346,16 @@ impl UiState {
             }
         }
         // Keep a route back to the editor even when all user controls have been removed.
-        // Viewport overlays belong below windows: foreground Areas paint and
-        // receive input over ordinary dialogs, even when those dialogs are active.
-        let launcher = egui::Area::new(egui::Id::new("viewport_controls_launcher"))
+        // The CentralPanel paints the viewport on the shared Background layer.
+        // Attach these Areas above that layer even when egui raises the panel,
+        // while keeping them below ordinary Middle-order windows and dialogs.
+        let viewport_layer = egui::LayerId::background();
+        let launcher_id = egui::Id::new("viewport_controls_launcher");
+        ctx.set_sublayer(
+            viewport_layer,
+            egui::LayerId::new(egui::Order::Background, launcher_id),
+        );
+        let launcher = egui::Area::new(launcher_id)
             .order(egui::Order::Background)
             .default_size(egui::vec2(240., 40.))
             .movable(false)
@@ -384,6 +391,10 @@ impl UiState {
         let mut remove = None;
         for (index, control) in controls.iter().enumerate() {
             let id = egui::Id::new(("viewport_control", index));
+            ctx.set_sublayer(
+                viewport_layer,
+                egui::LayerId::new(egui::Order::Background, id),
+            );
             // Remember the measured size so right/bottom anchors stay inside the drawing area.
             let size = ctx.data(|d| d.get_temp::<Vec2>(id.with("size"))).unwrap_or(
                 if control.style == Style::Icon {
