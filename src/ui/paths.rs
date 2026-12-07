@@ -194,6 +194,19 @@ fn show_paths(
                     ui.strong("Tube settings");
                     editor.brush_controls(ui, document);
                     let symmetry = document.symmetry();
+                    let mut enabled = symmetry.enabled;
+                    if ui
+                        .add_enabled(
+                            !busy && !preview && !editor.tube_history_busy(),
+                            egui::Checkbox::new(&mut enabled, "Enable symmetry"),
+                        )
+                        .on_hover_text("Use the planes and center set in the main Symmetry menu.")
+                        .changed()
+                    {
+                        let mut settings = symmetry.clone();
+                        settings.enabled = enabled;
+                        commands.push(Command::SetSymmetry(settings));
+                    }
                     if symmetry.enabled
                         && let Some(tube) = &mut editor.tube
                     {

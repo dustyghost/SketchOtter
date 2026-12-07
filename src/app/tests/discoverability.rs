@@ -1410,6 +1410,62 @@ fn tube_draw_and_settings_use_the_existing_sidebar_section() {
 }
 
 #[test]
+fn tube_symmetry_toggle_and_free_guide_keep_the_current_draft() {
+    use crate::{
+        action::Action,
+        command::PathCommand,
+        sculpt::{
+            Vec3,
+            paths::{PathMode, PathPoint},
+        },
+        viewport::paths::{PathBrush, PathEditor},
+    };
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    app.ui.guide_opacity = 1.;
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    app.viewport.paths.brush = Some(PathBrush::Free);
+    let mut draft = PathEditor::new_draft(&app.document, PathMode::Free);
+    draft.points = [Vec3(-0.4, 0.6, 0.), Vec3(0.4, 0.6, 0.)]
+        .map(|position| PathPoint {
+            position,
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    app.viewport.paths.select(draft.clone());
+    let guide = |output: &egui::FullOutput| {
+        output.shapes.iter().any(|shape| {
+            matches!(&shape.shape,
+            egui::Shape::LineSegment { points, stroke }
+                if stroke.color == egui::Color32::from_rgb(255, 120, 140)
+                    && points[0].distance(points[1]) > 250.)
+        })
+    };
+
+    let initial = settle(&mut app, &ctx);
+    assert!(!guide(&initial));
+    click(&mut app, &ctx, text_center(&initial, "Enable symmetry"));
+    assert!(app.document.symmetry().enabled, "{}", app.ui.status);
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&draft));
+    assert!(guide(&settle(&mut app, &ctx)));
+    app.execute_action(Action::Guides, &ctx);
+    assert!(!guide(&settle(&mut app, &ctx)));
+    app.execute_action(Action::Guides, &ctx);
+    assert!(guide(&settle(&mut app, &ctx)));
+    app.execute_action(Action::Symmetry, &ctx);
+    assert!(!app.document.symmetry().enabled);
+    assert!(!guide(&settle(&mut app, &ctx)));
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&draft));
+
+    // The new allowance cannot turn an unrelated Editable Paths session
+    // into a way around the existing edit policy.
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::Open), &ctx);
+    app.execute_action(Action::Symmetry, &ctx);
+    assert!(!app.document.symmetry().enabled);
+}
+
+#[test]
 fn selected_tube_curve_controls_are_inline_once_before_the_charts() {
     use crate::{
         command::PathCommand,

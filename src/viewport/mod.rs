@@ -677,6 +677,46 @@ impl Viewport {
             return;
         }
         if self.paths.active {
+            if self.paths.tube.is_some() && options.show_guides {
+                let symmetry = document.symmetry();
+                if self.paths.brush == Some(paths::PathBrush::Free) && !symmetry.radial {
+                    // Free space needs a reference beyond the model silhouette.
+                    // Use the same depth as the current free-space guide points.
+                    let anchor = self
+                        .paths
+                        .draft
+                        .as_ref()
+                        .filter(|path| {
+                            path.id == 0 && path.mode == crate::sculpt::paths::PathMode::Free
+                        })
+                        .and_then(|path| {
+                            self.paths
+                                .selected
+                                .and_then(|i| path.points.get(i))
+                                .or_else(|| path.points.last())
+                        })
+                        .map_or(crate::sculpt::Vec3::default(), |point| point.position);
+                    guides::paint_free_planes(
+                        &scene,
+                        &painter,
+                        symmetry,
+                        anchor,
+                        options.guide_opacity,
+                    );
+                } else if document.active_visible() {
+                    if let Some(renderer) = &self.renderer {
+                        renderer.set_guides(symmetry, options.guide_opacity);
+                    } else {
+                        guides::paint(
+                            &scene,
+                            &painter,
+                            document.mesh(),
+                            symmetry,
+                            options.guide_opacity,
+                        );
+                    }
+                }
+            }
             self.paths.navigation_rect = Some(navigation_rect);
             self.paths
                 .show(ui, &response, &painter, &scene, camera, document, options);
