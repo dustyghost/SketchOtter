@@ -2,7 +2,9 @@
 use crate::{
     command::{Command, PathCommand},
     document::Document,
-    sculpt::instances::{MAX_TUBE_END_LENGTH, MIN_TUBE_END_LENGTH, TubeEnd, TubeEndStyle, TubeEnds},
+    sculpt::instances::{
+        MAX_TUBE_END_LENGTH, MIN_TUBE_END_LENGTH, TubeEnd, TubeEndStyle, TubeEnds,
+    },
 };
 use eframe::egui;
 
@@ -59,7 +61,11 @@ fn end_controls(ui: &mut egui::Ui, name: &str, end: &mut TubeEnd) -> bool {
         egui::ComboBox::from_id_salt(("tube_end_style", name))
             .selected_text(format!("{name}: {}", label(end.style)))
             .show_ui(ui, |ui| {
-                for style in [TubeEndStyle::Flat, TubeEndStyle::Rounded, TubeEndStyle::Pointed] {
+                for style in [
+                    TubeEndStyle::Flat,
+                    TubeEndStyle::Rounded,
+                    TubeEndStyle::Pointed,
+                ] {
                     ui.selectable_value(&mut end.style, style, label(style));
                 }
             });
