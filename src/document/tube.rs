@@ -28,6 +28,40 @@ impl Document {
         self.tube_set_for_path(id).map(|(_, recipe)| recipe.scale)
     }
 
+    pub(crate) fn tube_thickness_at(&self, id: u64, fraction: f32) -> Option<f32> {
+        let (_, recipe) = self.tube_set_for_path(id)?;
+        let path = self.path(id)?;
+        Some(recipe.thickness.at(fraction, path.closed))
+    }
+
+    pub(crate) fn edit_tube_thickness(
+        &mut self,
+        id: u64,
+        fraction: f32,
+        factor: f32,
+    ) -> Result<(), String> {
+        if self.instance_preview_active() {
+            return Err(
+                "Apply or cancel the current instance preview before editing tube thickness".into(),
+            );
+        }
+        if !(0. ..=1.).contains(&fraction) {
+            return Err("Invalid tube thickness position".into());
+        }
+        let (index, old) = self.tube_set_for_path(id).ok_or("Tube is no longer live")?;
+        let path = self.path(id).ok_or("Tube path is missing")?;
+        let mut recipe = old.clone();
+        let current = recipe.thickness.at(fraction, path.closed);
+        if (current - factor).abs() <= 1e-6 {
+            return Ok(());
+        }
+        recipe.thickness.edit_at(fraction, factor, path.closed)?;
+        tube::check_bends(path, &recipe)?;
+        let mut next = self.geometry_snapshot();
+        next.scene.instances.sets[index].layout = Layout::Path(recipe);
+        self.replace_geometry_named(next, "Edit tube thickness")
+    }
+
     pub(crate) fn resize_tube(&mut self, id: u64, radius: f32) -> Result<(), String> {
         if !(tube::MIN_RADIUS..=tube::MAX_RADIUS).contains(&radius) {
             return Err("Tube radius is out of range".into());
@@ -263,6 +297,46 @@ mod tests {
         d.undo();
         assert_eq!(d.tube_radius(id), Some(0.05));
         assert_eq!(d.instance_placements().unwrap(), before_resize);
+    }
+
+    #[test]
+    fn tube_point_thickness_preserves_curve_and_taper_and_undoes_in_one_step() {
+        let mut document = Document::default();
+        let taper = Thickness {
+            mode: ThicknessMode::Taper,
+            start: 0.5,
+            end: 1.5,
+            ..Default::default()
+        };
+        let (id, set_id) = document
+            .apply_tube(draft(&[(-2., 0.), (-1., 0.), (2., 0.)], false), 0.04, taper)
+            .unwrap();
+        let curve = document.path(id).unwrap().clone();
+        let original = document.instance_placements().unwrap();
+        assert_eq!(document.tube_thickness_at(id, 0.), Some(0.5));
+        assert_eq!(document.tube_thickness_at(id, 1.), Some(1.5));
+        let same = document.tube_thickness_at(id, 0.25).unwrap();
+        document.edit_tube_thickness(id, 0.25, same).unwrap();
+        assert_eq!(document.history_counts(), (1, 0));
+
+        document.edit_tube_thickness(id, 0.25, 2.).unwrap();
+        assert_eq!(document.tube_thickness_at(id, 0.), Some(0.5));
+        assert_eq!(document.tube_thickness_at(id, 0.25), Some(2.));
+        assert_eq!(document.tube_thickness_at(id, 1.), Some(1.5));
+        assert_eq!(document.path(id), Some(&curve));
+        assert_eq!(document.tube_radius(id), Some(0.04));
+        assert_ne!(
+            document.instance_placements().unwrap().meshes[&(set_id, 0)],
+            original.meshes[&(set_id, 0)]
+        );
+        assert!(document.edit_tube_thickness(id, f32::NAN, 0.5).is_err());
+        assert!(document.edit_tube_thickness(id, 0.7, 11.).is_err());
+        assert_eq!(document.history_counts(), (2, 0));
+        document.undo();
+        assert_eq!(document.tube_thickness_at(id, 0.25), Some(same));
+        assert_eq!(document.instance_placements().unwrap(), original);
+        document.redo();
+        assert_eq!(document.tube_thickness_at(id, 0.25), Some(2.));
     }
 
     #[test]

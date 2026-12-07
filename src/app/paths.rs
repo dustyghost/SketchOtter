@@ -196,6 +196,20 @@ impl App {
             }
             ctx.request_repaint();
         }
+        if let Some((id, fraction, factor)) = self
+            .viewport
+            .paths
+            .tube
+            .as_mut()
+            .and_then(|tube| tube.edit_thickness.take())
+        {
+            if let Err(error) = self.document.edit_tube_thickness(id, fraction, factor) {
+                self.ui.status = error;
+            } else {
+                self.ui.status = "Tube point thickness updated".into();
+            }
+            ctx.request_repaint();
+        }
         if std::mem::take(&mut self.viewport.paths.commit_gesture)
             && self.viewport.paths.dirty(&self.document)
         {

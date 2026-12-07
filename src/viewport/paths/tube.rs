@@ -1,9 +1,12 @@
 //! Private Tube brush options and cached viewport preview.
 use crate::sculpt::{
     Mesh,
-    instances::{Layout, Set, Source, Thickness, ThicknessMode, tube},
+    instances::{
+        Layout, MAX_THICKNESS, MIN_THICKNESS, Set, Source, Thickness, ThicknessMode, tube,
+    },
     paths::SurfacePath,
 };
+use crate::viewport::path_thickness::point_fraction;
 use crate::{document::Document, viewport::gpu::DisplayMesh};
 use eframe::egui;
 use std::sync::Arc;
@@ -15,6 +18,9 @@ pub(crate) struct TubeDraft {
     pub place_points: bool,
     pub resize: Option<(u64, f32)>,
     edit_radius: Option<(u64, f32)>,
+    pub edit_thickness: Option<(u64, f32, f32)>,
+    thickness_value: Option<(u64, usize, f32)>,
+    thickness_station: Option<(SurfacePath, usize, Option<f32>)>,
     preview: Option<Mesh>,
     display: Option<(u64, Arc<DisplayMesh>)>,
     pub error: Option<String>,
@@ -30,6 +36,9 @@ impl Default for TubeDraft {
             place_points: false,
             resize: None,
             edit_radius: None,
+            edit_thickness: None,
+            thickness_value: None,
+            thickness_station: None,
             preview: None,
             display: None,
             error: None,
@@ -134,7 +143,14 @@ impl TubeDraft {
         .ok_or("Tube produced no preview".into())
     }
 
-    pub(super) fn saved_controls(&mut self, ui: &mut egui::Ui, id: u64, radius: f32) {
+    pub(super) fn saved_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        radius: f32,
+        document: &Document,
+        selected_point: Option<usize>,
+    ) {
         let value = self.edit_radius.filter(|(path, _)| *path == id);
         let mut displayed = value.map_or(radius, |(_, value)| value);
         let response = ui
@@ -155,8 +171,71 @@ impl TubeDraft {
         } else if response.changed() {
             self.edit_radius = Some((id, displayed));
         }
+        if let Some(index) = selected_point {
+            self.point_thickness_control(ui, document, id, index);
+        } else {
+            self.thickness_value = None;
+            ui.weak("Select a curve point to change its thickness.");
+        }
         if let Some(error) = &self.error {
             ui.colored_label(ui.visuals().warn_fg_color, error);
+        }
+    }
+
+    fn point_thickness_control(
+        &mut self,
+        ui: &mut egui::Ui,
+        document: &Document,
+        id: u64,
+        index: usize,
+    ) {
+        let Some(path) = document.path(id) else {
+            return;
+        };
+        if self
+            .thickness_station
+            .as_ref()
+            .is_none_or(|(cached, i, _)| cached != path || *i != index)
+        {
+            self.thickness_station = Some((path.clone(), index, point_fraction(path, index)));
+            self.thickness_value = None;
+        }
+        let Some((_, _, Some(fraction))) = self.thickness_station.as_ref() else {
+            return;
+        };
+        let fraction = *fraction;
+        let Some(factor) = document.tube_thickness_at(id, fraction) else {
+            return;
+        };
+        let mut displayed = self
+            .thickness_value
+            .filter(|(target, point, _)| (*target, *point) == (id, index))
+            .map_or(factor, |(_, _, value)| value);
+        let response = ui
+            .push_id(("tube_point_thickness", id, index), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(250, 168, 82),
+                        format!("Point {} thickness", index + 1),
+                    );
+                    ui.add(
+                        egui::DragValue::new(&mut displayed)
+                            .suffix("×")
+                            .speed(0.01)
+                            .range(MIN_THICKNESS..=MAX_THICKNESS),
+                    )
+                    .on_hover_text("Scale the radius here without moving the curve point.")
+                })
+                .inner
+            })
+            .inner;
+        if super::hud::edit_finished(&response) {
+            self.thickness_value = None;
+            if (displayed - factor).abs() > 1e-6 {
+                self.edit_thickness = Some((id, fraction, displayed));
+            }
+        } else if response.changed() {
+            self.thickness_value = Some((id, index, displayed));
         }
     }
 
