@@ -42,7 +42,7 @@ impl SpiralDraft {
         let colour = Color32::from_rgb(250, 187, 73);
         for pair in points.windows(2) {
             if let Some(segment) = scene.clip_segment([pair[0].position, pair[1].position]) {
-                painter.line_segment(segment, Stroke::new(2., colour));
+                painter.line_segment(segment, Stroke::new(2_f32, colour));
             }
         }
         for (point, label) in [(points[0], "Start"), (points[points.len() - 1], "End")] {
