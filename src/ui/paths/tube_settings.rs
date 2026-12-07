@@ -345,8 +345,7 @@ fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool) {
                 egui::Button::new("Add key"),
             )
             .clicked()
-        {
-            if let Some((index, pair)) =
+            && let Some((index, pair)) =
                 twist
                     .points
                     .windows(2)
@@ -354,19 +353,18 @@ fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool) {
                     .max_by(|(_, a), (_, b)| {
                         (a[1].position - a[0].position).total_cmp(&(b[1].position - b[0].position))
                     })
-            {
-                let position = (pair[0].position + pair[1].position) * 0.5;
-                if position > pair[0].position && position < pair[1].position {
-                    selected = index + 1;
-                    let angle = twist.at(position, closed);
-                    twist.points.insert(
-                        selected,
-                        TwistPoint {
-                            position,
-                            degrees: angle,
-                        },
-                    );
-                }
+        {
+            let position = (pair[0].position + pair[1].position) * 0.5;
+            if position > pair[0].position && position < pair[1].position {
+                selected = index + 1;
+                let angle = twist.at(position, closed);
+                twist.points.insert(
+                    selected,
+                    TwistPoint {
+                        position,
+                        degrees: angle,
+                    },
+                );
             }
         }
         if ui

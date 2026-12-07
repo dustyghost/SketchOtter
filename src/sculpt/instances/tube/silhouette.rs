@@ -298,8 +298,7 @@ fn capped_section(shape: &[[f64; 2]]) -> Result<Mesh, String> {
         }
     }
     let top = (RINGS - 1) * n;
-    for face in cap.chunks_exact(3) {
-        let [i, mut j, mut k] = [face[0], face[1], face[2]];
+    for &[i, mut j, mut k] in cap.as_chunks::<3>().0 {
         let (a, b, c) = (shape[i], shape[j], shape[k]);
         if (b[0] - a[0]) * (c[1] - a[1]) > (b[1] - a[1]) * (c[0] - a[0]) {
             std::mem::swap(&mut j, &mut k);
