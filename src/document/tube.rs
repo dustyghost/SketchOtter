@@ -5,8 +5,60 @@ use crate::sculpt::{
     paths::SurfacePath,
 };
 
+// Built-in profiles are shared like captured assets; switching a shape does
+// not duplicate meshes or change the live assembly's layout or identity.
+fn profile_asset(library: &mut instances::Library, profile: tube::Profile) -> Result<u64, String> {
+    let mut source = tube::source_unassigned(profile)?;
+    if let Some(existing) = library.assets.iter().find(|a| {
+        a.name == source.name
+            && a.mesh == source.mesh
+            && a.pivot == source.pivot
+            && a.forward == source.forward
+            && a.up == source.up
+    }) {
+        return Ok(existing.id);
+    }
+    if library.assets.len() >= instances::MAX_ASSETS {
+        return Err("The project's captured source library is full".into());
+    }
+    source.id = library
+        .assets
+        .iter()
+        .map(|a| a.id)
+        .max()
+        .unwrap_or(0)
+        .checked_add(1)
+        .ok_or("Object identity limit reached")?;
+    let id = source.id;
+    library.assets.push(source);
+    Ok(id)
+}
+
+fn validate_tube(
+    set: &Set,
+    paths: &[SurfacePath],
+    library: &instances::Library,
+) -> Result<(), String> {
+    set.generated(
+        paths,
+        |source| match source {
+            Source::Asset(id) => library
+                .assets
+                .iter()
+                .find(|a| a.id == id)
+                .map(|a| a.mesh.as_ref()),
+            _ => None,
+        },
+        &|| false,
+    )?;
+    Ok(())
+}
+
 impl Document {
-    fn tube_set_for_path(&self, id: u64) -> Option<(usize, &instances::PathAssembly)> {
+    fn tube_set_for_path(
+        &self,
+        id: u64,
+    ) -> Option<(usize, &instances::PathAssembly, tube::Profile)> {
         let library = self.instances();
         library.sets.iter().enumerate().find_map(|(index, set)| {
             let Layout::Path(recipe) = &set.layout else {
@@ -15,21 +67,52 @@ impl Document {
             let Source::Asset(asset) = recipe.middle.source else {
                 return None;
             };
-            (recipe.path == id
-                && library
-                    .assets
-                    .iter()
-                    .any(|a| a.id == asset && a.name == tube::SOURCE_NAME))
-            .then_some((index, recipe))
+            if recipe.path != id {
+                return None;
+            }
+            let source = library.assets.iter().find(|a| a.id == asset)?;
+            let profile = tube::Profile::from_source_name(&source.name)?;
+            Some((index, recipe, profile))
         })
     }
 
     pub(crate) fn tube_radius(&self, id: u64) -> Option<f32> {
-        self.tube_set_for_path(id).map(|(_, recipe)| recipe.scale)
+        self.tube_set_for_path(id)
+            .map(|(_, recipe, _)| recipe.scale)
+    }
+
+    pub(crate) fn tube_profile(&self, id: u64) -> Option<tube::Profile> {
+        self.tube_set_for_path(id).map(|(_, _, profile)| profile)
+    }
+
+    pub(crate) fn change_tube_profile(
+        &mut self,
+        id: u64,
+        profile: tube::Profile,
+    ) -> Result<(), String> {
+        if self.instance_preview_active() {
+            return Err(
+                "Apply or cancel the current instance preview before changing the tube profile"
+                    .into(),
+            );
+        }
+        let (index, old, previous) = self.tube_set_for_path(id).ok_or("Tube is no longer live")?;
+        if previous == profile {
+            return Ok(());
+        }
+        let path = self.path(id).ok_or("Tube path is missing")?;
+        let mut recipe = old.clone();
+        tube::check_bends(path, &recipe)?;
+        let mut next = self.geometry_snapshot();
+        let library = &mut next.scene.instances;
+        recipe.middle.source = Source::Asset(profile_asset(library, profile)?);
+        library.sets[index].layout = Layout::Path(recipe);
+        validate_tube(&library.sets[index], &next.paths, library)?;
+        self.replace_geometry_named(next, "Change tube profile")
     }
 
     pub(crate) fn tube_thickness_at(&self, id: u64, fraction: f32) -> Option<f32> {
-        let (_, recipe) = self.tube_set_for_path(id)?;
+        let (_, recipe, _) = self.tube_set_for_path(id)?;
         let path = self.path(id)?;
         Some(recipe.thickness.at(fraction, path.closed))
     }
@@ -48,7 +131,7 @@ impl Document {
         if !(0. ..=1.).contains(&fraction) {
             return Err("Invalid tube thickness position".into());
         }
-        let (index, old) = self.tube_set_for_path(id).ok_or("Tube is no longer live")?;
+        let (index, old, _) = self.tube_set_for_path(id).ok_or("Tube is no longer live")?;
         let path = self.path(id).ok_or("Tube path is missing")?;
         let mut recipe = old.clone();
         let current = recipe.thickness.at(fraction, path.closed);
@@ -66,7 +149,7 @@ impl Document {
         if !(tube::MIN_RADIUS..=tube::MAX_RADIUS).contains(&radius) {
             return Err("Tube radius is out of range".into());
         }
-        let (index, old) = self.tube_set_for_path(id).ok_or("Tube is no longer live")?;
+        let (index, old, _) = self.tube_set_for_path(id).ok_or("Tube is no longer live")?;
         if old.scale == radius {
             return Ok(());
         }
@@ -84,6 +167,7 @@ impl Document {
         mut path: SurfacePath,
         radius: f32,
         thickness: Thickness,
+        profile: tube::Profile,
     ) -> Result<(u64, u64), String> {
         if self.instance_preview_active() {
             return Err(
@@ -105,31 +189,7 @@ impl Document {
             path.id
         };
         let library = &mut next.scene.instances;
-        let mut source = tube::source_unassigned()?;
-        let asset = if let Some(existing) = library.assets.iter().find(|a| {
-            a.name == source.name
-                && a.mesh == source.mesh
-                && a.pivot == source.pivot
-                && a.forward == source.forward
-                && a.up == source.up
-        }) {
-            existing.id
-        } else {
-            if library.assets.len() >= instances::MAX_ASSETS {
-                return Err("The project's captured source library is full".into());
-            }
-            source.id = library
-                .assets
-                .iter()
-                .map(|a| a.id)
-                .max()
-                .unwrap_or(0)
-                .checked_add(1)
-                .ok_or("Object identity limit reached")?;
-            let id = source.id;
-            library.assets.push(source);
-            id
-        };
+        let asset = profile_asset(library, profile)?;
         let set_id = self.next_instance_set_id()?;
         let recipe = tube::recipe(path_id, asset, radius, thickness);
         let saved = next
@@ -145,18 +205,7 @@ impl Document {
             adjustments: Vec::new(),
             layout: Layout::Path(recipe),
         };
-        set.generated(
-            &next.paths,
-            |s| match s {
-                Source::Asset(id) => library
-                    .assets
-                    .iter()
-                    .find(|a| a.id == id)
-                    .map(|a| a.mesh.as_ref()),
-                _ => None,
-            },
-            &|| false,
-        )?;
+        validate_tube(&set, &next.paths, library)?;
         library.sets.push(set);
         self.replace_geometry_named(next, "Create tube")?;
         Ok((path_id, set_id))
@@ -225,7 +274,9 @@ mod tests {
             ..Default::default()
         };
         let path = draft(&[(-1., 0.), (-0.5, 0.35), (0.5, -0.35), (1., 0.)], false);
-        let (id, set) = d.apply_tube(path, 0.035, taper).unwrap();
+        let (id, set) = d
+            .apply_tube(path, 0.035, taper, tube::Profile::Round)
+            .unwrap();
         assert_eq!(d.history_counts(), (1, 0));
         assert_eq!(d.mesh(), &before.mesh);
         {
@@ -280,6 +331,7 @@ mod tests {
                 draft(&[(-1., 0.), (1., 0.)], false),
                 0.05,
                 Thickness::default(),
+                tube::Profile::Round,
             )
             .unwrap();
         let path = d.path(id).unwrap().clone();
@@ -309,7 +361,12 @@ mod tests {
             ..Default::default()
         };
         let (id, set_id) = document
-            .apply_tube(draft(&[(-2., 0.), (-1., 0.), (2., 0.)], false), 0.04, taper)
+            .apply_tube(
+                draft(&[(-2., 0.), (-1., 0.), (2., 0.)], false),
+                0.04,
+                taper,
+                tube::Profile::Round,
+            )
             .unwrap();
         let curve = document.path(id).unwrap().clone();
         let original = document.instance_placements().unwrap();
@@ -340,11 +397,122 @@ mod tests {
     }
 
     #[test]
+    fn tube_profiles_generate_distinct_closed_shells_on_open_and_looped_paths() {
+        let profile_meshes: Vec<_> = tube::Profile::ALL
+            .into_iter()
+            .map(|profile| tube::source_unassigned(profile).unwrap().mesh)
+            .collect();
+        for (i, mesh) in profile_meshes.iter().enumerate() {
+            assert!(mesh.vertices.iter().all(|v| v.0.hypot(v.2) <= 1.000_001));
+            assert!(profile_meshes[..i].iter().all(|other| other != mesh));
+            mesh.validate_closed().unwrap();
+        }
+        assert!(!profile_meshes[3].creases.is_empty());
+        let loop_points: Vec<_> = (0..12)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::TAU / 12.;
+                (a.cos(), a.sin())
+            })
+            .collect();
+        for profile in tube::Profile::ALL {
+            for (points, closed) in [
+                (&[(-1., 0.), (1., 0.)][..], false),
+                (loop_points.as_slice(), true),
+            ] {
+                let mut document = Document::default();
+                let (id, set) = document
+                    .apply_tube(draft(points, closed), 0.04, Thickness::default(), profile)
+                    .unwrap();
+                assert_eq!(document.tube_profile(id), Some(profile));
+                let resolved = document.instance_placements().unwrap();
+                let mesh = resolved.meshes.get(&(set, 0)).unwrap();
+                closed_shell(mesh);
+                if profile == tube::Profile::Triangle {
+                    assert!(!mesh.creases.is_empty());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn tube_profiles_switch_once_and_roundtrip_without_duplicate_sources() {
+        use tube::Profile;
+        let mut document = Document::default();
+        let taper = Thickness {
+            mode: ThicknessMode::Taper,
+            start: 0.6,
+            end: 1.4,
+            ..Default::default()
+        };
+        let (path, set) = document
+            .apply_tube(
+                draft(&[(0., 0.), (1., 0.)], false),
+                0.04,
+                taper,
+                Profile::Round,
+            )
+            .unwrap();
+        assert_eq!(
+            document.instances().assets[0].name,
+            "Tube brush · round section"
+        );
+        let original_path = document.path(path).unwrap().clone();
+        let original = document.instance_placements().unwrap();
+        document.change_tube_profile(path, Profile::Round).unwrap();
+        assert_eq!(document.history_counts(), (1, 0));
+        document
+            .change_tube_profile(path, Profile::RoundedSquare)
+            .unwrap();
+        assert_eq!(document.history_counts(), (2, 0));
+        assert_eq!(document.tube_profile(path), Some(Profile::RoundedSquare));
+        assert_eq!(document.path(path), Some(&original_path));
+        assert_eq!(document.tube_radius(path), Some(0.04));
+        assert_eq!(document.tube_thickness_at(path, 0.), Some(0.6));
+        assert_eq!(document.tube_thickness_at(path, 1.), Some(1.4));
+        assert_eq!(document.instances().sets[0].id, set);
+        let reshaped = document.instance_placements().unwrap();
+        assert_ne!(original.meshes[&(set, 0)], reshaped.meshes[&(set, 0)]);
+        document.undo();
+        assert_eq!(document.tube_profile(path), Some(Profile::Round));
+        assert_eq!(document.instance_placements().unwrap(), original);
+        document.redo();
+        assert_eq!(document.instance_placements().unwrap(), reshaped);
+
+        let mut reopened = Document::default();
+        reopened
+            .replace_project(
+                serde_json::from_slice(&serde_json::to_vec(&document.project()).unwrap()).unwrap(),
+                "profiles.clay",
+            )
+            .unwrap();
+        assert_eq!(reopened.tube_profile(path), Some(Profile::RoundedSquare));
+        assert_eq!(reopened.instance_placements().unwrap(), reshaped);
+
+        let (second, _) = reopened
+            .apply_tube(
+                draft(&[(0., 1.), (1., 1.)], false),
+                0.08,
+                Thickness::default(),
+                Profile::RoundedSquare,
+            )
+            .unwrap();
+        assert_eq!(reopened.instances().assets.len(), 2);
+        reopened
+            .change_tube_profile(second, Profile::Round)
+            .unwrap();
+        assert_eq!(reopened.instances().assets.len(), 2);
+        assert_eq!(reopened.tube_profile(path), Some(Profile::RoundedSquare));
+    }
+
+    #[test]
     fn tube_brush_rejects_unsafe_bend_and_welds_closed_seam() {
         let mut d = Document::default();
         let before = d.project();
         let path = draft(&[(-1., 0.), (0., 0.), (-0.9, 0.1)], false);
-        assert!(d.apply_tube(path, 0.3, Thickness::default()).is_err());
+        assert!(
+            d.apply_tube(path, 0.3, Thickness::default(), tube::Profile::Round)
+                .is_err()
+        );
         assert!(d.project() == before);
         assert_eq!(d.history_counts(), (0, 0));
         let loop_points: Vec<_> = (0..12)
@@ -354,7 +522,12 @@ mod tests {
             })
             .collect();
         let (_, set) = d
-            .apply_tube(draft(&loop_points, true), 0.07, Thickness::default())
+            .apply_tube(
+                draft(&loop_points, true),
+                0.07,
+                Thickness::default(),
+                tube::Profile::Round,
+            )
             .unwrap();
         let mesh = &d.instance_placements().unwrap().meshes[&(set, 0)];
         closed_shell(mesh);

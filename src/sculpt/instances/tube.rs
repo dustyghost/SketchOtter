@@ -3,27 +3,115 @@ use super::*;
 use crate::sculpt::paths::PathSample;
 use crate::sculpt::{Primitive, PrimitiveKind};
 
-pub(crate) const SOURCE_NAME: &str = "Tube brush · round section";
+use std::sync::OnceLock;
+
 pub(crate) const DEFAULT_RADIUS: f32 = 0.08;
 pub(crate) const MIN_RADIUS: f32 = 0.001;
 pub(crate) const MAX_RADIUS: f32 = 10.0;
 
-pub(crate) fn source_unassigned() -> Result<Asset, String> {
-    let primitive = Primitive {
-        segments: 20,
-        divisions: [1, 96, 1],
-        ..Primitive::for_kind(PrimitiveKind::Cylinder)
-    };
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Profile {
+    #[default]
+    Round,
+    Oval,
+    RoundedSquare,
+    Triangle,
+}
+
+impl Profile {
+    pub(crate) const ALL: [Self; 4] =
+        [Self::Round, Self::Oval, Self::RoundedSquare, Self::Triangle];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Round => "Round",
+            Self::Oval => "Oval",
+            Self::RoundedSquare => "Rounded square",
+            Self::Triangle => "Triangle",
+        }
+    }
+
+    fn source_name(self) -> &'static str {
+        match self {
+            // Retain the existing built-in asset for older projects.
+            Self::Round => "Tube brush · round section",
+            Self::Oval => "Tube brush · oval section",
+            Self::RoundedSquare => "Tube brush · rounded square section",
+            Self::Triangle => "Tube brush · triangle section",
+        }
+    }
+
+    pub(crate) fn from_source_name(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|profile| name == profile.source_name())
+    }
+}
+
+pub(crate) fn source_unassigned(profile: Profile) -> Result<Asset, String> {
+    static SHAPES: [OnceLock<Result<Arc<Mesh>, String>>; Profile::ALL.len()] =
+        [const { OnceLock::new() }; Profile::ALL.len()];
+    let mesh = SHAPES[profile as usize]
+        .get_or_init(|| section_mesh(profile).map(Arc::new))
+        .clone()?;
     Ok(Asset {
         id: 0,
-        name: SOURCE_NAME.into(),
-        mesh: Arc::new(primitive.mesh()?),
+        name: profile.source_name().into(),
+        mesh,
         capture_angles: default_capture_angles(),
         pivot: Vec3::default(),
         forward: 1,
         up: 2,
         options: ObjectOptions::default(),
     })
+}
+
+fn section_mesh(profile: Profile) -> Result<Mesh, String> {
+    let primitive = Primitive {
+        segments: match profile {
+            // Keep the exact original Round mesh for existing assets.
+            Profile::Round => 20,
+            Profile::Oval | Profile::RoundedSquare => 32,
+            Profile::Triangle => 3,
+        },
+        divisions: [1, 96, 1],
+        ..Primitive::for_kind(PrimitiveKind::Cylinder)
+    };
+    let mut mesh = primitive.mesh()?;
+    for point in &mut mesh.vertices {
+        let Vec3(x, y, z) = *point;
+        *point = match profile {
+            Profile::Round => *point,
+            Profile::Oval => Vec3(x, y, z * 0.58),
+            Profile::RoundedSquare => {
+                // An n=4 superellipse, scaled to keep its diagonal radius
+                // at one. The bend checks can use the same outer envelope.
+                let radial = (x.powi(4) + z.powi(4)).sqrt().sqrt();
+                if radial > 1e-6 {
+                    let scale = std::f32::consts::FRAC_1_SQRT_2.sqrt() / radial;
+                    Vec3(x * scale, y, z * scale)
+                } else {
+                    *point
+                }
+            }
+            // The tip points along the placed path's up axis.
+            Profile::Triangle => Vec3(-z, y, x),
+        };
+    }
+    if profile == Profile::Triangle {
+        // Crisp longitudinal corners without splitting the welded shell.
+        mesh.creases = mesh
+            .polygon_edges()
+            .into_iter()
+            .filter(|&[a, b]| {
+                let Vec3(x, _, z) = mesh.vertices[a];
+                let Vec3(v, _, w) = mesh.vertices[b];
+                x == v && z == w
+            })
+            .collect();
+    }
+    mesh.validate_closed()?;
+    Ok(mesh)
 }
 
 pub(crate) fn recipe(path: u64, asset: u64, radius: f32, thickness: Thickness) -> PathAssembly {

@@ -13,6 +13,8 @@ use std::sync::Arc;
 
 pub(crate) struct TubeDraft {
     pub radius: f32,
+    pub profile: tube::Profile,
+    pub change_profile: Option<(u64, tube::Profile)>,
     pub thickness: Thickness,
     pub apply: bool,
     pub place_points: bool,
@@ -24,13 +26,15 @@ pub(crate) struct TubeDraft {
     preview: Option<Mesh>,
     display: Option<(u64, Arc<DisplayMesh>)>,
     pub error: Option<String>,
-    key: Option<(SurfacePath, f32, Thickness)>,
+    key: Option<(SurfacePath, f32, Thickness, tube::Profile)>,
 }
 
 impl Default for TubeDraft {
     fn default() -> Self {
         Self {
             radius: tube::DEFAULT_RADIUS,
+            profile: tube::Profile::default(),
+            change_profile: None,
             thickness: Thickness::default(),
             apply: false,
             place_points: false,
@@ -69,8 +73,11 @@ impl TubeDraft {
             .filter(|p| p.points.len() >= if p.closed { 3 } else { 2 });
         match (&self.key, shape) {
             (None, None) => false,
-            (Some((previous, radius, thickness)), Some(path)) => {
-                previous != path || *radius != self.radius || thickness != &self.thickness
+            (Some((previous, radius, thickness, profile)), Some(path)) => {
+                previous != path
+                    || *radius != self.radius
+                    || thickness != &self.thickness
+                    || *profile != self.profile
             }
             _ => true,
         }
@@ -84,14 +91,17 @@ impl TubeDraft {
             self.key = None;
             return;
         };
-        if self
-            .key
-            .as_ref()
-            .is_some_and(|(p, r, t)| p == path && *r == self.radius && t == &self.thickness)
-        {
+        if self.key.as_ref().is_some_and(|(p, r, t, shape)| {
+            p == path && *r == self.radius && t == &self.thickness && *shape == self.profile
+        }) {
             return;
         }
-        self.key = Some((path.clone(), self.radius, self.thickness.clone()));
+        self.key = Some((
+            path.clone(),
+            self.radius,
+            self.thickness.clone(),
+            self.profile,
+        ));
         match self.build_preview(path) {
             Ok(mesh) => {
                 self.preview = Some(mesh);
@@ -125,7 +135,7 @@ impl TubeDraft {
         path.target = path.target.max(1);
         let recipe = tube::recipe(path.id, 1, self.radius, self.thickness.clone());
         tube::check_bends(&path, &recipe)?;
-        let source = tube::source_unassigned()?;
+        let source = tube::source_unassigned(self.profile)?;
         let set = Set {
             id: 1,
             name: "Tube preview".into(),
@@ -151,6 +161,11 @@ impl TubeDraft {
         document: &Document,
         selected_point: Option<usize>,
     ) {
+        if let Some(mut profile) = document.tube_profile(id)
+            && profile_controls(ui, id, &mut profile)
+        {
+            self.change_profile = Some((id, profile));
+        }
         let value = self.edit_radius.filter(|(path, _)| *path == id);
         let mut displayed = value.map_or(radius, |(_, value)| value);
         let response = ui
@@ -241,6 +256,7 @@ impl TubeDraft {
 
     pub fn controls(&mut self, ui: &mut egui::Ui, saved_path: bool) {
         ui.horizontal_wrapped(|ui| {
+            profile_controls(ui, 0, &mut self.profile);
             ui.add(
                 egui::DragValue::new(&mut self.radius)
                     .prefix("Radius ")
@@ -276,4 +292,18 @@ impl TubeDraft {
             ui.colored_label(ui.visuals().warn_fg_color, error);
         }
     }
+}
+
+fn profile_controls(ui: &mut egui::Ui, id: u64, profile: &mut tube::Profile) -> bool {
+    let previous = *profile;
+    egui::ComboBox::from_id_salt(("tube_profile", id))
+        .selected_text(format!("Profile: {}", profile.label()))
+        .show_ui(ui, |ui| {
+            for choice in tube::Profile::ALL {
+                ui.selectable_value(profile, choice, choice.label());
+            }
+        })
+        .response
+        .on_hover_text("Change the cross-section without moving the curve.");
+    previous != *profile
 }

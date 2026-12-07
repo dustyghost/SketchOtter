@@ -1605,7 +1605,12 @@ fn tube_brush_insert_follows_visible_smoothed_curve() {
     assert!((visible.1 - path.points[1].position.1).abs() > 0.02);
     let (id, _) = app
         .document
-        .apply_tube(path, 0.015, Default::default())
+        .apply_tube(
+            path,
+            0.015,
+            Default::default(),
+            crate::sculpt::instances::tube::Profile::Round,
+        )
         .unwrap();
     app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
     let rect = navigation_frame(&mut app, &ctx, vec![]);

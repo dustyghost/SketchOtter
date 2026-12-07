@@ -242,6 +242,23 @@ impl App {
             }
             ctx.request_repaint();
         }
+        if let Some((id, profile)) = self
+            .viewport
+            .paths
+            .tube
+            .as_mut()
+            .and_then(|tube| tube.change_profile.take())
+        {
+            if let Err(error) = self.document.change_tube_profile(id, profile) {
+                self.ui.status = error;
+            } else {
+                if let Some(tube) = self.viewport.paths.tube.as_mut() {
+                    tube.profile = profile;
+                }
+                self.ui.status = format!("Tube profile: {}", profile.label());
+            }
+            ctx.request_repaint();
+        }
         if std::mem::take(&mut self.viewport.paths.commit_gesture)
             && self.viewport.paths.dirty(&self.document)
         {
@@ -390,9 +407,12 @@ impl App {
                     .tube
                     .as_ref()
                     .ok_or("Choose Tube in the Brush Library")?;
-                let (id, _) =
-                    self.document
-                        .apply_tube(path, tube.radius, tube.thickness.clone())?;
+                let (id, _) = self.document.apply_tube(
+                    path,
+                    tube.radius,
+                    tube.thickness.clone(),
+                    tube.profile,
+                )?;
                 self.viewport
                     .paths
                     .select(self.document.path(id).unwrap().clone());

@@ -1019,7 +1019,12 @@ fn tube_undo_shortcut_discards_unsaved_curve_before_document_history() {
     tube.points = points.clone();
     let (id, _) = app
         .document
-        .apply_tube(tube, 0.035, Thickness::default())
+        .apply_tube(
+            tube,
+            0.035,
+            Thickness::default(),
+            crate::sculpt::instances::tube::Profile::Round,
+        )
         .unwrap();
     let saved = app.document.project();
     let count = app.document.history_counts();
