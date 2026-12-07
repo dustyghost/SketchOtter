@@ -56,6 +56,7 @@ pub(crate) struct FilePicker {
     pub include_lights: bool,
     pub save: bool,
     pub resume_pending: bool,
+    pub native_waiting: bool,
     pub directory: PathBuf,
     pub location: String,
     pub filename: String,
@@ -90,6 +91,14 @@ impl UiState {
             } else {
                 "Open project"
             });
+            if picker.native_waiting {
+                ui.horizontal(|ui| {
+                    ui.spinner();
+                    ui.label("Waiting for the system file chooser…");
+                });
+                ui.label("Choose a file or cancel in the system window.");
+                return;
+            }
             if let Some(path) = &picker.overwrite {
                 ui.label(format!("Replace the existing file {}?", path.display()));
                 ui.horizontal(|ui| {
@@ -215,7 +224,7 @@ impl UiState {
                 }
             });
         });
-        if modal.should_close() && command.is_none() {
+        if !picker.native_waiting && modal.should_close() && command.is_none() {
             command = Some(Command::CancelProjectFile);
         }
         command

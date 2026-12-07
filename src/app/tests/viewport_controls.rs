@@ -63,6 +63,189 @@ pub(super) fn settle(app: &mut App, ctx: &egui::Context) -> egui::FullOutput {
 }
 
 #[test]
+fn viewport_controls_stay_below_dialogues_and_restore_after_close() {
+    for bake in [true, false] {
+        for launcher in [true, false] {
+            let mut app = App::default();
+            let ctx = egui::Context::default();
+            #[cfg(target_os = "linux")]
+            let capture = std::cell::RefCell::new(
+                std::env::var("CLAY_DIALOG_CONTROLS_PREVIEW")
+                    .ok()
+                    .map(|directory| (directory, crate::viewport::UiCapture::new([1000, 1000]))),
+            );
+            ctx.style_mut(|style| style.animation_time = 0.);
+            app.ui.detail_bake.open = bake;
+            app.ui.uv.open = !bake;
+            app.ui.preferences.viewport_controls = if launcher {
+                Vec::new()
+            } else {
+                vec![ViewportControl {
+                    kind: Kind::Action(Action::Wireframe),
+                    style: Style::Text,
+                    icon: Icon::Auto,
+                    label: String::new(),
+                    position: [0.; 2],
+                    offset: [0.; 2],
+                }]
+            };
+            let mut viewport = egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(1000., 1000.));
+            // Match the production order: ordinary windows precede the viewport.
+            let render = |app: &mut App, viewport, events| {
+                let mut commands = Vec::new();
+                let output = ctx.run(
+                    egui::RawInput {
+                        screen_rect: Some(egui::Rect::from_min_size(
+                            Pos2::ZERO,
+                            Vec2::new(1000., 1000.),
+                        )),
+                        events,
+                        ..Default::default()
+                    },
+                    |ctx| {
+                        app.ui.detail_bake_window(ctx, &app.document);
+                        app.ui.uv_window(ctx, &app.document, &[]);
+                        egui::CentralPanel::default().show(ctx, |ui| {
+                            let output = app.ui.viewport_controls(
+                                ui.ctx(),
+                                viewport,
+                                &app.document,
+                                true,
+                                None,
+                            );
+                            commands.extend(output.commands);
+                        });
+                    },
+                );
+                #[cfg(target_os = "linux")]
+                if let Some((_, capture)) = capture.borrow_mut().as_mut() {
+                    capture.render_without_readback(&ctx, output.clone());
+                }
+                (output, commands)
+            };
+            for _ in 0..4 {
+                render(&mut app, viewport, vec![]);
+            }
+            let (output, _) = render(&mut app, viewport, vec![]);
+            let window_id = egui::Id::new(if bake {
+                "Bake details — map review"
+            } else {
+                "uv_editor"
+            });
+            let point = if bake {
+                center(&output, "Discard and close")
+            } else {
+                ctx.memory(|m| m.area_rect(window_id)).unwrap().center()
+            };
+            // Deliberately put each overlay over the dialogue, including Bake's footer.
+            viewport.min.x = point.x - 34.;
+            viewport.max.y = point.y + 46.;
+            if !launcher {
+                app.ui.preferences.viewport_controls[0].offset =
+                    [point.x - 10. - (viewport.left() + 24.), point.y - 10. - 24.];
+            }
+            for _ in 0..4 {
+                render(&mut app, viewport, vec![]);
+            }
+            let overlay = if launcher {
+                ctx.data(|d| {
+                    d.get_temp::<egui::Rect>(egui::Id::new("viewport_controls_launcher_response"))
+                })
+                .unwrap()
+            } else {
+                control_rect(&ctx, 0)
+            };
+            assert!(
+                overlay.contains(point),
+                "regression must exercise overlapping controls"
+            );
+            assert_eq!(
+                ctx.layer_id_at(point),
+                Some(egui::LayerId::new(egui::Order::Middle, window_id))
+            );
+
+            #[cfg(target_os = "linux")]
+            {
+                let (output, _) = render(&mut app, viewport, vec![]);
+                if let Some((directory, capture)) = capture.borrow_mut().as_mut() {
+                    let pixels = capture.render(&ctx, output);
+                    capture.save(
+                        format!(
+                            "{directory}/{}-{}.png",
+                            if bake { "bake" } else { "uv" },
+                            if launcher { "launcher" } else { "control" }
+                        ),
+                        &pixels,
+                    );
+                }
+            }
+
+            for pressed in [true, false] {
+                let (_, commands) = render(
+                    &mut app,
+                    viewport,
+                    vec![
+                        egui::Event::PointerMoved(point),
+                        primary_event(point, pressed),
+                    ],
+                );
+                assert!(
+                    commands.is_empty(),
+                    "dialogue click reached viewport controls"
+                );
+                assert!(!app.ui.viewport_controls.editor_open);
+            }
+            if bake {
+                assert!(
+                    !app.ui.detail_bake.open,
+                    "Discard and close must receive the click"
+                );
+            } else {
+                app.ui.uv.open = false;
+            }
+            for _ in 0..4 {
+                render(&mut app, viewport, vec![]);
+            }
+            let (output, _) = render(&mut app, viewport, vec![]);
+            let point = center(
+                &output,
+                if launcher {
+                    "Viewport controls…"
+                } else {
+                    "Toggle wireframe"
+                },
+            );
+            assert_eq!(
+                ctx.layer_id_at(point).unwrap().order,
+                egui::Order::Background
+            );
+            let mut commands = Vec::new();
+            for pressed in [true, false] {
+                commands.extend(
+                    render(
+                        &mut app,
+                        viewport,
+                        vec![
+                            egui::Event::PointerMoved(point),
+                            primary_event(point, pressed),
+                        ],
+                    )
+                    .1,
+                );
+            }
+            if launcher {
+                assert!(app.ui.viewport_controls.editor_open);
+            } else {
+                assert!(matches!(
+                    commands.as_slice(),
+                    [Command::Action(Action::Wireframe)]
+                ));
+            }
+        }
+    }
+}
+
+#[test]
 fn viewport_controls_drag_camera_without_editing_clay_even_after_leaving_button() {
     for kind in [Kind::Pan, Kind::Zoom, Kind::Orbit, Kind::Roll] {
         let mut app = App::default();
@@ -188,6 +371,8 @@ fn viewport_controls_support_brush_values_and_block_navigation_behind_editor() {
 fn viewport_controls_editor_adds_places_and_removes_controls() {
     let mut app = App::default();
     let ctx = egui::Context::default();
+    // Exercise the workspace after closing the editor, without its fade-out covering clicks.
+    ctx.style_mut(|style| style.animation_time = 0.);
     app.ui.preferences.viewport_controls.clear();
     let launcher = center(&settle(&mut app, &ctx), "Viewport controls…");
     click(&mut app, &ctx, launcher);

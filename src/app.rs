@@ -25,6 +25,7 @@ mod fusion;
 mod instances;
 mod jobs;
 mod masking;
+mod native_project_dialog;
 mod panels;
 pub(crate) mod paths;
 pub(crate) mod policy;
@@ -51,6 +52,8 @@ pub struct App {
     boolean: boolean::State,
     paths: paths::PathState,
     closing: bool,
+    use_native_project_dialogs: bool,
+    native_project_dialog: Option<std::sync::mpsc::Receiver<native_project_dialog::Selection>>,
     mesh_job: Option<MeshJob>,
     texture_exchange: Option<textures::ExchangeJob>,
     detail_bake: detail_bake::State,
@@ -154,6 +157,8 @@ impl Default for App {
             boolean: Default::default(),
             paths: Default::default(),
             closing: false,
+            use_native_project_dialogs: false,
+            native_project_dialog: None,
             mesh_job: None,
             texture_exchange: None,
             detail_bake: Default::default(),
@@ -208,7 +213,10 @@ impl App {
         Ok(app)
     }
     pub fn new() -> Self {
-        let mut app = Self::default();
+        let mut app = Self {
+            use_native_project_dialogs: std::env::var_os("CLAY_IN_APP_PROJECT_DIALOG").is_none(),
+            ..Self::default()
+        };
         let path = preferences::path();
         if path.exists() {
             match preferences::load(&path) {
@@ -1518,6 +1526,7 @@ impl eframe::App for App {
         if self.show_startup_notice(ctx) {
             return;
         }
+        self.poll_native_project_dialog(ctx);
         self.poll_mesh_job();
         self.poll_export(ctx);
         self.poll_texture_exchange(ctx);
@@ -1559,11 +1568,13 @@ impl eframe::App for App {
             let _ = self.dispatch_path(crate::command::PathCommand::Close);
         }
         if ctx.input(|i| i.viewport().close_requested())
-            && self.document.is_dirty()
+            && (self.document.is_dirty() || self.native_project_dialog.is_some())
             && !self.closing
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            self.request(PendingAction::Quit, ctx);
+            if self.native_project_dialog.is_none() {
+                self.request(PendingAction::Quit, ctx);
+            }
         }
         self.workspace_ui(ctx);
         if !self.ui.search_has_reveal() {
