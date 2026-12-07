@@ -32,7 +32,15 @@ pub(crate) fn show(
             })
         })
     {
-        editor.confirm_delete = editor.draft.as_ref().map(|p| p.id).filter(|&id| id != 0);
+        let live_tube = editor
+            .draft
+            .as_ref()
+            .is_some_and(|path| document.tube_radius(path.id).is_some());
+        if live_tube {
+            editor.remove_selected_curve_point();
+        } else {
+            editor.confirm_delete = editor.draft.as_ref().map(|p| p.id).filter(|&id| id != 0);
+        }
     }
     let mut open = true;
     let mut open_panel = true;
@@ -255,7 +263,11 @@ pub(crate) fn show(
     });
     }
     if !open || !open_panel {
-        commands.push(Command::Action(Action::Sculpt));
+        if editor.tube.is_some() && editor.brush.is_some() {
+            editor.panel = false;
+        } else {
+            commands.push(Command::Action(Action::Sculpt));
+        }
     }
     if let Some(id) = editor.confirm_delete
         && let Some(path) = document.path(id)
@@ -398,7 +410,13 @@ fn path_explorer(
                 commands.push(Command::Path(PathCommand::Discard));
             }
             if ui
-                .add_enabled(path.id != 0, egui::Button::new("Delete path"))
+                .add_enabled(
+                    path.id != 0 && document.tube_radius(path.id).is_none(),
+                    egui::Button::new("Delete path"),
+                )
+                .on_disabled_hover_text(
+                    "Remove the live Tube in Instances before deleting its guide",
+                )
                 .clicked()
             {
                 editor.confirm_delete = Some(path.id);

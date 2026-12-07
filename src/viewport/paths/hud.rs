@@ -105,7 +105,7 @@ impl PathEditor {
 
         let mut new_axis = None;
         egui::Area::new(egui::Id::new("path_brush_hud"))
-            .order(egui::Order::Foreground)
+            .order(if tube_active { egui::Order::Background } else { egui::Order::Foreground })
             .fixed_pos(viewport.left_top() + Vec2::new(24., 12.))
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -160,6 +160,13 @@ impl PathEditor {
                                 ui.label("Drag points to reshape · draw in a clear area for another tube");
                             } else {
                                 tube.controls(ui, saved && !editing);
+                                if self.draft.as_ref().is_none_or(|path| path.points.is_empty()) {
+                                    ui.weak(if tube.place_points {
+                                        "Tap to place points, then choose Apply tube."
+                                    } else {
+                                        "Draw one stroke, then lift to create the tube."
+                                    });
+                                }
                             }
                         }
                         if brush == PathBrush::Ring {
@@ -216,6 +223,7 @@ impl PathEditor {
                                 ui.selectable_value(&mut self.tool, PathTool::Move, "Move points");
                             });
                         }
+                        let live_tube = self.draft.as_ref().is_some_and(|path| document.tube_radius(path.id).is_some());
                         let Some(path) = self.draft.as_mut() else {
                             return;
                         };
@@ -258,7 +266,7 @@ impl PathEditor {
                                 );
                                 self.commit_gesture |= saved && edit_finished(&edit);
                             }
-                            if saved && ui.button("Delete…").clicked() {
+                            if saved && !live_tube && ui.button("Delete…").clicked() {
                                 self.confirm_delete = Some(path.id);
                             }
                             if path.ring_orientation.is_none() {

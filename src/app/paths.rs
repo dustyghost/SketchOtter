@@ -340,11 +340,28 @@ impl App {
         match command {
             PathCommand::ActivateTube => {
                 use crate::viewport::paths::{PathBrush, PathEditor, PathTool, TubeDraft};
-                if self.viewport.paths.tube.is_some() {
+                if self.viewport.paths.tube.is_some() && self.viewport.paths.brush.is_some() {
                     return Ok(());
                 }
                 if self.viewport.paths.has_unfinished(&self.document) {
                     return Err("Save or discard the open path draft before starting a tube".into());
+                }
+                if self.viewport.paths.tube.is_some() {
+                    let selected = self.viewport.paths.draft.as_ref();
+                    self.viewport.paths.brush = Some(
+                        if selected.is_some_and(|path| path.mode == PathMode::Surface) {
+                            PathBrush::Surface
+                        } else {
+                            PathBrush::Free
+                        },
+                    );
+                    self.viewport.paths.tool = if selected.is_some_and(|path| path.id != 0) {
+                        PathTool::Move
+                    } else {
+                        PathTool::Add
+                    };
+                    self.viewport.wait_for_release();
+                    return Ok(());
                 }
                 if !self.viewport.paths.active {
                     self.dispatch_path(PathCommand::Open)?;

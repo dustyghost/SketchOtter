@@ -1586,3 +1586,33 @@ fn tube_brush_curve_tools_insert_extend_and_remove_saved_points() {
     assert_eq!(&extended.points[..3], &inserted.points);
     assert_eq!(app.document.instances().sets.len(), 1);
 }
+
+#[test]
+fn tube_brush_insert_follows_visible_smoothed_curve() {
+    use crate::sculpt::paths::{PathMode, PathPoint};
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let mut path = crate::viewport::paths::PathEditor::new_draft(&app.document, PathMode::Free);
+    path.smoothing = 1.;
+    path.points = [(-0.72, -0.55), (-0.20, -0.25), (0.32, -0.25), (0.72, -0.58)]
+        .map(|(x, y)| PathPoint {
+            position: crate::sculpt::Vec3(x, y, 0.),
+            normal: crate::sculpt::Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    let visible = path.dense_curve()[24].position;
+    assert!((visible.1 - path.points[1].position.1).abs() > 0.02);
+    let (id, _) = app
+        .document
+        .apply_tube(path, 0.015, Default::default())
+        .unwrap();
+    app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let insert = path_hud_button(&mut app, &ctx, "Insert point");
+    click(&mut app, &ctx, insert);
+    click(&mut app, &ctx, guide_screen(rect, visible.0, visible.1));
+    let points = &app.document.path(id).unwrap().points;
+    assert_eq!(points.len(), 5, "{}", app.ui.status);
+    assert!((points[2].position - visible).len() < 0.008);
+}

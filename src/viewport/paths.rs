@@ -236,6 +236,28 @@ impl PathEditor {
         }
     }
 
+    pub(crate) fn remove_selected_curve_point(&mut self) {
+        let Some(path) = &mut self.draft else { return };
+        let minimum = if path.closed { 3 } else { 2 };
+        let Some(index) = self.selected else {
+            self.notice = Some("Select a curve point to remove".into());
+            return;
+        };
+        if path.points.len() <= minimum {
+            self.notice = Some(format!("Keep at least {minimum} points on the tube"));
+            return;
+        }
+        match path.remove_point(index) {
+            Ok(()) => {
+                self.selected = None;
+                self.insert_on_path = false;
+                self.extend_on_path = false;
+                self.commit_gesture |= path.id != 0;
+            }
+            Err(error) => self.notice = Some(error),
+        }
+    }
+
     pub(crate) fn point_tool_selected(&self, tool: PathTool) -> bool {
         if self.tube.is_some() && self.brush.is_some() {
             return match tool {
@@ -687,13 +709,54 @@ impl PathEditor {
 
     fn tube_insertion(&self, scene: &Scene, pos: Pos2) -> Option<(usize, PathPoint)> {
         let path = self.draft.as_ref()?;
-        let (index, t) = self.insertion_station(scene, pos)?;
-        // At an existing knot we would create a degenerate edge. Pick a point between knots.
-        if !(0.025..=0.975).contains(&t) {
+        let n = path.points.len();
+        let edge_count = if path.closed { n } else { n.checked_sub(1)? };
+        if edge_count == 0 {
             return None;
         }
-        let a = path.points[index - 1];
-        let b = path.points[index % path.points.len()];
+
+        // Plain splines emit the same number of samples per control edge.
+        // Use the visible bend, not its chord, to place the new point.
+        let station = if !path.has_attached_route() && path.corner_rounding.iter().all(|&v| v == 0.)
+        {
+            let curve = path.surface_curve();
+            let intervals = curve.len().saturating_sub(1);
+            let per_edge = intervals / edge_count;
+            if per_edge == 0 || !intervals.is_multiple_of(edge_count) {
+                return None;
+            }
+            let seam = if path.closed { path.seam.min(n - 1) } else { 0 };
+            curve
+                .windows(2)
+                .enumerate()
+                .map(|(i, pair)| {
+                    let a = scene.project(path.display_position(pair[0]));
+                    let b = scene.project(path.display_position(pair[1]));
+                    let edge = b - a;
+                    let t = ((pos - a).dot(edge) / edge.length_sq().max(1e-6)).clamp(0., 1.);
+                    let distance = (a + edge * t).distance(pos);
+                    let edge_fraction = ((i % per_edge) as f32 + t) / per_edge as f32;
+                    (
+                        (seam + i / per_edge) % n + 1,
+                        edge_fraction,
+                        distance,
+                        pair[0],
+                        pair[1],
+                        t,
+                    )
+                })
+                .filter(|(_, _, distance, ..)| *distance < 24.)
+                .min_by(|a, b| a.2.total_cmp(&b.2))
+                .map(|(index, fraction, _, a, b, t)| (index, fraction, a, b, t))
+        } else {
+            self.insertion_station(scene, pos)
+                .map(|(index, t)| (index, t, path.points[index - 1], path.points[index % n], t))
+        };
+        let (index, fraction, a, b, t) = station?;
+        // At an existing knot we would create a degenerate edge.
+        if !(0.025..=0.975).contains(&fraction) {
+            return None;
+        }
         let position = a.position * (1. - t) + b.position * t;
         let point = if path.mode == PathMode::Surface {
             self.point(scene, scene.project(position))?

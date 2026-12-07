@@ -157,7 +157,7 @@ impl TubeDraft {
             .push_id(id, |ui| {
                 ui.add(
                     egui::DragValue::new(&mut displayed)
-                        .prefix("Radius ")
+                        .prefix("Overall radius ")
                         .speed(0.002)
                         .range(tube::MIN_RADIUS..=tube::MAX_RADIUS),
                 )
