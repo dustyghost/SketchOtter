@@ -333,3 +333,215 @@ pub(super) fn remap_junction_points(
     }
     Ok(())
 }
+
+#[cfg(all(test, not(feature = "focused-retopology")))]
+mod tests {
+    use super::*;
+    use crate::sculpt::Vec3;
+
+    fn p(x: f32, y: f32) -> PathPoint {
+        PathPoint {
+            position: Vec3(x, y, 0.),
+            normal: Vec3(0., 0., 1.),
+        }
+    }
+
+    fn draft(points: Vec<PathPoint>, mode: PathMode) -> SurfacePath {
+        SurfacePath {
+            id: 0,
+            name: "Branch".into(),
+            target: 0,
+            mode,
+            points,
+            smoothing: 0.,
+            offset: 0.,
+            ring_orientation: None,
+            corner_rounding: Vec::new(),
+            closed: false,
+            seam: 0,
+            surface_signature: 0,
+            attached_route: None,
+        }
+    }
+
+    fn trunk(d: &mut Document, mode: PathMode) -> u64 {
+        d.create_path(
+            "Trunk".into(),
+            mode,
+            vec![p(-0.8, 0.), p(0., 0.), p(0.8, 0.)],
+            false,
+            0.,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn path_junction_existing_anchor_preserves_trunk_and_roundtrips_atomically() {
+        let mut d = Document::default();
+        let root = trunk(&mut d, PathMode::Free);
+        let before = d.project();
+        let original = d.path(root).unwrap().clone();
+        let (branch, id) = d
+            .create_path_branch(
+                root,
+                PathBranchAnchor::Point(1),
+                draft(vec![p(0., 0.1), p(0.2, 0.6)], PathMode::Free),
+            )
+            .unwrap();
+        assert_eq!(d.path(root), Some(&original));
+        assert_eq!(d.path(branch).unwrap().points[0], original.points[1]);
+        assert_eq!(d.junction_at(branch, 0).unwrap().id, id);
+        assert_eq!(d.history_counts(), (2, 0));
+        let saved = d.project();
+        let text = serde_json::to_string(&saved).unwrap();
+        assert!(text.contains("path_junctions"));
+        d.undo();
+        assert!(d.project() == before);
+        d.redo();
+        assert!(d.project() == saved);
+        let mut reopen = Document::default();
+        reopen
+            .replace_project(serde_json::from_str(&text).unwrap(), "branched.clay")
+            .unwrap();
+        assert!(reopen.project() == saved);
+
+        let legacy = serde_json::to_string(&before).unwrap();
+        assert!(!legacy.contains("path_junctions"));
+        reopen
+            .replace_project(serde_json::from_str(&legacy).unwrap(), "pre-branches.clay")
+            .unwrap();
+        assert!(reopen.path_junctions().is_empty());
+    }
+
+    #[test]
+    fn path_junction_survives_insert_and_reverse_and_drags_each_member() {
+        let mut d = Document::default();
+        let root = trunk(&mut d, PathMode::Free);
+        let (first, id) = d
+            .create_path_branch(
+                root,
+                PathBranchAnchor::Point(1),
+                draft(vec![p(0., 0.), p(0.2, 0.6)], PathMode::Free),
+            )
+            .unwrap();
+        let (second, same) = d
+            .create_path_branch(
+                root,
+                PathBranchAnchor::Point(1),
+                draft(vec![p(0., 0.), p(0.2, -0.6)], PathMode::Free),
+            )
+            .unwrap();
+        assert_eq!(id, same);
+        assert_eq!(d.junction_at(root, 1).unwrap().members.len(), 3);
+
+        let mut edited = d.path(root).unwrap().clone();
+        edited.insert_point(1, p(-0.4, 0.)).unwrap();
+        d.update_path(edited).unwrap();
+        assert_eq!(d.junction_at(root, 2).unwrap().id, id);
+        let mut edited = d.path(root).unwrap().clone();
+        edited.reverse();
+        d.update_path(edited).unwrap();
+        assert_eq!(d.junction_at(root, 1).unwrap().id, id);
+
+        let before_drag = d.project();
+        let count = d.history_counts();
+        let mut edited = d.path(first).unwrap().clone();
+        edited.points[0] = p(0.1, 0.1);
+        d.update_path(edited).unwrap();
+        assert_eq!(d.path(root).unwrap().points[1], p(0.1, 0.1));
+        assert_eq!(d.path(second).unwrap().points[0], p(0.1, 0.1));
+        assert_eq!(d.path(second).unwrap().points[1], p(0.2, -0.6));
+        assert_eq!(d.history_counts(), (count.0 + 1, 0));
+        d.undo();
+        assert!(d.project() == before_drag);
+    }
+
+    #[test]
+    fn path_junction_segment_attachment_and_removal_leave_no_orphans() {
+        let mut d = Document::default();
+        let root = trunk(&mut d, PathMode::Free);
+        let (first, first_id) = d
+            .create_path_branch(
+                root,
+                PathBranchAnchor::Point(1),
+                draft(vec![p(0., 0.), p(0.2, 0.6)], PathMode::Free),
+            )
+            .unwrap();
+        let other = d
+            .create_path(
+                "Other".into(),
+                PathMode::Free,
+                vec![p(-0.4, 0.3), p(-0.6, 0.6)],
+                false,
+                0.,
+            )
+            .unwrap();
+        let second_id = d
+            .connect_path_branch(
+                root,
+                PathBranchAnchor::Segment {
+                    insert_at: 1,
+                    point: p(-0.4, 0.),
+                },
+                other,
+                0,
+            )
+            .unwrap();
+        assert_ne!(first_id, second_id);
+        assert_eq!(d.junction_at(root, 2).unwrap().id, first_id);
+        assert_eq!(d.junction_at(root, 1).unwrap().id, second_id);
+        assert_eq!(d.path(other).unwrap().points[0], p(-0.4, 0.));
+
+        let before = d.project();
+        let mut candidate = d.path(root).unwrap().clone();
+        candidate.remove_point(2).unwrap();
+        assert!(d.update_path(candidate).unwrap_err().contains("Detach"));
+        assert!(d.project() == before);
+
+        d.detach_path_junction(other, 0).unwrap();
+        assert_eq!(d.path_junctions().len(), 1);
+        d.delete_path(first).unwrap();
+        assert!(d.path_junctions().is_empty());
+        assert!(d.path(root).is_some());
+        assert!(d.path(other).is_some());
+        d.undo();
+        assert_eq!(d.junction_at(first, 0).unwrap().id, first_id);
+    }
+
+    #[test]
+    fn path_junction_surface_stays_attached_and_detaches_cleanly() {
+        let mesh = Mesh {
+            vertices: vec![
+                Vec3(-1., -1., 0.),
+                Vec3(1., -1., 0.),
+                Vec3(1., 1., 0.),
+                Vec3(-1., 1., 0.),
+            ],
+            triangles: vec![[0, 1, 2], [0, 2, 3]],
+            mask: vec![0.; 4],
+            ..Default::default()
+        };
+        let mut d = Document::default();
+        d.replace_geometry(Geometry::new(mesh)).unwrap();
+        let root = trunk(&mut d, PathMode::Surface);
+        let (branch, junction) = d
+            .create_path_branch(
+                root,
+                PathBranchAnchor::Point(1),
+                draft(vec![p(0., 0.), p(0.2, 0.4)], PathMode::Surface),
+            )
+            .unwrap();
+        let mut changed = d.path(root).unwrap().clone();
+        changed.points[1] = p(0.1, 0.1);
+        d.update_path(changed).unwrap();
+        let a = d.path(root).unwrap();
+        let b = d.path(branch).unwrap();
+        assert!((a.points[1].position - b.points[0].position).len() < 1e-5);
+        assert!(a.attached_route.is_some() && b.attached_route.is_some());
+        assert_eq!(d.junction_at(branch, 0).unwrap().id, junction);
+        d.detach_path(branch).unwrap();
+        assert_eq!(d.path(branch).unwrap().mode, PathMode::Free);
+        assert!(d.path_junctions().is_empty());
+        d.project().validate().unwrap();
+    }
+}
