@@ -6,6 +6,45 @@ use crate::sculpt::{
 };
 
 impl Document {
+    fn tube_set_for_path(&self, id: u64) -> Option<(usize, &instances::PathAssembly)> {
+        let library = self.instances();
+        library.sets.iter().enumerate().find_map(|(index, set)| {
+            let Layout::Path(recipe) = &set.layout else {
+                return None;
+            };
+            let Source::Asset(asset) = recipe.middle.source else {
+                return None;
+            };
+            (recipe.path == id
+                && library
+                    .assets
+                    .iter()
+                    .any(|a| a.id == asset && a.name == tube::SOURCE_NAME))
+            .then_some((index, recipe))
+        })
+    }
+
+    pub(crate) fn tube_radius(&self, id: u64) -> Option<f32> {
+        self.tube_set_for_path(id).map(|(_, recipe)| recipe.scale)
+    }
+
+    pub(crate) fn resize_tube(&mut self, id: u64, radius: f32) -> Result<(), String> {
+        if !(tube::MIN_RADIUS..=tube::MAX_RADIUS).contains(&radius) {
+            return Err("Tube radius is out of range".into());
+        }
+        let (index, old) = self.tube_set_for_path(id).ok_or("Tube is no longer live")?;
+        if old.scale == radius {
+            return Ok(());
+        }
+        let path = self.path(id).ok_or("Tube path is missing")?;
+        let mut recipe = old.clone();
+        recipe.scale = radius;
+        tube::check_bends(path, &recipe)?;
+        let mut next = self.geometry_snapshot();
+        next.scene.instances.sets[index].layout = Layout::Path(recipe);
+        self.replace_geometry_named(next, "Resize tube")
+    }
+
     pub(crate) fn apply_tube(
         &mut self,
         mut path: SurfacePath,
@@ -197,6 +236,33 @@ mod tests {
             .unwrap();
         assert!(result.scene.instances.sets.is_empty());
         assert_eq!(d.mesh(), &before.mesh);
+    }
+
+    #[test]
+    fn tube_brush_resize_keeps_the_curve_and_undo_restores_radius() {
+        let mut d = Document::default();
+        let (id, set) = d
+            .apply_tube(
+                draft(&[(-1., 0.), (1., 0.)], false),
+                0.05,
+                Thickness::default(),
+            )
+            .unwrap();
+        let path = d.path(id).unwrap().clone();
+        let before_resize = d.instance_placements().unwrap();
+        assert_eq!(d.tube_radius(id), Some(0.05));
+        d.resize_tube(id, 0.10).unwrap();
+        assert_eq!(d.tube_radius(id), Some(0.10));
+        assert_eq!(d.path(id), Some(&path));
+        assert_ne!(
+            d.instance_placements().unwrap().meshes[&(set, 0)],
+            before_resize.meshes[&(set, 0)]
+        );
+        assert!(d.resize_tube(id, 0.).is_err());
+        assert_eq!(d.history_counts(), (2, 0));
+        d.undo();
+        assert_eq!(d.tube_radius(id), Some(0.05));
+        assert_eq!(d.instance_placements().unwrap(), before_resize);
     }
 
     #[test]

@@ -182,6 +182,20 @@ impl App {
             self.dispatch(Command::Path(PathCommand::ApplyTube), ctx);
             ctx.request_repaint();
         }
+        if let Some((id, radius)) = self
+            .viewport
+            .paths
+            .tube
+            .as_mut()
+            .and_then(|tube| tube.resize.take())
+        {
+            if let Err(error) = self.document.resize_tube(id, radius) {
+                self.ui.status = error;
+            } else {
+                self.ui.status = "Tube radius updated".into();
+            }
+            ctx.request_repaint();
+        }
         if std::mem::take(&mut self.viewport.paths.commit_gesture)
             && self.viewport.paths.dirty(&self.document)
         {
@@ -298,7 +312,7 @@ impl App {
                 self.viewport.paths.tool = PathTool::Add;
                 self.viewport.wait_for_release();
                 self.ui.status =
-                    "Draw a tube in free space, or pick Surface to draw on the model".into();
+                    "Draw a tube in one stroke. Lift to create it, then drag a point to reshape it.".into();
             }
             PathCommand::ApplyTube => {
                 let path = self
@@ -313,11 +327,17 @@ impl App {
                     .tube
                     .as_ref()
                     .ok_or("Choose Tube in the Brush Library")?;
-                self.document
-                    .apply_tube(path, tube.radius, tube.thickness.clone())?;
-                self.viewport.paths.clear_selection();
-                self.viewport.wait_for_release();
-                self.ui.status = "Tube created. Use Editable paths to reshape it or Instances to taper or bake it.".into();
+                let (id, _) =
+                    self.document
+                        .apply_tube(path, tube.radius, tube.thickness.clone())?;
+                self.viewport
+                    .paths
+                    .select(self.document.path(id).unwrap().clone());
+                self.viewport.paths.tool = crate::viewport::paths::PathTool::Move;
+                self.paths.selected_path = Some(id);
+                // Creation already consumed this stroke's release. Do not
+                // block the next pen contact when it starts on a curve point.
+                self.ui.status = "Tube created. Drag a point to reshape it, or draw another tube in a clear area.".into();
             }
             PathCommand::ActivateBrush => {
                 if self.viewport.paths.tube.is_some() {

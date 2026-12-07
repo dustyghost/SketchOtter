@@ -446,7 +446,10 @@ impl Viewport {
         }
         self.cage.sync(document, cage_mode);
         let tube_preview = self.paths.tube.as_mut().and_then(|tube| {
-            tube.refresh(self.paths.draft.as_ref());
+            tube.refresh(paths::TubeDraft::preview_path(
+                self.paths.draft.as_ref(),
+                document,
+            ));
             tube.display(document)
         });
         let scene = if let Some(display) = &self.cage.preview {
@@ -672,7 +675,7 @@ impl Viewport {
                 .paths
                 .tube
                 .as_ref()
-                .is_some_and(|tube| tube.preview_changed(self.paths.draft.as_ref()))
+                .is_some_and(|tube| tube.preview_changed(self.paths.draft.as_ref(), document))
             {
                 ui.ctx().request_repaint();
             }

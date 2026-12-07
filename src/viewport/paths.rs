@@ -1164,6 +1164,20 @@ impl PathEditor {
             }
         }
         if !primary {
+            // A freehand Tube stroke creates a live object on lift. Point
+            // placement remains available when an artist wants to lay out the
+            // curve a point at a time before creating the object.
+            if self.drawing
+                && self.editable_draft()
+                && self
+                    .draft
+                    .as_ref()
+                    .is_some_and(|p| p.points.len() >= 2 && !p.closed)
+                && let Some(tube) = &mut self.tube
+                && !tube.place_points
+            {
+                tube.apply = true;
+            }
             self.commit_gesture |= self.brush.is_some()
                 && !self.editable_draft()
                 && self.gesture_active()

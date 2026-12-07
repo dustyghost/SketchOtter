@@ -173,9 +173,9 @@ Choose **Capture model icon** under **Brush settings → Brush preset settings**
 
 ## Draw a tube
 
-Choose **Tube** in the **Brush Library**, then tap points or drag to draw a cable or hose. **Free** draws in a view plane; orbit as you work to place points in depth. Choose **Surface** before drawing to follow the active model, and use **Offset** to lift the centre of the tube off that surface. Select **Move points** to adjust the curve. Change **Radius** or turn on **Taper** to change the end sizes without moving the curve.
+Choose **Tube** in the **Brush Library** and draw a continuous stroke. Lifting the pen creates a live tube and leaves its control points visible. Drag a point to reshape the tube or draw in a clear area to create another. **Free** draws in a view plane; choose **Surface** to follow the active model. Set **Radius** or **Taper** before drawing. **Radius** also resizes the selected live tube without moving its curve.
 
-**Apply tube** or **Enter** adds one live path object as a single Undo step. **Cancel** leaves the scene untouched. You can also select an existing saved guide and choose **Tube from this path**. Open **Editable paths** to reshape the saved curve, or **Instances → Edit path assembly** to refine thickness. Use **Bake set…** to turn it into a separately sculptable mesh. Open paths have solid caps; a closed loop has a welded seam. Tight bends may need a smaller radius or smoother path.
+Turn on **Place points** if you want to lay out a curve one point at a time instead. Then use **Apply tube** or **Enter** to create it. **Cancel** leaves the scene untouched. You can also select an existing saved guide and choose **Tube from this path**. Use **Editable paths** to return to the curve later, or **Instances → Edit path assembly** to refine thickness. **Bake set…** converts the live tube to sculptable geometry. Open paths have solid caps; a closed loop has a welded seam. Tight bends may need a smaller radius or smoother path.
 
 ## Detail brush
 

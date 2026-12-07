@@ -12,6 +12,9 @@ pub(crate) struct TubeDraft {
     pub radius: f32,
     pub thickness: Thickness,
     pub apply: bool,
+    pub place_points: bool,
+    pub resize: Option<(u64, f32)>,
+    edit_radius: Option<(u64, f32)>,
     preview: Option<Mesh>,
     display: Option<(u64, Arc<DisplayMesh>)>,
     pub error: Option<String>,
@@ -24,6 +27,9 @@ impl Default for TubeDraft {
             radius: tube::DEFAULT_RADIUS,
             thickness: Thickness::default(),
             apply: false,
+            place_points: false,
+            resize: None,
+            edit_radius: None,
             preview: None,
             display: None,
             error: None,
@@ -38,8 +44,20 @@ impl TubeDraft {
         self.preview.is_some()
     }
 
-    pub(in crate::viewport) fn preview_changed(&self, path: Option<&SurfacePath>) -> bool {
-        let shape = path.filter(|p| p.points.len() >= if p.closed { 3 } else { 2 });
+    pub(in crate::viewport) fn preview_path<'a>(
+        path: Option<&'a SurfacePath>,
+        document: &Document,
+    ) -> Option<&'a SurfacePath> {
+        path.filter(|path| document.tube_radius(path.id).is_none())
+    }
+
+    pub(in crate::viewport) fn preview_changed(
+        &self,
+        path: Option<&SurfacePath>,
+        document: &Document,
+    ) -> bool {
+        let shape = Self::preview_path(path, document)
+            .filter(|p| p.points.len() >= if p.closed { 3 } else { 2 });
         match (&self.key, shape) {
             (None, None) => false,
             (Some((previous, radius, thickness)), Some(path)) => {
@@ -114,6 +132,32 @@ impl TubeDraft {
         .and_then(|mut copies| copies.pop())
         .map(|copy| copy.mesh)
         .ok_or("Tube produced no preview".into())
+    }
+
+    pub(super) fn saved_controls(&mut self, ui: &mut egui::Ui, id: u64, radius: f32) {
+        let value = self.edit_radius.filter(|(path, _)| *path == id);
+        let mut displayed = value.map_or(radius, |(_, value)| value);
+        let response = ui
+            .push_id(id, |ui| {
+                ui.add(
+                    egui::DragValue::new(&mut displayed)
+                        .prefix("Radius ")
+                        .speed(0.002)
+                        .range(tube::MIN_RADIUS..=tube::MAX_RADIUS),
+                )
+            })
+            .inner;
+        if super::hud::edit_finished(&response) {
+            self.edit_radius = None;
+            if displayed != radius {
+                self.resize = Some((id, displayed));
+            }
+        } else if response.changed() {
+            self.edit_radius = Some((id, displayed));
+        }
+        if let Some(error) = &self.error {
+            ui.colored_label(ui.visuals().warn_fg_color, error);
+        }
     }
 
     pub fn controls(&mut self, ui: &mut egui::Ui, saved_path: bool) {

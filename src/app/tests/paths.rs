@@ -1476,6 +1476,9 @@ fn tube_brush_viewport_draw_cancel_and_apply() {
     app.dispatch(Command::Path(PathCommand::Close), &ctx);
     app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
     assert!(app.ui.tube_brush_active);
+    let place_points = path_hud_button(&mut app, &ctx, "Place points");
+    click(&mut app, &ctx, place_points);
+    assert!(app.viewport.paths.tube.as_ref().unwrap().place_points);
     let rect = navigation_frame(&mut app, &ctx, vec![]);
     let before = app.document.project();
     let history = app.document.history_counts();
@@ -1507,4 +1510,41 @@ fn tube_brush_viewport_draw_cancel_and_apply() {
     assert_eq!(app.document.instances().sets.len(), 1);
     assert_eq!(app.document.mesh(), &before.mesh);
     assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+}
+
+#[test]
+fn tube_brush_stroke_lift_creates_a_live_editable_tube() {
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let history = app.document.history_counts();
+    let end = live_drag(&mut app, &ctx, rect, -0.5, -0.15);
+    assert!(app.document.paths().is_empty());
+    assert!(app.viewport.paths.tube.as_ref().unwrap().has_preview());
+    navigation_frame(&mut app, &ctx, vec![primary_event(end, false)]);
+    assert_eq!(app.document.paths().len(), 1, "{}", app.ui.status);
+    let path = app.document.paths()[0].clone();
+    assert_eq!(app.document.instances().sets.len(), 1);
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&path));
+    assert!(app.viewport.paths.tool == crate::viewport::paths::PathTool::Move);
+
+    let start = guide_screen(rect, -0.3, -0.5);
+    let moved = start + Vec2::new(-24., 18.);
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(start), primary_event(start, true)],
+    );
+    navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(moved)]);
+    navigation_frame(&mut app, &ctx, vec![primary_event(moved, false)]);
+    assert_ne!(app.document.path(path.id).unwrap().points, path.points);
+    assert_eq!(app.document.instances().sets.len(), 1);
+    assert_eq!(app.document.history_counts(), (history.0 + 2, 0));
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.path(path.id), Some(&path));
+    app.dispatch(Command::Undo, &ctx);
+    assert!(app.document.paths().is_empty());
+    assert!(app.document.instances().sets.is_empty());
 }

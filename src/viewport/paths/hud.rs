@@ -127,6 +127,10 @@ impl PathEditor {
                                         }
                                     });
                                 });
+                            if let Some(tube) = &mut self.tube {
+                                ui.add_enabled(!editing, egui::Checkbox::new(&mut tube.place_points, "Place points"))
+                                    .on_hover_text("Place a tube point by point instead of creating it when you lift the pen");
+                            }
                             if drawing
                                 && ui
                                     .add_enabled(can_complete, egui::Button::new(if tube_active { "Apply tube" } else { "Complete path" }))
@@ -151,7 +155,12 @@ impl PathEditor {
                             }
                         });
                         if let Some(tube) = &mut self.tube {
-                            tube.controls(ui, saved && !editing);
+                            if let Some((id, radius)) = self.draft.as_ref().and_then(|path| document.tube_radius(path.id).map(|radius| (path.id, radius))) {
+                                tube.saved_controls(ui, id, radius);
+                                ui.label("Drag points to reshape · draw in a clear area for another tube");
+                            } else {
+                                tube.controls(ui, saved && !editing);
+                            }
                         }
                         if brush == PathBrush::Ring {
                             egui::ComboBox::from_id_salt("new_ring_axis")
@@ -325,7 +334,7 @@ impl PathEditor {
     }
 }
 
-fn edit_finished(response: &egui::Response) -> bool {
+pub(super) fn edit_finished(response: &egui::Response) -> bool {
     response.drag_stopped()
         || response.lost_focus()
         || (response.changed() && !response.dragged() && !response.has_focus())
