@@ -1469,3 +1469,209 @@ fn path_brush_closes_drafts_and_smooths_every_corner_from_the_tool_strip() {
     click(&mut app, &ctx, open);
     assert!(!app.document.paths()[0].closed);
 }
+
+#[test]
+fn tube_brush_viewport_draw_cancel_and_apply() {
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    assert!(app.ui.tube_brush_active);
+    let place_points = path_hud_button(&mut app, &ctx, "Place points");
+    click(&mut app, &ctx, place_points);
+    assert!(app.viewport.paths.tube.as_ref().unwrap().place_points);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let before = app.document.project();
+    let history = app.document.history_counts();
+    let a = guide_screen(rect, -0.5, 0.05);
+    let b = guide_screen(rect, -0.1, 0.05);
+    let draw = |app: &mut App| {
+        click(app, &ctx, a);
+        click(app, &ctx, b);
+        navigation_frame(app, &ctx, vec![]);
+    };
+    draw(&mut app);
+    assert!(app.document.project() == before);
+    let tool = &app.viewport.paths;
+    assert!(
+        tool.tube.as_ref().unwrap().has_preview(),
+        "points={:?}, preview error={:?}, status={}",
+        tool.draft.as_ref().map(|p| p.points.len()),
+        tool.tube.as_ref().unwrap().error,
+        app.ui.status
+    );
+    navigation_frame(&mut app, &ctx, vec![slice_key(egui::Key::Escape, true)]);
+    navigation_frame(&mut app, &ctx, vec![slice_key(egui::Key::Escape, false)]);
+    assert!(app.document.project() == before);
+    assert!(!app.viewport.paths.tube.as_ref().unwrap().has_preview());
+
+    draw(&mut app);
+    navigation_frame(&mut app, &ctx, vec![slice_key(egui::Key::Enter, true)]);
+    assert_eq!(app.document.paths().len(), 1, "{}", app.ui.status);
+    assert_eq!(app.document.instances().sets.len(), 1);
+    assert_eq!(app.document.mesh(), &before.mesh);
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+}
+
+#[test]
+fn tube_brush_stroke_lift_creates_a_live_editable_tube() {
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let history = app.document.history_counts();
+    let end = live_drag(&mut app, &ctx, rect, -0.5, -0.15);
+    assert!(app.document.paths().is_empty());
+    assert!(app.viewport.paths.tube.as_ref().unwrap().has_preview());
+    navigation_frame(&mut app, &ctx, vec![primary_event(end, false)]);
+    assert_eq!(app.document.paths().len(), 1, "{}", app.ui.status);
+    let path = app.document.paths()[0].clone();
+    assert_eq!(app.document.instances().sets.len(), 1);
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&path));
+    assert!(app.viewport.paths.tool == crate::viewport::paths::PathTool::Move);
+
+    let start = guide_screen(rect, -0.3, -0.5);
+    let moved = start + Vec2::new(-24., 18.);
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(start), primary_event(start, true)],
+    );
+    navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(moved)]);
+    navigation_frame(&mut app, &ctx, vec![primary_event(moved, false)]);
+    assert_ne!(app.document.path(path.id).unwrap().points, path.points);
+    assert_eq!(app.document.instances().sets.len(), 1);
+    assert_eq!(app.document.history_counts(), (history.0 + 2, 0));
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.path(path.id), Some(&path));
+    app.dispatch(Command::Undo, &ctx);
+    assert!(app.document.paths().is_empty());
+    assert!(app.document.instances().sets.is_empty());
+}
+
+#[test]
+fn tube_brush_curve_tools_insert_extend_and_remove_saved_points() {
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let start = guide_screen(rect, -0.55, -0.45);
+    let end = guide_screen(rect, 0.35, -0.45);
+    click(&mut app, &ctx, start);
+    click(&mut app, &ctx, end);
+    let original = app.document.paths()[0].clone();
+    assert_eq!(original.points.len(), 2);
+
+    let insert = path_hud_button(&mut app, &ctx, "Insert point");
+    click(&mut app, &ctx, insert);
+    let middle = start + (end - start) * 0.5;
+    click(&mut app, &ctx, middle);
+    let inserted = app.document.path(original.id).unwrap().clone();
+    assert_eq!(inserted.points.len(), 3, "{}", app.ui.status);
+    assert_eq!(inserted.points[0], original.points[0]);
+    assert_eq!(inserted.points[2], original.points[1]);
+    assert_eq!(app.viewport.paths.selected, Some(1));
+
+    let remove = path_hud_button(&mut app, &ctx, "Remove point");
+    click(&mut app, &ctx, remove);
+    assert_eq!(app.document.path(original.id), Some(&original));
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.path(original.id), Some(&inserted));
+
+    let extend = path_hud_button(&mut app, &ctx, "Extend end");
+    click(&mut app, &ctx, extend);
+    click(&mut app, &ctx, guide_screen(rect, 0.65, -0.45));
+    let extended = app.document.path(original.id).unwrap();
+    assert_eq!(extended.points.len(), 4, "{}", app.ui.status);
+    assert_eq!(&extended.points[..3], &inserted.points);
+    assert_eq!(app.document.instances().sets.len(), 1);
+}
+
+#[test]
+fn tube_brush_insert_follows_visible_smoothed_curve() {
+    use crate::sculpt::paths::{PathMode, PathPoint};
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let mut path = crate::viewport::paths::PathEditor::new_draft(&app.document, PathMode::Free);
+    path.smoothing = 1.;
+    path.points = [(-0.72, -0.55), (-0.20, -0.25), (0.32, -0.25), (0.72, -0.58)]
+        .map(|(x, y)| PathPoint {
+            position: crate::sculpt::Vec3(x, y, 0.),
+            normal: crate::sculpt::Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    let visible = path.dense_curve()[24].position;
+    assert!((visible.1 - path.points[1].position.1).abs() > 0.02);
+    let (id, _) = app
+        .document
+        .apply_tube(path, 0.015, Default::default())
+        .unwrap();
+    app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let insert = path_hud_button(&mut app, &ctx, "Insert point");
+    click(&mut app, &ctx, insert);
+    click(&mut app, &ctx, guide_screen(rect, visible.0, visible.1));
+    let points = &app.document.path(id).unwrap().points;
+    assert_eq!(points.len(), 5, "{}", app.ui.status);
+    assert!((points[2].position - visible).len() < 0.008);
+}
+
+#[test]
+fn tube_corner_handle_snaps_to_a_real_sharp_bend_and_undo_restores_the_fillet() {
+    use crate::sculpt::{
+        Vec3,
+        paths::{PathMode, PathPoint},
+    };
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let mut path = crate::viewport::paths::PathEditor::new_draft(&app.document, PathMode::Free);
+    path.points = [(-0.65, -0.68), (0., -0.20), (0.65, -0.68)]
+        .map(|(x, y)| PathPoint {
+            position: Vec3(x, y, 0.),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    path.smoothing = 1.;
+    path.set_corner_rounding(1, 0.22).unwrap();
+    let (id, _) = app
+        .document
+        .apply_tube(path, 0.018, Default::default())
+        .unwrap();
+    app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
+    app.viewport.paths.tool = PathTool::Move;
+    app.viewport.paths.selected = Some(1);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let original = app.document.path(id).unwrap().clone();
+    let knot = original.points[1];
+    let tip = project_guide_world(&app, rect, knot.position);
+    let scale = tip.distance(project_guide_world(
+        &app,
+        rect,
+        knot.position + Vec3(0., -1., 0.),
+    ));
+    let diamond = tip + Vec2::new(0., 22. + original.corner_rounding(1) * scale * 0.5);
+    let near_zero = tip + Vec2::new(0., 25.);
+    let history = app.document.history_counts();
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::PointerMoved(diamond),
+            primary_event(diamond, true),
+        ],
+    );
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&original));
+    navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(near_zero)]);
+    let draft = app.viewport.paths.draft.as_ref().unwrap();
+    assert_eq!(draft.corner_rounding(1), 0.);
+    assert_eq!(draft.smoothing, 0.);
+    assert!(draft.dense_curve().contains(&knot));
+    navigation_frame(&mut app, &ctx, vec![primary_event(near_zero, false)]);
+    assert_eq!(app.document.path(id).unwrap().smoothing, 0.);
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    assert_eq!(app.document.instances().sets.len(), 1);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.path(id), Some(&original));
+}

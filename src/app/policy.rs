@@ -118,11 +118,6 @@ impl<'a> EditorPolicy<'a> {
             ) {
                 return Err("Finish editing paths before using another tool");
             }
-            if intent == Intent::History && !ui.paths_history_ready {
-                return Err(ui
-                    .paths_history_reason
-                    .unwrap_or("Finish editing paths before Undo or Redo"));
-            }
             if intent == Intent::Brush && ui.paths_preview_active {
                 return Err("Apply or cancel the path preview before changing the brush");
             }
@@ -144,8 +139,17 @@ impl<'a> EditorPolicy<'a> {
     pub fn path(&self) -> Result<(), &'static str> {
         self.available(Intent::Path)
     }
-    pub fn history(&self) -> Result<(), &'static str> {
-        self.available(Intent::History)
+    pub fn history(&self, undo: bool) -> Result<(), &'static str> {
+        self.available(Intent::History)?;
+        if self.ui.paths_active
+            && !(self.ui.paths_history_ready || undo && self.ui.paths_undo_draft)
+        {
+            return Err(self
+                .ui
+                .paths_history_reason
+                .unwrap_or("Finish editing paths before Undo or Redo"));
+        }
+        Ok(())
     }
     pub fn action(&self, action: &Action) -> Result<(), &'static str> {
         let intent = match action {
@@ -171,7 +175,11 @@ impl<'a> EditorPolicy<'a> {
             Action::TogglePathGuides | Action::TogglePathOnlyStrokes => Intent::PathGuides,
             _ => Intent::Edit,
         };
-        self.available(intent)?;
+        if intent == Intent::History {
+            self.history(*action == Action::Undo)?;
+        } else {
+            self.available(intent)?;
+        }
         if self.ui.projection.open && intent == Intent::History {
             let label = if *action == Action::Undo {
                 self.document.undo_label()
@@ -532,7 +540,7 @@ impl<'a> EditorPolicy<'a> {
             Action::ImportObj => document.model_count() < 64,
             Action::AddReference => document.references().len() < crate::reference::MAX_REFERENCES,
             Action::ArrangeReferences => !document.references().is_empty(),
-            Action::Undo => document.can_undo(),
+            Action::Undo => self.ui.paths_undo_draft || document.can_undo(),
             Action::Redo => document.can_redo(),
             Action::SelectBrush(id) => document.brushes().iter().any(|b| b.identity() == *id),
             Action::SelectObjectBrush(id) => {
@@ -899,7 +907,9 @@ impl<'a> EditorPolicy<'a> {
             Command::Request(_) => Intent::Request,
             _ => Intent::Edit,
         };
-        self.available(intent)?;
+        if intent != Intent::History {
+            self.available(intent)?;
+        }
         let action = match command {
             Command::Undo => Some(Action::Undo),
             Command::Redo => Some(Action::Redo),

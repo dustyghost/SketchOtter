@@ -5846,3 +5846,43 @@ fn surface_adjustments_offscreen_review() {
         assert_eq!(g.app.document.geometry_snapshot(), before);
     }
 }
+
+#[test]
+#[ignore = "visual Tube brush review; requires Vulkan"]
+fn tube_brush_offscreen_review() {
+    let directory = std::path::PathBuf::from(
+        std::env::var("CLAY_GUIDE_PREVIEW").unwrap_or_else(|_| "/tmp/clay-tube-review".into()),
+    );
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut g = Guide::new(&directory, [1440, 1000]);
+    g.interactive = true;
+    g.panel(Tool::Library, Dock::Left);
+    g.app.ui.preferences.left_width = 345.;
+    click_guide_label(&mut g, "Tube");
+    assert!(g.app.ui.tube_brush_active, "{}", g.app.ui.status);
+    click_guide_label(&mut g, "Place points");
+    let (rect, _) = g.frame(vec![]);
+    for (x, y) in [(0.24, 0.92), (0.43, 0.83), (0.62, 0.91), (0.81, 0.82)] {
+        let point = Pos2::new(
+            rect.left() + rect.width() * x,
+            rect.top() + rect.height() * y,
+        );
+        g.frame(vec![
+            egui::Event::PointerMoved(point),
+            primary_event(point, true),
+        ]);
+        g.frame(vec![primary_event(point, false)]);
+    }
+    assert_eq!(g.app.document.paths().len(), 0);
+    assert!(
+        g.app.viewport.paths.tube.as_ref().unwrap().has_preview(),
+        "{}",
+        g.app.ui.status
+    );
+    assert!(g.app.viewport.paths.tube.as_ref().unwrap().error.is_none());
+    g.save("01-tube-live-preview");
+    click_guide_label(&mut g, "Apply tube");
+    assert_eq!(g.app.document.paths().len(), 1, "{}", g.app.ui.status);
+    assert_eq!(g.app.document.instance_placements().unwrap().len(), 1);
+    g.save("02-tube-applied");
+}

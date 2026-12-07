@@ -32,7 +32,15 @@ pub(crate) fn show(
             })
         })
     {
-        editor.confirm_delete = editor.draft.as_ref().map(|p| p.id).filter(|&id| id != 0);
+        let live_tube = editor
+            .draft
+            .as_ref()
+            .is_some_and(|path| document.tube_radius(path.id).is_some());
+        if live_tube {
+            editor.remove_selected_curve_point();
+        } else {
+            editor.confirm_delete = editor.draft.as_ref().map(|p| p.id).filter(|&id| id != 0);
+        }
     }
     let mut open = true;
     let mut open_panel = true;
@@ -48,10 +56,15 @@ pub(crate) fn show(
         ui.spacing_mut().item_spacing = egui::vec2(6.,6.);
         let name=document.model(document.active_model_index()).map_or("Active submodel",|model|model.name);
         ui.label(format!("Target: {name}"));
-        let history_ready=!busy && !editor.dirty(document);
+        let tube_draft_undo = !busy && editor.tube_draft_undo_ready(document);
+        let history_ready = !busy && if editor.tube.is_some() {
+            !editor.has_unfinished(document) && !editor.tube_history_busy()
+        } else {
+            !editor.dirty(document)
+        };
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(history_ready && document.can_undo(),egui::Button::new("Undo"))
-                .on_hover_text(document.undo_label().map_or("Nothing to undo".into(),|label|format!("Undo {label}; keep Editable paths open"))).clicked() {
+            if ui.add_enabled(tube_draft_undo || (history_ready && document.can_undo()),egui::Button::new("Undo"))
+                .on_hover_text(if tube_draft_undo { "Undo the unsaved tube draft edits first".into() } else { document.undo_label().map_or("Nothing to undo".into(),|label|format!("Undo {label}; keep Editable paths open")) }).clicked() {
                 commands.push(Command::Undo);
             }
             if ui.add_enabled(history_ready && document.can_redo(),egui::Button::new("Redo"))
@@ -59,7 +72,7 @@ pub(crate) fn show(
                 commands.push(Command::Redo);
             }
         });
-        if !history_ready { ui.weak(if busy {"Wait or cancel the running stroke before Undo / Redo."} else {"Save or discard path edits before Undo / Redo."}); }
+        if !history_ready { ui.weak(if busy {"Wait or cancel the running stroke before Undo / Redo."} else if tube_draft_undo {"Undo clears unsaved curve edits before undoing earlier changes."} else if editor.tube_history_busy() {"Finish the current tube gesture before Undo / Redo."} else {"Save or discard path edits before Undo / Redo."}); }
         if busy {
             ui.spinner(); ui.label(if state.applying_entire_path() { "Stroking the entire path…" } else { "Computing brush preview…" });
             if ui.button(if state.applying_entire_path() { "Cancel stroke" } else { "Cancel preview" }).clicked() { commands.push(Command::Path(PathCommand::CancelPreview)); }
@@ -97,9 +110,12 @@ pub(crate) fn show(
             if editor.draft.is_some() {
                 ui.horizontal_wrapped(|ui| {
                     for (tool, label) in [(PathTool::Add, "Add points"), (PathTool::Move, "Move points"), (PathTool::Insert, "Insert point")] {
-                        if ui.selectable_label(editor.brush.is_none() && editor.tool == tool, label).clicked() {
-                            editor.brush = None;
-                            editor.tool = tool;
+                        let closed_tube = tool == PathTool::Add && editor.tube.is_some()
+                            && editor.brush.is_some() && editor.draft.as_ref().is_some_and(|path| path.closed);
+                        if ui.add_enabled(!closed_tube, egui::Button::new(label).selected(editor.point_tool_selected(tool)))
+                            .on_disabled_hover_text("Insert a point between existing points on a closed loop")
+                            .clicked() {
+                            editor.choose_point_tool(tool);
                         }
                     }
                 });
@@ -199,22 +215,32 @@ pub(crate) fn show(
                     });
                     let limit=path.corner_limit(index);
                     let mut rounding=path.corner_rounding(index);
+                    let mut make_sharp=false;
                     ui.add_enabled_ui(limit>0.,|ui| {
                         ui.horizontal(|ui| {
                             ui.label("Corner");
-                            if ui.selectable_label(rounding==0.,"Sharp").clicked() { rounding=0.; }
+                            if ui.selectable_label(rounding==0. && (editor.tube.is_none() || path.smoothing == 0. || explicit_rounding),"Sharp").clicked() { rounding=0.; make_sharp=true; }
                             if ui.selectable_label(rounding>0.,"Round").clicked() && rounding==0. { rounding=limit*0.5; }
                         });
                         ui.add(egui::Slider::new(&mut rounding,0. ..=limit.max(1e-6)).text("Rounding (model units)"))
                             .on_hover_text("Distance trimmed along each adjacent edge, using the same rounding as Slice.");
                     });
-                    if rounding!=path.corner_rounding(index)
-                        && let Err(error)=path.set_corner_rounding(index,rounding) { editor.notice=Some(error); }
+                    let changed = if make_sharp && editor.tube.is_some() {
+                        path.set_sharp_corner(index)
+                    } else if rounding != path.corner_rounding(index) {
+                        path.set_corner_rounding(index,rounding)
+                    } else { Ok(()) };
+                    if let Err(error)=changed { editor.notice=Some(error); }
                     ui.weak(if limit>0. { "Move points: drag the diamond or either round handle to adjust this corner." } else { "Open endpoints and straight segments stay sharp." });
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button("Delete point").clicked() {
+                        let live_tube = editor.tube.is_some() && editor.brush.is_some() && path.id != 0;
+                        let minimum = if path.closed { 3 } else { 2 };
+                        if ui.add_enabled(!live_tube || path.points.len() > minimum, egui::Button::new("Delete point")).clicked() {
                             match path.remove_point(index) {
-                                Ok(())=>editor.selected=None,
+                                Ok(())=> {
+                                    editor.selected=None;
+                                    editor.commit_gesture |= live_tube;
+                                }
                                 Err(error)=>editor.notice=Some(error),
                             }
                         }
@@ -242,7 +268,11 @@ pub(crate) fn show(
     });
     }
     if !open || !open_panel {
-        commands.push(Command::Action(Action::Sculpt));
+        if editor.tube.is_some() && editor.brush.is_some() {
+            editor.panel = false;
+        } else {
+            commands.push(Command::Action(Action::Sculpt));
+        }
     }
     if let Some(id) = editor.confirm_delete
         && let Some(path) = document.path(id)
@@ -385,7 +415,13 @@ fn path_explorer(
                 commands.push(Command::Path(PathCommand::Discard));
             }
             if ui
-                .add_enabled(path.id != 0, egui::Button::new("Delete path"))
+                .add_enabled(
+                    path.id != 0 && document.tube_radius(path.id).is_none(),
+                    egui::Button::new("Delete path"),
+                )
+                .on_disabled_hover_text(
+                    "Remove the live Tube in Instances before deleting its guide",
+                )
                 .clicked()
             {
                 editor.confirm_delete = Some(path.id);

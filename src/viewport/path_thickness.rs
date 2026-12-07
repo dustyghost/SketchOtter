@@ -63,20 +63,7 @@ impl Cache {
     }
     fn new(path: &SurfacePath, recipe: &PathAssembly, document: &Document) -> Result<Self, String> {
         let placements = recipe.placements(path)?;
-        let length: f32 = path
-            .dense_curve()
-            .windows(2)
-            .map(|p| (p[1].position - p[0].position).len())
-            .sum();
-        let mut samples = path.sample((length / 1024.).max(1e-5))?;
-        if path.closed {
-            let mut seam = *samples.first().ok_or("Path has no samples")?;
-            seam.distance = length;
-            samples.push(seam);
-        }
-        if samples.len() < 2 {
-            return Err("Path needs at least two samples".into());
-        }
+        let samples = thickness_samples(path)?;
         let length = samples.last().unwrap().distance;
         let at = |kind, distance: f32| {
             let i = samples
@@ -89,23 +76,10 @@ impl Cache {
             stations.push(at(Kind::End, length));
         }
         // Search only the bounded display samples, once per path/layout change.
-        for (index, point) in path.points.iter().enumerate() {
-            let mut best = (f32::INFINITY, 0.);
-            for pair in samples.windows(2) {
-                let delta = pair[1].position - pair[0].position;
-                let t = ((point.position - pair[0].position).dot(delta)
-                    / delta.dot(delta).max(1e-12))
-                .clamp(0., 1.);
-                let error = point.position - (pair[0].position + delta * t);
-                let error = error.dot(error);
-                if error < best.0 {
-                    best = (
-                        error,
-                        pair[0].distance + (pair[1].distance - pair[0].distance) * t,
-                    );
-                }
+        for index in 0..path.points.len() {
+            if let Some(distance) = point_distance(path, &samples, index) {
+                stations.push(at(Kind::Path(index), distance));
             }
-            stations.push(at(Kind::Path(index), best.1));
         }
         let centres = if recipe.regions.is_some() {
             recipe.region_section_centres(
@@ -136,6 +110,55 @@ impl Cache {
         })
     }
 }
+fn thickness_samples(path: &SurfacePath) -> Result<Vec<PathSample>, String> {
+    let length: f32 = path
+        .dense_curve()
+        .windows(2)
+        .map(|p| (p[1].position - p[0].position).len())
+        .sum();
+    let mut samples = path.sample((length / 1024.).max(1e-5))?;
+    if path.closed {
+        let mut seam = *samples.first().ok_or("Path has no samples")?;
+        seam.distance = length;
+        samples.push(seam);
+    }
+    if samples.len() < 2 || samples.last().unwrap().distance <= 1e-8 {
+        return Err("Path needs at least two distinct samples".into());
+    }
+    Ok(samples)
+}
+
+fn point_distance(path: &SurfacePath, samples: &[PathSample], index: usize) -> Option<f32> {
+    let point = path.display_position(*path.points.get(index)?);
+    if index == if path.closed { path.seam } else { 0 } {
+        return Some(0.);
+    }
+    if !path.closed && index + 1 == path.points.len() {
+        return samples.last().map(|sample| sample.distance);
+    }
+    samples
+        .windows(2)
+        .map(|pair| {
+            let delta = pair[1].position - pair[0].position;
+            let t =
+                ((point - pair[0].position).dot(delta) / delta.dot(delta).max(1e-12)).clamp(0., 1.);
+            let error = point - (pair[0].position + delta * t);
+            (
+                error.dot(error),
+                pair[0].distance + (pair[1].distance - pair[0].distance) * t,
+            )
+        })
+        .min_by(|a, b| a.0.total_cmp(&b.0))
+        .map(|(_, distance)| distance)
+}
+
+/// Match the displayed knot to the same arc-length station used by the inline handles.
+pub(super) fn point_fraction(path: &SurfacePath, index: usize) -> Option<f32> {
+    let samples = thickness_samples(path).ok()?;
+    let distance = point_distance(path, &samples, index)?;
+    Some((distance / samples.last()?.distance).clamp(0., 1.))
+}
+
 fn station(kind: Kind, a: &PathSample, b: &PathSample, distance: f32, length: f32) -> Station {
     let t = (distance - a.distance) / (b.distance - a.distance).max(1e-8);
     Station {
@@ -432,5 +455,62 @@ impl Editor {
             self.drag = None;
         }
         capturing
+    }
+}
+
+#[cfg(all(test, not(feature = "focused-retopology")))]
+mod tests {
+    use super::*;
+    use crate::sculpt::paths::{PathMode, PathPoint};
+
+    fn path(points: &[(f32, f32)], closed: bool, seam: usize) -> SurfacePath {
+        SurfacePath {
+            id: 1,
+            target: 1,
+            name: "Thickness stations".into(),
+            mode: PathMode::Free,
+            points: points
+                .iter()
+                .map(|&(x, y)| PathPoint {
+                    position: Vec3(x, y, 0.),
+                    normal: Vec3(0., 0., 1.),
+                })
+                .collect(),
+            smoothing: 0.,
+            closed,
+            seam,
+            surface_signature: 0,
+            offset: 0.,
+            ring_orientation: None,
+            attached_route: None,
+            corner_rounding: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn tube_point_profile_uses_arc_length_and_closed_seam() {
+        let mut open = path(&[(0., 0.), (1., 0.), (4., 0.)], false, 0);
+        open.mode = PathMode::Surface;
+        open.offset = 0.25;
+        open.points[1].normal = Vec3(1., 0., 0.);
+        let dense = open.dense_curve();
+        let prefix: f32 = dense[..17]
+            .windows(2)
+            .map(|p| (p[1].position - p[0].position).len())
+            .sum();
+        let full: f32 = dense
+            .windows(2)
+            .map(|p| (p[1].position - p[0].position).len())
+            .sum();
+        assert!((point_fraction(&open, 1).unwrap() - prefix / full).abs() < 0.01);
+        assert_eq!(point_fraction(&open, 0), Some(0.));
+        assert_eq!(point_fraction(&open, 2), Some(1.));
+
+        let closed = path(&[(0., 0.), (1., 0.), (1., 1.), (0., 1.)], true, 2);
+        assert_eq!(point_fraction(&closed, 2), Some(0.));
+        assert!((point_fraction(&closed, 3).unwrap() - 0.25).abs() < 0.01);
+        assert!((point_fraction(&closed, 0).unwrap() - 0.5).abs() < 0.01);
+        assert!((point_fraction(&closed, 1).unwrap() - 0.75).abs() < 0.01);
+        assert_eq!(point_fraction(&closed, 4), None);
     }
 }

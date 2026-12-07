@@ -246,6 +246,122 @@ fn viewport_controls_stay_below_dialogues_and_restore_after_close() {
 }
 
 #[test]
+fn viewport_launcher_stays_below_editable_paths_and_works_after_close() {
+    use crate::{command::PathCommand, sculpt::paths::PathMode};
+
+    for launcher_label in ["Cameras…", "Viewport controls…"] {
+        let mut app = App::default();
+        let ctx = egui::Context::default();
+        ctx.style_mut(|style| style.animation_time = 0.);
+        app.ui.preferences.viewport_controls.clear();
+        app.dispatch(Command::Path(PathCommand::Open), &ctx);
+        let screen = egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(1000., 800.));
+        let mut viewport = screen;
+        let render = |app: &mut App, viewport, events| {
+            let mut commands = Vec::new();
+            let output = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(screen),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| {
+                        // show_viewport draws the path window before its navigation launcher.
+                        app.show_paths(ctx);
+                        commands.extend(
+                            app.ui
+                                .viewport_controls(ui.ctx(), viewport, &app.document, true, None)
+                                .commands,
+                        );
+                    });
+                },
+            );
+            (output, commands)
+        };
+        for _ in 0..4 {
+            render(&mut app, viewport, vec![]);
+        }
+        let (output, _) = render(&mut app, viewport, vec![]);
+        let path_button = "New free path";
+        let point = center(&output, path_button);
+        let offset = point - center(&output, launcher_label);
+        viewport.min.x += offset.x;
+        viewport.max.y += offset.y;
+        for _ in 0..4 {
+            render(&mut app, viewport, vec![]);
+        }
+        let (output, _) = render(&mut app, viewport, vec![]);
+        assert!((center(&output, launcher_label) - point).length() < 2.);
+        assert_eq!(
+            ctx.layer_id_at(point),
+            Some(egui::LayerId::new(
+                egui::Order::Middle,
+                egui::Id::new("editable_paths"),
+            ))
+        );
+        let text_index = |label| {
+            output
+                .shapes
+                .iter()
+                .position(|shape| {
+                    matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == label)
+                })
+                .unwrap()
+        };
+        assert!(text_index(launcher_label) < text_index(path_button));
+
+        for pressed in [true, false] {
+            let (_, commands) = render(
+                &mut app,
+                viewport,
+                vec![
+                    egui::Event::PointerMoved(point),
+                    primary_event(point, pressed),
+                ],
+            );
+            assert!(
+                commands.is_empty(),
+                "Editable paths click reached the launcher"
+            );
+            assert!(!app.ui.viewport_controls.editor_open);
+        }
+        assert_eq!(
+            app.viewport.paths.draft.as_ref().unwrap().mode,
+            PathMode::Free,
+            "Editable paths must receive the click"
+        );
+
+        app.dispatch(Command::Path(PathCommand::Close), &ctx);
+        for _ in 0..4 {
+            render(&mut app, viewport, vec![]);
+        }
+        let mut commands = Vec::new();
+        for pressed in [true, false] {
+            commands.extend(
+                render(
+                    &mut app,
+                    viewport,
+                    vec![
+                        egui::Event::PointerMoved(point),
+                        primary_event(point, pressed),
+                    ],
+                )
+                .1,
+            );
+        }
+        if launcher_label == "Cameras…" {
+            assert!(matches!(
+                commands.as_slice(),
+                [Command::Action(Action::SavedCameras)]
+            ));
+        } else {
+            assert!(app.ui.viewport_controls.editor_open);
+        }
+    }
+}
+
+#[test]
 fn viewport_controls_drag_camera_without_editing_clay_even_after_leaving_button() {
     for kind in [Kind::Pan, Kind::Zoom, Kind::Orbit, Kind::Roll] {
         let mut app = App::default();

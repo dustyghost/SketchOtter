@@ -215,6 +215,10 @@ impl App {
             }
             return;
         }
+        if matches!(command, Command::Undo) && self.undo_tube_draft() {
+            ctx.request_repaint();
+            return;
+        }
         if matches!(command, Command::Undo | Command::Redo)
             && let Err(error) = self.prepare_path_history()
         {

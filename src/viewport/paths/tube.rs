@@ -1,0 +1,279 @@
+//! Private Tube brush options and cached viewport preview.
+use crate::sculpt::{
+    Mesh,
+    instances::{
+        Layout, MAX_THICKNESS, MIN_THICKNESS, Set, Source, Thickness, ThicknessMode, tube,
+    },
+    paths::SurfacePath,
+};
+use crate::viewport::path_thickness::point_fraction;
+use crate::{document::Document, viewport::gpu::DisplayMesh};
+use eframe::egui;
+use std::sync::Arc;
+
+pub(crate) struct TubeDraft {
+    pub radius: f32,
+    pub thickness: Thickness,
+    pub apply: bool,
+    pub place_points: bool,
+    pub resize: Option<(u64, f32)>,
+    edit_radius: Option<(u64, f32)>,
+    pub edit_thickness: Option<(u64, f32, f32)>,
+    thickness_value: Option<(u64, usize, f32)>,
+    thickness_station: Option<(SurfacePath, usize, Option<f32>)>,
+    preview: Option<Mesh>,
+    display: Option<(u64, Arc<DisplayMesh>)>,
+    pub error: Option<String>,
+    key: Option<(SurfacePath, f32, Thickness)>,
+}
+
+impl Default for TubeDraft {
+    fn default() -> Self {
+        Self {
+            radius: tube::DEFAULT_RADIUS,
+            thickness: Thickness::default(),
+            apply: false,
+            place_points: false,
+            resize: None,
+            edit_radius: None,
+            edit_thickness: None,
+            thickness_value: None,
+            thickness_station: None,
+            preview: None,
+            display: None,
+            error: None,
+            key: None,
+        }
+    }
+}
+
+impl TubeDraft {
+    #[cfg(all(test, not(feature = "focused-retopology")))]
+    pub(crate) fn has_preview(&self) -> bool {
+        self.preview.is_some()
+    }
+
+    pub(in crate::viewport) fn preview_path<'a>(
+        path: Option<&'a SurfacePath>,
+        document: &Document,
+    ) -> Option<&'a SurfacePath> {
+        path.filter(|path| document.tube_radius(path.id).is_none())
+    }
+
+    pub(in crate::viewport) fn preview_changed(
+        &self,
+        path: Option<&SurfacePath>,
+        document: &Document,
+    ) -> bool {
+        let shape = Self::preview_path(path, document)
+            .filter(|p| p.points.len() >= if p.closed { 3 } else { 2 });
+        match (&self.key, shape) {
+            (None, None) => false,
+            (Some((previous, radius, thickness)), Some(path)) => {
+                previous != path || *radius != self.radius || thickness != &self.thickness
+            }
+            _ => true,
+        }
+    }
+
+    pub fn refresh(&mut self, path: Option<&SurfacePath>) {
+        let Some(path) = path.filter(|p| p.points.len() >= if p.closed { 3 } else { 2 }) else {
+            self.preview = None;
+            self.display = None;
+            self.error = None;
+            self.key = None;
+            return;
+        };
+        if self
+            .key
+            .as_ref()
+            .is_some_and(|(p, r, t)| p == path && *r == self.radius && t == &self.thickness)
+        {
+            return;
+        }
+        self.key = Some((path.clone(), self.radius, self.thickness.clone()));
+        match self.build_preview(path) {
+            Ok(mesh) => {
+                self.preview = Some(mesh);
+                self.display = None;
+                self.error = None;
+            }
+            Err(error) => {
+                self.error = Some(error);
+                // Keep the last valid tube visible while fixing the draft.
+            }
+        }
+    }
+
+    pub(in crate::viewport) fn display(&mut self, document: &Document) -> Option<Arc<DisplayMesh>> {
+        let preview = self.preview.as_ref()?;
+        let revision = document.display_revision();
+        if let Some((key, display)) = &self.display
+            && *key == revision
+        {
+            return Some(display.clone());
+        }
+        let display = Arc::new(DisplayMesh::with_tube_preview(document, preview));
+        self.display = Some((revision, display.clone()));
+        Some(display)
+    }
+
+    fn build_preview(&self, path: &SurfacePath) -> Result<Mesh, String> {
+        let mut path = path.clone();
+        // Draft free paths don't yet have a project identity or target.
+        path.id = path.id.max(1);
+        path.target = path.target.max(1);
+        let recipe = tube::recipe(path.id, 1, self.radius, self.thickness.clone());
+        tube::check_bends(&path, &recipe)?;
+        let source = tube::source_unassigned()?;
+        let set = Set {
+            id: 1,
+            name: "Tube preview".into(),
+            visible: true,
+            adjustments: Vec::new(),
+            layout: Layout::Path(recipe),
+        };
+        set.generated(
+            &[path],
+            |s| (s == Source::Asset(1)).then_some(source.mesh.as_ref()),
+            &|| false,
+        )?
+        .and_then(|mut copies| copies.pop())
+        .map(|copy| copy.mesh)
+        .ok_or("Tube produced no preview".into())
+    }
+
+    pub(super) fn saved_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        id: u64,
+        radius: f32,
+        document: &Document,
+        selected_point: Option<usize>,
+    ) {
+        let value = self.edit_radius.filter(|(path, _)| *path == id);
+        let mut displayed = value.map_or(radius, |(_, value)| value);
+        let response = ui
+            .push_id(id, |ui| {
+                ui.add(
+                    egui::DragValue::new(&mut displayed)
+                        .prefix("Overall radius ")
+                        .speed(0.002)
+                        .range(tube::MIN_RADIUS..=tube::MAX_RADIUS),
+                )
+            })
+            .inner;
+        if super::hud::edit_finished(&response) {
+            self.edit_radius = None;
+            if displayed != radius {
+                self.resize = Some((id, displayed));
+            }
+        } else if response.changed() {
+            self.edit_radius = Some((id, displayed));
+        }
+        if let Some(index) = selected_point {
+            self.point_thickness_control(ui, document, id, index);
+        } else {
+            self.thickness_value = None;
+            ui.weak("Select a curve point to change its thickness.");
+        }
+        if let Some(error) = &self.error {
+            ui.colored_label(ui.visuals().warn_fg_color, error);
+        }
+    }
+
+    fn point_thickness_control(
+        &mut self,
+        ui: &mut egui::Ui,
+        document: &Document,
+        id: u64,
+        index: usize,
+    ) {
+        let Some(path) = document.path(id) else {
+            return;
+        };
+        if self
+            .thickness_station
+            .as_ref()
+            .is_none_or(|(cached, i, _)| cached != path || *i != index)
+        {
+            self.thickness_station = Some((path.clone(), index, point_fraction(path, index)));
+            self.thickness_value = None;
+        }
+        let Some((_, _, Some(fraction))) = self.thickness_station.as_ref() else {
+            return;
+        };
+        let fraction = *fraction;
+        let Some(factor) = document.tube_thickness_at(id, fraction) else {
+            return;
+        };
+        let mut displayed = self
+            .thickness_value
+            .filter(|(target, point, _)| (*target, *point) == (id, index))
+            .map_or(factor, |(_, _, value)| value);
+        let response = ui
+            .push_id(("tube_point_thickness", id, index), |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(250, 168, 82),
+                        format!("Point {} thickness", index + 1),
+                    );
+                    ui.add(
+                        egui::DragValue::new(&mut displayed)
+                            .suffix("×")
+                            .speed(0.01)
+                            .range(MIN_THICKNESS..=MAX_THICKNESS),
+                    )
+                    .on_hover_text("Scale the radius here without moving the curve point.")
+                })
+                .inner
+            })
+            .inner;
+        if super::hud::edit_finished(&response) {
+            self.thickness_value = None;
+            if (displayed - factor).abs() > 1e-6 {
+                self.edit_thickness = Some((id, fraction, displayed));
+            }
+        } else if response.changed() {
+            self.thickness_value = Some((id, index, displayed));
+        }
+    }
+
+    pub fn controls(&mut self, ui: &mut egui::Ui, saved_path: bool) {
+        ui.horizontal_wrapped(|ui| {
+            ui.add(
+                egui::DragValue::new(&mut self.radius)
+                    .prefix("Radius ")
+                    .speed(0.002)
+                    .range(tube::MIN_RADIUS..=tube::MAX_RADIUS),
+            );
+            let mut taper = self.thickness.mode == ThicknessMode::Taper;
+            if ui.checkbox(&mut taper, "Taper").changed() {
+                self.thickness.mode = if taper {
+                    ThicknessMode::Taper
+                } else {
+                    ThicknessMode::Uniform
+                };
+            }
+            if taper {
+                for (caption, value) in [
+                    ("Start ×", &mut self.thickness.start),
+                    ("End ×", &mut self.thickness.end),
+                ] {
+                    ui.add(
+                        egui::DragValue::new(value)
+                            .prefix(caption)
+                            .speed(0.01)
+                            .range(0.01..=10.),
+                    );
+                }
+            }
+            if saved_path && ui.button("Tube from this path").clicked() {
+                self.apply = true;
+            }
+        });
+        if let Some(error) = &self.error {
+            ui.colored_label(ui.visuals().warn_fg_color, error);
+        }
+    }
+}

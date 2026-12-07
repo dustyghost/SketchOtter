@@ -994,3 +994,92 @@ fn history_chords_win_over_shared_selection_menu_and_keep_custom_bindings() {
         assert!(app.ui.viewport_menu.context.is_none());
     }
 }
+
+#[test]
+fn tube_undo_shortcut_discards_unsaved_curve_before_document_history() {
+    use crate::{
+        command::PathCommand,
+        sculpt::{
+            Vec3,
+            instances::Thickness,
+            paths::{PathMode, PathPoint},
+        },
+        viewport::paths::PathEditor,
+    };
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let points: Vec<_> = [Vec3(-0.5, 0., 0.), Vec3(0.5, 0., 0.)]
+        .into_iter()
+        .map(|position| PathPoint {
+            position,
+            normal: Vec3(0., 0., 1.),
+        })
+        .collect();
+    let mut tube = PathEditor::new_draft(&app.document, PathMode::Free);
+    tube.points = points.clone();
+    let (id, _) = app
+        .document
+        .apply_tube(tube, 0.035, Thickness::default())
+        .unwrap();
+    let saved = app.document.project();
+    let count = app.document.history_counts();
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    app.dispatch(Command::Path(PathCommand::Open), &ctx);
+    app.dispatch(Command::Path(PathCommand::New(PathMode::Free)), &ctx);
+    app.viewport.paths.draft.as_mut().unwrap().points = points;
+    settle(&mut app, &ctx);
+    assert!(app.viewport.paths.panel);
+    assert!(app.viewport.paths.dirty(&app.document));
+    assert!(app.ui.paths_undo_draft);
+
+    press(&mut app, &ctx, egui::Key::Z, egui::Modifiers::CTRL);
+    assert!(app.document.project() == saved, "{}", app.ui.status);
+    assert_eq!(app.document.history_counts(), count);
+    assert!(!app.viewport.paths.dirty(&app.document));
+    assert!(app.viewport.paths.panel);
+
+    press(&mut app, &ctx, egui::Key::Z, egui::Modifiers::CTRL);
+    assert!(app.document.paths().is_empty(), "{}", app.ui.status);
+    assert!(app.document.instances().sets.is_empty());
+    assert!(app.viewport.paths.panel);
+
+    press(
+        &mut app,
+        &ctx,
+        egui::Key::Z,
+        egui::Modifiers::CTRL | egui::Modifiers::SHIFT,
+    );
+    assert!(app.document.path(id).is_some(), "{}", app.ui.status);
+    assert!(app.document.project() == saved);
+    assert!(app.viewport.paths.panel);
+}
+
+#[test]
+fn tube_undo_available_without_committed_history_but_generic_draft_is_protected() {
+    use crate::{
+        command::PathCommand,
+        sculpt::{Vec3, paths::PathPoint},
+    };
+    for is_tube in [true, false] {
+        let mut app = App::default();
+        let ctx = egui::Context::default();
+        app.dispatch(
+            Command::Path(if is_tube {
+                PathCommand::ActivateTube
+            } else {
+                PathCommand::Open
+            }),
+            &ctx,
+        );
+        let draft = app.viewport.paths.draft.as_mut().unwrap();
+        draft.points.push(PathPoint {
+            position: Vec3(0., 0., 1.),
+            normal: Vec3(0., 0., 1.),
+        });
+        settle(&mut app, &ctx);
+        assert!(!app.document.can_undo());
+        press(&mut app, &ctx, egui::Key::Z, egui::Modifiers::CTRL);
+        assert_eq!(app.viewport.paths.dirty(&app.document), !is_tube);
+        assert_eq!(app.document.history_counts(), (0, 0));
+    }
+}

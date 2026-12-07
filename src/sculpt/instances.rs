@@ -15,6 +15,7 @@ pub use arrays::{
 };
 mod brushes;
 mod thickness;
+pub(crate) mod tube;
 pub use brushes::{BrushBundle, BrushGroup};
 pub(crate) use brushes::{SHIP_GREEBLES_NAME, ship_greebles};
 pub use thickness::{
@@ -625,6 +626,13 @@ impl Library {
                 set.adjust_slots(vec![None; a.faces.len()])?;
                 count += a.faces.len();
                 continue;
+            }
+            if let Layout::Path(recipe) = &set.layout
+                && recipe.bend
+                && matches!(recipe.middle.source, Source::Asset(id) if self.assets.iter().any(|asset| asset.id == id && asset.name == tube::SOURCE_NAME))
+                && let Some(path) = paths.iter().find(|path| path.id == recipe.path)
+            {
+                tube::check_bends(path, recipe)?;
             }
             let placements = resolver.placements(set, paths)?;
             count += match &set.layout {

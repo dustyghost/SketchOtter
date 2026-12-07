@@ -12,6 +12,8 @@ use crate::{
 use eframe::egui::{self, Color32, Pos2, Stroke, Vec2};
 use std::collections::BTreeSet;
 mod hud;
+mod tube;
+pub(crate) use tube::TubeDraft;
 pub(crate) mod transform;
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -95,6 +97,7 @@ pub(crate) struct PathEditor {
     pub panel: bool,
     pub exit_brush: bool,
     insert_on_path: bool,
+    extend_on_path: bool,
     suspended: Option<SurfacePath>,
     ring_move: bool,
     camera_drag: Option<PathNavigation>,
@@ -104,6 +107,7 @@ pub(crate) struct PathEditor {
     pub tool: PathTool,
     pub ring_axis: RingAxis,
     pub brush: Option<PathBrush>,
+    pub tube: Option<TubeDraft>,
     pub commit_gesture: bool,
     pub confirm_delete: Option<u64>,
     pub notice: Option<String>,
@@ -158,6 +162,7 @@ impl PathEditor {
         self.confirm_delete = None;
         self.ring_move = false;
         self.insert_on_path = false;
+        self.extend_on_path = false;
         self.drag = None;
         self.draw_before = None;
         self.corner_drag = None;
@@ -231,12 +236,79 @@ impl PathEditor {
         }
     }
 
+    pub(crate) fn remove_selected_curve_point(&mut self) {
+        let Some(path) = &mut self.draft else { return };
+        let minimum = if path.closed { 3 } else { 2 };
+        let Some(index) = self.selected else {
+            self.notice = Some("Select a curve point to remove".into());
+            return;
+        };
+        if path.points.len() <= minimum {
+            self.notice = Some(format!("Keep at least {minimum} points on the tube"));
+            return;
+        }
+        match path.remove_point(index) {
+            Ok(()) => {
+                self.selected = None;
+                self.insert_on_path = false;
+                self.extend_on_path = false;
+                self.commit_gesture |= path.id != 0;
+            }
+            Err(error) => self.notice = Some(error),
+        }
+    }
+
+    pub(crate) fn point_tool_selected(&self, tool: PathTool) -> bool {
+        if self.tube.is_some() && self.brush.is_some() {
+            return match tool {
+                PathTool::Add => self.extend_on_path || (self.tool == tool && !self.insert_on_path),
+                PathTool::Insert => self.insert_on_path,
+                PathTool::Move => self.tool == tool && !self.extend_on_path && !self.insert_on_path,
+                _ => self.tool == tool,
+            };
+        }
+        self.brush.is_none() && self.tool == tool
+    }
+
+    pub(crate) fn choose_point_tool(&mut self, tool: PathTool) {
+        self.insert_on_path = false;
+        self.extend_on_path = false;
+        if self.tube.is_some() && self.brush.is_some() {
+            match tool {
+                PathTool::Insert => {
+                    self.tool = PathTool::Move;
+                    self.insert_on_path = true;
+                }
+                PathTool::Add if self.draft.as_ref().is_some_and(|path| path.id != 0) => {
+                    self.tool = PathTool::Move;
+                    self.extend_on_path = self.draft.as_ref().is_some_and(|path| !path.closed);
+                }
+                _ => self.tool = tool,
+            }
+        } else {
+            self.brush = None;
+            self.tool = tool;
+        }
+    }
+
     pub(crate) fn has_suspended_draft(&self) -> bool {
         self.suspended.is_some()
     }
 
     pub(crate) fn has_unfinished(&self, document: &Document) -> bool {
         self.suspended.is_some() || self.dirty(document)
+    }
+
+    pub(crate) fn tube_history_busy(&self) -> bool {
+        self.tube.is_some() && (self.gesture_active() || self.transform.dragging())
+    }
+
+    pub(crate) fn tube_draft_undo_ready(&self, document: &Document) -> bool {
+        self.tube.is_some() && !self.tube_history_busy() && self.has_unfinished(document)
+    }
+
+    pub(crate) fn discard_suspended_draft(&mut self) {
+        self.suspended = None;
     }
 
     fn editable_draft(&self) -> bool {
@@ -331,6 +403,9 @@ impl PathEditor {
             self.camera_drag = Some(PathNavigation::Orbit);
             return true;
         }
+        if self.tube.is_some() && self.tool == PathTool::Move && self.editable_draft() {
+            return true;
+        }
         self.resume_draft();
         if self.editable_draft() && self.draft.as_ref().is_some_and(|p| p.closed) {
             return true;
@@ -344,7 +419,9 @@ impl PathEditor {
         if !unfinished {
             self.select(Self::new_draft(document, mode));
         }
-        if brush == PathBrush::Free && self.draft.as_ref().is_some_and(|p| p.points.is_empty()) {
+        if (brush == PathBrush::Free || self.tube.is_some())
+            && self.draft.as_ref().is_some_and(|p| p.points.is_empty())
+        {
             self.draft.as_mut().unwrap().smoothing = 1.;
         }
         self.tool = if brush == PathBrush::Ring {
@@ -608,6 +685,10 @@ impl PathEditor {
             .map(|(i, _)| i)
     }
     fn insert_index(&self, scene: &Scene, pos: Pos2) -> Option<usize> {
+        self.insertion_station(scene, pos).map(|(index, _)| index)
+    }
+
+    fn insertion_station(&self, scene: &Scene, pos: Pos2) -> Option<(usize, f32)> {
         let path = self.draft.as_ref()?;
         let n = path.points.len();
         if n < 2 {
@@ -619,24 +700,107 @@ impl PathEditor {
                 let b = scene.project(path.display_position(path.points[(i + 1) % n]));
                 let edge = b - a;
                 let t = ((pos - a).dot(edge) / edge.length_sq().max(1e-6)).clamp(0., 1.);
-                (i + 1, (a + edge * t).distance(pos))
+                (i + 1, t, (a + edge * t).distance(pos))
             })
-            .filter(|(_, d)| *d < 24.)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(i, _)| i)
+            .filter(|(_, _, d)| *d < 24.)
+            .min_by(|a, b| a.2.total_cmp(&b.2))
+            .map(|(index, t, _)| (index, t))
     }
-    fn add(&mut self, point: PathPoint, index: Option<usize>) {
+
+    fn tube_insertion(&self, scene: &Scene, pos: Pos2) -> Option<(usize, PathPoint)> {
+        let path = self.draft.as_ref()?;
+        let n = path.points.len();
+        let edge_count = if path.closed { n } else { n.checked_sub(1)? };
+        if edge_count == 0 {
+            return None;
+        }
+
+        // Plain splines emit the same number of samples per control edge.
+        // Use the visible bend, not its chord, to place the new point.
+        let station = if !path.has_attached_route() && path.corner_rounding.iter().all(|&v| v == 0.)
+        {
+            let curve = path.surface_curve();
+            let intervals = curve.len().saturating_sub(1);
+            let per_edge = intervals / edge_count;
+            if per_edge == 0 || !intervals.is_multiple_of(edge_count) {
+                return None;
+            }
+            let seam = if path.closed { path.seam.min(n - 1) } else { 0 };
+            curve
+                .windows(2)
+                .enumerate()
+                .map(|(i, pair)| {
+                    let a = scene.project(path.display_position(pair[0]));
+                    let b = scene.project(path.display_position(pair[1]));
+                    let edge = b - a;
+                    let t = ((pos - a).dot(edge) / edge.length_sq().max(1e-6)).clamp(0., 1.);
+                    let distance = (a + edge * t).distance(pos);
+                    let edge_fraction = ((i % per_edge) as f32 + t) / per_edge as f32;
+                    (
+                        (seam + i / per_edge) % n + 1,
+                        edge_fraction,
+                        distance,
+                        pair[0],
+                        pair[1],
+                        t,
+                    )
+                })
+                .filter(|(_, _, distance, ..)| *distance < 24.)
+                .min_by(|a, b| a.2.total_cmp(&b.2))
+                .map(|(index, fraction, _, a, b, t)| (index, fraction, a, b, t))
+        } else {
+            self.insertion_station(scene, pos)
+                .map(|(index, t)| (index, t, path.points[index - 1], path.points[index % n], t))
+        };
+        let (index, fraction, a, b, t) = station?;
+        // At an existing knot we would create a degenerate edge.
+        if !(0.025..=0.975).contains(&fraction) {
+            return None;
+        }
+        let position = a.position * (1. - t) + b.position * t;
+        let point = if path.mode == PathMode::Surface {
+            self.point(scene, scene.project(position))?
+        } else {
+            PathPoint {
+                position,
+                normal: (a.normal * (1. - t) + b.normal * t).norm(),
+            }
+        };
+        Some((index, point))
+    }
+
+    fn append_anchor(&self, scene: &Scene, pos: Pos2) -> Option<PathPoint> {
+        let path = self.draft.as_ref()?;
+        let last = *path.points.last()?;
+        let point = if path.mode == PathMode::Surface {
+            self.point(scene, pos)?
+        } else {
+            PathPoint {
+                position: scene.at_depth(pos, last.position),
+                normal: last.normal,
+            }
+        };
+        (!path.closed && (point.position - last.position).len() > 1e-5).then_some(point)
+    }
+
+    fn add(&mut self, point: PathPoint, index: Option<usize>) -> bool {
         let Some(path) = self.draft.as_mut() else {
-            return;
+            return false;
         };
         if path.points.len() >= crate::sculpt::paths::MAX_POINTS {
             self.notice = Some("A path supports up to 2048 control points".into());
-            return;
+            return false;
         }
         let i = index.unwrap_or(path.points.len());
         match path.insert_point(i, point) {
-            Ok(()) => self.selected = Some(i),
-            Err(error) => self.notice = Some(error),
+            Ok(()) => {
+                self.selected = Some(i);
+                true
+            }
+            Err(error) => {
+                self.notice = Some(error);
+                false
+            }
         }
     }
     fn corner_handles(&self, scene: &Scene) -> Vec<CornerHandle> {
@@ -836,6 +1000,7 @@ impl PathEditor {
             if escape {
                 self.ring_move = false;
                 self.insert_on_path = false;
+                self.extend_on_path = false;
             }
             if let Some(drag) = self.ring_drag.take() {
                 self.draft = Some(drag.before);
@@ -896,6 +1061,26 @@ impl PathEditor {
                     {
                         self.camera_drag = Some(PathNavigation::Orbit);
                     }
+                } else if self.extend_on_path {
+                    if let Some(point) = self.append_anchor(scene, pos) {
+                        if self.add(point, None) {
+                            self.extend_on_path = false;
+                            self.commit_gesture =
+                                self.draft.as_ref().is_some_and(|path| path.id != 0);
+                        }
+                    } else {
+                        self.notice = Some("Pick a new position beyond the last point".into());
+                    }
+                } else if self.insert_on_path && self.tube.is_some() {
+                    if let Some((index, point)) = self.tube_insertion(scene, pos) {
+                        if self.add(point, Some(index)) {
+                            self.insert_on_path = false;
+                            self.commit_gesture =
+                                self.draft.as_ref().is_some_and(|path| path.id != 0);
+                        }
+                    } else {
+                        self.notice = Some("Tap the guide between two curve points".into());
+                    }
                 } else if let Some((_, axis, _, _)) = self
                     .free_axes(scene)
                     .filter(|(_, _, _, handle)| handle.distance(pos) <= controls::HIT_RADIUS)
@@ -909,7 +1094,8 @@ impl PathEditor {
                     {
                         self.add(point, Some(index));
                         self.insert_on_path = false;
-                        self.commit_gesture = true;
+                        self.commit_gesture = self.tube.is_none()
+                            || self.draft.as_ref().is_some_and(|path| path.id != 0);
                     }
                 } else if self.ring_move {
                     if let Some(plane) = self.ring_plane
@@ -1061,13 +1247,30 @@ impl PathEditor {
                         self.notice = Some(error);
                     }
                 } else if let Some(drag) = &self.corner_drag {
-                    let amount = (drag.amount
-                        + (pos - drag.start).dot(drag.handle.axis) / drag.handle.pixels_per_amount)
-                        .max(0.);
-                    if let Some(path) = self.draft.as_mut()
-                        && let Err(error) = path.set_corner_rounding(drag.handle.index, amount)
-                    {
-                        self.notice = Some(error);
+                    let delta = (pos - drag.start).dot(drag.handle.axis);
+                    let remaining = drag.amount * drag.handle.pixels_per_amount + delta;
+                    let amount = (remaining / drag.handle.pixels_per_amount).max(0.);
+                    if let Some(path) = self.draft.as_mut() {
+                        // Give the pen a screen-space stop before it has to hit
+                        // mathematical zero. Do not change the curve on a click.
+                        let edit = if self.tube.is_some() {
+                            if delta.abs() <= 1. {
+                                if *path != drag.before {
+                                    *path = drag.before.clone();
+                                }
+                                Ok(())
+                            } else if delta < 0. && remaining <= 6. {
+                                path.set_sharp_corner(drag.handle.index)
+                            } else {
+                                path.smoothing = drag.before.smoothing;
+                                path.set_corner_rounding(drag.handle.index, amount)
+                            }
+                        } else {
+                            path.set_corner_rounding(drag.handle.index, amount)
+                        };
+                        if let Err(error) = edit {
+                            self.notice = Some(error);
+                        }
                     }
                 } else if let Some(drag) = &self.ring_drag {
                     if response.rect.contains(pos)
@@ -1155,6 +1358,20 @@ impl PathEditor {
             }
         }
         if !primary {
+            // A freehand Tube stroke creates a live object on lift. Point
+            // placement remains available when an artist wants to lay out the
+            // curve a point at a time before creating the object.
+            if self.drawing
+                && self.editable_draft()
+                && self
+                    .draft
+                    .as_ref()
+                    .is_some_and(|p| p.points.len() >= 2 && !p.closed)
+                && let Some(tube) = &mut self.tube
+                && !tube.place_points
+            {
+                tube.apply = true;
+            }
             self.commit_gesture |= self.brush.is_some()
                 && !self.editable_draft()
                 && self.gesture_active()

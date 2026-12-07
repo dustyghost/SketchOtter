@@ -445,6 +445,13 @@ impl Viewport {
             self.wait_for_release();
         }
         self.cage.sync(document, cage_mode);
+        let tube_preview = self.paths.tube.as_mut().and_then(|tube| {
+            tube.refresh(paths::TubeDraft::preview_path(
+                self.paths.draft.as_ref(),
+                document,
+            ));
+            tube.display(document)
+        });
         let scene = if let Some(display) = &self.cage.preview {
             Scene::paint_cached_preview(
                 &painter,
@@ -481,6 +488,7 @@ impl Viewport {
                     .or_else(|| self.session.guided.preview())
                     .or_else(|| self.object_brush.as_ref().and_then(|b| b.preview())),
                 self.session.scene_preview.clone(),
+                tube_preview,
             )
         };
         let mut over_gizmo_toggle = false;
@@ -663,6 +671,14 @@ impl Viewport {
             self.paths.navigation_rect = Some(navigation_rect);
             self.paths
                 .show(ui, &response, &painter, &scene, camera, document, options);
+            if self
+                .paths
+                .tube
+                .as_ref()
+                .is_some_and(|tube| tube.preview_changed(self.paths.draft.as_ref(), document))
+            {
+                ui.ctx().request_repaint();
+            }
             draw_gizmo(camera, &painter, gizmo_rect, response.hover_pos());
             return;
         }

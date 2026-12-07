@@ -106,10 +106,18 @@ impl App {
         self.ui.paths_active = self.viewport.paths.active;
         self.ui.path_brush_active =
             self.viewport.paths.active && self.viewport.paths.brush.is_some();
+        self.ui.tube_brush_active = self.ui.path_brush_active && self.viewport.paths.tube.is_some();
         self.ui.paths_preview_active = self.paths.busy() || self.paths.has_preview();
-        self.ui.paths_history_reason = if !self.viewport.paths.active {
+        let editor = &self.viewport.paths;
+        self.ui.paths_undo_draft =
+            editor.active && !self.paths.busy() && editor.tube_draft_undo_ready(&self.document);
+        self.ui.paths_history_reason = if !editor.active {
             None
-        } else if self.viewport.paths.dirty(&self.document) {
+        } else if editor.tube_history_busy() {
+            Some("Finish the current tube gesture before Undo or Redo")
+        } else if editor.dirty(&self.document)
+            || (editor.tube.is_some() && editor.has_suspended_draft())
+        {
             Some("Finish editing paths: save or discard the draft before Undo or Redo")
         } else if self.paths.busy() {
             Some("Cancel the running path stroke or wait for it to finish before Undo or Redo")
@@ -118,12 +126,37 @@ impl App {
         };
         self.ui.paths_history_ready = self.ui.paths_history_reason.is_none();
     }
+    pub(super) fn undo_tube_draft(&mut self) -> bool {
+        if !self.ui.paths_undo_draft {
+            return false;
+        }
+        let editor = &mut self.viewport.paths;
+        if editor.dirty(&self.document) {
+            let saved = editor
+                .draft
+                .as_ref()
+                .and_then(|path| self.document.path(path.id));
+            if let Some(saved) = saved {
+                editor.accept_saved(saved.clone());
+            } else {
+                editor.clear_selection();
+            }
+        } else {
+            editor.discard_suspended_draft();
+        }
+        editor.notice = None;
+        self.paths.cancel();
+        editor.frozen = false;
+        self.refresh_path_after_history();
+        self.ui.status = "Undid unsaved tube draft edits; earlier changes are unchanged".into();
+        true
+    }
     pub(super) fn prepare_path_history(&mut self) -> Result<(), String> {
         if !self.viewport.paths.active {
             return Ok(());
         }
         self.sync_path_history_state();
-        super::policy::EditorPolicy::new(&self.ui, &self.document).history()?;
+        super::policy::EditorPolicy::new(&self.ui, &self.document).history(false)?;
         // A private preview is not history. Drop it before restoring committed state.
         self.paths.cancel();
         self.viewport.paths.frozen = false;
@@ -171,10 +204,51 @@ impl App {
             self.dispatch(Command::Path(PathCommand::Close), ctx);
             return;
         }
+        if self
+            .viewport
+            .paths
+            .tube
+            .as_mut()
+            .is_some_and(|tube| std::mem::take(&mut tube.apply))
+        {
+            self.dispatch(Command::Path(PathCommand::ApplyTube), ctx);
+            ctx.request_repaint();
+        }
+        if let Some((id, radius)) = self
+            .viewport
+            .paths
+            .tube
+            .as_mut()
+            .and_then(|tube| tube.resize.take())
+        {
+            if let Err(error) = self.document.resize_tube(id, radius) {
+                self.ui.status = error;
+            } else {
+                self.ui.status = "Tube radius updated".into();
+            }
+            ctx.request_repaint();
+        }
+        if let Some((id, fraction, factor)) = self
+            .viewport
+            .paths
+            .tube
+            .as_mut()
+            .and_then(|tube| tube.edit_thickness.take())
+        {
+            if let Err(error) = self.document.edit_tube_thickness(id, fraction, factor) {
+                self.ui.status = error;
+            } else {
+                self.ui.status = "Tube point thickness updated".into();
+            }
+            ctx.request_repaint();
+        }
         if std::mem::take(&mut self.viewport.paths.commit_gesture)
             && self.viewport.paths.dirty(&self.document)
         {
             self.dispatch(Command::Path(PathCommand::Save), ctx);
+            if self.viewport.paths.tube.is_some() {
+                ctx.request_repaint();
+            }
         }
         if self.viewport.paths.brush.is_some()
             && let Some(path) = self
@@ -228,6 +302,7 @@ impl App {
             command,
             PathCommand::Open
                 | PathCommand::ActivateBrush
+                | PathCommand::ActivateTube
                 | PathCommand::New(_)
                 | PathCommand::NewRing
         ) && !self.viewport.paths.active
@@ -263,7 +338,79 @@ impl App {
             return Err("Apply or cancel the brush preview first".into());
         }
         match command {
+            PathCommand::ActivateTube => {
+                use crate::viewport::paths::{PathBrush, PathEditor, PathTool, TubeDraft};
+                if self.viewport.paths.tube.is_some() && self.viewport.paths.brush.is_some() {
+                    return Ok(());
+                }
+                if self.viewport.paths.has_unfinished(&self.document) {
+                    return Err("Save or discard the open path draft before starting a tube".into());
+                }
+                if self.viewport.paths.tube.is_some() {
+                    let selected = self.viewport.paths.draft.as_ref();
+                    self.viewport.paths.brush = Some(
+                        if selected.is_some_and(|path| path.mode == PathMode::Surface) {
+                            PathBrush::Surface
+                        } else {
+                            PathBrush::Free
+                        },
+                    );
+                    self.viewport.paths.tool = if selected.is_some_and(|path| path.id != 0) {
+                        PathTool::Move
+                    } else {
+                        PathTool::Add
+                    };
+                    self.viewport.wait_for_release();
+                    return Ok(());
+                }
+                if !self.viewport.paths.active {
+                    self.dispatch_path(PathCommand::Open)?;
+                }
+                self.viewport.paths.panel = false;
+                self.viewport
+                    .paths
+                    .select(PathEditor::new_draft(&self.document, PathMode::Free));
+                self.viewport.paths.tube = Some(TubeDraft::default());
+                self.viewport.paths.brush = Some(PathBrush::Free);
+                self.viewport.paths.tool = PathTool::Add;
+                self.viewport.wait_for_release();
+                self.ui.status =
+                    "Draw a tube in one stroke. Lift to create it, then drag a point to reshape it.".into();
+            }
+            PathCommand::ApplyTube => {
+                let path = self
+                    .viewport
+                    .paths
+                    .draft
+                    .clone()
+                    .ok_or("Draw or select a path first")?;
+                let tube = self
+                    .viewport
+                    .paths
+                    .tube
+                    .as_ref()
+                    .ok_or("Choose Tube in the Brush Library")?;
+                let (id, _) =
+                    self.document
+                        .apply_tube(path, tube.radius, tube.thickness.clone())?;
+                self.viewport
+                    .paths
+                    .select(self.document.path(id).unwrap().clone());
+                self.viewport.paths.tool = crate::viewport::paths::PathTool::Move;
+                self.paths.selected_path = Some(id);
+                // Creation already consumed this stroke's release. Do not
+                // block the next pen contact when it starts on a curve point.
+                self.ui.status = "Tube created. Drag a point to reshape it, or draw another tube in a clear area.".into();
+            }
             PathCommand::ActivateBrush => {
+                if self.viewport.paths.tube.is_some() {
+                    if self.viewport.paths.has_unfinished(&self.document) {
+                        return Err(
+                            "Apply or cancel the current tube before switching tools".into()
+                        );
+                    }
+                    self.viewport.paths.tube = None;
+                }
                 use crate::viewport::paths::{PathBrush, PathTool};
                 if !self.viewport.paths.active {
                     self.dispatch_path(PathCommand::Open)?;
@@ -359,6 +506,16 @@ impl App {
                 self.ui.status = "Path saved. Start a brush stroke near the guide and draw along the section you want to sculpt.".into();
             }
             PathCommand::Save => {
+                if self.viewport.paths.tube.is_some()
+                    && self
+                        .viewport
+                        .paths
+                        .draft
+                        .as_ref()
+                        .is_some_and(|p| p.id == 0)
+                {
+                    return self.dispatch_path(PathCommand::ApplyTube);
+                }
                 let mut path = self
                     .viewport
                     .paths
