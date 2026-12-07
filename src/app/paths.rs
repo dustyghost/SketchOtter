@@ -383,6 +383,7 @@ impl App {
     }
     pub(super) fn dispatch_path(&mut self, command: PathCommand) -> Result<(), String> {
         if matches!(command, PathCommand::Close) {
+            self.cancel_tube_junction_weld();
             self.paths.cancel();
             self.viewport.paths = Default::default();
             self.ui.paths_active = false;
@@ -616,6 +617,30 @@ impl App {
                     offer_fit,
                 });
             }
+            PathCommand::AddBranch => {
+                self.viewport.paths.begin_branch(&self.document)?;
+                self.ui.status = if self.viewport.paths.branch_pick {
+                    "Tap a point or segment on the selected path to place the junction."
+                } else {
+                    "Draw the branch away from the junction."
+                }
+                .into();
+                self.viewport.wait_for_release();
+            }
+            PathCommand::CancelBranch => {
+                self.viewport.paths.cancel_branch(&self.document);
+                self.ui.status = "Branch cancelled. The saved path is unchanged.".into();
+            }
+            PathCommand::DetachJunction(path, point) => {
+                if self.viewport.paths.has_unfinished(&self.document) {
+                    return Err(
+                        "Save or discard your path edit before detaching the junction".into(),
+                    );
+                }
+                self.document.detach_path_junction(path, point)?;
+                self.ui.status = "This point is no longer linked to the junction.".into();
+            }
+            PathCommand::PreviewJunctionWeld(id) => self.preview_tube_junction_weld(id)?,
             PathCommand::ApplyTube => {
                 let path = self
                     .viewport
@@ -629,12 +654,23 @@ impl App {
                     .tube
                     .as_ref()
                     .ok_or("Choose Tube in the Brush Library")?;
-                let (id, _) = self.document.apply_tube(
-                    path,
-                    tube.radius,
-                    tube.thickness.clone(),
-                    tube.profile.clone(),
-                )?;
+                let (id, _) = if let Some((trunk, anchor)) = self.viewport.paths.branch_origin {
+                    self.document.apply_tube_branch(
+                        trunk,
+                        anchor,
+                        path,
+                        tube.radius,
+                        tube.thickness.clone(),
+                        tube.profile.clone(),
+                    )?
+                } else {
+                    self.document.apply_tube(
+                        path,
+                        tube.radius,
+                        tube.thickness.clone(),
+                        tube.profile.clone(),
+                    )?
+                };
                 self.viewport
                     .paths
                     .select(self.document.path(id).unwrap().clone());
@@ -713,6 +749,9 @@ impl App {
                 self.viewport.paths.tool = crate::viewport::paths::PathTool::Add;
             }
             PathCommand::Select(id) => {
+                if self.viewport.paths.branch_origin.is_some() {
+                    return Err("Finish or cancel the branch before selecting another path".into());
+                }
                 let path = self
                     .document
                     .path(id)
@@ -780,7 +819,11 @@ impl App {
                         }
                         path.seam = 0;
                     }
-                    self.document.create_path_draft(path)?
+                    if let Some((trunk, anchor)) = self.viewport.paths.branch_origin {
+                        self.document.create_path_branch(trunk, anchor, path)?.0
+                    } else {
+                        self.document.create_path_draft(path)?
+                    }
                 } else {
                     let id = path.id;
                     self.document.update_path_with_section_scale(
@@ -796,6 +839,9 @@ impl App {
                 self.ui.status = "Path saved; Undo restores the previous path".into();
             }
             PathCommand::Discard => {
+                if self.viewport.paths.cancel_branch(&self.document) {
+                    return Ok(());
+                }
                 let id = self.viewport.paths.draft.as_ref().map(|p| p.id);
                 if let Some(path) = id.and_then(|id| self.document.path(id).cloned()) {
                     self.viewport.paths.select(path);

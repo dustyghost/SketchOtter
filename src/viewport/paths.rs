@@ -11,6 +11,7 @@ use crate::{
 };
 use eframe::egui::{self, Color32, Pos2, Stroke, Vec2};
 use std::collections::BTreeSet;
+mod branches;
 mod hud;
 mod spiral;
 pub(crate) use spiral::SpiralDraft;
@@ -111,6 +112,8 @@ pub(crate) struct PathEditor {
     pub brush: Option<PathBrush>,
     pub tube: Option<TubeDraft>,
     pub spiral: Option<SpiralDraft>,
+    pub(crate) branch_pick: bool,
+    pub(crate) branch_origin: Option<(u64, crate::sculpt::paths::PathBranchAnchor)>,
     pub commit_gesture: bool,
     pub confirm_delete: Option<u64>,
     pub notice: Option<String>,
@@ -160,6 +163,8 @@ impl PathEditor {
     }
 
     fn reset_selection(&mut self) {
+        self.branch_pick = false;
+        self.branch_origin = None;
         self.transform.reset();
         self.selected = None;
         self.confirm_delete = None;
@@ -1001,6 +1006,9 @@ impl PathEditor {
         let modifiers = ui.input(|i| i.modifiers);
         let escape =
             ui.input(|i| i.key_pressed(egui::Key::Escape)) && !ui.ctx().wants_keyboard_input();
+        if escape && !self.gesture_active() && self.cancel_branch(document) {
+            self.notice = Some("Branch cancelled. The saved path is unchanged.".into());
+        }
         if (escape || !options.enabled) && self.spiral.is_none() {
             if let Some(path) = &mut self.draft {
                 self.transform.cancel(path);
@@ -1075,7 +1083,11 @@ impl PathEditor {
                     _ => None,
                 });
             if self.camera_drag.is_none() && !self.frozen && self.confirm_delete.is_none() {
-                if self.tool == PathTool::Whole {
+                if self.branch_pick {
+                    self.pick_branch(document, scene, pos);
+                } else if self.branch_origin.is_some() && self.tool == PathTool::Add {
+                    self.start_branch_stroke(scene, pos);
+                } else if self.tool == PathTool::Whole {
                     if let Some(path) = &self.draft
                         && !self.transform.press(path, scene, pos)
                     {
@@ -1500,6 +1512,9 @@ impl PathEditor {
                     },
                     selected,
                 );
+                if document.junction_at(path.id, i).is_some() {
+                    painter.circle_stroke(center, 9., Stroke::new(1.5, controls::ACTION));
+                }
                 if i == path.seam && !(path.closed && path.corner_rounding(path.seam) > 0.) {
                     painter.text(
                         center + egui::vec2(8., -8.),

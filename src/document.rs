@@ -20,6 +20,7 @@ mod path_stroke;
 mod paths;
 mod primitive;
 mod tube;
+mod tube_junction_weld;
 pub use path_stroke::{PathStrokeOptions, PathStrokePreview, PathStrokeRequest, PathStrokeSession};
 pub(crate) use tube::TubeCurveEdit;
 mod panels;

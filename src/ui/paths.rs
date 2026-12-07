@@ -6,6 +6,7 @@ use crate::{
     sculpt::paths::PathMode,
     viewport::paths::{PathEditor, PathTool, RingAxis},
 };
+mod branches;
 mod spiral;
 mod transform;
 mod tube_ends;
@@ -168,6 +169,10 @@ fn show_paths(
                     commands.push(Command::Redo);
                 }
             });
+            if branches::draft(ui, editor, &mut commands) {
+                return;
+            }
+            branches::selected(ui, editor, document, &mut commands);
             if tube_context {
                 let ready = !busy
                     && !preview

@@ -2,7 +2,7 @@
 use super::*;
 use crate::sculpt::{
     instances::{self, Layout, Set, Source, Thickness, TubeEnds, tube},
-    paths::SurfacePath,
+    paths::{PathBranchAnchor, SurfacePath},
 };
 
 // Built-in profiles are shared like captured assets; switching a shape does
@@ -223,14 +223,60 @@ impl Document {
             }
             path.id
         };
+        let set = self.append_tube_set(&mut next, path_id, radius, thickness, profile.into())?;
+        self.replace_geometry_named(next, "Create tube")?;
+        Ok((path_id, set))
+    }
+
+    pub(crate) fn apply_tube_branch(
+        &mut self,
+        trunk: u64,
+        anchor: PathBranchAnchor,
+        path: SurfacePath,
+        radius: f32,
+        thickness: Thickness,
+        profile: tube::ProfileSource,
+    ) -> Result<(u64, u64), String> {
+        if self.instance_preview_active() {
+            return Err(
+                "Apply or cancel the instance preview before creating a Tube branch".into(),
+            );
+        }
+        if !(tube::MIN_RADIUS..=tube::MAX_RADIUS).contains(&radius) {
+            return Err("Tube radius is out of range".into());
+        }
+        let mut next = self.geometry_snapshot();
+        let (id, _) = self.append_path_branch(&mut next, trunk, anchor, path)?;
+        if let Some((_, recipe, _)) = self.tube_set_for_path(trunk) {
+            let saved = next
+                .paths
+                .iter()
+                .find(|p| p.id == trunk)
+                .ok_or("Trunk path is missing")?;
+            tube::check_bends(saved, recipe)
+                .map_err(|error| format!("The trunk cannot accept the branch here: {error}"))?;
+        }
+        let set = self.append_tube_set(&mut next, id, radius, thickness, profile)?;
+        self.replace_geometry_named(next, "Create Tube branch")?;
+        Ok((id, set))
+    }
+
+    fn append_tube_set(
+        &self,
+        next: &mut Geometry,
+        path: u64,
+        radius: f32,
+        thickness: Thickness,
+        profile: tube::ProfileSource,
+    ) -> Result<u64, String> {
         let library = &mut next.scene.instances;
-        let asset = profile_asset(library, profile.into().asset()?)?;
+        let asset = profile_asset(library, profile.asset()?)?;
         let set_id = self.next_instance_set_id()?;
-        let recipe = tube::recipe(path_id, asset, radius, thickness);
+        let recipe = tube::recipe(path, asset, radius, thickness);
         let saved = next
             .paths
             .iter()
-            .find(|p| p.id == path_id)
+            .find(|p| p.id == path)
             .ok_or("Tube path is missing")?;
         tube::check_bends(saved, &recipe)?;
         let set = Set {
@@ -242,8 +288,7 @@ impl Document {
         };
         validate_tube(&set, &next.paths, library)?;
         library.sets.push(set);
-        self.replace_geometry_named(next, "Create tube")?;
-        Ok((path_id, set_id))
+        Ok(set_id)
     }
 }
 

@@ -29,7 +29,7 @@ impl Document {
 
     /// Stage an editable branch without committing, so a branch Tube or other
     /// live output can be created in the same geometry transaction.
-    pub(super) fn append_path_branch(
+    pub(in crate::document) fn append_path_branch(
         &self,
         next: &mut Geometry,
         trunk: u64,
@@ -67,6 +67,7 @@ impl Document {
 
     /// Attach an already saved editable curve without replacing either path.
     /// The second curve's selected control is snapped to the trunk.
+    #[cfg(all(test, not(feature = "focused-retopology")))]
     pub(crate) fn connect_path_branch(
         &mut self,
         trunk: u64,

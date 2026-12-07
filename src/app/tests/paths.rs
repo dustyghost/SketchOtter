@@ -1846,3 +1846,63 @@ fn tube_freehand_chart_updates_generated_shape_and_offers_fit_for_tight_bends() 
     app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.instance_placements().unwrap(), after);
 }
+
+#[test]
+fn path_branch_draft_cancels_without_changing_the_trunk() {
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let release = live_drag(&mut app, &ctx, rect, -0.25, -0.25);
+    navigation_frame(&mut app, &ctx, vec![primary_event(release, false)]);
+    let initial = app.document.geometry_snapshot();
+    let count = app.document.history_counts();
+    let trunk = app.document.paths()[0].id;
+    app.viewport.paths.selected = Some(0);
+    app.dispatch(Command::Path(PathCommand::AddBranch), &ctx);
+    assert!(app.viewport.paths.branch_origin.is_some());
+    assert_eq!(app.viewport.paths.draft.as_ref().unwrap().points.len(), 1);
+    assert_eq!(app.document.geometry_snapshot(), initial);
+    app.dispatch(Command::Path(PathCommand::CancelBranch), &ctx);
+    assert_eq!(app.viewport.paths.draft.as_ref().unwrap().id, trunk);
+    assert_eq!(app.document.geometry_snapshot(), initial);
+    assert_eq!(app.document.history_counts(), count);
+}
+
+#[test]
+fn path_branch_tube_segment_draw_is_one_undo_and_preserves_trunk_recipe() {
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let release = live_drag(&mut app, &ctx, rect, -0.3, -0.3);
+    navigation_frame(&mut app, &ctx, vec![primary_event(release, false)]);
+    let initial = app.document.geometry_snapshot();
+    let count = app.document.history_counts().0;
+    let trunk = app.document.paths()[0].id;
+    let trunk_curve = app.document.path(trunk).unwrap();
+    let source_recipe = app.document.instances().sets[0].layout.clone();
+    assert!(trunk_curve.points.len() >= 2);
+    let a = trunk_curve.points[0].position;
+    let b = trunk_curve.points[1].position;
+    let junction_pos = project_guide_world(&app, rect, (a + b) * 0.5);
+    app.viewport.paths.selected = None;
+    app.dispatch(Command::Path(PathCommand::AddBranch), &ctx);
+    assert!(app.viewport.paths.branch_pick);
+    click(&mut app, &ctx, junction_pos);
+    assert!(
+        app.viewport.paths.branch_origin.is_some(),
+        "{}",
+        app.ui.status
+    );
+    assert_eq!(app.document.geometry_snapshot(), initial);
+    let end = junction_pos - egui::vec2(0., 110.);
+    click(&mut app, &ctx, end);
+    assert_eq!(app.document.paths().len(), 2, "{}", app.ui.status);
+    assert_eq!(app.document.instances().sets.len(), 2);
+    assert_eq!(app.document.instances().sets[0].layout, source_recipe);
+    assert_eq!(app.document.path_junctions()[0].members.len(), 2);
+    assert_eq!(app.document.history_counts().0, count + 1);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.geometry_snapshot(), initial);
+}
