@@ -156,7 +156,7 @@ impl PathEditor {
                         });
                         if let Some(tube) = &mut self.tube {
                             if let Some((id, radius)) = self.draft.as_ref().and_then(|path| document.tube_radius(path.id).map(|radius| (path.id, radius))) {
-                                tube.saved_controls(ui, id, radius);
+                                tube.saved_controls(ui, id, radius, document, if editing { None } else { self.selected });
                                 ui.label("Drag points to reshape · draw in a clear area for another tube");
                             } else {
                                 tube.controls(ui, saved && !editing);
