@@ -1460,12 +1460,33 @@ impl UiState {
                         ("Buttons", &mut appearance.buttons),
                         ("Accent", &mut appearance.accent),
                         ("Text", &mut appearance.text),
-                        ("Model view", &mut appearance.viewport),
                     ] {
                         ui.color_edit_button_srgb(colour);
                         ui.label(name);
                     }
                 });
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    let label = ui.label("Viewport background");
+                    let picker = ui
+                        .color_edit_button_srgb(&mut appearance.viewport)
+                        .labelled_by(label.id);
+                    super::search::setting_response(picker, "Viewport background")
+                        .on_hover_text("Choose a solid background colour for this workspace");
+                    let default = Appearance::default().viewport;
+                    if ui
+                        .add_enabled(
+                            appearance.viewport != default,
+                            egui::Button::new("Reset background colour"),
+                        )
+                        .on_hover_text("Restore the default viewport colour without changing the rest of the workspace")
+                        .clicked()
+                    {
+                        appearance.viewport = default;
+                    }
+                });
+                ui.weak("Only changes the viewport backdrop, not model material or exports.");
+                ui.separator();
                 ui.add(egui::Slider::new(&mut appearance.spacing, 2..=16).text("Control spacing"));
                 ui.add(egui::Slider::new(&mut appearance.rounding, 0..=16).text("Corner rounding"));
             });
