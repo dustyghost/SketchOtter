@@ -7,15 +7,20 @@ use crate::sculpt::{
 
 // Built-in profiles are shared like captured assets; switching a shape does
 // not duplicate meshes or change the live assembly's layout or identity.
-fn profile_asset(library: &mut instances::Library, profile: tube::Profile) -> Result<u64, String> {
-    let mut source = tube::source_unassigned(profile)?;
-    if let Some(existing) = library.assets.iter().find(|a| {
-        a.name == source.name
-            && a.mesh == source.mesh
-            && a.pivot == source.pivot
-            && a.forward == source.forward
-            && a.up == source.up
-    }) {
+fn same_source(a: &instances::Asset, b: &instances::Asset) -> bool {
+    (a.name == b.name
+        || (tube::alpha_label(&a.name).is_some() && tube::alpha_label(&b.name).is_some()))
+        && (std::sync::Arc::ptr_eq(&a.mesh, &b.mesh) || a.mesh == b.mesh)
+        && a.pivot == b.pivot
+        && a.forward == b.forward
+        && a.up == b.up
+}
+
+fn profile_asset(
+    library: &mut instances::Library,
+    mut source: instances::Asset,
+) -> Result<u64, String> {
+    if let Some(existing) = library.assets.iter().find(|a| same_source(a, &source)) {
         return Ok(existing.id);
     }
     if library.assets.len() >= instances::MAX_ASSETS {
@@ -58,7 +63,7 @@ impl Document {
     fn tube_set_for_path(
         &self,
         id: u64,
-    ) -> Option<(usize, &instances::PathAssembly, tube::Profile)> {
+    ) -> Option<(usize, &instances::PathAssembly, &instances::Asset)> {
         let library = self.instances();
         library.sets.iter().enumerate().find_map(|(index, set)| {
             let Layout::Path(recipe) = &set.layout else {
@@ -71,8 +76,7 @@ impl Document {
                 return None;
             }
             let source = library.assets.iter().find(|a| a.id == asset)?;
-            let profile = tube::Profile::from_source_name(&source.name)?;
-            Some((index, recipe, profile))
+            tube::is_source_name(&source.name).then_some((index, recipe, source))
         })
     }
 
@@ -82,13 +86,18 @@ impl Document {
     }
 
     pub(crate) fn tube_profile(&self, id: u64) -> Option<tube::Profile> {
-        self.tube_set_for_path(id).map(|(_, _, profile)| profile)
+        tube::Profile::from_source_name(&self.tube_set_for_path(id)?.2.name)
+    }
+
+    pub(crate) fn tube_profile_label(&self, id: u64) -> Option<&str> {
+        let name = &self.tube_set_for_path(id)?.2.name;
+        tube::alpha_label(name).or_else(|| self.tube_profile(id).map(tube::Profile::label))
     }
 
     pub(crate) fn change_tube_profile(
         &mut self,
         id: u64,
-        profile: tube::Profile,
+        profile: impl Into<tube::ProfileSource>,
     ) -> Result<(), String> {
         if self.instance_preview_active() {
             return Err(
@@ -97,7 +106,8 @@ impl Document {
             );
         }
         let (index, old, previous) = self.tube_set_for_path(id).ok_or("Tube is no longer live")?;
-        if previous == profile {
+        let source = profile.into().asset()?;
+        if same_source(previous, &source) {
             return Ok(());
         }
         let path = self.path(id).ok_or("Tube path is missing")?;
@@ -105,7 +115,7 @@ impl Document {
         tube::check_bends(path, &recipe)?;
         let mut next = self.geometry_snapshot();
         let library = &mut next.scene.instances;
-        recipe.middle.source = Source::Asset(profile_asset(library, profile)?);
+        recipe.middle.source = Source::Asset(profile_asset(library, source)?);
         library.sets[index].layout = Layout::Path(recipe);
         validate_tube(&library.sets[index], &next.paths, library)?;
         self.replace_geometry_named(next, "Change tube profile")
@@ -167,7 +177,7 @@ impl Document {
         mut path: SurfacePath,
         radius: f32,
         thickness: Thickness,
-        profile: tube::Profile,
+        profile: impl Into<tube::ProfileSource>,
     ) -> Result<(u64, u64), String> {
         if self.instance_preview_active() {
             return Err(
@@ -189,7 +199,7 @@ impl Document {
             path.id
         };
         let library = &mut next.scene.instances;
-        let asset = profile_asset(library, profile)?;
+        let asset = profile_asset(library, profile.into().asset()?)?;
         let set_id = self.next_instance_set_id()?;
         let recipe = tube::recipe(path_id, asset, radius, thickness);
         let saved = next
@@ -502,6 +512,74 @@ mod tests {
             .unwrap();
         assert_eq!(reopened.instances().assets.len(), 2);
         assert_eq!(reopened.tube_profile(path), Some(Profile::RoundedSquare));
+    }
+
+    #[test]
+    fn tube_alpha_silhouette_roundtrips_and_swaps_once_without_duplicating_sources() {
+        let alpha = crate::sculpt::Alpha::Image {
+            width: 3,
+            height: 3,
+            pixels: vec![1., 0., 0., 1., 0., 0., 1., 1., 1.].into(),
+        };
+        let mut d = Document::default();
+        let path = draft(&[(0., 0.), (1., 0.)], false);
+        let taper = Thickness {
+            mode: ThicknessMode::Taper,
+            start: 0.6,
+            end: 1.4,
+            ..Default::default()
+        };
+        let (id, set) = d
+            .apply_tube(path, 0.04, taper, tube::Profile::Round)
+            .unwrap();
+        let original_path = d.path(id).unwrap().clone();
+        d.change_tube_profile(id, tube::alpha_source("L section", &alpha).unwrap())
+            .unwrap();
+        assert_eq!(d.tube_profile_label(id), Some("L section"));
+        assert_eq!(d.tube_profile(id), None);
+        assert_eq!(d.history_counts(), (2, 0));
+        assert_eq!(d.path(id), Some(&original_path));
+        assert_eq!(d.tube_radius(id), Some(0.04));
+        assert_eq!(d.tube_thickness_at(id, 0.), Some(0.6));
+        assert_eq!(d.tube_thickness_at(id, 1.), Some(1.4));
+        let resolved = d.instance_placements().unwrap();
+        closed_shell(&resolved.meshes[&(set, 0)]);
+        d.undo();
+        assert_eq!(d.tube_profile(id), Some(tube::Profile::Round));
+        d.redo();
+        assert_eq!(d.instance_placements().unwrap(), resolved);
+
+        let mut reopened = Document::default();
+        reopened
+            .replace_project(
+                serde_json::from_slice(&serde_json::to_vec(&d.project()).unwrap()).unwrap(),
+                "alpha tube.clay",
+            )
+            .unwrap();
+        assert_eq!(reopened.tube_profile_label(id), Some("L section"));
+        assert_eq!(reopened.instance_placements().unwrap(), resolved);
+
+        let before = reopened.history_counts();
+        reopened
+            .change_tube_profile(id, tube::alpha_source("Same shape", &alpha).unwrap())
+            .unwrap();
+        assert_eq!(reopened.history_counts(), before);
+        let loop_points: Vec<_> = (0..12)
+            .map(|i| {
+                let angle = i as f32 * std::f32::consts::TAU / 12.;
+                (angle.cos(), angle.sin())
+            })
+            .collect();
+        let (_, next) = reopened
+            .apply_tube(
+                draft(&loop_points, true),
+                0.02,
+                Thickness::default(),
+                tube::alpha_source("Again", &alpha).unwrap(),
+            )
+            .unwrap();
+        assert_eq!(reopened.instances().assets.len(), 2);
+        closed_shell(&reopened.instance_placements().unwrap().meshes[&(next, 0)]);
     }
 
     #[test]

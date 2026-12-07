@@ -159,7 +159,7 @@ impl PathEditor {
                                 tube.saved_controls(ui, id, radius, document, if editing { None } else { self.selected });
                                 ui.label("Drag points to reshape · draw in a clear area for another tube");
                             } else {
-                                tube.controls(ui, saved && !editing);
+                                tube.controls(ui, saved && !editing, document);
                                 if self.draft.as_ref().is_none_or(|path| path.points.is_empty()) {
                                     ui.weak(if tube.place_points {
                                         "Tap to place points, then choose Apply tube."

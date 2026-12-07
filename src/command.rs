@@ -19,6 +19,7 @@ pub(crate) enum AssetKind {
     PaintWorking,
     Reference,
     Alpha,
+    TubeSilhouette(Option<u64>),
     Obj,
     Brush,
     BrushLibrary,

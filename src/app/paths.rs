@@ -203,6 +203,33 @@ impl App {
         self.viewport.paths.notice = None;
         self.sync_path_history_state();
     }
+    pub(super) fn select_tube_silhouette(
+        &mut self,
+        id: Option<u64>,
+        name: &str,
+        alpha: &crate::sculpt::Alpha,
+    ) -> Result<(), String> {
+        if self.viewport.paths.tube.is_none() {
+            return Err("Activate the Tube tool before choosing a silhouette.".into());
+        }
+        let profile = crate::sculpt::instances::tube::alpha_source(name, alpha)?;
+        if let Some(id) = id {
+            if self
+                .viewport
+                .paths
+                .draft
+                .as_ref()
+                .is_none_or(|path| path.id != id)
+            {
+                return Err("Select the tube again before changing its silhouette.".into());
+            }
+            self.document.change_tube_profile(id, profile.clone())?;
+        }
+        self.ui.status = format!("Tube profile: {}", profile.label());
+        self.viewport.paths.tube.as_mut().unwrap().profile = profile;
+        Ok(())
+    }
+
     pub(super) fn commit_path_gesture(&mut self, ctx: &egui::Context) {
         if std::mem::take(&mut self.viewport.paths.exit_brush) {
             self.dispatch(Command::Path(PathCommand::Close), ctx);
@@ -257,9 +284,42 @@ impl App {
                 self.ui.status = error;
             } else {
                 if let Some(tube) = self.viewport.paths.tube.as_mut() {
-                    tube.profile = profile;
+                    tube.profile = profile.into();
                 }
                 self.ui.status = format!("Tube profile: {}", profile.label());
+            }
+            ctx.request_repaint();
+        }
+        if let Some(id) = self
+            .viewport
+            .paths
+            .tube
+            .as_mut()
+            .and_then(|tube| tube.browse_silhouette.take())
+        {
+            self.browse_asset(crate::command::AssetKind::TubeSilhouette(
+                (id != 0).then_some(id),
+            ));
+            ctx.request_repaint();
+        }
+        if let Some((id, index)) = self
+            .viewport
+            .paths
+            .tube
+            .as_mut()
+            .and_then(|tube| tube.choose_silhouette.take())
+        {
+            let result = self
+                .document
+                .alphas()
+                .get(index)
+                .cloned()
+                .ok_or_else(|| "That project alpha no longer exists.".to_owned())
+                .and_then(|asset| {
+                    self.select_tube_silhouette((id != 0).then_some(id), &asset.name, &asset.image)
+                });
+            if let Err(error) = result {
+                self.ui.status = error;
             }
             ctx.request_repaint();
         }
@@ -496,7 +556,7 @@ impl App {
                     path,
                     tube.radius,
                     tube.thickness.clone(),
-                    tube.profile,
+                    tube.profile.clone(),
                 )?;
                 self.viewport
                     .paths

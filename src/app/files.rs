@@ -356,6 +356,14 @@ impl App {
                 path: Some(path.clone().into()),
                 ..Default::default()
             })?,
+            AssetKind::TubeSilhouette(tube) => {
+                let alpha = persistence::load_tube_silhouette(&path)?;
+                let name = std::path::Path::new(&path)
+                    .file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy();
+                self.select_tube_silhouette(tube, &name, &alpha)?;
+            }
             AssetKind::Alpha => {
                 let image = persistence::load_alpha(&path)?;
                 self.viewport.cancel(&mut self.document);

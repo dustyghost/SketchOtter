@@ -1,7 +1,8 @@
 //! The Tube brush is an ordinary welded path assembly with a built-in source.
 use super::*;
 use crate::sculpt::paths::PathSample;
-use crate::sculpt::{Primitive, PrimitiveKind};
+use crate::sculpt::{Alpha, Primitive, PrimitiveKind};
+mod silhouette;
 
 use std::sync::OnceLock;
 
@@ -48,22 +49,103 @@ impl Profile {
     }
 }
 
+const ALPHA_SOURCE_PREFIX: &str = "Tube brush · alpha: ";
+
+pub(crate) fn is_source_name(name: &str) -> bool {
+    Profile::from_source_name(name).is_some() || name.starts_with(ALPHA_SOURCE_PREFIX)
+}
+
+pub(crate) fn alpha_label(name: &str) -> Option<&str> {
+    name.strip_prefix(ALPHA_SOURCE_PREFIX)
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum ProfileSource {
+    Preset(Profile),
+    Alpha(Arc<Asset>),
+}
+
+impl Default for ProfileSource {
+    fn default() -> Self {
+        Profile::Round.into()
+    }
+}
+
+impl From<Profile> for ProfileSource {
+    fn from(profile: Profile) -> Self {
+        Self::Preset(profile)
+    }
+}
+
+impl PartialEq for ProfileSource {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Preset(a), Self::Preset(b)) => a == b,
+            // Imported source assets are immutable and shared by draft/cache.
+            (Self::Alpha(a), Self::Alpha(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
+impl ProfileSource {
+    pub(crate) fn label(&self) -> &str {
+        match self {
+            Self::Preset(profile) => profile.label(),
+            Self::Alpha(asset) => alpha_label(&asset.name).unwrap_or("Alpha silhouette"),
+        }
+    }
+
+    pub(crate) fn asset(&self) -> Result<Asset, String> {
+        match self {
+            Self::Preset(profile) => source_unassigned(*profile),
+            Self::Alpha(asset) => Ok((**asset).clone()),
+        }
+    }
+}
+
+pub(crate) fn alpha_source(name: &str, alpha: &Alpha) -> Result<ProfileSource, String> {
+    let clean: String = name.chars().filter(|c| !c.is_control()).take(45).collect();
+    let title = if clean.trim().is_empty() {
+        "Silhouette"
+    } else {
+        clean.trim()
+    };
+    let mut source_name = ALPHA_SOURCE_PREFIX.to_owned();
+    // Asset names are limited in bytes, including multibyte filename stems.
+    for ch in title.chars() {
+        if source_name.len() + ch.len_utf8() > 128 {
+            break;
+        }
+        source_name.push(ch);
+    }
+    let mesh = Arc::new(silhouette::section(alpha)?);
+    Ok(ProfileSource::Alpha(Arc::new(make_asset(
+        source_name,
+        mesh,
+    ))))
+}
+
 pub(crate) fn source_unassigned(profile: Profile) -> Result<Asset, String> {
     static SHAPES: [OnceLock<Result<Arc<Mesh>, String>>; Profile::ALL.len()] =
         [const { OnceLock::new() }; Profile::ALL.len()];
     let mesh = SHAPES[profile as usize]
         .get_or_init(|| section_mesh(profile).map(Arc::new))
         .clone()?;
-    Ok(Asset {
+    Ok(make_asset(profile.source_name().into(), mesh))
+}
+
+fn make_asset(name: String, mesh: Arc<Mesh>) -> Asset {
+    Asset {
         id: 0,
-        name: profile.source_name().into(),
+        name,
         mesh,
         capture_angles: default_capture_angles(),
         pivot: Vec3::default(),
         forward: 1,
         up: 2,
         options: ObjectOptions::default(),
-    })
+    }
 }
 
 fn section_mesh(profile: Profile) -> Result<Mesh, String> {

@@ -636,7 +636,7 @@ impl Library {
             }
             if let Layout::Path(recipe) = &set.layout
                 && recipe.bend
-                && matches!(recipe.middle.source, Source::Asset(id) if self.assets.iter().any(|asset| asset.id == id && tube::Profile::from_source_name(&asset.name).is_some()))
+                && matches!(recipe.middle.source, Source::Asset(id) if self.assets.iter().any(|asset| asset.id == id && tube::is_source_name(&asset.name)))
                 && let Some(path) = paths.iter().find(|path| path.id == recipe.path)
             {
                 tube::check_bends(path, recipe)?;

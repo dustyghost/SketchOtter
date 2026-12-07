@@ -177,7 +177,7 @@ pub fn load_brush_library(path: &str) -> Result<Vec<Brush>, String> {
     library.validate()?;
     Ok(library.brushes)
 }
-pub fn load_alpha(path: &str) -> Result<Alpha, String> {
+fn read_alpha_image(path: &str) -> Result<image::ImageBuffer<image::Rgba<u16>, Vec<u16>>, String> {
     if std::fs::metadata(path).map_err(|e| e.to_string())?.len() > 32 * 1024 * 1024 {
         return Err("Alpha image exceeds 32 MB limit".into());
     }
@@ -187,7 +187,11 @@ pub fn load_alpha(path: &str) -> Result<Alpha, String> {
     limits.max_image_width = Some(2048);
     limits.max_image_height = Some(2048);
     reader.limits(limits);
-    let image = reader.decode().map_err(|e| e.to_string())?.to_rgba16();
+    Ok(reader.decode().map_err(|e| e.to_string())?.to_rgba16())
+}
+
+pub fn load_alpha(path: &str) -> Result<Alpha, String> {
+    let image = read_alpha_image(path)?;
     Ok::<_, String>(Alpha::Image {
         width: image.width() as usize,
         height: image.height() as usize,
@@ -201,6 +205,30 @@ pub fn load_alpha(path: &str) -> Result<Alpha, String> {
             .into(),
     })
 }
+/// Silhouettes use real coverage when available, even for a black subject on
+/// transparency. Fully opaque images use grayscale as a traditional alpha.
+pub(crate) fn load_tube_silhouette(path: &str) -> Result<Alpha, String> {
+    let image = read_alpha_image(path)?;
+    let transparency = image.pixels().any(|pixel| pixel[3] != u16::MAX);
+    let pixels = image
+        .pixels()
+        .map(|p| {
+            let value = if transparency {
+                p[3] as f32
+            } else {
+                p[0] as f32 * 0.2126 + p[1] as f32 * 0.7152 + p[2] as f32 * 0.0722
+            };
+            (value / 65535.).clamp(0., 1.)
+        })
+        .collect::<Vec<_>>()
+        .into();
+    Ok(Alpha::Image {
+        width: image.width() as usize,
+        height: image.height() as usize,
+        pixels,
+    })
+}
+
 /// PNG height export at 16-bit precision. Source images and brushes are untouched.
 pub fn save_alpha(path: &str, alpha: &Alpha) -> Result<(), String> {
     use image::ImageEncoder;

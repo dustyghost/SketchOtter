@@ -210,3 +210,45 @@ fn stencil_controls_move_resize_rotate_cancel_without_sculpting() {
     assert!(app.document.geometry_snapshot() == before);
     assert_eq!(app.document.history_counts(), history);
 }
+
+#[test]
+fn tube_alpha_silhouette_import_uses_transparency_then_opaque_grayscale() {
+    use crate::command::{AssetKind, PathCommand};
+    let dir = std::env::temp_dir().join(format!("clay-tube-silhouette-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let transparent = dir.join("black shape.png");
+    let opaque = dir.join("grayscale shape.png");
+    image::RgbaImage::from_fn(4, 4, |x, y| {
+        if x == 1 || (y == 2 && x == 2) {
+            image::Rgba([0, 0, 0, 255])
+        } else {
+            image::Rgba([220, 0, 0, 0])
+        }
+    })
+    .save(&transparent)
+    .unwrap();
+    image::GrayImage::from_fn(4, 4, |x, y| {
+        image::Luma([if x == 1 || (y == 2 && x == 2) { 255 } else { 0 }])
+    })
+    .save(&opaque)
+    .unwrap();
+
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let before = app.document.history_counts();
+    app.ui.alpha_path = transparent.to_string_lossy().into();
+    app.dispatch(Command::BrowseAsset(AssetKind::TubeSilhouette(None)), &ctx);
+    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    assert!(app.ui.file_picker.is_none(), "{}", app.ui.status);
+    let selected = &app.viewport.paths.tube.as_ref().unwrap().profile;
+    assert_eq!(selected.label(), "black shape");
+    let source = selected.asset().unwrap();
+    assert_eq!(app.document.history_counts(), before);
+
+    let grayscale = crate::persistence::load_tube_silhouette(opaque.to_str().unwrap()).unwrap();
+    let label =
+        crate::sculpt::instances::tube::alpha_source("grayscale shape", &grayscale).unwrap();
+    assert_eq!(label.asset().unwrap().mesh, source.mesh);
+    std::fs::remove_dir_all(dir).unwrap();
+}

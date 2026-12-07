@@ -11,6 +11,7 @@ impl AssetKind {
             Self::PaintWorking => "Choose external paint working document",
             Self::Reference => "Add reference image",
             Self::Alpha => "Preview alpha image",
+            Self::TubeSilhouette(_) => "Choose a Tube silhouette",
             Self::Obj => "Import OBJ",
             Self::Brush => "Import brush",
             Self::BrushLibrary => "Import brush library",
@@ -22,7 +23,9 @@ impl AssetKind {
                 "PNG / JPEG / OpenEXR (.png, .jpg, .jpeg, .exr)"
             }
             Self::PaintWorking => "Paint working files (.psd, .xcf, .png, .exr)",
-            Self::Reference | Self::Alpha => "PNG / JPEG images (.png, .jpg, .jpeg)",
+            Self::Reference | Self::Alpha | Self::TubeSilhouette(_) => {
+                "PNG / JPEG images (.png, .jpg, .jpeg)"
+            }
             Self::Obj => "Wavefront models (.obj)",
             Self::Brush => "Brush presets (.brush.json, .json)",
             Self::BrushLibrary => "Brush libraries (.brushes.json, .json)",
@@ -35,7 +38,7 @@ impl AssetKind {
         let extensions: &[&str] = match self {
             Self::Texture | Self::ReplaceTexture(_) => &["png", "jpg", "jpeg", "exr"],
             Self::PaintWorking => &["psd", "xcf", "png", "exr"],
-            Self::Reference | Self::Alpha => &["png", "jpg", "jpeg"],
+            Self::Reference | Self::Alpha | Self::TubeSilhouette(_) => &["png", "jpg", "jpeg"],
             Self::Obj => &["obj"],
             Self::Brush | Self::BrushLibrary => &["json"],
         };
@@ -71,7 +74,7 @@ impl UiState {
             AssetKind::Texture | AssetKind::ReplaceTexture(_) => &mut self.uv.image_path,
             AssetKind::PaintWorking => &mut self.uv.working_path,
             AssetKind::Reference => &mut self.reference_path,
-            AssetKind::Alpha => &mut self.alpha_path,
+            AssetKind::Alpha | AssetKind::TubeSilhouette(_) => &mut self.alpha_path,
             AssetKind::Obj => &mut self.obj_path,
             AssetKind::Brush => &mut self.preset_path,
             AssetKind::BrushLibrary => &mut self.library_path,
