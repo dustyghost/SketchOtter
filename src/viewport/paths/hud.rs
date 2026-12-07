@@ -327,6 +327,17 @@ impl PathEditor {
                                 }
                             }
                         });
+                        if tube_active && let Some(index) = self.selected
+                            && path.corner_limit(index) > 1e-6
+                            && ui.button("Make corner sharp")
+                                .on_hover_text("Remove rounding at the selected control point")
+                                .clicked()
+                        {
+                            match path.set_sharp_corner(index) {
+                                Ok(()) => self.commit_gesture |= saved,
+                                Err(error) => self.notice = Some(error),
+                            }
+                        }
                         if path.mode == PathMode::Free
                             && let Some(point) = self.selected.and_then(|i| path.points.get_mut(i))
                         {

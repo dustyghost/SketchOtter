@@ -1621,3 +1621,62 @@ fn tube_brush_insert_follows_visible_smoothed_curve() {
     assert_eq!(points.len(), 5, "{}", app.ui.status);
     assert!((points[2].position - visible).len() < 0.008);
 }
+
+#[test]
+fn tube_corner_handle_snaps_to_a_real_sharp_bend_and_undo_restores_the_fillet() {
+    use crate::sculpt::{
+        Vec3,
+        paths::{PathMode, PathPoint},
+    };
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let mut path = crate::viewport::paths::PathEditor::new_draft(&app.document, PathMode::Free);
+    path.points = [(-0.65, -0.68), (0., -0.20), (0.65, -0.68)]
+        .map(|(x, y)| PathPoint {
+            position: Vec3(x, y, 0.),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    path.smoothing = 1.;
+    path.set_corner_rounding(1, 0.22).unwrap();
+    let (id, _) = app
+        .document
+        .apply_tube(path, 0.018, Default::default())
+        .unwrap();
+    app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
+    app.viewport.paths.tool = PathTool::Move;
+    app.viewport.paths.selected = Some(1);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let original = app.document.path(id).unwrap().clone();
+    let knot = original.points[1];
+    let tip = project_guide_world(&app, rect, knot.position);
+    let scale = tip.distance(project_guide_world(
+        &app,
+        rect,
+        knot.position + Vec3(0., -1., 0.),
+    ));
+    let diamond = tip + Vec2::new(0., 22. + original.corner_rounding(1) * scale * 0.5);
+    let near_zero = tip + Vec2::new(0., 25.);
+    let history = app.document.history_counts();
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::PointerMoved(diamond),
+            primary_event(diamond, true),
+        ],
+    );
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&original));
+    navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(near_zero)]);
+    let draft = app.viewport.paths.draft.as_ref().unwrap();
+    assert_eq!(draft.corner_rounding(1), 0.);
+    assert_eq!(draft.smoothing, 0.);
+    assert!(draft.dense_curve().contains(&knot));
+    navigation_frame(&mut app, &ctx, vec![primary_event(near_zero, false)]);
+    assert_eq!(app.document.path(id).unwrap().smoothing, 0.);
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    assert_eq!(app.document.instances().sets.len(), 1);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.path(id), Some(&original));
+}

@@ -128,6 +128,16 @@ impl SurfacePath {
         self.attached_route = None;
         Ok(())
     }
+    /// An explicit sharp corner must not fall back to whole-path smoothing
+    /// when its last individual fillet is removed.
+    pub(crate) fn set_sharp_corner(&mut self, index: usize) -> Result<(), String> {
+        self.set_corner_rounding(index, 0.)?;
+        if self.corner_rounding.is_empty() && self.smoothing != 0. {
+            self.smoothing = 0.;
+            self.attached_route = None;
+        }
+        Ok(())
+    }
     pub fn insert_point(&mut self, index: usize, point: PathPoint) -> Result<(), String> {
         if index > self.points.len()
             || self.points.len() >= MAX_POINTS

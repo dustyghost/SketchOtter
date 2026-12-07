@@ -229,17 +229,22 @@ pub(crate) fn show(
                     });
                     let limit=path.corner_limit(index);
                     let mut rounding=path.corner_rounding(index);
+                    let mut make_sharp=false;
                     ui.add_enabled_ui(limit>0.,|ui| {
                         ui.horizontal(|ui| {
                             ui.label("Corner");
-                            if ui.selectable_label(rounding==0.,"Sharp").clicked() { rounding=0.; }
+                            if ui.selectable_label(rounding==0. && (editor.tube.is_none() || path.smoothing == 0. || explicit_rounding),"Sharp").clicked() { rounding=0.; make_sharp=true; }
                             if ui.selectable_label(rounding>0.,"Round").clicked() && rounding==0. { rounding=limit*0.5; }
                         });
                         ui.add(egui::Slider::new(&mut rounding,0. ..=limit.max(1e-6)).text("Rounding (model units)"))
                             .on_hover_text("Distance trimmed along each adjacent edge, using the same rounding as Slice.");
                     });
-                    if rounding!=path.corner_rounding(index)
-                        && let Err(error)=path.set_corner_rounding(index,rounding) { editor.notice=Some(error); }
+                    let changed = if make_sharp && editor.tube.is_some() {
+                        path.set_sharp_corner(index)
+                    } else if rounding != path.corner_rounding(index) {
+                        path.set_corner_rounding(index,rounding)
+                    } else { Ok(()) };
+                    if let Err(error)=changed { editor.notice=Some(error); }
                     ui.weak(if limit>0. { "Move points: drag the diamond or either round handle to adjust this corner." } else { "Open endpoints and straight segments stay sharp." });
                     ui.horizontal_wrapped(|ui| {
                         let live_tube = editor.tube.is_some() && editor.brush.is_some() && path.id != 0;
