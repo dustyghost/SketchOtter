@@ -1213,7 +1213,7 @@ fn tube_settings_profile_and_thickness_widgets_apply_to_the_selected_tube() {
         command::PathCommand,
         sculpt::{
             Vec3,
-            instances::{Thickness, tube::Profile},
+            instances::{Thickness, ThicknessMode, TwistProfile, tube::Profile},
             paths::{PathMode, PathPoint},
         },
         viewport::paths::PathEditor,
@@ -1255,6 +1255,7 @@ fn tube_settings_profile_and_thickness_widgets_apply_to_the_selected_tube() {
 
     let output = settle(&mut app, &ctx);
     click(&mut app, &ctx, text_center(&output, "Add key"));
+    assert_eq!(app.document.history_counts(), (before.0 + 2, 0));
     settle(&mut app, &ctx);
     let (plot, max) = ctx
         .data(|d| d.get_temp::<(egui::Rect, f32)>(egui::Id::new("path_thickness_plot")))
@@ -1267,20 +1268,58 @@ fn tube_settings_profile_and_thickness_widgets_apply_to_the_selected_tube() {
         vec![egui::Event::PointerMoved(start), primary_event(start, true)],
     );
     frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
-    frame(&mut app, &ctx, vec![primary_event(end, false)]);
     assert_eq!(app.document.tube_thickness_at(target, 0.5), Some(1.));
-    let output = settle(&mut app, &ctx);
-    click(&mut app, &ctx, text_center(&output, "Apply curve changes"));
+    assert_eq!(app.document.history_counts(), (before.0 + 2, 0));
+    frame(&mut app, &ctx, vec![primary_event(end, false)]);
     assert!(
         app.document.tube_thickness_at(target, 0.5).unwrap() > 1.35,
         "{}",
         app.ui.status
     );
     assert_eq!(app.document.tube_thickness_at(other, 0.5), Some(1.));
-    assert_eq!(app.document.history_counts(), (before.0 + 2, 0));
+    settle(&mut app, &ctx);
+    assert_eq!(app.document.history_counts(), (before.0 + 3, 0));
     app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.tube_thickness_at(target, 0.5), Some(1.));
     assert_eq!(app.document.tube_profile(target), Some(Profile::Oval));
+
+    let thickness = Thickness {
+        mode: ThicknessMode::Uniform,
+        uniform: 1.4,
+        ..Default::default()
+    };
+    let mut twist = TwistProfile::default();
+    twist.points[1].degrees = 90.;
+    let seed = |app: &mut App| {
+        app.dispatch(
+            Command::Path(PathCommand::SetTubeCurves {
+                path: target,
+                thickness: Box::new(thickness.clone()),
+                twist: Box::new(twist.clone()),
+                fit_to_bends: false,
+            }),
+            &ctx,
+        );
+    };
+    seed(&mut app);
+    let count = app.document.history_counts().0;
+    let output = settle(&mut app, &ctx);
+    click(&mut app, &ctx, text_center(&output, "Reset thickness"));
+    let (actual_thickness, actual_twist) = app.document.tube_curves(target).unwrap();
+    assert_eq!(actual_thickness, &Thickness::default(), "{}", app.ui.status);
+    assert_eq!(actual_twist, &twist);
+    assert_eq!(app.document.history_counts(), (count + 1, 0));
+
+    seed(&mut app);
+    let count = app.document.history_counts().0;
+    let output = settle(&mut app, &ctx);
+    click(&mut app, &ctx, text_center(&output, "Rotation (°)"));
+    let output = settle(&mut app, &ctx);
+    click(&mut app, &ctx, text_center(&output, "Reset rotation"));
+    let (actual_thickness, actual_twist) = app.document.tube_curves(target).unwrap();
+    assert_eq!(actual_thickness, &thickness);
+    assert_eq!(actual_twist, &TwistProfile::default(), "{}", app.ui.status);
+    assert_eq!(app.document.history_counts(), (count + 1, 0));
 }
 
 #[test]
