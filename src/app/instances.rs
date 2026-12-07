@@ -287,6 +287,7 @@ impl App {
                         spacing: 1.,
                         fit_count: true,
                         twist: 0.,
+                        twist_profile: Default::default(),
                         scale: 1.,
                         bend: matches!(command, C::NewPath),
                         fit_sections: true,

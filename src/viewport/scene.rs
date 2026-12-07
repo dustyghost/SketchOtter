@@ -1127,6 +1127,7 @@ mod tests {
                 spacing: 1.,
                 fit_count: true,
                 twist: 0.,
+                twist_profile: Default::default(),
                 scale: 1.,
                 bend: true,
                 fit_sections: true,

@@ -38,14 +38,15 @@ pub struct GeneratedCopy {
     pub mesh: Mesh,
 }
 
-struct Frames {
+struct Frames<'a> {
     samples: Vec<PathSample>,
     length: f32,
     closed: bool,
     twist: f32,
+    twist_profile: &'a TwistProfile,
 }
-impl Frames {
-    fn new(path: &SurfacePath, twist: f32) -> Result<Self, String> {
+impl<'a> Frames<'a> {
+    fn new(path: &SurfacePath, recipe: &'a PathAssembly) -> Result<Self, String> {
         path.validate()?;
         let length: f32 = path
             .dense_curve()
@@ -69,7 +70,8 @@ impl Frames {
             samples,
             length,
             closed: path.closed,
-            twist,
+            twist: recipe.twist,
+            twist_profile: &recipe.twist_profile,
         })
     }
     fn at(&self, distance: f32) -> Transform {
@@ -93,7 +95,8 @@ impl Frames {
         if up.len() < 0.5 {
             up = a.binormal.cross(forward).norm();
         }
-        up = up.rotated(forward, self.twist.to_radians());
+        let degrees = self.twist + self.twist_profile.at(d / self.length, self.closed);
+        up = up.rotated(forward, degrees.to_radians());
         let mut origin = a.position * (1. - t) + b.position * t;
         if !self.closed {
             origin = origin + forward * (distance - d);
@@ -145,7 +148,7 @@ impl Set {
         if vertices > MAX_GENERATED_VERTICES || triangles > MAX_GENERATED_TRIANGLES {
             return Err("Bending/joining previews are limited to 250,000 vertices / 500,000 triangles; reduce source detail or repeats".into());
         }
-        let frames = Frames::new(path, recipe.twist)?;
+        let frames = Frames::new(path, recipe)?;
         let n = base.len();
         let step = if recipe.fit_count {
             frames.length / (n - usize::from(!path.closed)).max(1) as f32
