@@ -493,7 +493,7 @@ impl App {
             }
             Command::BrowseProject(save) => {
                 if self.ui.pending.is_none() {
-                    self.browse_project(save, false);
+                    self.browse_project(save, false, ctx);
                 }
                 Ok(())
             }
@@ -510,6 +510,7 @@ impl App {
                 Ok(())
             }
             Command::CancelProjectFile => {
+                self.native_project_dialog = None;
                 self.ui.file_picker = None;
                 self.viewport.wait_for_release();
                 Ok(())
@@ -518,7 +519,7 @@ impl App {
                 if !self.document.has_saved_path()
                     || !persistence::same_path(&self.ui.path, self.document.current_path())
                 {
-                    self.browse_project(true, false);
+                    self.browse_project(true, false, ctx);
                 } else {
                     let path = self.ui.path.clone();
                     self.save_to(&path);
@@ -968,7 +969,7 @@ impl App {
                     } else if !self.document.has_saved_path()
                         || !persistence::same_path(&path, self.document.current_path())
                     {
-                        self.browse_project(true, true);
+                        self.browse_project(true, true, ctx);
                     } else if self.save_to(&path) {
                         self.ui.pending = None;
                         self.execute_pending(action, ctx);

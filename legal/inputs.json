@@ -1,15 +1,15 @@
 {
-  "Cargo.lock": "cc07ed0f77a45ca52d10684de51b596a400a5aac111e31d54ffea57795fae28f",
-  "Cargo.toml": "ef16b4b2050398e7c3fd17942951a073d1200dd24e98b4fd5820c757f9be44e8",
+  "Cargo.lock": "f2a1eae650e1bb555030ae1afd0dc2fc953cfa5ed10c79361e4d8470b2002ace",
+  "Cargo.toml": "55fa617d1193bd6ee0ab74e4f1a798ae8e306654bce12a10dfc7c67ddf072baa",
   "about.toml": "1d4e855a5c0d74f4df2880313c34d390270d845608f749c608808b61796e32cb",
   "scripts/generate-notices.py": "c01ccd2731ad697fbd56aca969b3c44a6cdfc4539daee97c6cbbcb19129a6431",
-  "legal/upstream/index.json": "4623eae8b8788a5e1b91dab26e292e1c88828055285923c0f2c8fb806feea14f",
+  "legal/upstream/index.json": "3f836c8f01b43f8aff09856f7f769e8da7b577484e55bbcd86546b09aadecffd",
   "legal/pending-review.json": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356",
   "legal/additional-notices.json": "55e54bd467ee1659506d185a4a0d7267d3373e41bb03415091534e8bd16f6ce5",
   "legal/font-metadata.json": "844f3511af96ad977e136ce75c271670bb005e74b908ef3cfe5d1ea394aefa63",
-  "legal/notice-supplements.json": "35f889d7701100d22ebbb063b0b45942fbe0751fda301bc8570da5fefc521b4c",
-  "legal/review-decisions.json": "3397f00556c43706af47dcceffefd8e0619a10284260fe4dc28a3e98598168de",
+  "legal/notice-supplements.json": "89b96e5276da0f023fa4635c2fff6eecc15c5a4c36bfab1061a34e8dda2dd281",
+  "legal/review-decisions.json": "a37927de1f734d6ca4bf7d92fab29ed82372ed48c5f4c0d1a0ba17317e018edd",
   "legal/release-review.json": "3e654494e8d6cb4ba62338a8f173e48083ff79ee780911eeef3d8a9d15371876",
-  "legal/third-party.json": "a55b1621d8e788caa887b96a8798fc531c309b5d5e9a25b8334de215ceec439d",
-  "THIRD-PARTY-NOTICES.html": "8538f85eb896a9c505ba051924de013e95d5391ad7df5effe62583cf25fde41a"
+  "legal/third-party.json": "7a5830dde380e5a7f52d9fbb29332b7ff35bf264a2c56b1bacdfb1964001f959",
+  "THIRD-PARTY-NOTICES.html": "13173aa66d58181361742ccde2fccd9a1e39b4ac5dd837972420805e41b1b993"
 }
