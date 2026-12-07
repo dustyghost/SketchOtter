@@ -5,12 +5,18 @@ use crate::preferences::{
 };
 
 fn frame(app: &mut App, ctx: &egui::Context, events: Vec<egui::Event>) -> egui::FullOutput {
+    frame_with_size(app, ctx, events, Vec2::new(1440., 1000.))
+}
+
+fn frame_with_size(
+    app: &mut App,
+    ctx: &egui::Context,
+    events: Vec<egui::Event>,
+    size: Vec2,
+) -> egui::FullOutput {
     ctx.run(
         egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(
-                Pos2::ZERO,
-                Vec2::new(1440., 1000.),
-            )),
+            screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, size)),
             events,
             ..Default::default()
         },
@@ -1373,6 +1379,81 @@ fn tube_draw_and_settings_use_the_existing_sidebar_section() {
         assert!(app.viewport.paths.panel);
         assert_eq!(labels(&output, "Place points"), 1);
     }
+}
+
+#[test]
+fn compact_workspaces_identify_actual_panels_and_keep_the_open_tube_inspector() {
+    use crate::{
+        command::PathCommand,
+        preferences::{Dock, Tool},
+    };
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let size = Vec2::new(800., 720.);
+    let settle = |app: &mut App| {
+        for _ in 0..3 {
+            frame_with_size(app, &ctx, vec![], size);
+        }
+        frame_with_size(app, &ctx, vec![], size)
+    };
+    let click = |app: &mut App, position| {
+        frame_with_size(
+            app,
+            &ctx,
+            vec![egui::Event::PointerMoved(position), primary_event(position, true)],
+            size,
+        );
+        frame_with_size(app, &ctx, vec![primary_event(position, false)], size);
+    };
+    let move_brush = |app: &mut App, dock: Dock| {
+        app.ui
+            .preferences
+            .panels
+            .iter_mut()
+            .find(|panel| panel.tool == Tool::Brush)
+            .unwrap()
+            .dock = dock;
+    };
+    for panel in &mut app.ui.preferences.panels {
+        panel.dock = match panel.tool {
+            Tool::Brush => Dock::Left,
+            Tool::Submodels => Dock::Right,
+            _ => Dock::Hidden,
+        };
+    }
+
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let output = settle(&mut app);
+    assert_eq!(app.ui.narrow_panel, Some(Dock::Left));
+    let viewport = app.ui.viewport_menu.viewport_rect.unwrap();
+    assert!(text_center(&output, "Tube settings").x < viewport.left());
+
+    // A deliberate workspace re-dock preserves visibility without reactivating Tube.
+    move_brush(&mut app, Dock::Right);
+    let output = settle(&mut app);
+    assert_eq!(app.ui.narrow_panel, Some(Dock::Right));
+    let viewport = app.ui.viewport_menu.viewport_rect.unwrap();
+    assert!(text_center(&output, "Tube settings").x > viewport.right());
+
+    click(&mut app, text_center(&output, "Panels"));
+    let menu = settle(&mut app);
+    let right = text_center(&menu, "Right sidebar");
+    let contents = text_center(&menu, "Brush settings · Submodels");
+    assert!(contents.y > right.y);
+    click(&mut app, text_center(&menu, "Hide panels"));
+    assert_eq!(app.ui.narrow_panel, None);
+
+    // Explicitly hiding the side wins over a later change in placement.
+    move_brush(&mut app, Dock::Left);
+    let output = settle(&mut app);
+    assert_eq!(app.ui.narrow_panel, None);
+    click(&mut app, text_center(&output, "Panels"));
+    let menu = settle(&mut app);
+    click(&mut app, text_center(&menu, "Left sidebar"));
+    let output = settle(&mut app);
+    assert_eq!(app.ui.narrow_panel, Some(Dock::Left));
+    let viewport = app.ui.viewport_menu.viewport_rect.unwrap();
+    assert!(text_center(&output, "Tube settings").x < viewport.left());
 }
 
 #[path = "tube_end_controls.rs"]

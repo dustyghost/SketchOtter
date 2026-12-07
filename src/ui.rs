@@ -57,6 +57,7 @@ pub(crate) struct UiState {
     pub(crate) zen_mode: bool,
     pub(crate) narrow_panel: Option<Dock>,
     pub(crate) reveal_tube_settings: bool,
+    last_tube_sidebar: Option<Dock>,
     pub(crate) search_blocks_frame: bool,
     pub instances: instances::Controls,
     pub uv: uv::UvControls,
@@ -163,6 +164,7 @@ impl Default for UiState {
             zen_mode: false,
             narrow_panel: None,
             reveal_tube_settings: false,
+            last_tube_sidebar: None,
             search_blocks_frame: false,
             instances: Default::default(),
             viewport_controls: Default::default(),
@@ -436,12 +438,7 @@ impl UiState {
                     self.workspace_selector(ui);
                 }
                 if narrow {
-                    ui.menu_button("Panels", |ui| {
-                        ui.weak("Temporary view for this window size");
-                        for (label, dock) in [("Sculpting panels", Some(Dock::Left)), ("Scene panels", Some(Dock::Right)), ("Hide panels", None)] {
-                            if ui.selectable_value(&mut self.narrow_panel, dock, label).clicked() { ui.close(); }
-                        }
-                    });
+                    ui.menu_button("Panels", |ui| self.compact_sidebar_menu(ui));
                 }
                 if design::help(ui.add(design::button(ui, Glyph::View, "Zen mode")),
                     "Hide workspace panels while keeping navigation and search within reach")
@@ -633,6 +630,71 @@ impl UiState {
         self.brush_panel_with_tube(ctx, document, tablet_status, pressure, camera, None)
     }
 
+    fn brush_settings_dock(&self) -> Option<Dock> {
+        self.preferences.section_dock(SidebarSection::Tool(Tool::Brush))
+    }
+
+    fn tube_sidebar_dock(&self) -> Dock {
+        match self.brush_settings_dock() {
+            Some(dock @ (Dock::Left | Dock::Right)) => dock,
+            _ => Dock::Left,
+        }
+    }
+
+    fn sidebar_sections(&self, dock: Dock, tube_dock: Option<Dock>) -> Vec<SidebarSection> {
+        let mut sections = self.preferences.sidebar_sections(dock);
+        let brush = SidebarSection::Tool(Tool::Brush);
+        if tube_dock == Some(dock) && !sections.contains(&brush) {
+            // A hidden/floating Brush section still has a native home during Tube editing.
+            sections.insert(0, brush);
+        }
+        sections
+    }
+
+    fn compact_sidebar_menu(&mut self, ui: &mut egui::Ui) {
+        ui.set_min_width(205.);
+        ui.weak("Temporary view for this window size");
+        let tube_dock = (self.last_tube_sidebar.is_some() || self.reveal_tube_settings)
+            .then(|| self.tube_sidebar_dock());
+        for (dock, label) in [(Dock::Left, "Left sidebar"), (Dock::Right, "Right sidebar")] {
+            let names: Vec<_> = self
+                .sidebar_sections(dock, tube_dock)
+                .into_iter()
+                .filter_map(|section| match section {
+                    SidebarSection::Tool(tool) => Some(tool.label()),
+                    SidebarSection::Builtin(menu) => Some(menu.label()),
+                    SidebarSection::Custom(id) => self
+                        .preferences
+                        .menus
+                        .iter()
+                        .find(|menu| menu.id == id)
+                        .map(|menu| menu.name.as_str()),
+                })
+                .collect();
+            let choice = ui
+                .add_enabled(
+                    !names.is_empty(),
+                    egui::Button::selectable(self.narrow_panel == Some(dock), label),
+                )
+                .on_hover_text(names.join(" · "));
+            if choice.clicked() {
+                self.narrow_panel = Some(dock);
+                ui.close();
+            }
+            let summary = match names.as_slice() {
+                [] => "No panels".to_owned(),
+                [only] => (*only).to_owned(),
+                [first, second] => format!("{first} · {second}"),
+                [first, second, rest @ ..] => format!("{first} · {second} · +{}", rest.len()),
+            };
+            ui.add(egui::Label::new(egui::RichText::new(summary).weak()).truncate())
+                .on_hover_text(names.join(" · "));
+        }
+        if ui.selectable_value(&mut self.narrow_panel, None, "Hide panels").clicked() {
+            ui.close();
+        }
+    }
+
     pub(crate) fn brush_panel_with_tube(
         &mut self,
         ctx: &egui::Context,
@@ -643,21 +705,19 @@ impl UiState {
         mut tube: Option<paths::TubeSidebar<'_>>,
     ) -> Vec<Command> {
         let mut commands = Vec::new();
-        let brush_dock = self
-            .preferences
-            .panels
-            .iter()
-            .find(|panel| panel.tool == Tool::Brush)
-            .map(|panel| panel.dock);
-        let tube_dock = tube.as_ref().map(|_| match brush_dock {
-            Some(dock @ (Dock::Left | Dock::Right)) => dock,
-            _ => Dock::Left,
-        });
-        if ctx.content_rect().width() < 960.
-            && self.reveal_tube_settings
-            && let Some(dock) = tube_dock
-        {
-            self.narrow_panel = Some(dock);
+        let brush_dock = self.brush_settings_dock();
+        let tube_dock = tube.as_ref().map(|_| self.tube_sidebar_dock());
+        let previous = std::mem::replace(&mut self.last_tube_sidebar, tube_dock);
+        let narrow = ctx.content_rect().width() < 960.;
+        if let Some(dock) = tube_dock {
+            let moved_visible_inspector = previous.is_some()
+                && previous != tube_dock
+                && self.narrow_panel == previous
+                && tube.as_ref().is_some_and(|tube| tube.editor.panel);
+            if moved_visible_inspector || (narrow && self.reveal_tube_settings) {
+                self.narrow_panel = Some(dock);
+                self.reveal_tube_settings |= narrow;
+            }
         }
         if self.primitive_controls_requested && document.primitive().is_some() {
             for panel in &mut self.preferences.panels {
@@ -669,7 +729,6 @@ impl UiState {
                 }
             }
         }
-        let narrow = ctx.content_rect().width() < 960.;
         for dock in [Dock::Left, Dock::Right] {
             if narrow && self.narrow_panel != Some(dock) {
                 continue;
@@ -679,11 +738,7 @@ impl UiState {
             } else {
                 crate::preferences::Placement::RightPanel
             };
-            let mut sections = self.preferences.sidebar_sections(dock);
-            if tube_dock == Some(dock) && !sections.contains(&SidebarSection::Tool(Tool::Brush)) {
-                // A hidden/floating Brush section still has a native home during Tube editing.
-                sections.insert(0, SidebarSection::Tool(Tool::Brush));
-            }
+            let sections = self.sidebar_sections(dock, tube_dock);
             if sections.is_empty() {
                 continue;
             }
