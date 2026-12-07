@@ -52,6 +52,15 @@ control, and the swatch is mixed in with panel, button and text colours.
   backgrounds. Don't let this silently change bake diagnostic colours,
   scene materials or exported maps.
 
+**Candidate for the visual check:** Frame the same primitive dimension controls
+and selection guides on the bundled Light and Dark backgrounds. At the source
+colour level, the existing teal, purple and amber strokes contrast only
+1.02:1, 1.23:1 and 1.06:1 against Light, versus 10.19:1, 8.17:1 and 10.59:1
+against Dark. Marker fills and label backing are already dark; this is a reason
+to check exposed lines in a real frame, not a measurement of the rendered UI.
+If they blend into the backdrop, test a contrasting outline or backing stroke
+without changing their semantic colours or hit targets.
+
 ## API contract for future scripting
 
 The desktop interprets gestures, renders tool state, opens pickers and presents
