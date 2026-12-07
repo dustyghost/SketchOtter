@@ -750,9 +750,10 @@ impl UiState {
                                                 tube.editor.panel = !tube.editor.panel;
                                             }
                                             if std::mem::take(&mut self.reveal_tube_settings) {
-                                                header
-                                                    .header_response
-                                                    .scroll_to_me(Some(egui::Align::Min));
+                                                header.header_response.scroll_to_me_animation(
+                                                    Some(egui::Align::Min),
+                                                    egui::style::ScrollAnimation::none(),
+                                                );
                                             }
                                             if brush_dock == Some(dock) {
                                                 self.section_context(
