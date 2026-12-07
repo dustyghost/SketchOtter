@@ -197,6 +197,31 @@ relative to the local tube radius, so changing an end does not move the guide.
 Closed loops have no end shapes.
 
 
+## Branch a path or Tube
+
+Select an editable saved path. Select an existing control and choose **Branch
+from point**, or choose **Add branch…** and click a point or segment on the
+selected guide. The branch starts at that shared junction. Draw away from it
+and choose **Finish branch**. With Tube and freehand drawing, lifting the pen
+creates the separate live branch Tube automatically. **Cancel branch** or
+Escape leaves the saved trunk unchanged.
+
+A ring around a control marks a junction. Move that control on either connected
+path to move the shared point. The rest of each route remains separately
+editable, including its thickness, rotation and end shapes. To move one
+connected point independently, select it and choose **Detach this point**.
+A junction links paths on the same model using the same mode and offset.
+Choose a point on an unrounded part of an editable path; computed rings and
+rounded corner controls are not junctions.
+
+Tubes stay separate by default. Select a junction joining at least two visible
+Tubes and choose **Preview Tube weld…**. Compare the separate tubes and the
+welded result before applying. A successful weld adds one sculptable submodel
+and hides the live sources without deleting them. Cancel leaves the editable
+tubes unchanged, and Undo reverses an applied weld. If the overlapping parts
+cannot form one closed solid, the preview explains the failure; adjust the
+branches and try again.
+
 ## Make a spiral or helix
 
 Open **Editable paths** and choose **New spiral…**, or choose **Choose curve → New spiral…** in the Tube sidebar. Select the X, Y or Z axis, number of turns, start and end radius, and clockwise or counterclockwise winding. The preview is centred on the active model. Distances are in model units. **Height** at zero makes a flat spiral; nonzero height makes a helix along the chosen axis. Negative height reverses its axial travel. Orbit to inspect the preview.
