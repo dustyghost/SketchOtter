@@ -1247,13 +1247,30 @@ impl PathEditor {
                         self.notice = Some(error);
                     }
                 } else if let Some(drag) = &self.corner_drag {
-                    let amount = (drag.amount
-                        + (pos - drag.start).dot(drag.handle.axis) / drag.handle.pixels_per_amount)
-                        .max(0.);
-                    if let Some(path) = self.draft.as_mut()
-                        && let Err(error) = path.set_corner_rounding(drag.handle.index, amount)
-                    {
-                        self.notice = Some(error);
+                    let delta = (pos - drag.start).dot(drag.handle.axis);
+                    let remaining = drag.amount * drag.handle.pixels_per_amount + delta;
+                    let amount = (remaining / drag.handle.pixels_per_amount).max(0.);
+                    if let Some(path) = self.draft.as_mut() {
+                        // Give the pen a screen-space stop before it has to hit
+                        // mathematical zero. Do not change the curve on a click.
+                        let edit = if self.tube.is_some() {
+                            if delta.abs() <= 1. {
+                                if *path != drag.before {
+                                    *path = drag.before.clone();
+                                }
+                                Ok(())
+                            } else if delta < 0. && remaining <= 6. {
+                                path.set_sharp_corner(drag.handle.index)
+                            } else {
+                                path.smoothing = drag.before.smoothing;
+                                path.set_corner_rounding(drag.handle.index, amount)
+                            }
+                        } else {
+                            path.set_corner_rounding(drag.handle.index, amount)
+                        };
+                        if let Err(error) = edit {
+                            self.notice = Some(error);
+                        }
                     }
                 } else if let Some(drag) = &self.ring_drag {
                     if response.rect.contains(pos)
