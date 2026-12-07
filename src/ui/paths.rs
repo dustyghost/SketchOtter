@@ -93,15 +93,27 @@ pub(crate) fn show(
         });
         if tube_context {
             let ready = !busy && !preview && !editor.has_unfinished(document) && !editor.tube_history_busy();
-            if let Some(path) = editor.draft.as_ref().filter(|p| document.tube_radius(p.id).is_some()) {
-                ui.strong(&path.name);
-                ui.weak("Shape the guide with the curve controls on the canvas.");
-                tube_settings::show(ui, document, path.id, ready, &mut commands);
+            let live_id = editor.draft.as_ref().map(|path| path.id)
+                .filter(|id| document.tube_radius(*id).is_some());
+            if let Some(id) = live_id {
+                let name = document.path(id).map_or("Tube", |path| path.name.as_str());
+                ui.strong(format!("Editing live tube: {name}"));
+                if editor.tube.is_some() && editor.brush.is_some() {
+                    ui.add_enabled_ui(ready, |ui| editor.tube_dimensions_settings(ui, document));
+                    tube_settings::show(ui, document, id, ready, &mut commands);
+                } else if ui.add_enabled(ready, egui::Button::new("Edit with Tube")).clicked() {
+                    commands.push(Command::Path(PathCommand::ActivateTube));
+                }
+            } else if let Some(path) = editor.draft.as_ref().filter(|path| path.id != 0) {
+                ui.strong(format!("Guide only: {}", path.name));
+                ui.weak("This curve does not have a tube yet.");
+                if editor.tube.is_some() && editor.brush.is_some()
+                    && ui.add_enabled(ready, egui::Button::new("Tube from this path")).clicked()
+                {
+                    commands.push(Command::Path(PathCommand::ApplyTube));
+                }
             } else {
-                ui.weak("Draw a tube, or choose a saved curve to turn into a tube.");
-            }
-            if editor.brush.is_none() && ui.add_enabled(ready, egui::Button::new("Edit with Tube")).clicked() {
-                commands.push(Command::Path(PathCommand::ActivateTube));
+                ui.weak("Draw a tube, or tap an existing tube to edit it.");
             }
             egui::CollapsingHeader::new("Choose curve").show(ui, |ui| {
                 path_explorer(ui, editor, document, camera, &mut commands, false);

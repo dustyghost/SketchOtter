@@ -3,6 +3,23 @@ use super::{Document, Layout, Thickness, tube, validate_tube};
 use crate::sculpt::instances::TwistProfile;
 
 impl Document {
+    pub(crate) fn tube_path_for_display_owner(
+        &self,
+        owner: usize,
+    ) -> Option<&crate::sculpt::paths::SurfacePath> {
+        let index = owner.checked_sub(self.model_count())?;
+        let placements = self.instance_placements().ok()?;
+        let &(id, _, _) = placements.get(index)?;
+        let set = self.instances().sets.iter().find(|set| set.id == id)?;
+        let Layout::Path(recipe) = &set.layout else {
+            return None;
+        };
+        let (tube_index, _, _) = self.tube_set_for_path(recipe.path)?;
+        (self.instances().sets[tube_index].id == set.id)
+            .then(|| self.path(recipe.path))
+            .flatten()
+    }
+
     pub(crate) fn tube_curves(&self, id: u64) -> Option<(&Thickness, &TwistProfile)> {
         let (_, recipe, _) = self.tube_set_for_path(id)?;
         Some((&recipe.thickness, &recipe.twist_profile))

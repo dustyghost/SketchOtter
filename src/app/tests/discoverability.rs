@@ -1205,3 +1205,79 @@ fn tube_settings_charts_apply_once_and_hide_generic_sculpt_path_controls() {
     app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.geometry_snapshot(), before);
 }
+
+#[test]
+fn tube_settings_profile_and_thickness_widgets_apply_to_the_selected_tube() {
+    use crate::{
+        command::PathCommand,
+        sculpt::{
+            Vec3,
+            instances::{Thickness, tube::Profile},
+            paths::{PathMode, PathPoint},
+        },
+        viewport::paths::PathEditor,
+    };
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let make = |document: &mut crate::document::Document, y| {
+        let mut path = PathEditor::new_draft(document, PathMode::Free);
+        path.points = [-0.7, 0.7]
+            .map(|x| PathPoint {
+                position: Vec3(x, y, 0.),
+                normal: Vec3(0., 0., 1.),
+            })
+            .to_vec();
+        document
+            .apply_tube(path, 0.04, Thickness::default(), Profile::Round)
+            .unwrap()
+            .0
+    };
+    let other = make(&mut app.document, 0.2);
+    let target = make(&mut app.document, -0.4);
+    app.dispatch(Command::Path(PathCommand::Open), &ctx);
+    app.dispatch(Command::Path(PathCommand::Select(target)), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let before = app.document.history_counts();
+    let output = settle(&mut app, &ctx);
+    assert!(app.viewport.paths.panel);
+    click(&mut app, &ctx, text_center(&output, "Profile: Round"));
+    let output = settle(&mut app, &ctx);
+    click(&mut app, &ctx, text_center(&output, "Oval"));
+    assert_eq!(
+        app.document.tube_profile(target),
+        Some(Profile::Oval),
+        "{}",
+        app.ui.status
+    );
+    assert_eq!(app.document.tube_profile(other), Some(Profile::Round));
+    assert_eq!(app.document.history_counts(), (before.0 + 1, 0));
+
+    let output = settle(&mut app, &ctx);
+    click(&mut app, &ctx, text_center(&output, "Add key"));
+    settle(&mut app, &ctx);
+    let (plot, max) = ctx
+        .data(|d| d.get_temp::<(egui::Rect, f32)>(egui::Id::new("path_thickness_plot")))
+        .unwrap();
+    let start = egui::pos2(plot.center().x, plot.bottom() - plot.height() / max);
+    let end = egui::pos2(start.x, plot.bottom() - 1.5 * plot.height() / max);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(start), primary_event(start, true)],
+    );
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+    frame(&mut app, &ctx, vec![primary_event(end, false)]);
+    assert_eq!(app.document.tube_thickness_at(target, 0.5), Some(1.));
+    let output = settle(&mut app, &ctx);
+    click(&mut app, &ctx, text_center(&output, "Apply curve changes"));
+    assert!(
+        app.document.tube_thickness_at(target, 0.5).unwrap() > 1.35,
+        "{}",
+        app.ui.status
+    );
+    assert_eq!(app.document.tube_thickness_at(other, 0.5), Some(1.));
+    assert_eq!(app.document.history_counts(), (before.0 + 2, 0));
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.tube_thickness_at(target, 0.5), Some(1.));
+    assert_eq!(app.document.tube_profile(target), Some(Profile::Oval));
+}

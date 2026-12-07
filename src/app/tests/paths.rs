@@ -1685,3 +1685,43 @@ fn tube_corner_handle_snaps_to_a_real_sharp_bend_and_undo_restores_the_fillet() 
     app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.path(id), Some(&original));
 }
+
+#[test]
+fn tube_body_selects_its_live_curve_instead_of_starting_a_new_draft() {
+    use crate::sculpt::{
+        Vec3,
+        instances::tube::Profile,
+        paths::{PathMode, PathPoint},
+    };
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let mut make = |y| {
+        let mut path = crate::viewport::paths::PathEditor::new_draft(&app.document, PathMode::Free);
+        path.points = [-0.62, 0.62]
+            .map(|x| PathPoint {
+                position: Vec3(x, y, 1.8),
+                normal: Vec3(0., 0., 1.),
+            })
+            .to_vec();
+        app.document
+            .apply_tube(path, 0.22, Default::default(), Profile::Round)
+            .unwrap()
+            .0
+    };
+    let first = make(0.1);
+    let second = make(-0.65);
+    app.dispatch(Command::Path(PathCommand::Select(first)), &ctx);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let body = project_guide_world(&app, rect, Vec3(0., -0.49, 1.8));
+    let history = app.document.history_counts();
+    click(&mut app, &ctx, body);
+    assert_eq!(
+        app.viewport.paths.draft.as_ref().map(|path| path.id),
+        Some(second),
+        "{}",
+        app.ui.status
+    );
+    assert!(!app.viewport.paths.has_unfinished(&app.document));
+    assert_eq!(app.document.history_counts(), history);
+}

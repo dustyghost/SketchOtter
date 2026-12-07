@@ -81,6 +81,19 @@ pub(super) fn paint_camera_status(
 }
 
 impl PathEditor {
+    pub(crate) fn tube_dimensions_settings(&mut self, ui: &mut egui::Ui, document: &Document) {
+        let Some(id) = self.draft.as_ref().map(|path| path.id) else {
+            return;
+        };
+        let Some(radius) = document.tube_radius(id) else {
+            return;
+        };
+        let selected = self.selected;
+        if let Some(tube) = &mut self.tube {
+            tube.saved_controls(ui, id, radius, document, selected);
+        }
+    }
+
     pub(super) fn brush_hud(&mut self, ctx: &egui::Context, viewport: Rect, document: &Document) {
         let Some(mut brush) = self.brush else { return };
         let drawing = self.editable_draft();
@@ -156,10 +169,12 @@ impl PathEditor {
                         });
                         if let Some(tube) = &mut self.tube {
                             if let Some((id, radius)) = self.draft.as_ref().and_then(|path| document.tube_radius(path.id).map(|radius| (path.id, radius))) {
-                                tube.saved_controls(ui, id, radius, document, if editing { None } else { self.selected });
-                                ui.label("Drag points to reshape · draw in a clear area for another tube");
+                                if !self.panel {
+                                    tube.saved_controls(ui, id, radius, document, if editing { None } else { self.selected });
+                                }
+                                ui.label("Tap a tube to select it · drag its points to reshape");
                             } else {
-                                tube.controls(ui, saved && !editing, document);
+                                tube.controls(ui, saved && !editing && !self.panel, document);
                                 if self.draft.as_ref().is_none_or(|path| path.points.is_empty()) {
                                     ui.weak(if tube.place_points {
                                         "Tap to place points, then choose Apply tube."

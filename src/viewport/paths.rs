@@ -384,6 +384,21 @@ impl PathEditor {
             return true;
         }
 
+        if self.tube.is_some()
+            && let Some((owner, _, _)) = scene.pick_model(pos)
+            && let Some(path) = document.tube_path_for_display_owner(owner)
+            && path.target == document.active_model_id()
+        {
+            // A click on the rendered tube is a selection, not the start
+            // of a new guide. Give explicit curve-point hits priority above.
+            if active != Some(path.id)
+                && let Err(error) = self.select_for_edit(path.clone(), document)
+            {
+                self.notice = Some(error);
+            }
+            return true;
+        }
+
         if let Some(path) = self.ghost_at(document, scene, pos) {
             if let Err(error) = self.select_for_edit(path.clone(), document) {
                 self.notice = Some(error);
