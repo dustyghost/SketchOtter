@@ -197,6 +197,36 @@ relative to the local tube radius, so changing an end does not move the guide.
 Closed loops have no end shapes.
 
 
+## Branch a path or Tube
+
+Select a saved path or tap a live tube. For a tube, **Insert point** and
+**Add branch** sit together in **Brush settings**. Insert adds a control to
+the selected section; it does not create another section.
+
+Choose **Add branch**, start on the highlighted guide or an existing
+point, then drag away and lift to create a live Tube branch. You can also
+tap the junction first and draw away from it with a second stroke. If
+placing points, or using Editable paths without Tube, tap the junction,
+place the remaining points, and choose **Finish branch**. **Cancel branch**
+or Escape leaves the original path unchanged.
+
+A connected path is listed once, with selectable sections. Tap a
+section in the sidebar or tap its tube in the viewport. Profile, radius,
+thickness, rotation and end shapes apply only to the chosen section.
+A ring marks a shared junction: moving it from either section moves the
+shared point. Choose **Detach this section here** to edit its point
+independently. Sections share the same model, path mode and offset.
+Start on an unrounded control or a straight span between rounded corners;
+computed rings do not support junctions.
+
+Tubes stay separate by default. Select a junction joining at least two visible
+Tubes and choose **Preview Tube weld…**. Compare the separate tubes and the
+welded result before applying. A successful weld adds one sculptable submodel
+and hides the live sources without deleting them. Cancel leaves the editable
+tubes unchanged, and Undo reverses an applied weld. If the overlapping parts
+cannot form one closed solid, the preview explains the failure; adjust the
+branches and try again.
+
 ## Make a spiral or helix
 
 Open **Editable paths** and choose **New spiral…**, or choose **Choose curve → New spiral…** in the Tube sidebar. Select the X, Y or Z axis, number of turns, start and end radius, and clockwise or counterclockwise winding. The preview is centred on the active model. Distances are in model units. **Height** at zero makes a flat spiral; nonzero height makes a helix along the chosen axis. Negative height reverses its axial travel. Orbit to inspect the preview.

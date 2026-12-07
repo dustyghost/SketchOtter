@@ -9,6 +9,10 @@ pub(crate) enum PathCommand {
     ActivateTube,
     LeaveTubeForPaths,
     ApplyTube,
+    AddBranch,
+    CancelBranch,
+    DetachJunction(u64, usize),
+    PreviewJunctionWeld(u64),
     SetTubeEnds(u64, TubeEnds),
     SetTubeCurves {
         path: u64,

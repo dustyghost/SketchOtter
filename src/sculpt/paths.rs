@@ -3,6 +3,10 @@
 use super::{Mesh, Vec3};
 use serde::{Deserialize, Serialize};
 pub mod closed;
+mod junctions;
+pub(crate) use junctions::{
+    MAX_PATH_JUNCTIONS, PathBranchAnchor, PathJunction, PathJunctionPoint, validate_junctions,
+};
 pub mod ring;
 pub(crate) mod spiral;
 mod transform;
@@ -333,7 +337,7 @@ impl SurfacePath {
         result.push(*self.points.last().unwrap());
         result
     }
-    fn corner_curve(&self, index: usize) -> Vec<PathPoint> {
+    pub(crate) fn corner_curve(&self, index: usize) -> Vec<PathPoint> {
         let n = self.points.len();
         let amount = self.corner_rounding(index);
         if amount == 0. {

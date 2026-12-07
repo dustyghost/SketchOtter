@@ -6,6 +6,8 @@ use crate::{
     sculpt::paths::PathMode,
     viewport::paths::{PathEditor, PathTool, RingAxis},
 };
+mod branches;
+mod groups;
 mod spiral;
 mod transform;
 mod tube_ends;
@@ -168,7 +170,17 @@ fn show_paths(
                     commands.push(Command::Redo);
                 }
             });
+            if branches::draft(ui, editor, &mut commands) {
+                return;
+            }
+            let path_groups = groups::Groups::for_active_target(document);
             if tube_context {
+                let active = editor.draft.as_ref().map(|path| path.id);
+                let active_group = path_groups.connected_to(active);
+                if let Some(group) = active_group {
+                    groups::section_switcher(ui, group, editor, document, &mut commands);
+                }
+                branches::selected(ui, editor, document, &mut commands);
                 let ready = !busy
                     && !preview
                     && !editor.has_unfinished(document)
@@ -185,7 +197,17 @@ fn show_paths(
                 }
                 if let Some(id) = live_id {
                     let name = document.path(id).map_or("Tube", |path| path.name.as_str());
-                    ui.strong(format!("Editing live tube: {name}"));
+                    if let Some((index, path)) = active_group.and_then(|group| {
+                        group
+                            .members
+                            .iter()
+                            .enumerate()
+                            .find(|(_, path)| path.id == id)
+                    }) {
+                        ui.strong(groups::Group::section_label(index, path));
+                    } else {
+                        ui.strong(format!("Editing tube: {name}"));
+                    }
                     if editor.tube.is_some() && editor.brush.is_some() {
                         ui.add_enabled_ui(ready, |ui| {
                             editor.tube_dimensions_settings(ui, document)
@@ -227,7 +249,15 @@ fn show_paths(
                     ui.weak("Draw a tube, or tap an existing tube to edit it.");
                 }
                 egui::CollapsingHeader::new("Choose curve").show(ui, |ui| {
-                    path_explorer(ui, editor, document, camera, &mut commands, false);
+                    path_explorer(
+                        ui,
+                        editor,
+                        document,
+                        camera,
+                        &mut commands,
+                        &path_groups,
+                        false,
+                    );
                     if ui
                         .add_enabled(ready, egui::Button::new("New spiral…"))
                         .clicked()
@@ -255,6 +285,7 @@ fn show_paths(
                 });
                 return;
             }
+            branches::selected(ui, editor, document, &mut commands);
             if !history_ready {
                 ui.weak(if busy {
                     "Wait or cancel the running stroke before Undo / Redo."
@@ -316,7 +347,7 @@ fn show_paths(
                 ui.weak("Drag on the model to place a ring. Auto fits the local shape; X / Y / Z fix its axis.");
                 if before == RingAxis::Manual { ui.weak("Current ring: manual tilt"); }
             }
-            path_explorer(ui, editor, document, camera, &mut commands, true);
+            path_explorer(ui, editor, document, camera, &mut commands, &path_groups, true);
             if editor.draft.is_some() {
                 ui.horizontal_wrapped(|ui| {
                     for (tool, label) in [(PathTool::Add, "Add points"), (PathTool::Move, "Move points"), (PathTool::Insert, "Insert point")] {
@@ -540,30 +571,73 @@ fn path_explorer(
     document: &Document,
     camera: &Camera,
     commands: &mut Vec<Command>,
+    path_groups: &groups::Groups<'_>,
     show_path_actions: bool,
 ) {
     let dirty = editor.dirty(document);
     let active = editor.draft.as_ref().map(|path| path.id);
     let target = document.active_model_id();
-    ui.strong("Saved paths");
-    let thumbnail = document
-        .paths()
-        .iter()
-        .any(|p| p.target == target)
-        .then(|| super::path_thumbnail::active_model(ui, document, camera));
+    let current_group = (!show_path_actions)
+        .then(|| path_groups.connected_to(active))
+        .flatten()
+        .map(groups::Group::id);
+    let visible_groups = || {
+        path_groups
+            .groups
+            .iter()
+            .filter(|group| Some(group.id()) != current_group)
+    };
+    ui.strong(if current_group.is_some() {
+        "Other saved paths"
+    } else {
+        "Saved paths"
+    });
+    let thumbnail = visible_groups()
+        .next()
+        .map(|_| super::path_thumbnail::active_model(ui, document, camera));
+    if thumbnail.is_none() && current_group.is_some() {
+        ui.weak("No other saved paths for this model.");
+    }
     egui::ScrollArea::vertical()
         .id_salt("path_explorer")
         .max_height(150.)
         .show(ui, |ui| {
+            let can_switch = !dirty || editor.brush.is_some();
+            let mut row =
+                |ui: &mut egui::Ui, path: &crate::sculpt::paths::SurfacePath, label: &str| {
+                    ui.push_id(path.id, |ui| {
+                        ui.horizontal(|ui| {
+                            groups::ghost_toggle(ui, editor, path.id);
+                            let selected = active == Some(path.id);
+                            let selectable = can_switch && !selected;
+                            let preview_clicked = thumbnail
+                                .as_ref()
+                                .is_some_and(|preview| preview.show(ui, path).clicked());
+                            if ui
+                                .add_enabled(
+                                    selectable,
+                                    egui::Button::selectable(selected, label).truncate(),
+                                )
+                                .on_hover_text(label)
+                                .on_disabled_hover_text(if selected {
+                                    "The inspector is editing this path"
+                                } else {
+                                    "Save or discard your draft before switching paths"
+                                })
+                                .clicked()
+                                || (selectable && preview_clicked)
+                            {
+                                commands.push(Command::Path(PathCommand::Select(path.id)));
+                            }
+                        });
+                    });
+                };
             for (mode, label) in [
                 (PathMode::Surface, "Surface"),
                 (PathMode::Free, "Free space"),
             ] {
-                let paths = document
-                    .paths()
-                    .iter()
-                    .filter(|p| p.target == target && p.mode == mode);
-                let count = paths.clone().count();
+                let matching = || visible_groups().filter(|group| group.mode() == mode);
+                let count: usize = matching().map(|group| group.members.len()).sum();
                 if count == 0 {
                     continue;
                 }
@@ -571,46 +645,24 @@ fn path_explorer(
                     .id_salt((target, label))
                     .default_open(true)
                     .show(ui, |ui| {
-                        for path in paths {
-                            ui.push_id(path.id, |ui| {
-                                ui.horizontal(|ui| {
-                                    let mut visible = !editor.hidden_ghosts.contains(&path.id);
-                                    if ui
-                                        .checkbox(&mut visible, "")
-                                        .on_hover_text(
-                                            "Show as a ghost when another path is active",
-                                        )
-                                        .changed()
-                                    {
-                                        if visible {
-                                            editor.hidden_ghosts.remove(&path.id);
-                                        } else {
-                                            editor.hidden_ghosts.insert(path.id);
+                        for group in matching() {
+                            if group.members.len() == 1 {
+                                let path = group.members[0];
+                                row(ui, path, &path.name);
+                            } else {
+                                egui::CollapsingHeader::new(group.title())
+                                    .id_salt(("connected_path_group", group.id()))
+                                    .default_open(true)
+                                    .show(ui, |ui| {
+                                        for (index, path) in group.members.iter().enumerate() {
+                                            row(
+                                                ui,
+                                                path,
+                                                &groups::Group::section_label(index, path),
+                                            );
                                         }
-                                    }
-                                    let selectable = (!dirty || editor.brush.is_some())
-                                        && active != Some(path.id);
-                                    let preview_clicked = thumbnail
-                                        .as_ref()
-                                        .is_some_and(|preview| preview.show(ui, path).clicked());
-                                    if ui
-                                        .add_enabled(
-                                            selectable,
-                                            egui::Button::selectable(
-                                                active == Some(path.id),
-                                                &path.name,
-                                            ),
-                                        )
-                                        .on_disabled_hover_text(
-                                            "Save or discard your draft before switching paths",
-                                        )
-                                        .clicked()
-                                        || (selectable && preview_clicked)
-                                    {
-                                        commands.push(Command::Path(PathCommand::Select(path.id)));
-                                    }
-                                });
-                            });
+                                    });
+                            }
                         }
                     });
             }

@@ -27,6 +27,7 @@ mod jobs;
 mod masking;
 mod native_project_dialog;
 mod panels;
+mod path_branch_weld;
 pub(crate) mod paths;
 pub(crate) mod policy;
 mod projection;
@@ -37,6 +38,7 @@ pub(crate) mod textures;
 mod tool_change;
 
 pub struct App {
+    tube_junction_weld: path_branch_weld::TubeJunctionWeld,
     pub(crate) document: Document,
     pub(crate) camera: Camera,
     pub(crate) viewport: Viewport,
@@ -143,6 +145,7 @@ impl Default for App {
     fn default() -> Self {
         Self {
             document: Document::default(),
+            tube_junction_weld: Default::default(),
             camera: Camera::default(),
             viewport: Viewport::default(),
             ui: UiState::default(),
@@ -296,7 +299,8 @@ impl App {
         }
     }
     fn background_work_pending(&self) -> bool {
-        self.mesh_job.is_some()
+        self.tube_junction_weld.busy()
+            || self.mesh_job.is_some()
             || self.export_job.is_some()
             || self.texture_exchange.is_some()
             || self.detail_bake.busy()
@@ -856,7 +860,8 @@ impl App {
                     .filter(|d| d.revision == self.document.display_revision())
                     .map(|d| d.mesh.clone())
             });
-        self.viewport.session.projection_mode = self.ui.projection.open || self.ui.fusion.open;
+        self.viewport.session.projection_mode =
+            self.ui.projection.open || self.ui.fusion.open || self.tube_junction_weld.active();
         let layout_preview = self.ui.projection.open
             && self.ui.projection.mode == crate::ui::SurfaceMode::Retopology;
         self.viewport.session.retopology_guides = match &self.ui.projection.report {
@@ -1392,6 +1397,7 @@ impl App {
             .set_inspection_mode(self.ui.preferences.paint_inspection);
         self.ui.settings(ctx, &self.document);
         self.ui.viewport_controls_editor(ctx, &self.document);
+        self.show_tube_junction_weld(ctx);
         self.shortcuts(ctx);
         if self.recovery_error.is_some() {
             egui::TopBottomPanel::bottom("recovery_error").show(ctx, |ui| {

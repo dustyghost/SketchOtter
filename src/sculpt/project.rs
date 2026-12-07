@@ -146,6 +146,9 @@ impl ModelMetadata {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SceneSettings {
+    /// Control points shared by separately editable paths.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) path_junctions: Vec<super::paths::PathJunction>,
     #[serde(default, skip_serializing_if = "super::instances::Library::is_empty")]
     pub instances: super::instances::Library,
     /// Images retained independently of model assignments. Live uses take precedence.
@@ -234,6 +237,7 @@ impl Project {
             &self.scene.texture_library,
         )?;
         super::paths::validate_library(&self.paths)?;
+        super::paths::validate_junctions(&self.paths, &self.scene.path_junctions)?;
         super::material::layers::validate_assets(&self.scene.materials)?;
         let mut model_ids = std::collections::HashSet::new();
         for metadata in std::iter::once(&self.scene.active_metadata)

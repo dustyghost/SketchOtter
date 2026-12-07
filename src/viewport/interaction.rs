@@ -22,6 +22,7 @@ pub(crate) struct InteractionSession {
     pub(crate) density_paint: Option<(crate::sculpt::retopology::DensityPaint, f32, f32)>,
     pub(super) density_last: Option<Pos2>,
     pub(super) scene_preview: Option<std::sync::Arc<super::gpu::DisplayMesh>>,
+    pub(super) tube_weld_preview: Option<std::sync::Arc<super::gpu::DisplayMesh>>,
     pub(crate) join_rims: Vec<super::JoinRim>,
     pub(crate) join_pick: Option<(usize, usize)>,
     pub(crate) show_join_patch: bool,

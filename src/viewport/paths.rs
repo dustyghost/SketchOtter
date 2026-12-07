@@ -11,6 +11,7 @@ use crate::{
 };
 use eframe::egui::{self, Color32, Pos2, Stroke, Vec2};
 use std::collections::BTreeSet;
+mod branches;
 mod hud;
 mod spiral;
 pub(crate) use spiral::SpiralDraft;
@@ -111,6 +112,8 @@ pub(crate) struct PathEditor {
     pub brush: Option<PathBrush>,
     pub tube: Option<TubeDraft>,
     pub spiral: Option<SpiralDraft>,
+    pub(crate) branch_pick: bool,
+    pub(crate) branch_origin: Option<(u64, crate::sculpt::paths::PathBranchAnchor)>,
     pub commit_gesture: bool,
     pub confirm_delete: Option<u64>,
     pub notice: Option<String>,
@@ -160,6 +163,8 @@ impl PathEditor {
     }
 
     fn reset_selection(&mut self) {
+        self.branch_pick = false;
+        self.branch_origin = None;
         self.transform.reset();
         self.selected = None;
         self.confirm_delete = None;
@@ -766,6 +771,22 @@ impl PathEditor {
                 .filter(|(_, _, distance, ..)| *distance < 24.)
                 .min_by(|a, b| a.2.total_cmp(&b.2))
                 .map(|(index, fraction, _, a, b, t)| (index, fraction, a, b, t))
+        } else if !path.has_attached_route() {
+            // Between adjacent fillets, the visible segment runs from
+            // the first corner's exit to the next corner's entry.
+            let corners: Vec<_> = (0..n).map(|i| path.corner_curve(i)).collect();
+            (0..edge_count)
+                .filter_map(|i| {
+                    let a = *corners[i].last()?;
+                    let b = *corners[(i + 1) % n].first()?;
+                    let screen_a = scene.project(path.display_position(a));
+                    let edge = scene.project(path.display_position(b)) - screen_a;
+                    let t = ((pos - screen_a).dot(edge) / edge.length_sq().max(1e-6)).clamp(0., 1.);
+                    let distance = (screen_a + edge * t).distance(pos);
+                    (distance < 24.).then_some((i + 1, t, distance, a, b, t))
+                })
+                .min_by(|a, b| a.2.total_cmp(&b.2))
+                .map(|(index, fraction, _, a, b, t)| (index, fraction, a, b, t))
         } else {
             self.insertion_station(scene, pos)
                 .map(|(index, t)| (index, t, path.points[index - 1], path.points[index % n], t))
@@ -1001,6 +1022,9 @@ impl PathEditor {
         let modifiers = ui.input(|i| i.modifiers);
         let escape =
             ui.input(|i| i.key_pressed(egui::Key::Escape)) && !ui.ctx().wants_keyboard_input();
+        if escape && !self.gesture_active() && self.cancel_branch(document) {
+            self.notice = Some("Branch cancelled. The saved path is unchanged.".into());
+        }
         if (escape || !options.enabled) && self.spiral.is_none() {
             if let Some(path) = &mut self.draft {
                 self.transform.cancel(path);
@@ -1075,7 +1099,11 @@ impl PathEditor {
                     _ => None,
                 });
             if self.camera_drag.is_none() && !self.frozen && self.confirm_delete.is_none() {
-                if self.tool == PathTool::Whole {
+                if self.branch_pick {
+                    self.pick_branch(document, scene, pos);
+                } else if self.branch_origin.is_some() && self.tool == PathTool::Add {
+                    self.start_branch_stroke(scene, pos);
+                } else if self.tool == PathTool::Whole {
                     if let Some(path) = &self.draft
                         && !self.transform.press(path, scene, pos)
                     {
@@ -1500,6 +1528,9 @@ impl PathEditor {
                     },
                     selected,
                 );
+                if document.junction_at(path.id, i).is_some() {
+                    painter.circle_stroke(center, 9., Stroke::new(1.5_f32, controls::ACTION));
+                }
                 if i == path.seam && !(path.closed && path.corner_rounding(path.seam) > 0.) {
                     painter.text(
                         center + egui::vec2(8., -8.),
@@ -1532,6 +1563,48 @@ impl PathEditor {
                     egui::FontId::proportional(12.),
                     seam_color,
                 );
+            }
+        }
+        if options.enabled
+            && !self.frozen
+            && let Some(pos) = pos.filter(|&pos| {
+                response.rect.contains(pos) && ui.ctx().layer_id_at(pos) == Some(response.layer_id)
+            })
+            && let Some(path) = &self.draft
+        {
+            let anchor = if self.branch_pick {
+                self.branch_anchor(scene, pos)
+            } else if self.insert_on_path && self.tube.is_some() {
+                self.tube_insertion(scene, pos).map(|(insert_at, point)| {
+                    crate::sculpt::paths::PathBranchAnchor::Segment { insert_at, point }
+                })
+            } else {
+                None
+            };
+            let marker = match anchor {
+                Some(crate::sculpt::paths::PathBranchAnchor::Point(index)) => {
+                    path.points.get(index).copied()
+                }
+                Some(crate::sculpt::paths::PathBranchAnchor::Segment { point, .. }) => Some(point),
+                None => self
+                    .branch_origin
+                    .and_then(|_| path.points.first().copied()),
+            };
+            if let Some(point) = marker {
+                let position = path.display_position(point);
+                if scene.visible_depth(position) {
+                    controls::marker(
+                        painter,
+                        scene.project(position),
+                        if self.insert_on_path {
+                            controls::Marker::Circle
+                        } else {
+                            controls::Marker::Diamond
+                        },
+                        controls::ACTION,
+                        true,
+                    );
+                }
             }
         }
         for (i, _, start, handle) in self.free_axes(scene) {

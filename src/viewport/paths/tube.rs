@@ -258,7 +258,7 @@ impl TubeDraft {
         }
     }
 
-    pub(super) fn drawing_controls(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn drawing_controls(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             let preset = match self.profile {
                 tube::ProfileSource::Preset(profile) => Some(profile),
