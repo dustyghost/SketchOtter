@@ -465,8 +465,8 @@ mod tests {
 
     fn path(points: &[(f32, f32)], closed: bool, seam: usize) -> SurfacePath {
         SurfacePath {
-            id: 0,
-            target: 0,
+            id: 1,
+            target: 1,
             name: "Thickness stations".into(),
             mode: PathMode::Free,
             points: points
@@ -490,6 +490,7 @@ mod tests {
     #[test]
     fn tube_point_profile_uses_arc_length_and_closed_seam() {
         let mut open = path(&[(0., 0.), (1., 0.), (4., 0.)], false, 0);
+        open.mode = PathMode::Surface;
         open.offset = 0.25;
         open.points[1].normal = Vec3(1., 0., 0.);
         let dense = open.dense_curve();
