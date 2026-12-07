@@ -23,6 +23,93 @@ struct Draft {
     thickness: Thickness,
     twist: TwistProfile,
     chart: Chart,
+    sent_thickness: Option<Thickness>,
+    sent_twist: Option<TwistProfile>,
+    awaiting: Option<Chart>,
+    thickness_notice: Option<(String, bool)>,
+    twist_notice: Option<(String, bool)>,
+}
+
+impl Draft {
+    fn sync(&mut self, thickness: &Thickness, twist: &TwistProfile) {
+        if self.original.0 != *thickness {
+            self.original.0 = thickness.clone();
+            self.thickness = thickness.clone();
+            self.sent_thickness = None;
+            self.thickness_notice = None;
+        }
+        if self.original.1 != *twist {
+            self.original.1 = twist.clone();
+            self.twist = twist.clone();
+            self.sent_twist = None;
+            self.twist_notice = None;
+        }
+    }
+
+    fn receive(&mut self, notice: TubeChartNotice) {
+        match self.awaiting.take() {
+            Some(Chart::Thickness) if self.thickness != self.original.0 => {
+                self.thickness_notice = Some((notice.message, notice.offer_fit));
+            }
+            Some(Chart::Rotation) if self.twist != self.original.1 => {
+                self.twist_notice = Some((notice.message, notice.offer_fit));
+            }
+            _ => {}
+        }
+    }
+
+    fn reset_chart(&mut self) {
+        match self.chart {
+            Chart::Thickness => {
+                self.thickness = Thickness::default();
+                self.sent_thickness = None;
+                self.thickness_notice = None;
+            }
+            Chart::Rotation => {
+                self.twist = TwistProfile::default();
+                self.sent_twist = None;
+                self.twist_notice = None;
+            }
+        }
+    }
+
+    fn take_command(&mut self, path: u64, fit_to_bends: bool) -> Option<Command> {
+        let (thickness, twist) = match self.chart {
+            Chart::Thickness => {
+                if self.thickness == self.original.0 {
+                    self.sent_thickness = None;
+                    self.thickness_notice = None;
+                    return None;
+                }
+                if !fit_to_bends && self.sent_thickness.as_ref() == Some(&self.thickness) {
+                    return None;
+                }
+                self.sent_thickness = Some(self.thickness.clone());
+                self.thickness_notice = None;
+                (self.thickness.clone(), self.original.1.clone())
+            }
+            Chart::Rotation => {
+                if self.twist == self.original.1 {
+                    self.sent_twist = None;
+                    self.twist_notice = None;
+                    return None;
+                }
+                if self.sent_twist.as_ref() == Some(&self.twist) {
+                    return None;
+                }
+                self.sent_twist = Some(self.twist.clone());
+                self.twist_notice = None;
+                (self.original.0.clone(), self.twist.clone())
+            }
+        };
+        self.awaiting = Some(self.chart);
+        Some(Command::Path(PathCommand::SetTubeCurves {
+            path,
+            thickness: Box::new(thickness),
+            twist: Box::new(twist),
+            fit_to_bends,
+        }))
+    }
 }
 
 pub(super) fn show(
@@ -41,17 +128,27 @@ pub(super) fn show(
     };
     let closed = curve.closed;
     let key = ui.make_persistent_id(("tube_around_curve", path));
-    let original = (thickness.clone(), twist.clone());
     let mut draft = ui
         .ctx()
         .data(|data| data.get_temp::<Draft>(key))
-        .filter(|draft| draft.original == original)
         .unwrap_or_else(|| Draft {
-            original,
+            original: (thickness.clone(), twist.clone()),
             thickness: thickness.clone(),
             twist: twist.clone(),
             chart: Chart::default(),
+            sent_thickness: None,
+            sent_twist: None,
+            awaiting: None,
+            thickness_notice: None,
+            twist_notice: None,
         });
+    draft.sync(thickness, twist);
+    if draft.awaiting.is_some()
+        && notice.as_ref().is_some_and(|info| info.path == path)
+        && let Some(result) = notice.take()
+    {
+        draft.receive(result);
+    }
     egui::CollapsingHeader::new("Along the tube")
         .id_salt(path)
         .default_open(true)
@@ -81,41 +178,33 @@ pub(super) fn show(
                     rotation_graph(ui, &mut draft.twist, closed);
                 }
             });
-            let dirty = draft.thickness != draft.original.0 || draft.twist != draft.original.1;
-            ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(enabled && dirty, egui::Button::new("Apply curve changes")).clicked() {
-                    commands.push(Command::Path(PathCommand::SetTubeCurves {
-                        path,
-                        thickness: Box::new(draft.thickness.clone()),
-                        twist: Box::new(draft.twist.clone()),
-                        fit_to_bends: false,
-                    }));
-                }
-                if ui.add_enabled(dirty, egui::Button::new("Discard chart edits")).clicked() {
-                    (draft.thickness, draft.twist) = draft.original.clone();
-                    *notice = None;
-                }
-            });
-            if dirty {
-                ui.weak("Unapplied chart changes. Apply updates only this tube, in one Undo step.");
+            let label = match draft.chart {
+                Chart::Thickness => "Reset thickness",
+                Chart::Rotation => "Reset rotation",
+            };
+            if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                draft.reset_chart();
             }
-            if let Some(info) = notice.as_ref().filter(|info| info.path == path) {
-                if info.offer_fit {
-                    ui.colored_label(ui.visuals().warn_fg_color, &info.message);
-                    if ui.add_enabled(enabled && dirty, egui::Button::new("Fit thickness & apply"))
-                        .on_hover_text("Scales the thickness chart down as a whole. The curve and rotation stay as drawn.")
-                        .clicked()
-                    {
-                        commands.push(Command::Path(PathCommand::SetTubeCurves {
-                            path,
-                            thickness: Box::new(draft.thickness.clone()),
-                            twist: Box::new(draft.twist.clone()),
-                            fit_to_bends: true,
-                        }));
-                    }
-                } else {
-                    ui.label(&info.message);
-                }
+            let gesture_active = ui.input(|i| i.pointer.primary_down());
+            if enabled && !gesture_active
+                && let Some(command) = draft.take_command(path, false)
+            {
+                commands.push(command);
+            }
+            let feedback = match draft.chart {
+                Chart::Thickness => draft.thickness_notice.as_ref(),
+                Chart::Rotation => draft.twist_notice.as_ref(),
+            };
+            let mut fit = false;
+            if let Some((message, offer_fit)) = feedback {
+                ui.colored_label(ui.visuals().warn_fg_color, message);
+                fit = draft.chart == Chart::Thickness && *offer_fit &&
+                    ui.add_enabled(enabled, egui::Button::new("Fit thickness"))
+                        .on_hover_text("Scales this requested thickness down to fit the bends. Curve and rotation stay unchanged.")
+                        .clicked();
+            }
+            if fit && let Some(command) = draft.take_command(path, true) {
+                commands.push(command);
             }
         });
     ui.ctx().data_mut(|data| data.insert_temp(key, draft));
@@ -160,7 +249,7 @@ fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool) {
     if response.drag_started() {
         ui.ctx().data_mut(|d| d.insert_temp(scale_id, max));
     }
-    let max = if response.dragged() {
+    let max = if response.dragged() || response.drag_stopped() {
         ui.ctx()
             .data(|d| d.get_temp::<f32>(scale_id))
             .unwrap_or(max)
@@ -199,7 +288,7 @@ fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool) {
             .unwrap_or(0);
     }
     let interior = |index: usize, len: usize| index > 0 && index + 1 < len;
-    if response.dragged()
+    if (response.dragged() || response.drag_stopped())
         && let Some(cursor) = response.interact_pointer_pos()
     {
         let angle = ((plot.center().y - cursor.y) * 2. * max / plot.height())
@@ -289,16 +378,13 @@ fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool) {
             twist.points.remove(selected);
             selected = selected.min(twist.points.len() - 1);
         }
-        if ui.button("Reset rotation").clicked() {
-            *twist = TwistProfile::default();
-            selected = 0;
-        }
     });
     ui.horizontal_wrapped(|ui| {
         let mut angle = degrees(selected, twist);
         if ui
             .add(
                 egui::DragValue::new(&mut angle)
+                    .update_while_editing(false)
                     .prefix("Angle ")
                     .suffix("°")
                     .range(-MAX_TWIST_DEGREES..=MAX_TWIST_DEGREES)
@@ -314,6 +400,7 @@ fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool) {
             if ui
                 .add(
                     egui::DragValue::new(&mut percent)
+                        .update_while_editing(false)
                         .prefix("Distance ")
                         .suffix("%")
                         .range(lo * 100. ..=hi * 100.)

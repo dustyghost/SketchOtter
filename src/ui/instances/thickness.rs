@@ -19,18 +19,20 @@ pub(super) fn controls(ui: &mut egui::Ui, thickness: &mut Thickness, closed: boo
         .on_hover_text("Scales the cross-section around its contact point, on top of Piece scale. Section length and spacing stay unchanged.");
     match thickness.mode {
         ThicknessMode::Uniform => {
-            size(ui, "Thickness", &mut thickness.uniform);
+            size(ui, "Thickness", &mut thickness.uniform, false);
         }
         ThicknessMode::Taper => {
             size(
                 ui,
                 if closed { "At seam" } else { "At start" },
                 &mut thickness.start,
+                false,
             );
             size(
                 ui,
                 if closed { "Halfway round" } else { "At end" },
                 &mut thickness.end,
+                false,
             );
             ui.checkbox(&mut thickness.smooth, "Smooth transitions");
             if closed {
@@ -47,11 +49,12 @@ pub(super) fn controls(ui: &mut egui::Ui, thickness: &mut Thickness, closed: boo
     }
 }
 
-fn size(ui: &mut egui::Ui, label: &str, value: &mut f32) {
+fn size(ui: &mut egui::Ui, label: &str, value: &mut f32, tube: bool) {
     ui.horizontal(|ui| {
         ui.label(label);
         let response = ui.add(
             egui::DragValue::new(value)
+                .update_while_editing(!tube)
                 .range(MIN_THICKNESS..=MAX_THICKNESS)
                 .speed(0.01)
                 .suffix("×"),
@@ -98,7 +101,7 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: boo
     if response.drag_started() {
         ui.ctx().data_mut(|d| d.insert_temp(scale_id, max));
     }
-    let max = if response.dragged() {
+    let max = if response.dragged() || (tube && response.drag_stopped()) {
         ui.ctx()
             .data(|d| d.get_temp::<f32>(scale_id))
             .unwrap_or(max)
@@ -133,7 +136,7 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: boo
             })
             .unwrap();
     }
-    if response.dragged()
+    if (response.dragged() || (tube && response.drag_stopped()))
         && let Some(cursor) = response.interact_pointer_pos()
     {
         let factor =
@@ -242,6 +245,7 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: boo
             .add_enabled(
                 editable,
                 egui::DragValue::new(&mut percent)
+                    .update_while_editing(!tube)
                     .range(lo * 100. ..=hi * 100.)
                     .speed(0.1)
                     .suffix("%"),
@@ -264,6 +268,7 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: boo
             "Point thickness"
         },
         &mut thickness.points[index].factor,
+        tube,
     );
     ui.ctx().data_mut(|d| d.insert_temp(selected_id, selected));
 }
