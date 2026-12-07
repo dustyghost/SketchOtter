@@ -351,7 +351,8 @@ impl App {
         }
     }
 
-    pub(super) fn show_paths(&mut self, ctx: &egui::Context) {
+    pub(super) fn show_paths(&mut self, viewport: &mut egui::Ui) {
+        let ctx = &viewport.ctx().clone();
         self.sync_path_history_state();
         if self.viewport.paths.active
             && (self.paths.busy() || self.paths.has_preview())
@@ -363,7 +364,7 @@ impl App {
         self.viewport.paths.frozen =
             self.paths.busy() || self.paths.has_preview() || self.viewport.paths.spiral.is_some();
         let commands = crate::ui::paths::show(
-            ctx,
+            viewport,
             &mut self.viewport.paths,
             &mut self.paths,
             &self.document,

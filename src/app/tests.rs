@@ -38,8 +38,9 @@ fn navigation_frame_with_modifiers(
         },
         |ctx| {
             egui::CentralPanel::default().show(ctx, |ui| {
-                rect = ui.available_rect_before_wrap();
+                let available = ui.available_rect_before_wrap();
                 app.show_viewport(ui);
+                rect = app.ui.viewport_menu.viewport_rect.unwrap_or(available);
             });
         },
     );

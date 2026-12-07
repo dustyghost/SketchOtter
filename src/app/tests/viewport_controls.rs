@@ -268,7 +268,7 @@ fn viewport_launcher_stays_below_editable_paths_and_works_after_close() {
                 |ctx| {
                     egui::CentralPanel::default().show(ctx, |ui| {
                         // show_viewport draws the path window before its navigation launcher.
-                        app.show_paths(ctx);
+                        app.show_paths(ui);
                         commands.extend(
                             app.ui
                                 .viewport_controls(ui.ctx(), viewport, &app.document, true, None)

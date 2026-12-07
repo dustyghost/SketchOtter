@@ -1298,11 +1298,14 @@ fn tube_draw_and_settings_use_one_panel_with_a_single_reopen_button() {
             .count()
     };
     assert!(app.viewport.paths.panel);
+    let docked = app.ui.viewport_menu.viewport_rect.unwrap();
+    assert!(text_center(&output, "Tube settings").x > docked.right());
     assert_eq!(labels(&output, "Place points"), 1);
     assert_eq!(labels(&output, "Tube settings…"), 0);
     click(&mut app, &ctx, text_center(&output, "Hide panel"));
     let output = settle(&mut app, &ctx);
     assert!(!app.viewport.paths.panel);
+    assert!(app.ui.viewport_menu.viewport_rect.unwrap().width() > docked.width());
     assert_eq!(labels(&output, "Place points"), 0);
     assert_eq!(labels(&output, "Tube settings…"), 1);
     click(&mut app, &ctx, text_center(&output, "Tube settings…"));

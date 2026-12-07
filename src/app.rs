@@ -561,7 +561,10 @@ impl App {
         self.sync_path_brush_radius();
         self.show_tool_change(ui.ctx());
         if self.ui.tool_change.is_none() {
-            self.show_paths(ui.ctx());
+            self.show_paths(ui);
+            self.ui.viewport_menu.viewport_rect = Some(ui.available_rect_before_wrap());
+            self.paths.viewport_size = Some(ui.available_size());
+            self.sync_path_brush_radius();
         }
         if self.ui.tool_change.is_none()
             && self.ui.projection.open
