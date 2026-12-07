@@ -1291,60 +1291,17 @@ fn path_hud_button_once(app: &mut App, ctx: &egui::Context, label: &str) -> Opti
     })
 }
 
-fn scroll_tube_sidebar_to_action(app: &mut App, ctx: &egui::Context, label: &str) -> Option<Pos2> {
-    // The previous interaction may leave the normal sidebar scrolled
-    // partway down; scroll with the pointer over it, as an artist would.
-    let right = app.ui.preferences.panels.iter().any(|panel| {
-        panel.tool == crate::preferences::Tool::Brush
-            && panel.dock == crate::preferences::Dock::Right
-    });
-    let pointer = Pos2::new(if right { 950. } else { 50. }, 350.);
-    for dy in [280., 280., -280., -280., -280., -280.] {
-        navigation_frame(
-            app,
-            ctx,
-            vec![
-                egui::Event::PointerMoved(pointer),
-                egui::Event::MouseWheel {
-                    unit: egui::MouseWheelUnit::Point,
-                    delta: Vec2::new(0., dy),
-                    modifiers: egui::Modifiers::NONE,
-                },
-            ],
-        );
-        for _ in 0..3 {
-            if let Some(pos) = path_hud_button_once(app, ctx, label) {
-                return Some(pos);
-            }
-        }
-    }
-    None
-}
-
 fn path_hud_button(app: &mut App, ctx: &egui::Context, label: &str) -> Pos2 {
     if let Some(pos) = path_hud_button_once(app, ctx, label) {
         return pos;
     }
     if app.viewport.paths.tube.is_some()
-        && matches!(
-            label,
-            "Curve points" | "Insert point" | "Extend end" | "Remove point"
-        )
+        && matches!(label, "Insert point" | "Extend end" | "Remove point")
     {
-        // Look for a visible action before toggling its parent; the parent
-        // may already be expanded but outside the current scroll position.
-        if let Some(pos) = scroll_tube_sidebar_to_action(app, ctx, label) {
-            return pos;
-        }
-        if label != "Curve points" {
-            let header = path_hud_button(app, ctx, "Curve points");
-            click(app, ctx, header);
-            if let Some(pos) = path_hud_button_once(app, ctx, label)
-                .or_else(|| scroll_tube_sidebar_to_action(app, ctx, label))
-            {
-                return pos;
-            }
-        }
+        let header = path_hud_button(app, ctx, "Curve points");
+        click(app, ctx, header);
+        return path_hud_button_once(app, ctx, label)
+            .unwrap_or_else(|| panic!("Missing Tube curve action {label}"));
     }
     panic!("Missing viewport action {label}");
 }
@@ -1613,6 +1570,13 @@ fn tube_brush_stroke_lift_creates_a_live_editable_tube() {
 fn tube_brush_curve_tools_insert_extend_and_remove_saved_points() {
     let (mut app, ctx, _) = ring_setup();
     ctx.style_mut(|style| style.animation_time = 0.);
+    // Test actual native sidebar widgets without unrelated panels pushing
+    // them out of view. Default/custom placements are covered separately.
+    for panel in &mut app.ui.preferences.panels {
+        if panel.tool != crate::preferences::Tool::Brush {
+            panel.dock = crate::preferences::Dock::Hidden;
+        }
+    }
     app.dispatch(Command::Path(PathCommand::Close), &ctx);
     app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
     let rect = navigation_frame(&mut app, &ctx, vec![]);
