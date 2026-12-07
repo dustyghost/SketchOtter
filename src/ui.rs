@@ -921,18 +921,20 @@ impl UiState {
                             }
                         }
                         use crate::command::PathCommand;
-                        for (index, (label, selected, help, command)) in [
+                        for (index, (label, selected, help, command, glyph)) in [
                             (
                                 "Path Brush",
                                 self.path_brush_active && !self.tube_brush_active,
                                 "Draw and edit paths in the viewport",
                                 PathCommand::ActivateBrush,
+                                Glyph::Path,
                             ),
                             (
                                 "Tube",
                                 self.tube_brush_active,
                                 "Draw a live tube you can bend and taper",
                                 PathCommand::ActivateTube,
+                                Glyph::Tube,
                             ),
                         ]
                         .into_iter()
@@ -945,7 +947,7 @@ impl UiState {
                                         label,
                                         selected,
                                         width,
-                                        |ctx| Some(design::icon(ctx, Glyph::Path)),
+                                        |ctx| Some(design::icon(ctx, glyph)),
                                     )
                                     .on_hover_text(help)
                                     .clicked()

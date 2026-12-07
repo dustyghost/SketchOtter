@@ -7,6 +7,7 @@ pub(super) enum Glyph {
     Zoom,
     Orbit,
     Path,
+    Tube,
     Roll,
     Groups,
     New,
@@ -55,6 +56,35 @@ impl Glyph {
                 circle(3., 18., 1.6),
                 circle(10.5, 10.5, 1.6),
                 circle(21., 6., 1.6),
+            ],
+            // A bent hose with a visible end face, distinct from the thin
+            // guide line and control points used for Path.
+            Tube => vec![
+                vec![
+                    [3., 14.],
+                    [7., 14.],
+                    [9., 13.4],
+                    [10., 11.8],
+                    [11.2, 7.8],
+                    [13.5, 4.5],
+                    [16.4, 3.3],
+                    [19., 3.3],
+                ],
+                vec![
+                    [19., 10.7],
+                    [17.2, 10.7],
+                    [16.4, 11.3],
+                    [15.4, 14.7],
+                    [13.3, 18.],
+                    [10., 20.4],
+                    [7., 21.],
+                    [3., 21.],
+                    [3., 14.],
+                ],
+                circle(0., 0., 1.)
+                    .into_iter()
+                    .map(|[x, y]| [19. + 2.7 * x, 7. + 3.7 * y])
+                    .collect(),
             ],
             Pan => vec![
                 vec![[12., 2.], [12., 22.]],
