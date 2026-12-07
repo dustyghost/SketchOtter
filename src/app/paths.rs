@@ -505,7 +505,12 @@ impl App {
                 let editor = &mut self.viewport.paths;
                 let reuse =
                     from_open_panel && editor.draft.as_ref().is_some_and(|path| path.id != 0);
-                editor.panel = false;
+                // An explicit Edit with Tube action keeps its inspector open.
+                editor.panel = reuse
+                    && editor
+                        .draft
+                        .as_ref()
+                        .is_some_and(|path| self.document.tube_radius(path.id).is_some());
                 if !reuse {
                     editor.select(PathEditor::new_draft(&self.document, PathMode::Free));
                 }
