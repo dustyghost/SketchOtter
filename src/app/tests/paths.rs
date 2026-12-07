@@ -1642,7 +1642,12 @@ fn tube_corner_handle_snaps_to_a_real_sharp_bend_and_undo_restores_the_fillet() 
     path.set_corner_rounding(1, 0.22).unwrap();
     let (id, _) = app
         .document
-        .apply_tube(path, 0.018, Default::default())
+        .apply_tube(
+            path,
+            0.018,
+            Default::default(),
+            crate::sculpt::instances::tube::Profile::Round,
+        )
         .unwrap();
     app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
     app.viewport.paths.tool = PathTool::Move;
