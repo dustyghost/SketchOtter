@@ -15,9 +15,10 @@ impl Document {
             return None;
         };
         let (tube_index, _, _) = self.tube_set_for_path(recipe.path)?;
-        (self.instances().sets[tube_index].id == set.id)
-            .then(|| self.path(recipe.path))
-            .flatten()
+        if self.instances().sets[tube_index].id != set.id {
+            return None;
+        }
+        self.path(recipe.path)
     }
 
     pub(crate) fn tube_curves(&self, id: u64) -> Option<(&Thickness, &TwistProfile)> {

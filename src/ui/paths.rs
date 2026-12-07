@@ -121,8 +121,13 @@ pub(crate) fn show(
                     commands.push(Command::Path(PathCommand::NewSpiral));
                 }
             });
-            if !ready {
-                ui.weak("Finish the current edit before switching curves or applying a chart. Ctrl+Z clears an unfinished Tube edit.");
+            if tube_draft_undo {
+                ui.weak("An unfinished Tube edit is blocking these settings.");
+                if ui.button("Discard unfinished edit").clicked() {
+                    commands.push(Command::Undo);
+                }
+            } else if !ready {
+                ui.weak("Finish the current gesture before switching curves or applying a chart.");
             }
             ui.horizontal_wrapped(|ui| {
                 if ui.add_enabled(ready, egui::Button::new("General path tools")).clicked() {
