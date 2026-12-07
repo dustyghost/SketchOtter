@@ -112,28 +112,17 @@ impl PathEditor {
             && can_complete
             && !ctx.wants_keyboard_input()
             && ctx.input(|input| input.key_pressed(egui::Key::Enter));
-        let tube_active = self.tube.is_some();
-        if tube_active && self.panel {
+        if self.tube.is_some() {
             return;
         }
         egui::Area::new(egui::Id::new("path_brush_hud"))
-            .order(if tube_active {
-                egui::Order::Background
-            } else {
-                egui::Order::Foreground
-            })
+            .order(egui::Order::Foreground)
             .fixed_pos(viewport.left_top() + Vec2::new(24., 12.))
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.spacing_mut().interact_size.y = 28.;
                     ui.set_max_width((viewport.width() - 48.).clamp(160., 540.));
-                    if tube_active {
-                        if ui.button("Tube settings…").clicked() {
-                            self.panel = true;
-                        }
-                    } else {
-                        self.brush_controls(ui, document);
-                    }
+                    self.brush_controls(ui, document);
                 });
             });
     }

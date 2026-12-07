@@ -1805,13 +1805,7 @@ impl Guide {
                 } else {
                     self.app.ui.customization.popup_blocks_viewport = false;
                 }
-                commands.extend(self.app.ui.brush_panel(
-                    ctx,
-                    &self.app.document,
-                    "Guide",
-                    1.,
-                    &self.app.camera,
-                ));
+                commands.extend(self.app.show_brush_panel(ctx, "Guide", 1.));
                 // Match workspace_ui: commit toolbar/sidebar commands before
                 // the viewport consumes tool transitions in this frame.
                 if self.interactive {

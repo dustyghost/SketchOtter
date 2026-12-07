@@ -450,6 +450,35 @@ impl App {
         }
     }
 
+    pub(super) fn show_brush_panel(
+        &mut self,
+        ctx: &egui::Context,
+        tablet_status: &str,
+        pressure: f32,
+    ) -> Vec<Command> {
+        let editor = &mut self.viewport.paths;
+        if editor.active
+            && editor.tube.is_some()
+            && editor.brush.is_some()
+            && self.ui.tool_change.is_none()
+        {
+            self.ui.brush_panel_with_tube(
+                ctx,
+                &self.document,
+                tablet_status,
+                pressure,
+                &self.camera,
+                Some(crate::ui::paths::TubeSidebar {
+                    editor,
+                    state: &mut self.paths,
+                }),
+            )
+        } else {
+            self.ui
+                .brush_panel(ctx, &self.document, tablet_status, pressure, &self.camera)
+        }
+    }
+
     pub(crate) fn show_viewport(&mut self, ui: &mut egui::Ui) {
         let settings_windows = [
             self.ui.settings_open,
@@ -1324,13 +1353,7 @@ impl App {
             for command in self.ui.custom_surfaces(ctx, &self.document) {
                 self.dispatch(command, ctx);
             }
-            for command in self.ui.brush_panel(
-                ctx,
-                &self.document,
-                &self.tablet.status(),
-                self.pressure,
-                &self.camera,
-            ) {
+            for command in self.show_brush_panel(ctx, &self.tablet.status(), self.pressure) {
                 self.dispatch(command, ctx);
             }
         }

@@ -37,6 +37,11 @@ fn navigation_frame_with_modifiers(
             ..Default::default()
         },
         |ctx| {
+            if app.ui.tube_brush_active {
+                for command in app.show_brush_panel(ctx, "Test tablet", 1.) {
+                    app.dispatch(command, ctx);
+                }
+            }
             egui::CentralPanel::default().show(ctx, |ui| {
                 let available = ui.available_rect_before_wrap();
                 app.show_viewport(ui);

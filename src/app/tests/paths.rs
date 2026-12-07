@@ -1274,6 +1274,11 @@ fn path_hud_button_once(app: &mut App, ctx: &egui::Context, label: &str) -> Opti
             ..Default::default()
         },
         |ctx| {
+            if app.ui.tube_brush_active {
+                for command in app.show_brush_panel(ctx, "Test tablet", 1.) {
+                    app.dispatch(command, ctx);
+                }
+            }
             egui::CentralPanel::default().show(ctx, |ui| app.show_viewport(ui));
         },
     );

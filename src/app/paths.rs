@@ -486,12 +486,16 @@ impl App {
             PathCommand::ActivateTube => {
                 use crate::viewport::paths::{PathBrush, PathEditor, PathTool, TubeDraft};
                 if self.viewport.paths.tube.is_some() && self.viewport.paths.brush.is_some() {
+                    self.viewport.paths.panel = true;
+                    self.ui.reveal_tube_settings = true;
                     return Ok(());
                 }
                 if self.viewport.paths.has_unfinished(&self.document) {
                     return Err("Save or discard the open path draft before starting a tube".into());
                 }
+                self.ui.reveal_tube_settings = true;
                 if self.viewport.paths.tube.is_some() {
+                    self.viewport.paths.panel = true;
                     let selected = self.viewport.paths.draft.as_ref();
                     self.viewport.paths.brush = Some(
                         if selected.is_some_and(|path| path.mode == PathMode::Surface) {

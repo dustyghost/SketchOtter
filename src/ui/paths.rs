@@ -19,19 +19,66 @@ pub(crate) fn show(
     camera: &Camera,
     selected_brush: &mut usize,
 ) -> Vec<Command> {
+    show_paths(
+        viewport,
+        editor,
+        state,
+        document,
+        camera,
+        selected_brush,
+        false,
+    )
+}
+
+pub(crate) struct TubeSidebar<'a> {
+    pub editor: &'a mut PathEditor,
+    pub state: &'a mut PathState,
+}
+
+impl TubeSidebar<'_> {
+    pub(super) fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        document: &Document,
+        camera: &Camera,
+        selected_brush: &mut usize,
+    ) -> Vec<Command> {
+        show_paths(
+            ui,
+            self.editor,
+            self.state,
+            document,
+            camera,
+            selected_brush,
+            true,
+        )
+    }
+}
+
+fn show_paths(
+    viewport: &mut egui::Ui,
+    editor: &mut PathEditor,
+    state: &mut PathState,
+    document: &Document,
+    camera: &Camera,
+    selected_brush: &mut usize,
+    sidebar: bool,
+) -> Vec<Command> {
     let ctx = &viewport.ctx().clone();
     let mut commands = Vec::new();
     if !editor.active {
         return commands;
     }
-    if editor.spiral.is_some()
+    if !sidebar
+        && editor.spiral.is_some()
         && !ctx.wants_keyboard_input()
         && ctx.input(|input| input.key_pressed(egui::Key::Escape))
     {
         commands.push(Command::Path(PathCommand::CancelSpiral));
         return commands;
     }
-    if editor.spiral.is_none()
+    if !sidebar
+        && editor.spiral.is_none()
         && !state.busy()
         && !state.has_preview()
         && !editor.gesture_active()
@@ -61,17 +108,9 @@ pub(crate) fn show(
             .draft
             .as_ref()
             .is_some_and(|path| document.tube_radius(path.id).is_some());
-    if editor.panel {
-        let dock_tube = editor.tube.is_some() && editor.brush.is_some();
+    let active_tube = editor.tube.is_some() && editor.brush.is_some();
+    if editor.panel && active_tube == sidebar {
         let panel = |ui: &mut egui::Ui| {
-            if dock_tube {
-                ui.horizontal_wrapped(|ui| {
-                    ui.heading("Tube settings");
-                    if ui.button("Hide panel").clicked() {
-                        open_panel = false;
-                    }
-                });
-            }
             search::mark_destination(ui, "setting:Path editing options");
             let busy = state.busy();
             let preview = state.has_preview();
@@ -139,7 +178,8 @@ pub(crate) fn show(
                     .as_ref()
                     .map(|path| path.id)
                     .filter(|id| document.tube_radius(*id).is_some());
-                if dock_tube {
+                if sidebar {
+                    ui.strong("Tube settings");
                     editor.brush_controls(ui, document);
                     ui.separator();
                 }
@@ -442,18 +482,8 @@ pub(crate) fn show(
                 open_panel = false;
             }
         };
-        if dock_tube {
-            // Reserve canvas space instead of covering a stroke or guide.
-            let maximum = (viewport.available_width() * 0.45).clamp(180., 480.);
-            egui::SidePanel::right("tube_controls_dock")
-                .width_range(180. ..=maximum)
-                .default_width(330.0_f32.min(maximum))
-                .resizable(true)
-                .show_inside(viewport, |ui| {
-                    egui::ScrollArea::vertical()
-                        .auto_shrink([false, false])
-                        .show(ui, panel);
-                });
+        if sidebar {
+            panel(viewport);
         } else {
             egui::Window::new(if tube_context {
                 "Tube settings"
@@ -479,7 +509,8 @@ pub(crate) fn show(
             commands.push(Command::Action(Action::Sculpt));
         }
     }
-    if let Some(id) = editor.confirm_delete
+    if !sidebar
+        && let Some(id) = editor.confirm_delete
         && let Some(path) = document.path(id)
     {
         let modal = egui::Modal::new(egui::Id::new("delete_path")).show(ctx, |ui| {

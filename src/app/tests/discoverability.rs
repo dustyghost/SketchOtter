@@ -1284,12 +1284,13 @@ fn tube_settings_profile_and_thickness_widgets_apply_to_the_selected_tube() {
 }
 
 #[test]
-fn tube_draw_and_settings_use_one_panel_with_a_single_reopen_button() {
-    use crate::command::PathCommand;
+fn tube_draw_and_settings_use_the_existing_sidebar_section() {
+    use crate::{
+        command::PathCommand,
+        preferences::{Dock, Tool},
+    };
     let mut app = App::default();
     let ctx = egui::Context::default();
-    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
-    let output = settle(&mut app, &ctx);
     let labels = |output: &egui::FullOutput, label| {
         output
             .shapes
@@ -1297,22 +1298,42 @@ fn tube_draw_and_settings_use_one_panel_with_a_single_reopen_button() {
             .filter(|s| matches!(&s.shape, egui::Shape::Text(text) if text.galley.text() == label))
             .count()
     };
-    assert!(app.viewport.paths.panel);
-    let docked = app.ui.viewport_menu.viewport_rect.unwrap();
-    assert!(text_center(&output, "Tube settings").x > docked.right());
-    assert_eq!(labels(&output, "Place points"), 1);
-    assert_eq!(labels(&output, "Tube settings…"), 0);
-    click(&mut app, &ctx, text_center(&output, "Hide panel"));
-    let output = settle(&mut app, &ctx);
-    assert!(!app.viewport.paths.panel);
-    assert!(app.ui.viewport_menu.viewport_rect.unwrap().width() > docked.width());
-    assert_eq!(labels(&output, "Place points"), 0);
-    assert_eq!(labels(&output, "Tube settings…"), 1);
-    click(&mut app, &ctx, text_center(&output, "Tube settings…"));
-    let output = settle(&mut app, &ctx);
-    assert!(app.viewport.paths.panel);
-    assert_eq!(labels(&output, "Place points"), 1);
-    assert_eq!(labels(&output, "Tube settings…"), 0);
+    // Both workspace choices use the ordinary Brush settings section.
+    for dock in [Dock::Left, Dock::Right] {
+        app.dispatch(Command::Path(PathCommand::Close), &ctx);
+        app.ui
+            .preferences
+            .panels
+            .iter_mut()
+            .find(|panel| panel.tool == Tool::Brush)
+            .unwrap()
+            .dock = dock;
+        let _ = settle(&mut app, &ctx);
+        let available = app.ui.viewport_menu.viewport_rect.unwrap();
+        app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+        let output = settle(&mut app, &ctx);
+        assert!(app.viewport.paths.panel);
+        let canvas = app.ui.viewport_menu.viewport_rect.unwrap();
+        let settings = text_center(&output, "Tube settings");
+        assert!(if dock == Dock::Left {
+            settings.x < canvas.left()
+        } else {
+            settings.x > canvas.right()
+        });
+        assert!(canvas.width() >= available.width() - 1.);
+        assert_eq!(labels(&output, "Place points"), 1);
+        assert_eq!(labels(&output, "Tube settings…"), 0);
+        let header = text_center(&output, "Brush settings");
+        click(&mut app, &ctx, header);
+        let output = settle(&mut app, &ctx);
+        assert!(!app.viewport.paths.panel);
+        assert_eq!(labels(&output, "Place points"), 0);
+        let header = text_center(&output, "Brush settings");
+        click(&mut app, &ctx, header);
+        let output = settle(&mut app, &ctx);
+        assert!(app.viewport.paths.panel);
+        assert_eq!(labels(&output, "Place points"), 1);
+    }
 }
 
 #[path = "tube_end_controls.rs"]
