@@ -292,7 +292,7 @@ pub(super) fn generate<'a>(
             return Err("The source regions must share welded boundary vertices. Weld the source and assign adjoining face regions".into());
         }
     }
-    let frames = Frames::new(path, recipe.twist)?;
+    let frames = Frames::new(path, recipe)?;
     let spans = intervals(recipe, &bounds.spans, frames.length, path.closed)?;
     let vertices: usize = spans.iter().map(|&(r, _, _)| parts[r].vertices.len()).sum();
     let triangles: usize = spans

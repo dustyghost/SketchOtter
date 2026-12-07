@@ -6,6 +6,7 @@ use std::collections::HashMap;
 mod regions;
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod tests;
+mod tube_caps;
 mod weld;
 pub use regions::PathRegions;
 
@@ -38,14 +39,15 @@ pub struct GeneratedCopy {
     pub mesh: Mesh,
 }
 
-struct Frames {
+struct Frames<'a> {
     samples: Vec<PathSample>,
     length: f32,
     closed: bool,
     twist: f32,
+    twist_profile: &'a TwistProfile,
 }
-impl Frames {
-    fn new(path: &SurfacePath, twist: f32) -> Result<Self, String> {
+impl<'a> Frames<'a> {
+    fn new(path: &SurfacePath, recipe: &'a PathAssembly) -> Result<Self, String> {
         path.validate()?;
         let length: f32 = path
             .dense_curve()
@@ -69,7 +71,8 @@ impl Frames {
             samples,
             length,
             closed: path.closed,
-            twist,
+            twist: recipe.twist,
+            twist_profile: &recipe.twist_profile,
         })
     }
     fn at(&self, distance: f32) -> Transform {
@@ -93,7 +96,8 @@ impl Frames {
         if up.len() < 0.5 {
             up = a.binormal.cross(forward).norm();
         }
-        up = up.rotated(forward, self.twist.to_radians());
+        let degrees = self.twist + self.twist_profile.at(d / self.length, self.closed);
+        up = up.rotated(forward, degrees.to_radians());
         let mut origin = a.position * (1. - t) + b.position * t;
         if !self.closed {
             origin = origin + forward * (distance - d);
@@ -131,6 +135,18 @@ impl Set {
             .iter()
             .find(|p| p.id == recipe.path)
             .ok_or("Assembly path is missing")?;
+        let shape_ends = !path.closed && recipe.tube_ends.has_shaped_end();
+        if shape_ends
+            && !(recipe.bend
+                && recipe.fit_count
+                && recipe.fit_sections
+                && recipe.join == JoinMode::Weld
+                && recipe.count == 1
+                && recipe.start.is_none()
+                && recipe.end.is_none())
+        {
+            return Err("Rounded and pointed ends need a single fitted, welded Tube".into());
+        }
         let base = recipe.placements(path)?;
         let placements = self.placements(paths)?;
         if recipe.join == JoinMode::Weld && placements.len() != base.len() {
@@ -145,7 +161,7 @@ impl Set {
         if vertices > MAX_GENERATED_VERTICES || triangles > MAX_GENERATED_TRIANGLES {
             return Err("Bending/joining previews are limited to 250,000 vertices / 500,000 triangles; reduce source detail or repeats".into());
         }
-        let frames = Frames::new(path, recipe.twist)?;
+        let frames = Frames::new(path, recipe)?;
         let n = base.len();
         let step = if recipe.fit_count {
             frames.length / (n - usize::from(!path.closed)).max(1) as f32
@@ -178,6 +194,15 @@ impl Set {
                 } else {
                     (distances[slot] + distances[slot + 1]) * 0.5
                 };
+                let b = base[slot].transform;
+                let side = b.up.cross(b.forward);
+                let remap = |world: Vec3| {
+                    // Per-copy edits apply after deformation, around the original pivot.
+                    let delta = world - b.origin;
+                    let relative = Vec3(delta.dot(b.forward), delta.dot(side), delta.dot(b.up))
+                        * (1. / b.scale);
+                    placement.transform.point(relative)
+                };
                 for (i, p) in mesh.vertices.iter_mut().enumerate() {
                     if i % 1024 == 0 && cancel() {
                         return Err("Operation cancelled".into());
@@ -192,15 +217,25 @@ impl Set {
                     let thickness = recipe.thickness.at(d / frames.length, path.closed);
                     let world = frame.origin
                         + frame.vector(Vec3(0., local.1, local.2)) * (recipe.scale * thickness);
-                    // Per-copy edits apply after deformation, around the original pivot.
-                    let b = base[slot].transform;
-                    let delta = world - b.origin;
-                    let relative = Vec3(
-                        delta.dot(b.forward),
-                        delta.dot(b.up.cross(b.forward)),
-                        delta.dot(b.up),
-                    ) * (1. / b.scale);
-                    *p = placement.transform.point(relative);
+                    *p = remap(world);
+                }
+                if shape_ends {
+                    // Identify the terminal rings in the undeformed section,
+                    // then extend the actual deformed rim at each end frame.
+                    let cap_frames = [(start, -1.), (end, 1.)].map(|(d, sign)| {
+                        let frame = frames.at(d);
+                        let centre = remap(frame.origin);
+                        let outward = (remap(frame.origin + frame.forward * sign) - centre).norm();
+                        tube_caps::EndFrame { centre, outward }
+                    });
+                    tube_caps::shape(
+                        &mut mesh,
+                        original,
+                        placement.piece,
+                        recipe.tube_ends,
+                        cap_frames,
+                        cancel,
+                    )?;
                 }
                 mesh.validate()?;
                 mesh
@@ -217,6 +252,9 @@ impl Set {
             let first = copies.first().ok_or("No sections to join")?;
             let (slot, placement) = (first.slot, first.placement);
             let joined = weld::join(&copies, &source, path.closed, recipe.join_distance, cancel)?;
+            if shape_ends {
+                joined.validate_closed()?;
+            }
             copies = vec![GeneratedCopy {
                 slot,
                 placement,

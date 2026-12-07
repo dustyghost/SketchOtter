@@ -353,6 +353,7 @@ impl App {
             || self.ui.viewport_controls.arranging
             || self.ui.capturing.is_some()
             || self.ui.tool_change.is_some()
+            || self.ui.alphas.tube_picker_open()
             || self.ui.alphas.draft.is_some()
             || self.ui.alphas.overwrite.is_some()
             || self.ui.icon_capture_open()
@@ -446,6 +447,35 @@ impl App {
             if self.ui.pending.is_some() || self.ui.file_picker.is_some() {
                 break;
             }
+        }
+    }
+
+    pub(super) fn show_brush_panel(
+        &mut self,
+        ctx: &egui::Context,
+        tablet_status: &str,
+        pressure: f32,
+    ) -> Vec<Command> {
+        let editor = &mut self.viewport.paths;
+        if editor.active
+            && editor.tube.is_some()
+            && editor.brush.is_some()
+            && self.ui.tool_change.is_none()
+        {
+            self.ui.brush_panel_with_tube(
+                ctx,
+                &self.document,
+                tablet_status,
+                pressure,
+                &self.camera,
+                Some(crate::ui::paths::TubeSidebar {
+                    editor,
+                    state: &mut self.paths,
+                }),
+            )
+        } else {
+            self.ui
+                .brush_panel(ctx, &self.document, tablet_status, pressure, &self.camera)
         }
     }
 
@@ -560,7 +590,10 @@ impl App {
         self.sync_path_brush_radius();
         self.show_tool_change(ui.ctx());
         if self.ui.tool_change.is_none() {
-            self.show_paths(ui.ctx());
+            self.show_paths(ui);
+            self.ui.viewport_menu.viewport_rect = Some(ui.available_rect_before_wrap());
+            self.paths.viewport_size = Some(ui.available_size());
+            self.sync_path_brush_radius();
         }
         if self.ui.tool_change.is_none()
             && self.ui.projection.open
@@ -652,6 +685,7 @@ impl App {
                     .ctx()
                     .pointer_hover_pos()
                     .is_some_and(|p| self.ui.viewport_menu.rect.is_some_and(|r| r.contains(p))))
+            && !self.ui.alphas.tube_picker_open()
             && self.ui.alphas.draft.is_none()
             && self.ui.alphas.overwrite.is_none()
             && !self.ui.icon_capture_open()
@@ -1319,13 +1353,7 @@ impl App {
             for command in self.ui.custom_surfaces(ctx, &self.document) {
                 self.dispatch(command, ctx);
             }
-            for command in self.ui.brush_panel(
-                ctx,
-                &self.document,
-                &self.tablet.status(),
-                self.pressure,
-                &self.camera,
-            ) {
+            for command in self.show_brush_panel(ctx, &self.tablet.status(), self.pressure) {
                 self.dispatch(command, ctx);
             }
         }
@@ -1390,6 +1418,9 @@ impl App {
             self.dispatch(command, ctx);
         }
         egui::CentralPanel::default().show(ctx, |ui| self.show_viewport(ui));
+        if let Some(command) = self.ui.tube_alpha_popup(ctx, &self.document) {
+            self.dispatch(command, ctx);
+        }
         if let Some(command) = self.ui.alpha_popup(ctx) {
             self.dispatch(command, ctx);
         }
@@ -1453,6 +1484,7 @@ impl App {
             && self.ui.file_picker.is_none()
             && !self.ui.submodel_confirmation_open()
             && !self.ui.icon_capture_open()
+            && !self.ui.alphas.tube_picker_open()
             && self.ui.alphas.draft.is_none()
             && self.ui.alphas.overwrite.is_none()
             && (self.ui.viewport_menu.context.is_none() || self.ui.viewport_menu.pinned)

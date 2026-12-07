@@ -21,6 +21,7 @@ mod paths;
 mod primitive;
 mod tube;
 pub use path_stroke::{PathStrokeOptions, PathStrokePreview, PathStrokeRequest, PathStrokeSession};
+pub(crate) use tube::TubeCurveEdit;
 mod panels;
 mod projection;
 mod retopology;

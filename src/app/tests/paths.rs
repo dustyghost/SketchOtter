@@ -1262,7 +1262,7 @@ fn path_brush_releases_multiple_paths_and_picks_existing_handles() {
     assert!(app.document.path(first_id).is_some());
 }
 
-fn path_hud_button(app: &mut App, ctx: &egui::Context, label: &str) -> Pos2 {
+fn path_hud_button_once(app: &mut App, ctx: &egui::Context, label: &str) -> Option<Pos2> {
     // Give a newly opened floating control a frame to measure its size.
     navigation_frame(app, ctx, vec![]);
     let output = ctx.run(
@@ -1274,19 +1274,36 @@ fn path_hud_button(app: &mut App, ctx: &egui::Context, label: &str) -> Pos2 {
             ..Default::default()
         },
         |ctx| {
+            if app.ui.tube_brush_active {
+                for command in app.show_brush_panel(ctx, "Test tablet", 1.) {
+                    app.dispatch(command, ctx);
+                }
+            }
             egui::CentralPanel::default().show(ctx, |ui| app.show_viewport(ui));
         },
     );
-    output
-        .shapes
-        .iter()
-        .find_map(|shape| match &shape.shape {
-            egui::Shape::Text(text) if text.galley.text() == label => {
-                Some(text.pos + text.galley.size() * 0.5)
-            }
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("Missing viewport action {label}"))
+    output.shapes.iter().find_map(|shape| match &shape.shape {
+        egui::Shape::Text(text) if text.galley.text() == label => {
+            let pos = text.pos + text.galley.size() * 0.5;
+            shape.clip_rect.contains(pos).then_some(pos)
+        }
+        _ => None,
+    })
+}
+
+fn path_hud_button(app: &mut App, ctx: &egui::Context, label: &str) -> Pos2 {
+    if let Some(pos) = path_hud_button_once(app, ctx, label) {
+        return pos;
+    }
+    if app.viewport.paths.tube.is_some()
+        && matches!(label, "Insert point" | "Extend end" | "Remove point")
+    {
+        let header = path_hud_button(app, ctx, "Curve points");
+        click(app, ctx, header);
+        return path_hud_button_once(app, ctx, label)
+            .unwrap_or_else(|| panic!("Missing Tube curve action {label}"));
+    }
+    panic!("Missing viewport action {label}");
 }
 
 #[test]
@@ -1552,6 +1569,14 @@ fn tube_brush_stroke_lift_creates_a_live_editable_tube() {
 #[test]
 fn tube_brush_curve_tools_insert_extend_and_remove_saved_points() {
     let (mut app, ctx, _) = ring_setup();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    // Test actual native sidebar widgets without unrelated panels pushing
+    // them out of view. Default/custom placements are covered separately.
+    for panel in &mut app.ui.preferences.panels {
+        if panel.tool != crate::preferences::Tool::Brush {
+            panel.dock = crate::preferences::Dock::Hidden;
+        }
+    }
     app.dispatch(Command::Path(PathCommand::Close), &ctx);
     app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
     let rect = navigation_frame(&mut app, &ctx, vec![]);
@@ -1574,7 +1599,12 @@ fn tube_brush_curve_tools_insert_extend_and_remove_saved_points() {
 
     let remove = path_hud_button(&mut app, &ctx, "Remove point");
     click(&mut app, &ctx, remove);
-    assert_eq!(app.document.path(original.id), Some(&original));
+    assert_eq!(
+        app.document.path(original.id),
+        Some(&original),
+        "{}; remove at {remove:?}",
+        app.ui.status
+    );
     app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.path(original.id), Some(&inserted));
 
@@ -1605,7 +1635,12 @@ fn tube_brush_insert_follows_visible_smoothed_curve() {
     assert!((visible.1 - path.points[1].position.1).abs() > 0.02);
     let (id, _) = app
         .document
-        .apply_tube(path, 0.015, Default::default())
+        .apply_tube(
+            path,
+            0.015,
+            Default::default(),
+            crate::sculpt::instances::tube::Profile::Round,
+        )
         .unwrap();
     app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
     let rect = navigation_frame(&mut app, &ctx, vec![]);
@@ -1637,7 +1672,12 @@ fn tube_corner_handle_snaps_to_a_real_sharp_bend_and_undo_restores_the_fillet() 
     path.set_corner_rounding(1, 0.22).unwrap();
     let (id, _) = app
         .document
-        .apply_tube(path, 0.018, Default::default())
+        .apply_tube(
+            path,
+            0.018,
+            Default::default(),
+            crate::sculpt::instances::tube::Profile::Round,
+        )
         .unwrap();
     app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
     app.viewport.paths.tool = PathTool::Move;
@@ -1674,4 +1714,135 @@ fn tube_corner_handle_snaps_to_a_real_sharp_bend_and_undo_restores_the_fillet() 
     assert_eq!(app.document.instances().sets.len(), 1);
     app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.path(id), Some(&original));
+}
+
+#[test]
+fn tube_body_selects_its_live_curve_instead_of_starting_a_new_draft() {
+    use crate::sculpt::{
+        Vec3,
+        instances::tube::Profile,
+        paths::{PathMode, PathPoint},
+    };
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let mut make = |y| {
+        let mut path = crate::viewport::paths::PathEditor::new_draft(&app.document, PathMode::Free);
+        path.points = [-0.62, 0.62]
+            .map(|x| PathPoint {
+                position: Vec3(x, y, 1.8),
+                normal: Vec3(0., 0., 1.),
+            })
+            .to_vec();
+        app.document
+            .apply_tube(path, 0.22, Default::default(), Profile::Round)
+            .unwrap()
+            .0
+    };
+    let first = make(0.1);
+    let second = make(-0.65);
+    app.dispatch(Command::Path(PathCommand::Select(first)), &ctx);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let body = project_guide_world(&app, rect, Vec3(0., -0.49, 1.8));
+    let history = app.document.history_counts();
+    click(&mut app, &ctx, body);
+    assert_eq!(
+        app.viewport.paths.draft.as_ref().map(|path| path.id),
+        Some(second),
+        "{}",
+        app.ui.status
+    );
+    assert!(!app.viewport.paths.has_unfinished(&app.document));
+    assert_eq!(app.document.history_counts(), history);
+}
+
+#[test]
+fn tube_freehand_chart_updates_generated_shape_and_offers_fit_for_tight_bends() {
+    use crate::sculpt::instances::{Thickness, ThicknessMode, ThicknessPoint, TwistProfile};
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+
+    let point = |t: f32| {
+        guide_screen(
+            rect,
+            -0.7 + 1.4 * t,
+            -0.58 + 0.32 * (std::f32::consts::PI * t).sin(),
+        )
+    };
+    let start = point(0.);
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(start), primary_event(start, true)],
+    );
+    for i in 1..=36 {
+        navigation_frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(point(i as f32 / 36.))],
+        );
+    }
+    navigation_frame(&mut app, &ctx, vec![primary_event(point(1.), false)]);
+    let path = app.viewport.paths.draft.clone().unwrap();
+    assert!(path.points.len() > 5, "{}", app.ui.status);
+    let set = app.document.instances().sets[0].id;
+    let before = app.document.instance_placements().unwrap();
+    let history = app.document.history_counts().0;
+    let apply = |app: &mut App, factor: f32, fit_to_bends| {
+        let thickness = Thickness {
+            mode: ThicknessMode::Profile,
+            points: [0., 0.5, 1.]
+                .map(|position| ThicknessPoint {
+                    position,
+                    factor: if position == 0.5 { factor } else { 1. },
+                })
+                .to_vec(),
+            ..Default::default()
+        };
+        let mut twist = TwistProfile::default();
+        twist.points[1].degrees = 45.;
+        app.dispatch(
+            Command::Path(PathCommand::SetTubeCurves {
+                path: path.id,
+                thickness: Box::new(thickness),
+                twist: Box::new(twist),
+                fit_to_bends,
+            }),
+            &ctx,
+        );
+    };
+    apply(&mut app, 1.1, false);
+    assert_eq!(
+        app.document.tube_thickness_at(path.id, 0.5),
+        Some(1.1),
+        "{}",
+        app.ui.status
+    );
+    let after = app.document.instance_placements().unwrap();
+    assert_ne!(after.meshes[&(set, 0)], before.meshes[&(set, 0)]);
+    assert_eq!(app.document.history_counts().0, history + 1);
+
+    apply(&mut app, 10., false);
+    let notice = app.paths.tube_chart_notice.as_ref().unwrap();
+    assert!(notice.offer_fit, "{}", notice.message);
+    assert!(notice.message.starts_with("Not applied"));
+    assert_eq!(notice.path, path.id);
+    assert_eq!(app.document.instance_placements().unwrap(), after);
+    assert_eq!(app.document.history_counts().0, history + 1);
+
+    apply(&mut app, 10., true);
+    let applied = app.document.tube_thickness_at(path.id, 0.5).unwrap();
+    assert!(
+        applied > 1.1 && applied < 10.,
+        "{}: {applied}",
+        app.ui.status
+    );
+    assert!(app.ui.status.starts_with("Applied. Thickness adjusted"));
+    assert_eq!(app.document.path(path.id), Some(&path));
+    assert_eq!(app.document.history_counts().0, history + 2);
+    assert_ne!(app.document.instance_placements().unwrap(), after);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.instance_placements().unwrap(), after);
 }

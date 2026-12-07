@@ -1,29 +1,209 @@
 //! The Tube brush is an ordinary welded path assembly with a built-in source.
 use super::*;
 use crate::sculpt::paths::PathSample;
-use crate::sculpt::{Primitive, PrimitiveKind};
+use crate::sculpt::{Alpha, Primitive, PrimitiveKind};
+mod silhouette;
+pub(crate) use silhouette::ContourMode;
 
-pub(crate) const SOURCE_NAME: &str = "Tube brush · round section";
+use std::sync::OnceLock;
+
 pub(crate) const DEFAULT_RADIUS: f32 = 0.08;
 pub(crate) const MIN_RADIUS: f32 = 0.001;
 pub(crate) const MAX_RADIUS: f32 = 10.0;
 
-pub(crate) fn source_unassigned() -> Result<Asset, String> {
-    let primitive = Primitive {
-        segments: 20,
-        divisions: [1, 96, 1],
-        ..Primitive::for_kind(PrimitiveKind::Cylinder)
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Profile {
+    #[default]
+    Round,
+    Oval,
+    RoundedSquare,
+    Triangle,
+}
+
+impl Profile {
+    pub(crate) const ALL: [Self; 4] =
+        [Self::Round, Self::Oval, Self::RoundedSquare, Self::Triangle];
+
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Round => "Round",
+            Self::Oval => "Oval",
+            Self::RoundedSquare => "Rounded square",
+            Self::Triangle => "Triangle",
+        }
+    }
+
+    fn source_name(self) -> &'static str {
+        match self {
+            // Retain the existing built-in asset for older projects.
+            Self::Round => "Tube brush · round section",
+            Self::Oval => "Tube brush · oval section",
+            Self::RoundedSquare => "Tube brush · rounded square section",
+            Self::Triangle => "Tube brush · triangle section",
+        }
+    }
+
+    pub(crate) fn from_source_name(name: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|profile| name == profile.source_name())
+    }
+}
+
+const ALPHA_SOURCE_PREFIX: &str = "Tube brush · alpha: ";
+
+pub(crate) fn is_source_name(name: &str) -> bool {
+    Profile::from_source_name(name).is_some() || name.starts_with(ALPHA_SOURCE_PREFIX)
+}
+
+pub(crate) fn alpha_label(name: &str) -> Option<&str> {
+    name.strip_prefix(ALPHA_SOURCE_PREFIX)
+}
+
+#[derive(Clone, Debug)]
+pub(crate) enum ProfileSource {
+    Preset(Profile),
+    Alpha(Arc<Asset>),
+}
+
+impl Default for ProfileSource {
+    fn default() -> Self {
+        Profile::Round.into()
+    }
+}
+
+impl From<Profile> for ProfileSource {
+    fn from(profile: Profile) -> Self {
+        Self::Preset(profile)
+    }
+}
+
+impl PartialEq for ProfileSource {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Preset(a), Self::Preset(b)) => a == b,
+            // Imported source assets are immutable and shared by draft/cache.
+            (Self::Alpha(a), Self::Alpha(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
+impl ProfileSource {
+    pub(crate) fn label(&self) -> &str {
+        match self {
+            Self::Preset(profile) => profile.label(),
+            Self::Alpha(asset) => alpha_label(&asset.name).unwrap_or("Alpha silhouette"),
+        }
+    }
+
+    pub(crate) fn asset(&self) -> Result<Asset, String> {
+        match self {
+            Self::Preset(profile) => source_unassigned(*profile),
+            Self::Alpha(asset) => Ok((**asset).clone()),
+        }
+    }
+}
+
+pub(crate) fn alpha_source(name: &str, alpha: &Alpha) -> Result<ProfileSource, String> {
+    alpha_source_with_cutoff(name, alpha, 0.5, ContourMode::Strict)
+}
+
+pub(crate) fn alpha_source_with_cutoff(
+    name: &str,
+    alpha: &Alpha,
+    cutoff: f32,
+    mode: ContourMode,
+) -> Result<ProfileSource, String> {
+    let clean: String = name.chars().filter(|c| !c.is_control()).take(45).collect();
+    let title = if clean.trim().is_empty() {
+        "Silhouette"
+    } else {
+        clean.trim()
     };
-    Ok(Asset {
+    let mut source_name = ALPHA_SOURCE_PREFIX.to_owned();
+    // Asset names are limited in bytes, including multibyte filename stems.
+    for ch in title.chars() {
+        if source_name.len() + ch.len_utf8() > 128 {
+            break;
+        }
+        source_name.push(ch);
+    }
+    let mesh = Arc::new(silhouette::section(alpha, cutoff, mode)?);
+    Ok(ProfileSource::Alpha(Arc::new(make_asset(
+        source_name,
+        mesh,
+    ))))
+}
+
+pub(crate) fn source_unassigned(profile: Profile) -> Result<Asset, String> {
+    static SHAPES: [OnceLock<Result<Arc<Mesh>, String>>; Profile::ALL.len()] =
+        [const { OnceLock::new() }; Profile::ALL.len()];
+    let mesh = SHAPES[profile as usize]
+        .get_or_init(|| section_mesh(profile).map(Arc::new))
+        .clone()?;
+    Ok(make_asset(profile.source_name().into(), mesh))
+}
+
+fn make_asset(name: String, mesh: Arc<Mesh>) -> Asset {
+    Asset {
         id: 0,
-        name: SOURCE_NAME.into(),
-        mesh: Arc::new(primitive.mesh()?),
+        name,
+        mesh,
         capture_angles: default_capture_angles(),
         pivot: Vec3::default(),
         forward: 1,
         up: 2,
         options: ObjectOptions::default(),
-    })
+    }
+}
+
+fn section_mesh(profile: Profile) -> Result<Mesh, String> {
+    let primitive = Primitive {
+        segments: match profile {
+            // Keep the exact original Round mesh for existing assets.
+            Profile::Round => 20,
+            Profile::Oval | Profile::RoundedSquare => 32,
+            Profile::Triangle => 3,
+        },
+        divisions: [1, 96, 1],
+        ..Primitive::for_kind(PrimitiveKind::Cylinder)
+    };
+    let mut mesh = primitive.mesh()?;
+    for point in &mut mesh.vertices {
+        let Vec3(x, y, z) = *point;
+        *point = match profile {
+            Profile::Round => *point,
+            Profile::Oval => Vec3(x, y, z * 0.58),
+            Profile::RoundedSquare => {
+                // An n=4 superellipse, scaled to keep its diagonal radius
+                // at one. The bend checks can use the same outer envelope.
+                let radial = (x.powi(4) + z.powi(4)).sqrt().sqrt();
+                if radial > 1e-6 {
+                    let scale = std::f32::consts::FRAC_1_SQRT_2.sqrt() / radial;
+                    Vec3(x * scale, y, z * scale)
+                } else {
+                    *point
+                }
+            }
+            // The tip points along the placed path's up axis.
+            Profile::Triangle => Vec3(-z, y, x),
+        };
+    }
+    if profile == Profile::Triangle {
+        // Crisp longitudinal corners without splitting the welded shell.
+        mesh.creases = mesh
+            .polygon_edges()
+            .into_iter()
+            .filter(|&[a, b]| {
+                let Vec3(x, _, z) = mesh.vertices[a];
+                let Vec3(v, _, w) = mesh.vertices[b];
+                x == v && z == w
+            })
+            .collect();
+    }
+    mesh.validate_closed()?;
+    Ok(mesh)
 }
 
 pub(crate) fn recipe(path: u64, asset: u64, radius: f32, thickness: Thickness) -> PathAssembly {
@@ -42,6 +222,8 @@ pub(crate) fn recipe(path: u64, asset: u64, radius: f32, thickness: Thickness) -
         spacing: 1.,
         fit_count: true,
         twist: 0.,
+        twist_profile: Default::default(),
+        tube_ends: Default::default(),
         scale: radius,
         bend: true,
         fit_sections: true,
@@ -52,6 +234,17 @@ pub(crate) fn recipe(path: u64, asset: u64, radius: f32, thickness: Thickness) -
 }
 
 pub(crate) fn check_bends(path: &SurfacePath, recipe: &PathAssembly) -> Result<(), String> {
+    let (load, _) = bend_load(path, recipe)?;
+    if load > 1. {
+        return Err(
+            "This bend is too tight for the tube: reduce its radius or smooth the curve".into(),
+        );
+    }
+    Ok(())
+}
+
+/// Peak ratio of requested radius to allowed radius and its path fraction.
+pub(crate) fn bend_load(path: &SurfacePath, recipe: &PathAssembly) -> Result<(f32, f32), String> {
     let length: f32 = path
         .dense_curve()
         .windows(2)
@@ -61,12 +254,11 @@ pub(crate) fn check_bends(path: &SurfacePath, recipe: &PathAssembly) -> Result<(
         return Err("Draw a longer curve for the tube".into());
     }
     let mut samples = path.sample(length / 192.)?;
-    // The path sampler reports the tangent of the current polyline segment.
-    // Compare over roughly two output rings rather than across one tiny sample:
-    // a chord boundary isn't a kink in the actual meshed tube.
-    const WINDOW: usize = 4;
+    const SPAN: usize = 4;
+    let smooth = path.smoothing > 0. && path.corner_rounding.is_empty();
+    let real_samples = samples.len();
     if path.closed {
-        for i in 0..WINDOW.min(samples.len()) {
+        for i in 0..(2 * SPAN).min(real_samples) {
             let first = samples[i];
             samples.push(PathSample {
                 distance: length + first.distance,
@@ -74,22 +266,49 @@ pub(crate) fn check_bends(path: &SurfacePath, recipe: &PathAssembly) -> Result<(
             });
         }
     }
-    for window in samples.windows(WINDOW + 1) {
-        let [a, b] = [window[0], window[WINDOW]];
-        let span = b.distance - a.distance;
+    let mut peak = (0., 0.);
+    let mut check = |turn: f32, span: f32, distance: f32| {
         if span <= 1e-6 {
-            continue;
+            return;
         }
-        let turn = (b.tangent - a.tangent).len();
-        let radius = recipe.scale
-            * recipe
-                .thickness
-                .at((a.distance + b.distance) / (2. * length), path.closed);
-        if radius * turn > span * 0.9 {
-            return Err(
-                "This bend is too tight for the tube: reduce its radius or smooth the curve".into(),
+        let fraction = if path.closed {
+            (distance / length).rem_euclid(1.)
+        } else {
+            (distance / length).clamp(0., 1.)
+        };
+        let radius = recipe.scale * recipe.thickness.at(fraction, path.closed);
+        let load = radius * turn / (span * 0.9);
+        if load > peak.0 {
+            peak = (load, fraction);
+        }
+    };
+    if smooth {
+        // Use centreline chords over about two output rings on either side.
+        // Tangents of tiny interpolated segments overreact to freehand jitter;
+        // persistent curvature still produces a turn between these chords.
+        for w in samples.windows(2 * SPAN + 1).take(real_samples) {
+            let (a, m, b) = (w[0], w[SPAN], w[2 * SPAN]);
+            let left = (m.position - a.position).norm();
+            let right = (b.position - m.position).norm();
+            check(
+                (right - left).len(),
+                (b.distance - a.distance) * 0.5,
+                m.distance,
             );
         }
     }
-    Ok(())
+    for w in samples.windows(SPAN + 1).take(real_samples) {
+        let (a, b) = (w[0], w[SPAN]);
+        let turn = (b.tangent - a.tangent).len();
+        // Retain the original hard-corner guard. For a smoothed curve still
+        // check abrupt reversals so averaging cannot hide a real hook.
+        if !smooth || turn >= 0.75 {
+            check(
+                turn,
+                b.distance - a.distance,
+                (a.distance + b.distance) * 0.5,
+            );
+        }
+    }
+    Ok(peak)
 }

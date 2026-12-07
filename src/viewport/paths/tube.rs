@@ -13,6 +13,10 @@ use std::sync::Arc;
 
 pub(crate) struct TubeDraft {
     pub radius: f32,
+    pub profile: tube::ProfileSource,
+    pub browse_silhouette: Option<u64>,
+    pub browse_alpha_library: Option<u64>,
+    pub change_profile: Option<(u64, tube::Profile)>,
     pub thickness: Thickness,
     pub apply: bool,
     pub place_points: bool,
@@ -24,13 +28,17 @@ pub(crate) struct TubeDraft {
     preview: Option<Mesh>,
     display: Option<(u64, Arc<DisplayMesh>)>,
     pub error: Option<String>,
-    key: Option<(SurfacePath, f32, Thickness)>,
+    key: Option<(SurfacePath, f32, Thickness, tube::ProfileSource)>,
 }
 
 impl Default for TubeDraft {
     fn default() -> Self {
         Self {
             radius: tube::DEFAULT_RADIUS,
+            profile: tube::ProfileSource::default(),
+            browse_silhouette: None,
+            browse_alpha_library: None,
+            change_profile: None,
             thickness: Thickness::default(),
             apply: false,
             place_points: false,
@@ -69,8 +77,11 @@ impl TubeDraft {
             .filter(|p| p.points.len() >= if p.closed { 3 } else { 2 });
         match (&self.key, shape) {
             (None, None) => false,
-            (Some((previous, radius, thickness)), Some(path)) => {
-                previous != path || *radius != self.radius || thickness != &self.thickness
+            (Some((previous, radius, thickness, profile)), Some(path)) => {
+                previous != path
+                    || *radius != self.radius
+                    || thickness != &self.thickness
+                    || *profile != self.profile
             }
             _ => true,
         }
@@ -84,14 +95,17 @@ impl TubeDraft {
             self.key = None;
             return;
         };
-        if self
-            .key
-            .as_ref()
-            .is_some_and(|(p, r, t)| p == path && *r == self.radius && t == &self.thickness)
-        {
+        if self.key.as_ref().is_some_and(|(p, r, t, shape)| {
+            p == path && *r == self.radius && t == &self.thickness && *shape == self.profile
+        }) {
             return;
         }
-        self.key = Some((path.clone(), self.radius, self.thickness.clone()));
+        self.key = Some((
+            path.clone(),
+            self.radius,
+            self.thickness.clone(),
+            self.profile.clone(),
+        ));
         match self.build_preview(path) {
             Ok(mesh) => {
                 self.preview = Some(mesh);
@@ -125,7 +139,7 @@ impl TubeDraft {
         path.target = path.target.max(1);
         let recipe = tube::recipe(path.id, 1, self.radius, self.thickness.clone());
         tube::check_bends(&path, &recipe)?;
-        let source = tube::source_unassigned()?;
+        let source = self.profile.asset()?;
         let set = Set {
             id: 1,
             name: "Tube preview".into(),
@@ -151,6 +165,11 @@ impl TubeDraft {
         document: &Document,
         selected_point: Option<usize>,
     ) {
+        if let Some(label) = document.tube_profile_label(id)
+            && let Some(choice) = profile_controls(ui, id, label, document.tube_profile(id))
+        {
+            self.choose_profile(id, choice);
+        }
         let value = self.edit_radius.filter(|(path, _)| *path == id);
         let mut displayed = value.map_or(radius, |(_, value)| value);
         let response = ui
@@ -239,8 +258,15 @@ impl TubeDraft {
         }
     }
 
-    pub fn controls(&mut self, ui: &mut egui::Ui, saved_path: bool) {
+    pub(super) fn drawing_controls(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
+            let preset = match self.profile {
+                tube::ProfileSource::Preset(profile) => Some(profile),
+                tube::ProfileSource::Alpha(_) => None,
+            };
+            if let Some(choice) = profile_controls(ui, 0, self.profile.label(), preset) {
+                self.choose_profile(0, choice);
+            }
             ui.add(
                 egui::DragValue::new(&mut self.radius)
                     .prefix("Radius ")
@@ -268,12 +294,59 @@ impl TubeDraft {
                     );
                 }
             }
-            if saved_path && ui.button("Tube from this path").clicked() {
-                self.apply = true;
-            }
         });
         if let Some(error) = &self.error {
             ui.colored_label(ui.visuals().warn_fg_color, error);
         }
     }
+    fn choose_profile(&mut self, id: u64, choice: ProfileChoice) {
+        match choice {
+            ProfileChoice::Preset(profile) if id == 0 => self.profile = profile.into(),
+            ProfileChoice::Preset(profile) => self.change_profile = Some((id, profile)),
+            ProfileChoice::File => self.browse_silhouette = Some(id),
+            ProfileChoice::Library => self.browse_alpha_library = Some(id),
+        }
+    }
+}
+
+enum ProfileChoice {
+    Preset(tube::Profile),
+    File,
+    Library,
+}
+
+fn profile_controls(
+    ui: &mut egui::Ui,
+    id: u64,
+    label: &str,
+    preset: Option<tube::Profile>,
+) -> Option<ProfileChoice> {
+    let mut choice = None;
+    egui::ComboBox::from_id_salt(("tube_profile", id))
+        .selected_text(format!("Profile: {label}"))
+        .truncate()
+        .show_ui(ui, |ui| {
+            for profile in tube::Profile::ALL {
+                if ui
+                    .selectable_label(preset == Some(profile), profile.label())
+                    .clicked()
+                {
+                    choice = Some(ProfileChoice::Preset(profile));
+                }
+            }
+            ui.separator();
+            if ui.button("Choose from Alpha Library…").clicked() {
+                choice = Some(ProfileChoice::Library);
+                ui.close();
+            }
+            if ui.button("Import silhouette…").clicked() {
+                choice = Some(ProfileChoice::File);
+                ui.close();
+            }
+        })
+        .response
+        .on_hover_text(
+            "Set a preset cross-section or use an image alpha. The curve stays the same.",
+        );
+    choice
 }

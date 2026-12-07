@@ -497,6 +497,9 @@ impl App {
                 }
                 Ok(())
             }
+            Command::ChooseTubeAlpha(id, profile) => {
+                self.apply_tube_silhouette_profile(id, profile)
+            }
             Command::BrowseAsset(asset) => {
                 self.browse_asset(asset);
                 Ok(())

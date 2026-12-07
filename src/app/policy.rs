@@ -67,6 +67,9 @@ impl<'a> EditorPolicy<'a> {
         if ui.primitive_warning.is_some() && intent != Intent::Primitive {
             return Err("Confirm or cancel primitive replacement first");
         }
+        if ui.alphas.tube_picker_open() {
+            return Err("Finish choosing a Tube alpha first");
+        }
         if (ui.alphas.draft.is_some() || ui.alphas.overwrite.is_some()) && intent != Intent::Alpha {
             return Err("Finish editing the alpha first");
         }
@@ -870,7 +873,9 @@ impl<'a> EditorPolicy<'a> {
         let intent = match command {
             Command::DetailBake(crate::ui::detail_bake::BakeCommand::Cancel) => Intent::CancelJob,
             Command::Action(action) => return self.action(action),
-            Command::Path(_) => Intent::Path,
+            Command::Path(_)
+            | Command::ChooseTubeAlpha(..)
+            | Command::BrowseAsset(crate::command::AssetKind::TubeSilhouette(_)) => Intent::Path,
             Command::OpenRetopology if self.ui.path_brush_active => Intent::Path,
             Command::Instances(_) => Intent::Instances,
             Command::Camera(_)
@@ -907,7 +912,7 @@ impl<'a> EditorPolicy<'a> {
             Command::Request(_) => Intent::Request,
             _ => Intent::Edit,
         };
-        if intent != Intent::History {
+        if intent != Intent::History || self.ui.alphas.tube_picker_open() {
             self.available(intent)?;
         }
         let action = match command {

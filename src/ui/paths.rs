@@ -6,21 +6,80 @@ use crate::{
     sculpt::paths::PathMode,
     viewport::paths::{PathEditor, PathTool, RingAxis},
 };
+mod spiral;
 mod transform;
+mod tube_ends;
+mod tube_settings;
 
 pub(crate) fn show(
-    ctx: &egui::Context,
+    viewport: &mut egui::Ui,
     editor: &mut PathEditor,
     state: &mut PathState,
     document: &Document,
     camera: &Camera,
     selected_brush: &mut usize,
 ) -> Vec<Command> {
+    show_paths(
+        viewport,
+        editor,
+        state,
+        document,
+        camera,
+        selected_brush,
+        false,
+    )
+}
+
+pub(crate) struct TubeSidebar<'a> {
+    pub editor: &'a mut PathEditor,
+    pub state: &'a mut PathState,
+}
+
+impl TubeSidebar<'_> {
+    pub(super) fn show(
+        &mut self,
+        ui: &mut egui::Ui,
+        document: &Document,
+        camera: &Camera,
+        selected_brush: &mut usize,
+    ) -> Vec<Command> {
+        show_paths(
+            ui,
+            self.editor,
+            self.state,
+            document,
+            camera,
+            selected_brush,
+            true,
+        )
+    }
+}
+
+fn show_paths(
+    viewport: &mut egui::Ui,
+    editor: &mut PathEditor,
+    state: &mut PathState,
+    document: &Document,
+    camera: &Camera,
+    selected_brush: &mut usize,
+    sidebar: bool,
+) -> Vec<Command> {
+    let ctx = &viewport.ctx().clone();
     let mut commands = Vec::new();
     if !editor.active {
         return commands;
     }
-    if !state.busy()
+    if !sidebar
+        && editor.spiral.is_some()
+        && !ctx.wants_keyboard_input()
+        && ctx.input(|input| input.key_pressed(egui::Key::Escape))
+    {
+        commands.push(Command::Path(PathCommand::CancelSpiral));
+        return commands;
+    }
+    if !sidebar
+        && editor.spiral.is_none()
+        && !state.busy()
         && !state.has_preview()
         && !editor.gesture_active()
         && !ctx.wants_keyboard_input()
@@ -44,45 +103,196 @@ pub(crate) fn show(
     }
     let mut open = true;
     let mut open_panel = true;
-    if editor.panel {
-        egui::Window::new("Editable paths").id(egui::Id::new("editable_paths"))
-        .open(&mut open).default_pos(egui::pos2(20.,80.)).default_width(330.).default_height(620.)
-        .resizable(true).vscroll(true).show(ctx,|ui| {
-        search::mark_destination(ui, "setting:Path editing options");
-        let busy=state.busy();
-        let preview=state.has_preview();
-        ui.spacing_mut().interact_size.y = 28.;
-        ui.spacing_mut().button_padding = egui::vec2(8.,5.);
-        ui.spacing_mut().item_spacing = egui::vec2(6.,6.);
-        let name=document.model(document.active_model_index()).map_or("Active submodel",|model|model.name);
-        ui.label(format!("Target: {name}"));
-        let tube_draft_undo = !busy && editor.tube_draft_undo_ready(document);
-        let history_ready = !busy && if editor.tube.is_some() {
-            !editor.has_unfinished(document) && !editor.tube_history_busy()
-        } else {
-            !editor.dirty(document)
-        };
-        ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(tube_draft_undo || (history_ready && document.can_undo()),egui::Button::new("Undo"))
-                .on_hover_text(if tube_draft_undo { "Undo the unsaved tube draft edits first".into() } else { document.undo_label().map_or("Nothing to undo".into(),|label|format!("Undo {label}; keep Editable paths open")) }).clicked() {
-                commands.push(Command::Undo);
+    let tube_context = editor.tube.is_some() && editor.brush.is_some()
+        || editor
+            .draft
+            .as_ref()
+            .is_some_and(|path| document.tube_radius(path.id).is_some());
+    let active_tube = editor.tube.is_some() && editor.brush.is_some();
+    if editor.panel && active_tube == sidebar {
+        let mut panel = |ui: &mut egui::Ui| {
+            search::mark_destination(ui, "setting:Path editing options");
+            let busy = state.busy();
+            let preview = state.has_preview();
+            ui.spacing_mut().interact_size.y = 28.;
+            ui.spacing_mut().button_padding = egui::vec2(8., 5.);
+            ui.spacing_mut().item_spacing = egui::vec2(6., 6.);
+            let name = document
+                .model(document.active_model_index())
+                .map_or("Active submodel", |model| model.name);
+            ui.label(format!("Target: {name}"));
+            if let Some(draft) = &mut editor.spiral {
+                spiral::controls(ui, draft, &mut commands);
+                return;
             }
-            if ui.add_enabled(history_ready && document.can_redo(),egui::Button::new("Redo"))
-                .on_hover_text(document.redo_label().map_or("Nothing to redo".into(),|label|format!("Redo {label}; keep Editable paths open"))).clicked() {
-                commands.push(Command::Redo);
+            let tube_draft_undo = !busy && editor.tube_draft_undo_ready(document);
+            let history_ready = !busy
+                && if editor.tube.is_some() {
+                    !editor.has_unfinished(document) && !editor.tube_history_busy()
+                } else {
+                    !editor.dirty(document)
+                };
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(
+                        tube_draft_undo || (history_ready && document.can_undo()),
+                        egui::Button::new("Undo"),
+                    )
+                    .on_hover_text(if tube_draft_undo {
+                        "Undo the unsaved tube draft edits first".into()
+                    } else {
+                        document
+                            .undo_label()
+                            .map_or("Nothing to undo".into(), |label| {
+                                format!("Undo {label}; keep Editable paths open")
+                            })
+                    })
+                    .clicked()
+                {
+                    commands.push(Command::Undo);
+                }
+                if ui
+                    .add_enabled(
+                        history_ready && document.can_redo(),
+                        egui::Button::new("Redo"),
+                    )
+                    .on_hover_text(
+                        document
+                            .redo_label()
+                            .map_or("Nothing to redo".into(), |label| {
+                                format!("Redo {label}; keep Editable paths open")
+                            }),
+                    )
+                    .clicked()
+                {
+                    commands.push(Command::Redo);
+                }
+            });
+            if tube_context {
+                let ready = !busy
+                    && !preview
+                    && !editor.has_unfinished(document)
+                    && !editor.tube_history_busy();
+                let live_id = editor
+                    .draft
+                    .as_ref()
+                    .map(|path| path.id)
+                    .filter(|id| document.tube_radius(*id).is_some());
+                if sidebar {
+                    ui.strong("Tube settings");
+                    editor.brush_controls(ui, document);
+                    ui.separator();
+                }
+                if let Some(id) = live_id {
+                    let name = document.path(id).map_or("Tube", |path| path.name.as_str());
+                    ui.strong(format!("Editing live tube: {name}"));
+                    if editor.tube.is_some() && editor.brush.is_some() {
+                        ui.add_enabled_ui(ready, |ui| {
+                            editor.tube_dimensions_settings(ui, document)
+                        });
+                        tube_ends::show(
+                            ui,
+                            document,
+                            id,
+                            ready,
+                            &mut commands,
+                            state.tube_end_error.as_ref(),
+                        );
+                        tube_settings::show(
+                            ui,
+                            document,
+                            id,
+                            ready,
+                            &mut commands,
+                            &mut state.tube_chart_notice,
+                        );
+                    } else if ui
+                        .add_enabled(ready, egui::Button::new("Edit with Tube"))
+                        .clicked()
+                    {
+                        commands.push(Command::Path(PathCommand::ActivateTube));
+                    }
+                } else if let Some(path) = editor.draft.as_ref().filter(|path| path.id != 0) {
+                    ui.strong(format!("Guide only: {}", path.name));
+                    ui.weak("This curve does not have a tube yet.");
+                    if editor.tube.is_some()
+                        && editor.brush.is_some()
+                        && ui
+                            .add_enabled(ready, egui::Button::new("Tube from this path"))
+                            .clicked()
+                    {
+                        commands.push(Command::Path(PathCommand::ApplyTube));
+                    }
+                } else {
+                    ui.weak("Draw a tube, or tap an existing tube to edit it.");
+                }
+                egui::CollapsingHeader::new("Choose curve").show(ui, |ui| {
+                    path_explorer(ui, editor, document, camera, &mut commands, false);
+                    if ui
+                        .add_enabled(ready, egui::Button::new("New spiral…"))
+                        .clicked()
+                    {
+                        commands.push(Command::Path(PathCommand::NewSpiral));
+                    }
+                });
+                if tube_draft_undo {
+                    ui.weak("An unfinished Tube edit is blocking these settings.");
+                    if ui.button("Discard unfinished edit").clicked() {
+                        commands.push(Command::Undo);
+                    }
+                } else if !ready {
+                    ui.weak(
+                        "Finish the current gesture before switching curves or applying a chart.",
+                    );
+                }
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add_enabled(ready, egui::Button::new("General path tools"))
+                        .clicked()
+                    {
+                        commands.push(Command::Path(PathCommand::LeaveTubeForPaths));
+                    }
+                });
+                return;
             }
-        });
-        if !history_ready { ui.weak(if busy {"Wait or cancel the running stroke before Undo / Redo."} else if tube_draft_undo {"Undo clears unsaved curve edits before undoing earlier changes."} else if editor.tube_history_busy() {"Finish the current tube gesture before Undo / Redo."} else {"Save or discard path edits before Undo / Redo."}); }
-        if busy {
-            ui.spinner(); ui.label(if state.applying_entire_path() { "Stroking the entire path…" } else { "Computing brush preview…" });
-            if ui.button(if state.applying_entire_path() { "Cancel stroke" } else { "Cancel preview" }).clicked() { commands.push(Command::Path(PathCommand::CancelPreview)); }
-        }
-        if preview { ui.label("Brush preview — Apply or Cancel to continue editing."); }
-        ui.add_enabled_ui(!busy && !preview,|ui| {
+            if !history_ready {
+                ui.weak(if busy {
+                    "Wait or cancel the running stroke before Undo / Redo."
+                } else if tube_draft_undo {
+                    "Undo clears unsaved curve edits before undoing earlier changes."
+                } else if editor.tube_history_busy() {
+                    "Finish the current tube gesture before Undo / Redo."
+                } else {
+                    "Save or discard path edits before Undo / Redo."
+                });
+            }
+            if busy {
+                ui.spinner();
+                ui.label(if state.applying_entire_path() {
+                    "Stroking the entire path…"
+                } else {
+                    "Computing brush preview…"
+                });
+                if ui
+                    .button(if state.applying_entire_path() {
+                        "Cancel stroke"
+                    } else {
+                        "Cancel preview"
+                    })
+                    .clicked()
+                {
+                    commands.push(Command::Path(PathCommand::CancelPreview));
+                }
+            }
+            if preview {
+                ui.label("Brush preview — Apply or Cancel to continue editing.");
+            }
+            ui.add_enabled_ui(!busy && !preview,|ui| {
             let can_start = !editor.has_unfinished(document) && !editor.gesture_active();
             ui.horizontal_wrapped(|ui| {
                 for (label, command) in [
                     ("New ring", PathCommand::NewRing),
+                    ("New spiral…", PathCommand::NewSpiral),
                     ("New surface path", PathCommand::New(PathMode::Surface)),
                     ("New free path", PathCommand::New(PathMode::Free)),
                 ] {
@@ -106,7 +316,7 @@ pub(crate) fn show(
                 ui.weak("Drag on the model to place a ring. Auto fits the local shape; X / Y / Z fix its axis.");
                 if before == RingAxis::Manual { ui.weak("Current ring: manual tilt"); }
             }
-            path_explorer(ui, editor, document, camera, &mut commands);
+            path_explorer(ui, editor, document, camera, &mut commands, true);
             if editor.draft.is_some() {
                 ui.horizontal_wrapped(|ui| {
                     for (tool, label) in [(PathTool::Add, "Add points"), (PathTool::Move, "Move points"), (PathTool::Insert, "Insert point")] {
@@ -257,24 +467,50 @@ pub(crate) fn show(
                 }
             }
         });
-        if preview {
-            ui.horizontal(|ui| {
-                if ui.button("Apply stroke").clicked() { commands.push(Command::Path(PathCommand::Apply)); }
-                if ui.button("Cancel preview").clicked() { commands.push(Command::Path(PathCommand::CancelPreview)); }
-            });
+            if preview {
+                ui.horizontal(|ui| {
+                    if ui.button("Apply stroke").clicked() {
+                        commands.push(Command::Path(PathCommand::Apply));
+                    }
+                    if ui.button("Cancel preview").clicked() {
+                        commands.push(Command::Path(PathCommand::CancelPreview));
+                    }
+                });
+            }
+            ui.separator();
+            if ui.button("Done").clicked() {
+                open_panel = false;
+            }
+        };
+        if sidebar {
+            panel(viewport);
+        } else {
+            egui::Window::new(if tube_context {
+                "Tube settings"
+            } else {
+                "Editable paths"
+            })
+            .id(egui::Id::new("editable_paths"))
+            .open(&mut open)
+            .default_pos(egui::pos2(20., 80.))
+            .default_width(330.)
+            .default_height(620.)
+            .resizable(true)
+            .vscroll(true)
+            .show(ctx, panel);
         }
-        ui.separator();
-        if ui.button("Done").clicked() { open_panel = false; }
-    });
     }
     if !open || !open_panel {
-        if editor.tube.is_some() && editor.brush.is_some() {
+        if editor.spiral.is_some() {
+            commands.push(Command::Path(PathCommand::CancelSpiral));
+        } else if editor.tube.is_some() && editor.brush.is_some() {
             editor.panel = false;
         } else {
             commands.push(Command::Action(Action::Sculpt));
         }
     }
-    if let Some(id) = editor.confirm_delete
+    if !sidebar
+        && let Some(id) = editor.confirm_delete
         && let Some(path) = document.path(id)
     {
         let modal = egui::Modal::new(egui::Id::new("delete_path")).show(ctx, |ui| {
@@ -304,6 +540,7 @@ fn path_explorer(
     document: &Document,
     camera: &Camera,
     commands: &mut Vec<Command>,
+    show_path_actions: bool,
 ) {
     let dirty = editor.dirty(document);
     let active = editor.draft.as_ref().map(|path| path.id);
@@ -378,7 +615,7 @@ fn path_explorer(
                     });
             }
         });
-    if let Some(path) = &mut editor.draft {
+    if show_path_actions && let Some(path) = &mut editor.draft {
         ui.horizontal(|ui| {
             ui.label("Name");
             ui.text_edit_singleline(&mut path.name);

@@ -19,18 +19,20 @@ pub(super) fn controls(ui: &mut egui::Ui, thickness: &mut Thickness, closed: boo
         .on_hover_text("Scales the cross-section around its contact point, on top of Piece scale. Section length and spacing stay unchanged.");
     match thickness.mode {
         ThicknessMode::Uniform => {
-            size(ui, "Thickness", &mut thickness.uniform);
+            size(ui, "Thickness", &mut thickness.uniform, false);
         }
         ThicknessMode::Taper => {
             size(
                 ui,
                 if closed { "At seam" } else { "At start" },
                 &mut thickness.start,
+                false,
             );
             size(
                 ui,
                 if closed { "Halfway round" } else { "At end" },
                 &mut thickness.end,
+                false,
             );
             ui.checkbox(&mut thickness.smooth, "Smooth transitions");
             if closed {
@@ -38,7 +40,7 @@ pub(super) fn controls(ui: &mut egui::Ui, thickness: &mut Thickness, closed: boo
             }
         }
         ThicknessMode::Profile => {
-            profile(ui, thickness, closed);
+            profile(ui, thickness, closed, false);
             ui.checkbox(&mut thickness.smooth, "Smooth transitions");
             if closed {
                 ui.weak("The 100% endpoint shares the seam's 0% size.");
@@ -47,11 +49,12 @@ pub(super) fn controls(ui: &mut egui::Ui, thickness: &mut Thickness, closed: boo
     }
 }
 
-fn size(ui: &mut egui::Ui, label: &str, value: &mut f32) {
+fn size(ui: &mut egui::Ui, label: &str, value: &mut f32, tube: bool) {
     ui.horizontal(|ui| {
         ui.label(label);
         let response = ui.add(
             egui::DragValue::new(value)
+                .update_while_editing(!tube)
                 .range(MIN_THICKNESS..=MAX_THICKNESS)
                 .speed(0.01)
                 .suffix("×"),
@@ -68,7 +71,16 @@ fn size(ui: &mut egui::Ui, label: &str, value: &mut f32) {
     });
 }
 
-fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool) {
+pub(in crate::ui) fn tube_profile_chart(
+    ui: &mut egui::Ui,
+    thickness: &mut Thickness,
+    closed: bool,
+) {
+    profile(ui, thickness, closed, true);
+    ui.checkbox(&mut thickness.smooth, "Smooth transitions");
+}
+
+fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: bool) {
     let selected_id = ui.make_persistent_id("thickness_selected_point");
     let mut selected = ui
         .ctx()
@@ -89,7 +101,7 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool) {
     if response.drag_started() {
         ui.ctx().data_mut(|d| d.insert_temp(scale_id, max));
     }
-    let max = if response.dragged() {
+    let max = if response.dragged() || (tube && response.drag_stopped()) {
         ui.ctx()
             .data(|d| d.get_temp::<f32>(scale_id))
             .unwrap_or(max)
@@ -124,7 +136,7 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool) {
             })
             .unwrap();
     }
-    if response.dragged()
+    if (response.dragged() || (tube && response.drag_stopped()))
         && let Some(cursor) = response.interact_pointer_pos()
     {
         let factor =
@@ -183,7 +195,7 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool) {
         if ui
             .add_enabled(
                 thickness.points.len() < MAX_THICKNESS_POINTS,
-                egui::Button::new("Add point"),
+                egui::Button::new(if tube { "Add key" } else { "Add point" }),
             )
             .clicked()
         {
@@ -206,7 +218,7 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool) {
         if ui
             .add_enabled(
                 selected > 0 && selected + 1 < thickness.points.len(),
-                egui::Button::new("Remove point"),
+                egui::Button::new(if tube { "Remove key" } else { "Remove point" }),
             )
             .clicked()
         {
@@ -215,7 +227,8 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool) {
         }
     });
     ui.label(format!(
-        "Point {} of {}",
+        "{} {} of {}",
+        if tube { "Key" } else { "Point" },
         selected + 1,
         thickness.points.len()
     ));
@@ -232,6 +245,7 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool) {
             .add_enabled(
                 editable,
                 egui::DragValue::new(&mut percent)
+                    .update_while_editing(!tube)
                     .range(lo * 100. ..=hi * 100.)
                     .speed(0.1)
                     .suffix("%"),
@@ -246,7 +260,16 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool) {
     } else {
         selected
     };
-    size(ui, "Point thickness", &mut thickness.points[index].factor);
+    size(
+        ui,
+        if tube {
+            "Key thickness"
+        } else {
+            "Point thickness"
+        },
+        &mut thickness.points[index].factor,
+        tube,
+    );
     ui.ctx().data_mut(|d| d.insert_temp(selected_id, selected));
 }
 

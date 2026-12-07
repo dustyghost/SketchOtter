@@ -15,6 +15,12 @@ struct Worker {
     job: BackgroundJob<PathStrokePreview>,
     auto_apply: bool,
 }
+pub(crate) struct TubeChartNotice {
+    pub path: u64,
+    pub message: String,
+    pub offer_fit: bool,
+}
+
 pub(crate) struct PathState {
     worker: Option<Worker>,
     preview: Option<PathStrokePreview>,
@@ -25,6 +31,8 @@ pub(crate) struct PathState {
     pub brush_radius_world: Option<f32>,
     pub reproject_distance: f32,
     pub(crate) selected_path: Option<u64>,
+    pub(crate) tube_chart_notice: Option<TubeChartNotice>,
+    pub(crate) tube_end_error: Option<(u64, String)>,
 }
 impl Default for PathState {
     fn default() -> Self {
@@ -38,6 +46,8 @@ impl Default for PathState {
             brush_radius_world: None,
             reproject_distance: 0.2,
             selected_path: None,
+            tube_chart_notice: None,
+            tube_end_error: None,
         }
     }
 }
@@ -109,10 +119,14 @@ impl App {
         self.ui.tube_brush_active = self.ui.path_brush_active && self.viewport.paths.tube.is_some();
         self.ui.paths_preview_active = self.paths.busy() || self.paths.has_preview();
         let editor = &self.viewport.paths;
-        self.ui.paths_undo_draft =
-            editor.active && !self.paths.busy() && editor.tube_draft_undo_ready(&self.document);
+        self.ui.paths_undo_draft = editor.active
+            && !self.paths.busy()
+            && editor.spiral.is_none()
+            && editor.tube_draft_undo_ready(&self.document);
         self.ui.paths_history_reason = if !editor.active {
             None
+        } else if editor.spiral.is_some() {
+            Some("Apply or cancel the spiral preview before Undo or Redo")
         } else if editor.tube_history_busy() {
             Some("Finish the current tube gesture before Undo or Redo")
         } else if editor.dirty(&self.document)
@@ -199,6 +213,41 @@ impl App {
         self.viewport.paths.notice = None;
         self.sync_path_history_state();
     }
+    pub(super) fn select_tube_silhouette(
+        &mut self,
+        id: Option<u64>,
+        name: &str,
+        alpha: &crate::sculpt::Alpha,
+    ) -> Result<(), String> {
+        let profile = crate::sculpt::instances::tube::alpha_source(name, alpha)?;
+        self.apply_tube_silhouette_profile(id, profile)
+    }
+
+    pub(super) fn apply_tube_silhouette_profile(
+        &mut self,
+        id: Option<u64>,
+        profile: crate::sculpt::instances::tube::ProfileSource,
+    ) -> Result<(), String> {
+        if self.viewport.paths.tube.is_none() {
+            return Err("Activate the Tube tool before choosing a silhouette.".into());
+        }
+        if let Some(id) = id {
+            if self
+                .viewport
+                .paths
+                .draft
+                .as_ref()
+                .is_none_or(|path| path.id != id)
+            {
+                return Err("Select the tube again before changing its silhouette.".into());
+            }
+            self.document.change_tube_profile(id, profile.clone())?;
+        }
+        self.ui.status = format!("Tube profile: {}", profile.label());
+        self.viewport.paths.tube.as_mut().unwrap().profile = profile;
+        Ok(())
+    }
+
     pub(super) fn commit_path_gesture(&mut self, ctx: &egui::Context) {
         if std::mem::take(&mut self.viewport.paths.exit_brush) {
             self.dispatch(Command::Path(PathCommand::Close), ctx);
@@ -242,6 +291,48 @@ impl App {
             }
             ctx.request_repaint();
         }
+        if let Some((id, profile)) = self
+            .viewport
+            .paths
+            .tube
+            .as_mut()
+            .and_then(|tube| tube.change_profile.take())
+        {
+            if let Err(error) = self.document.change_tube_profile(id, profile) {
+                self.ui.status = error;
+            } else {
+                if let Some(tube) = self.viewport.paths.tube.as_mut() {
+                    tube.profile = profile.into();
+                }
+                self.ui.status = format!("Tube profile: {}", profile.label());
+            }
+            ctx.request_repaint();
+        }
+        if let Some(id) = self
+            .viewport
+            .paths
+            .tube
+            .as_mut()
+            .and_then(|tube| tube.browse_silhouette.take())
+        {
+            self.dispatch(
+                Command::BrowseAsset(crate::command::AssetKind::TubeSilhouette(
+                    (id != 0).then_some(id),
+                )),
+                ctx,
+            );
+            ctx.request_repaint();
+        }
+        if let Some(id) = self
+            .viewport
+            .paths
+            .tube
+            .as_mut()
+            .and_then(|tube| tube.browse_alpha_library.take())
+        {
+            self.ui.alphas.open_tube_picker((id != 0).then_some(id));
+            ctx.request_repaint();
+        }
         if std::mem::take(&mut self.viewport.paths.commit_gesture)
             && self.viewport.paths.dirty(&self.document)
         {
@@ -262,7 +353,8 @@ impl App {
         }
     }
 
-    pub(super) fn show_paths(&mut self, ctx: &egui::Context) {
+    pub(super) fn show_paths(&mut self, viewport: &mut egui::Ui) {
+        let ctx = &viewport.ctx().clone();
         self.sync_path_history_state();
         if self.viewport.paths.active
             && (self.paths.busy() || self.paths.has_preview())
@@ -271,9 +363,10 @@ impl App {
         {
             self.paths.cancel();
         }
-        self.viewport.paths.frozen = self.paths.busy() || self.paths.has_preview();
+        self.viewport.paths.frozen =
+            self.paths.busy() || self.paths.has_preview() || self.viewport.paths.spiral.is_some();
         let commands = crate::ui::paths::show(
-            ctx,
+            viewport,
             &mut self.viewport.paths,
             &mut self.paths,
             &self.document,
@@ -337,16 +430,72 @@ impl App {
         {
             return Err("Apply or cancel the brush preview first".into());
         }
+        if self.viewport.paths.spiral.is_some()
+            && !matches!(
+                command,
+                PathCommand::ApplySpiral | PathCommand::CancelSpiral
+            )
+        {
+            return Err("Apply or cancel the spiral preview first".into());
+        }
         match command {
+            PathCommand::NewSpiral => {
+                let editor = &mut self.viewport.paths;
+                if editor.has_unfinished(&self.document) || editor.gesture_active() {
+                    return Err(
+                        "Finish or discard the current path edits before starting a spiral".into(),
+                    );
+                }
+                editor.spiral = Some(crate::viewport::paths::SpiralDraft::for_active_model(
+                    &self.document,
+                ));
+                editor.frozen = true;
+            }
+            PathCommand::ApplySpiral => {
+                use crate::viewport::paths::{PathBrush, PathEditor, PathTool};
+                let spiral = self
+                    .viewport
+                    .paths
+                    .spiral
+                    .as_ref()
+                    .ok_or("Start a spiral first")?;
+                if spiral.target != self.document.active_model_id() {
+                    return Err("The active model changed. Start a new spiral.".into());
+                }
+                let mut path = PathEditor::new_draft(&self.document, PathMode::Free);
+                path.name = format!("Spiral {}", self.document.paths().len() + 1);
+                path.points = spiral.settings.points(spiral.centre)?;
+                path.smoothing = 1.;
+                let id = self.document.create_path_draft(path)?;
+                let editor = &mut self.viewport.paths;
+                editor.spiral = None;
+                editor.frozen = false;
+                if editor.brush.is_some() {
+                    editor.brush = Some(PathBrush::Free);
+                }
+                editor.select(self.document.path(id).unwrap().clone());
+                editor.tool = PathTool::Move;
+                self.paths.selected_path = Some(id);
+                self.ui.status = "Spiral saved as a free path. Edit its points, use Models Along Path, or turn it into a Tube.".into();
+            }
+            PathCommand::CancelSpiral => {
+                self.viewport.paths.spiral = None;
+                self.viewport.paths.frozen = false;
+                self.ui.status = "Spiral cancelled. No changes made.".into();
+            }
             PathCommand::ActivateTube => {
                 use crate::viewport::paths::{PathBrush, PathEditor, PathTool, TubeDraft};
                 if self.viewport.paths.tube.is_some() && self.viewport.paths.brush.is_some() {
+                    self.viewport.paths.panel = true;
+                    self.ui.reveal_tube_settings = true;
                     return Ok(());
                 }
                 if self.viewport.paths.has_unfinished(&self.document) {
                     return Err("Save or discard the open path draft before starting a tube".into());
                 }
+                self.ui.reveal_tube_settings = true;
                 if self.viewport.paths.tube.is_some() {
+                    self.viewport.paths.panel = true;
                     let selected = self.viewport.paths.draft.as_ref();
                     self.viewport.paths.brush = Some(
                         if selected.is_some_and(|path| path.mode == PathMode::Surface) {
@@ -363,19 +512,109 @@ impl App {
                     self.viewport.wait_for_release();
                     return Ok(());
                 }
+                let from_open_panel = self.viewport.paths.active && self.viewport.paths.panel;
                 if !self.viewport.paths.active {
                     self.dispatch_path(PathCommand::Open)?;
                 }
-                self.viewport.paths.panel = false;
-                self.viewport
-                    .paths
-                    .select(PathEditor::new_draft(&self.document, PathMode::Free));
-                self.viewport.paths.tube = Some(TubeDraft::default());
-                self.viewport.paths.brush = Some(PathBrush::Free);
-                self.viewport.paths.tool = PathTool::Add;
+                // Starting from an open Editable paths panel preserves its selected route.
+                let editor = &mut self.viewport.paths;
+                let reuse =
+                    from_open_panel && editor.draft.as_ref().is_some_and(|path| path.id != 0);
+                editor.panel = true;
+                if !reuse {
+                    editor.select(PathEditor::new_draft(&self.document, PathMode::Free));
+                }
+                editor.tube = Some(TubeDraft::default());
+                editor.brush = Some(
+                    if editor
+                        .draft
+                        .as_ref()
+                        .is_some_and(|p| p.mode == PathMode::Surface)
+                    {
+                        PathBrush::Surface
+                    } else {
+                        PathBrush::Free
+                    },
+                );
+                editor.tool = if reuse { PathTool::Move } else { PathTool::Add };
                 self.viewport.wait_for_release();
-                self.ui.status =
-                    "Draw a tube in one stroke. Lift to create it, then drag a point to reshape it.".into();
+                self.ui.status = if reuse {
+                    "Choose Tube from this path, or draw in a clear area for a new tube."
+                } else {
+                    "Draw a tube in one stroke. Lift to create it, then drag a point to reshape it."
+                }
+                .into();
+            }
+            PathCommand::LeaveTubeForPaths => {
+                let editor = &mut self.viewport.paths;
+                if editor.has_unfinished(&self.document) || editor.gesture_active() {
+                    return Err("Finish or discard the current Tube edit first".into());
+                }
+                editor.tube = None;
+                editor.brush = None;
+                editor.clear_selection();
+                editor.tool = crate::viewport::paths::PathTool::Add;
+                editor.panel = true;
+                self.paths.selected_path = None;
+                self.ui.status = "General path tools active".into();
+            }
+            PathCommand::SetTubeEnds(path, ends) => {
+                self.paths.tube_end_error = None;
+                let result = if self.viewport.paths.gesture_active()
+                    || self.viewport.paths.has_unfinished(&self.document)
+                {
+                    Err("Finish the current curve edit before changing the tube ends".into())
+                } else {
+                    self.document.set_tube_ends(path, ends)
+                };
+                if let Err(error) = result {
+                    self.paths.tube_end_error = Some((path, error.clone()));
+                    return Err(error);
+                }
+                self.ui.status = "Tube ends updated".into();
+            }
+            PathCommand::SetTubeCurves {
+                path,
+                thickness,
+                twist,
+                fit_to_bends,
+            } => {
+                use crate::document::TubeCurveEdit;
+                self.paths.tube_chart_notice = None;
+                let result = if self.viewport.paths.gesture_active()
+                    || self.viewport.paths.has_unfinished(&self.document)
+                {
+                    Err("Finish the current curve edit before applying the chart".into())
+                } else {
+                    self.document
+                        .set_tube_curves(path, *thickness, *twist, fit_to_bends)
+                };
+                let (message, offer_fit) = match result {
+                    Ok(TubeCurveEdit::Applied) => {
+                        ("Tube thickness and rotation updated".into(), false)
+                    }
+                    Ok(TubeCurveEdit::NeedsFit { at }) => (
+                        format!(
+                            "Not applied: the requested thickness is too large for the bend at {:.0}%. Lower the chart values or fit them to the bends.",
+                            at * 100.
+                        ),
+                        true,
+                    ),
+                    Ok(TubeCurveEdit::Fitted { scale }) => (
+                        format!(
+                            "Applied. Thickness adjusted to {:.0}% of the requested chart to fit the bends.",
+                            scale * 100.
+                        ),
+                        false,
+                    ),
+                    Err(error) => (format!("Not applied: {error}"), false),
+                };
+                self.ui.status.clone_from(&message);
+                self.paths.tube_chart_notice = Some(TubeChartNotice {
+                    path,
+                    message,
+                    offer_fit,
+                });
             }
             PathCommand::ApplyTube => {
                 let path = self
@@ -390,9 +629,12 @@ impl App {
                     .tube
                     .as_ref()
                     .ok_or("Choose Tube in the Brush Library")?;
-                let (id, _) =
-                    self.document
-                        .apply_tube(path, tube.radius, tube.thickness.clone())?;
+                let (id, _) = self.document.apply_tube(
+                    path,
+                    tube.radius,
+                    tube.thickness.clone(),
+                    tube.profile.clone(),
+                )?;
                 self.viewport
                     .paths
                     .select(self.document.path(id).unwrap().clone());

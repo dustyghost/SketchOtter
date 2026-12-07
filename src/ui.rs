@@ -56,6 +56,7 @@ pub(crate) struct UiState {
     pub(crate) search: search::SearchState,
     pub(crate) zen_mode: bool,
     pub(crate) narrow_panel: Option<Dock>,
+    pub(crate) reveal_tube_settings: bool,
     pub(crate) search_blocks_frame: bool,
     pub instances: instances::Controls,
     pub uv: uv::UvControls,
@@ -161,6 +162,7 @@ impl Default for UiState {
             search: Default::default(),
             zen_mode: false,
             narrow_panel: None,
+            reveal_tube_settings: false,
             search_blocks_frame: false,
             instances: Default::default(),
             viewport_controls: Default::default(),
@@ -628,7 +630,35 @@ impl UiState {
         pressure: f32,
         camera: &crate::camera::Camera,
     ) -> Vec<Command> {
+        self.brush_panel_with_tube(ctx, document, tablet_status, pressure, camera, None)
+    }
+
+    pub(crate) fn brush_panel_with_tube(
+        &mut self,
+        ctx: &egui::Context,
+        document: &Document,
+        tablet_status: &str,
+        pressure: f32,
+        camera: &crate::camera::Camera,
+        mut tube: Option<paths::TubeSidebar<'_>>,
+    ) -> Vec<Command> {
         let mut commands = Vec::new();
+        let brush_dock = self
+            .preferences
+            .panels
+            .iter()
+            .find(|panel| panel.tool == Tool::Brush)
+            .map(|panel| panel.dock);
+        let tube_dock = tube.as_ref().map(|_| match brush_dock {
+            Some(dock @ (Dock::Left | Dock::Right)) => dock,
+            _ => Dock::Left,
+        });
+        if ctx.content_rect().width() < 960.
+            && self.reveal_tube_settings
+            && let Some(dock) = tube_dock
+        {
+            self.narrow_panel = Some(dock);
+        }
         if self.primitive_controls_requested && document.primitive().is_some() {
             for panel in &mut self.preferences.panels {
                 if panel.tool == Tool::Submodels {
@@ -649,7 +679,11 @@ impl UiState {
             } else {
                 crate::preferences::Placement::RightPanel
             };
-            let sections = self.preferences.sidebar_sections(dock);
+            let mut sections = self.preferences.sidebar_sections(dock);
+            if tube_dock == Some(dock) && !sections.contains(&SidebarSection::Tool(Tool::Brush)) {
+                // A hidden/floating Brush section still has a native home during Tube editing.
+                sections.insert(0, SidebarSection::Tool(Tool::Brush));
+            }
             if sections.is_empty() {
                 continue;
             }
@@ -697,6 +731,38 @@ impl UiState {
                                         );
                                     }
                                     SidebarSection::Tool(tool) => {
+                                        if tool == Tool::Brush
+                                            && let Some(tube) = tube.as_mut()
+                                        {
+                                            let header = egui::CollapsingHeader::new(tool.label())
+                                                .id_salt(tool.label())
+                                                .open(Some(tube.editor.panel))
+                                                .show(ui, |ui| {
+                                                    search::mark_destination(ui, "panel:Brush");
+                                                    commands.extend(tube.show(
+                                                        ui,
+                                                        document,
+                                                        camera,
+                                                        &mut self.selected,
+                                                    ));
+                                                });
+                                            if header.header_response.clicked() {
+                                                tube.editor.panel = !tube.editor.panel;
+                                            }
+                                            if std::mem::take(&mut self.reveal_tube_settings) {
+                                                header.header_response.scroll_to_me_animation(
+                                                    Some(egui::Align::Min),
+                                                    egui::style::ScrollAnimation::none(),
+                                                );
+                                            }
+                                            if brush_dock == Some(dock) {
+                                                self.section_context(
+                                                    header.header_response,
+                                                    section,
+                                                );
+                                            }
+                                            continue;
+                                        }
                                         let index = self
                                             .preferences
                                             .panels
@@ -749,7 +815,7 @@ impl UiState {
         }
         for index in 0..self.preferences.panels.len() {
             let panel = self.preferences.panels[index].clone();
-            if panel.dock != Dock::Floating {
+            if panel.dock != Dock::Floating || (panel.tool == Tool::Brush && tube.is_some()) {
                 continue;
             }
             let mut visible = true;

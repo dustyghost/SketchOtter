@@ -77,6 +77,8 @@ fn set(join: JoinMode) -> Set {
             spacing: 2.,
             fit_count: true,
             twist: 0.,
+            twist_profile: Default::default(),
+            tube_ends: Default::default(),
             scale: 1.,
             bend: true,
             fit_sections: true,
@@ -787,4 +789,75 @@ fn grouped_path_regions_reject_expansion_before_repeating_dense_source() {
     a.count = 254;
     let result = set.generated(&[path(false)], |_| Some(&mesh), &|| false);
     assert!(result.err().unwrap().contains("preview exceeds"));
+}
+
+#[test]
+fn path_twist_profile_rotates_asymmetric_sections_without_moving_the_route() {
+    let mut mesh = bar();
+    for v in &mut mesh.vertices {
+        v.2 *= 0.5;
+    }
+    let mut path = path(false);
+    path.points = [Vec3::default(), Vec3(6., 0., 0.)]
+        .map(|position| PathPoint {
+            position,
+            normal: axis(2),
+        })
+        .to_vec();
+    path.smoothing = 0.;
+    let mut s = set(JoinMode::Separate);
+    let Layout::Path(a) = &mut s.layout else {
+        unreachable!()
+    };
+    a.twist = 20.;
+    let old_json = serde_json::to_value(&*a).unwrap();
+    assert!(old_json.get("twist_profile").is_none());
+    let legacy: PathAssembly = serde_json::from_value(old_json).unwrap();
+    assert_eq!(legacy, *a);
+    let baseline = s
+        .generated(std::slice::from_ref(&path), |_| Some(&mesh), &|| false)
+        .unwrap()
+        .unwrap();
+
+    let Layout::Path(a) = &mut s.layout else {
+        unreachable!()
+    };
+    a.twist_profile.smooth = false;
+    a.twist_profile.points[1].degrees = 90.;
+    let roundtrip: PathAssembly =
+        serde_json::from_value(serde_json::to_value(&*a).unwrap()).unwrap();
+    assert_eq!(roundtrip, *a);
+    let result = s
+        .generated(&[path], |_| Some(&mesh), &|| false)
+        .unwrap()
+        .unwrap();
+    for (before, after) in baseline.iter().zip(&result) {
+        assert_eq!(before.mesh.triangles, after.mesh.triangles);
+        for (&p, &q) in before.mesh.vertices.iter().zip(&after.mesh.vertices) {
+            let expected = p.rotated(axis(0), (90. * p.0 / 6.).to_radians());
+            assert!((q - expected).len() < 1e-5, "{q:?} vs {expected:?}");
+        }
+    }
+}
+
+#[test]
+fn path_twist_profile_keeps_a_welded_closed_seam() {
+    let mesh = bar();
+    let mut s = set(JoinMode::Weld);
+    let Layout::Path(a) = &mut s.layout else {
+        unreachable!()
+    };
+    a.twist_profile = TwistProfile {
+        smooth: true,
+        points: [(0., 15.), (0.42, 135.), (1., 400.)]
+            .map(|(position, degrees)| TwistPoint { position, degrees })
+            .to_vec(),
+    };
+    assert_eq!(a.twist_profile.end_degrees(true), 375.);
+    let result = s
+        .generated(&[path(true)], |_| Some(&mesh), &|| false)
+        .unwrap()
+        .unwrap();
+    let (v, e, f) = connected_closed(&result[0].mesh);
+    assert_eq!(v as isize - e as isize + f as isize, 0);
 }

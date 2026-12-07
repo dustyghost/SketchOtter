@@ -49,6 +49,12 @@ impl UiState {
                 "Apply keeps the preview. Cancel restores the previous arrangement.".into();
             return summary;
         }
+        if self.tube_brush_active {
+            summary.mode = "Tube".into();
+            summary.hint =
+                "Draw a stroke or place points. Edit the live tube before baking.".into();
+            return summary;
+        }
         if self.paths_active {
             summary.mode = if self.paths_preview_active {
                 "Path stroke preview"

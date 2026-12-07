@@ -175,7 +175,33 @@ Choose **Capture model icon** under **Brush settings → Brush preset settings**
 
 Choose **Tube** in the **Brush Library** and draw a continuous stroke. Lifting the pen creates a live tube and leaves its control points visible. Drag a point to reshape the tube or draw in a clear area to create another. **Free** draws in a view plane; choose **Surface** to follow the active model. Set **Radius** or **Taper** before drawing. **Overall radius** resizes the selected live tube without moving its curve. Choose **Insert point** and tap between two points, **Extend end** to lengthen an open tube, or select a point and choose **Remove point**. Use the selected point’s **thickness** field to swell or taper the tube locally without moving the curve. **Ctrl+Z** undoes the last committed change, or clears an unfinished Tube edit first.
 
-Turn on **Place points** if you want to lay out a curve one point at a time instead. Then use **Apply tube** or **Enter** to create it. **Cancel** leaves the scene untouched. You can also select an existing saved guide and choose **Tube from this path**. Use **Editable paths** to return to the curve later, or **Instances → Edit path assembly** to refine thickness. **Bake set…** converts the live tube to sculptable geometry. Open paths have solid caps; a closed loop has a welded seam. Tight bends may need a smaller radius or smoother path.
+Turn on **Place points** if you want to lay out a curve one point at a time instead. Then use **Apply tube** or **Enter** to create it. **Cancel** leaves the scene untouched. You can also select an existing saved guide and choose **Tube from this path**. Use **Editable paths** to return to the curve later, or **Instances → Edit path assembly** to refine thickness. **Profile** sets the cross-section. Choose Round, Oval, Rounded square or Triangle, open **Choose from Alpha Library…** to browse built-in and project alphas. Adjust **Cutoff** to include lighter or darker detail and inspect the section preview. **Strict outline** keeps the silhouette’s shape; **Outer envelope** uses a convex outline around all included pixels, filling holes and bridging islands. Or use **Import silhouette…** with a PNG or JPEG (up to 2048 × 2048 and 32 MB). Transparent PNGs use the alpha channel regardless of the shape’s colour. Opaque images use white on black. Use one filled silhouette with no holes, separate islands or touching corners. SketchOtter embeds the resulting outline in the project, so reopening does not need the image file. Change it before drawing or on a selected live tube; the curve, overall radius and local thickness are kept. **Bake set…** converts the live tube to sculptable geometry. Open paths have solid caps; a closed loop has a welded seam. Tight bends may need a smaller radius or smoother path.
+
+Choose **Tube** to see its drawing and editing controls under **Brush settings**
+in the normal sidebar.
+**Curve points** contains point editing and loop controls. Under **Along the tube**,
+switch between the **Thickness (×)** and **Rotation (°)** charts. Distance runs
+from 0% at the start to 100% at the end; on a closed path those endpoints meet
+at the seam. Keys change the tube's cross-section along the guide, not the
+guide's shape. Each finished edit updates the selected tube and can be undone
+with **Ctrl+Z**. **Reset thickness** restores a uniform 1× profile;
+**Reset rotation** removes the twist along the guide. Each reset affects only
+its own chart.
+If the requested thickness cannot fit a bend, the sidebar points to the bend;
+you can reduce the thickness or choose **Fit thickness** without moving the guide
+or changing rotation.
+
+Open **Tube ends** on an open tube to set **Start** and **End** independently.
+Flat ends stop at the guide endpoints. Rounded and Pointed ends have a **Length**
+relative to the local tube radius, so changing an end does not move the guide.
+Closed loops have no end shapes.
+
+
+## Make a spiral or helix
+
+Open **Editable paths** and choose **New spiral…**, or choose **Choose curve → New spiral…** in the Tube sidebar. Select the X, Y or Z axis, number of turns, start and end radius, and clockwise or counterclockwise winding. The preview is centred on the active model. Distances are in model units. **Height** at zero makes a flat spiral; nonzero height makes a helix along the chosen axis. Negative height reverses its axial travel. Orbit to inspect the preview.
+
+**Apply spiral** saves one editable free path. Use **Move points**, **Insert point**, or **Delete point** to refine it. To make a tube, keep the spiral selected, choose **Tube** in the Brush Library, then **Tube from this path**. Or use the saved spiral as a guide in **Models Along Path**. **Cancel** leaves the project unchanged; Undo removes the saved spiral.
 
 ## Detail brush
 

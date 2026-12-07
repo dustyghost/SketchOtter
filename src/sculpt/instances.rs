@@ -16,11 +16,16 @@ pub use arrays::{
 mod brushes;
 mod thickness;
 pub(crate) mod tube;
+mod tube_ends;
+mod twist_profile;
 pub use brushes::{BrushBundle, BrushGroup};
 pub(crate) use brushes::{SHIP_GREEBLES_NAME, ship_greebles};
 pub use thickness::{
     MAX_THICKNESS, MAX_THICKNESS_POINTS, MIN_THICKNESS, Thickness, ThicknessMode, ThicknessPoint,
 };
+
+pub use tube_ends::{MAX_TUBE_END_LENGTH, MIN_TUBE_END_LENGTH, TubeEnd, TubeEndStyle, TubeEnds};
+pub use twist_profile::{MAX_TWIST_DEGREES, MAX_TWIST_POINTS, TwistPoint, TwistProfile};
 
 pub const MAX_INSTANCES: usize = 256;
 pub const MAX_ASSETS: usize = 64;
@@ -237,6 +242,10 @@ pub struct PathAssembly {
     pub spacing: f32,
     pub fit_count: bool,
     pub twist: f32,
+    #[serde(default, skip_serializing_if = "TwistProfile::is_default")]
+    pub twist_profile: TwistProfile,
+    #[serde(default, skip_serializing_if = "TubeEnds::is_default")]
+    pub tube_ends: TubeEnds,
     pub scale: f32,
     #[serde(default)]
     pub bend: bool,
@@ -269,6 +278,8 @@ impl PathAssembly {
             );
         }
         self.thickness.validate()?;
+        self.twist_profile.validate()?;
+        self.tube_ends.validate()?;
         for p in [self.start, Some(self.middle), self.end]
             .into_iter()
             .flatten()
@@ -336,9 +347,10 @@ impl PathAssembly {
             let f = (d - a.distance) / (b.distance - a.distance).max(1e-8);
             let tangent = (a.tangent * (1. - f) + b.tangent * f).norm();
             let n = a.normal * (1. - f) + b.normal * f;
+            let degrees = self.twist + self.twist_profile.at(d / length, path.closed);
             let up = (n - tangent * n.dot(tangent))
                 .norm()
-                .rotated(tangent, self.twist.to_radians());
+                .rotated(tangent, degrees.to_radians());
             Transform {
                 basis: None,
                 origin: a.position * (1. - f) + b.position * f,
@@ -629,7 +641,7 @@ impl Library {
             }
             if let Layout::Path(recipe) = &set.layout
                 && recipe.bend
-                && matches!(recipe.middle.source, Source::Asset(id) if self.assets.iter().any(|asset| asset.id == id && asset.name == tube::SOURCE_NAME))
+                && matches!(recipe.middle.source, Source::Asset(id) if self.assets.iter().any(|asset| asset.id == id && tube::is_source_name(&asset.name)))
                 && let Some(path) = paths.iter().find(|path| path.id == recipe.path)
             {
                 tube::check_bends(path, recipe)?;
@@ -756,6 +768,8 @@ mod tests {
             spacing: 0.1,
             fit_count: true,
             twist: 25.,
+            twist_profile: Default::default(),
+            tube_ends: Default::default(),
             scale: 0.1,
             bend: false,
             fit_sections: false,

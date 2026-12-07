@@ -1019,7 +1019,12 @@ fn tube_undo_shortcut_discards_unsaved_curve_before_document_history() {
     tube.points = points.clone();
     let (id, _) = app
         .document
-        .apply_tube(tube, 0.035, Thickness::default())
+        .apply_tube(
+            tube,
+            0.035,
+            Thickness::default(),
+            crate::sculpt::instances::tube::Profile::Round,
+        )
         .unwrap();
     let saved = app.document.project();
     let count = app.document.history_counts();
@@ -1083,3 +1088,292 @@ fn tube_undo_available_without_committed_history_but_generic_draft_is_protected(
         assert_eq!(app.document.history_counts(), (0, 0));
     }
 }
+
+#[test]
+fn spiral_preview_cancels_then_applies_one_editable_free_path_reused_by_tube() {
+    use crate::{command::PathCommand, sculpt::paths::PathMode};
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    app.dispatch(Command::Path(PathCommand::Open), &ctx);
+    let before = app.document.geometry_snapshot();
+    let history = app.document.history_counts();
+    let start = |app: &mut App| {
+        let output = settle(app, &ctx);
+        click(app, &ctx, text_center(&output, "New spiral…"));
+        assert!(app.viewport.paths.spiral.is_some(), "{}", app.ui.status);
+        assert_eq!(app.document.geometry_snapshot(), before);
+        assert_eq!(app.document.history_counts(), history);
+    };
+
+    start(&mut app);
+    press(&mut app, &ctx, egui::Key::Escape, egui::Modifiers::NONE);
+    assert!(app.viewport.paths.spiral.is_none());
+    assert!(app.viewport.paths.panel);
+    assert_eq!(app.document.geometry_snapshot(), before);
+
+    start(&mut app);
+    app.viewport.paths.spiral.as_mut().unwrap().settings.height = 0.8;
+    let output = settle(&mut app, &ctx);
+    click(&mut app, &ctx, text_center(&output, "Apply spiral"));
+    assert!(app.viewport.paths.spiral.is_none(), "{}", app.ui.status);
+    let path = app.document.paths()[0].clone();
+    assert_eq!(path.mode, PathMode::Free);
+    assert!(!path.closed);
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&path));
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    assert_ne!(
+        path.points[0].position.2,
+        path.points.last().unwrap().position.2
+    );
+
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    assert!(app.ui.tube_brush_active);
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&path));
+    let output = settle(&mut app, &ctx);
+    click(&mut app, &ctx, text_center(&output, "Tube from this path"));
+    assert_eq!(app.document.paths(), &[path]);
+    assert_eq!(app.document.instances().sets.len(), 1, "{}", app.ui.status);
+    assert_eq!(app.document.history_counts(), (history.0 + 2, 0));
+    app.dispatch(Command::Undo, &ctx);
+    assert!(app.document.instances().sets.is_empty());
+    assert_eq!(app.document.paths().len(), 1);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.geometry_snapshot(), before);
+}
+
+#[test]
+fn tube_settings_charts_apply_once_and_hide_generic_sculpt_path_controls() {
+    use crate::{
+        command::PathCommand,
+        sculpt::{
+            Vec3,
+            instances::{Thickness, ThicknessMode, TwistProfile, tube::Profile},
+            paths::{PathMode, PathPoint},
+        },
+        viewport::paths::PathEditor,
+    };
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let mut path = PathEditor::new_draft(&app.document, PathMode::Free);
+    path.points = [-0.7, 0.7]
+        .map(|x| PathPoint {
+            position: Vec3(x, 0., 0.),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    let (id, _) = app
+        .document
+        .apply_tube(path, 0.035, Thickness::default(), Profile::Round)
+        .unwrap();
+    app.dispatch(Command::Path(PathCommand::Open), &ctx);
+    app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let before = app.document.geometry_snapshot();
+    let history = app.document.history_counts();
+    let output = settle(&mut app, &ctx);
+    assert!(output.shapes.iter().all(|s| {
+        !matches!(&s.shape, egui::Shape::Text(text) if text.galley.text() == "Automatic whole-path stroke" || text.galley.text() == "Save & sculpt")
+    }));
+    click(&mut app, &ctx, text_center(&output, "Rotation (°)"));
+    let output = settle(&mut app, &ctx);
+    text_center(&output, "Add key");
+    assert_eq!(app.document.geometry_snapshot(), before);
+
+    let thickness = Thickness {
+        mode: ThicknessMode::Taper,
+        start: 0.9,
+        end: 1.3,
+        ..Default::default()
+    };
+    let mut twist = TwistProfile::default();
+    twist.points[1].degrees = 135.;
+    app.dispatch(
+        Command::Path(PathCommand::SetTubeCurves {
+            path: id,
+            thickness: Box::new(thickness.clone()),
+            twist: Box::new(twist.clone()),
+            fit_to_bends: false,
+        }),
+        &ctx,
+    );
+    assert_eq!(
+        app.document.tube_curves(id),
+        Some((&thickness, &twist)),
+        "{}",
+        app.ui.status
+    );
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.geometry_snapshot(), before);
+}
+
+#[test]
+fn tube_settings_profile_and_thickness_widgets_apply_to_the_selected_tube() {
+    use crate::{
+        command::PathCommand,
+        sculpt::{
+            Vec3,
+            instances::{Thickness, ThicknessMode, TwistProfile, tube::Profile},
+            paths::{PathMode, PathPoint},
+        },
+        viewport::paths::PathEditor,
+    };
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let make = |document: &mut crate::document::Document, y| {
+        let mut path = PathEditor::new_draft(document, PathMode::Free);
+        path.points = [-0.7, 0.7]
+            .map(|x| PathPoint {
+                position: Vec3(x, y, 0.),
+                normal: Vec3(0., 0., 1.),
+            })
+            .to_vec();
+        document
+            .apply_tube(path, 0.04, Thickness::default(), Profile::Round)
+            .unwrap()
+            .0
+    };
+    let other = make(&mut app.document, 0.2);
+    let target = make(&mut app.document, -0.4);
+    app.dispatch(Command::Path(PathCommand::Open), &ctx);
+    app.dispatch(Command::Path(PathCommand::Select(target)), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let before = app.document.history_counts();
+    let output = settle(&mut app, &ctx);
+    assert!(app.viewport.paths.panel);
+    click(&mut app, &ctx, text_center(&output, "Profile: Round"));
+    let output = settle(&mut app, &ctx);
+    click(&mut app, &ctx, text_center(&output, "Oval"));
+    assert_eq!(
+        app.document.tube_profile(target),
+        Some(Profile::Oval),
+        "{}",
+        app.ui.status
+    );
+    assert_eq!(app.document.tube_profile(other), Some(Profile::Round));
+    assert_eq!(app.document.history_counts(), (before.0 + 1, 0));
+
+    let output = settle(&mut app, &ctx);
+    click(&mut app, &ctx, text_center(&output, "Add key"));
+    assert_eq!(app.document.history_counts(), (before.0 + 2, 0));
+    settle(&mut app, &ctx);
+    let (plot, max) = ctx
+        .data(|d| d.get_temp::<(egui::Rect, f32)>(egui::Id::new("path_thickness_plot")))
+        .unwrap();
+    let start = egui::pos2(plot.center().x, plot.bottom() - plot.height() / max);
+    let end = egui::pos2(start.x, plot.bottom() - 1.5 * plot.height() / max);
+    frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(start), primary_event(start, true)],
+    );
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+    assert_eq!(app.document.tube_thickness_at(target, 0.5), Some(1.));
+    assert_eq!(app.document.history_counts(), (before.0 + 2, 0));
+    frame(&mut app, &ctx, vec![primary_event(end, false)]);
+    assert!(
+        app.document.tube_thickness_at(target, 0.5).unwrap() > 1.35,
+        "{}",
+        app.ui.status
+    );
+    assert_eq!(app.document.tube_thickness_at(other, 0.5), Some(1.));
+    settle(&mut app, &ctx);
+    assert_eq!(app.document.history_counts(), (before.0 + 3, 0));
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.tube_thickness_at(target, 0.5), Some(1.));
+    assert_eq!(app.document.tube_profile(target), Some(Profile::Oval));
+
+    let thickness = Thickness {
+        mode: ThicknessMode::Uniform,
+        uniform: 1.4,
+        ..Default::default()
+    };
+    let mut twist = TwistProfile::default();
+    twist.points[1].degrees = 90.;
+    let seed = |app: &mut App| {
+        app.dispatch(
+            Command::Path(PathCommand::SetTubeCurves {
+                path: target,
+                thickness: Box::new(thickness.clone()),
+                twist: Box::new(twist.clone()),
+                fit_to_bends: false,
+            }),
+            &ctx,
+        );
+    };
+    seed(&mut app);
+    let count = app.document.history_counts().0;
+    let output = settle(&mut app, &ctx);
+    click(&mut app, &ctx, text_center(&output, "Reset thickness"));
+    let (actual_thickness, actual_twist) = app.document.tube_curves(target).unwrap();
+    assert_eq!(actual_thickness, &Thickness::default(), "{}", app.ui.status);
+    assert_eq!(actual_twist, &twist);
+    assert_eq!(app.document.history_counts(), (count + 1, 0));
+
+    seed(&mut app);
+    let count = app.document.history_counts().0;
+    let output = settle(&mut app, &ctx);
+    click(&mut app, &ctx, text_center(&output, "Rotation (°)"));
+    let output = settle(&mut app, &ctx);
+    click(&mut app, &ctx, text_center(&output, "Reset rotation"));
+    let (actual_thickness, actual_twist) = app.document.tube_curves(target).unwrap();
+    assert_eq!(actual_thickness, &thickness);
+    assert_eq!(actual_twist, &TwistProfile::default(), "{}", app.ui.status);
+    assert_eq!(app.document.history_counts(), (count + 1, 0));
+}
+
+#[test]
+fn tube_draw_and_settings_use_the_existing_sidebar_section() {
+    use crate::{
+        command::PathCommand,
+        preferences::{Dock, Tool},
+    };
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let labels = |output: &egui::FullOutput, label| {
+        output
+            .shapes
+            .iter()
+            .filter(|s| matches!(&s.shape, egui::Shape::Text(text) if text.galley.text() == label))
+            .count()
+    };
+    // Both workspace choices use the ordinary Brush settings section.
+    for dock in [Dock::Left, Dock::Right] {
+        app.dispatch(Command::Path(PathCommand::Close), &ctx);
+        app.ui
+            .preferences
+            .panels
+            .iter_mut()
+            .find(|panel| panel.tool == Tool::Brush)
+            .unwrap()
+            .dock = dock;
+        let _ = settle(&mut app, &ctx);
+        let available = app.ui.viewport_menu.viewport_rect.unwrap();
+        app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+        let output = settle(&mut app, &ctx);
+        assert!(app.viewport.paths.panel);
+        let canvas = app.ui.viewport_menu.viewport_rect.unwrap();
+        let settings = text_center(&output, "Tube settings");
+        assert!(if dock == Dock::Left {
+            settings.x < canvas.left()
+        } else {
+            settings.x > canvas.right()
+        });
+        assert!(canvas.width() >= available.width() - 1.);
+        assert_eq!(labels(&output, "Place points"), 1);
+        assert_eq!(labels(&output, "Tube settings…"), 0);
+        let header = text_center(&output, "Brush settings");
+        click(&mut app, &ctx, header);
+        let output = settle(&mut app, &ctx);
+        assert!(!app.viewport.paths.panel);
+        assert_eq!(labels(&output, "Place points"), 0);
+        let header = text_center(&output, "Brush settings");
+        click(&mut app, &ctx, header);
+        let output = settle(&mut app, &ctx);
+        assert!(app.viewport.paths.panel);
+        assert_eq!(labels(&output, "Place points"), 1);
+    }
+}
+
+#[path = "tube_end_controls.rs"]
+mod tube_end_controls;
