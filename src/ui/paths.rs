@@ -97,9 +97,12 @@ pub(crate) fn show(
             if editor.draft.is_some() {
                 ui.horizontal_wrapped(|ui| {
                     for (tool, label) in [(PathTool::Add, "Add points"), (PathTool::Move, "Move points"), (PathTool::Insert, "Insert point")] {
-                        if ui.selectable_label(editor.brush.is_none() && editor.tool == tool, label).clicked() {
-                            editor.brush = None;
-                            editor.tool = tool;
+                        let closed_tube = tool == PathTool::Add && editor.tube.is_some()
+                            && editor.brush.is_some() && editor.draft.as_ref().is_some_and(|path| path.closed);
+                        if ui.add_enabled(!closed_tube, egui::Button::new(label).selected(editor.point_tool_selected(tool)))
+                            .on_disabled_hover_text("Insert a point between existing points on a closed loop")
+                            .clicked() {
+                            editor.choose_point_tool(tool);
                         }
                     }
                 });
@@ -212,9 +215,14 @@ pub(crate) fn show(
                         && let Err(error)=path.set_corner_rounding(index,rounding) { editor.notice=Some(error); }
                     ui.weak(if limit>0. { "Move points: drag the diamond or either round handle to adjust this corner." } else { "Open endpoints and straight segments stay sharp." });
                     ui.horizontal_wrapped(|ui| {
-                        if ui.button("Delete point").clicked() {
+                        let live_tube = editor.tube.is_some() && editor.brush.is_some() && path.id != 0;
+                        let minimum = if path.closed { 3 } else { 2 };
+                        if ui.add_enabled(!live_tube || path.points.len() > minimum, egui::Button::new("Delete point")).clicked() {
                             match path.remove_point(index) {
-                                Ok(())=>editor.selected=None,
+                                Ok(())=> {
+                                    editor.selected=None;
+                                    editor.commit_gesture |= live_tube;
+                                }
                                 Err(error)=>editor.notice=Some(error),
                             }
                         }

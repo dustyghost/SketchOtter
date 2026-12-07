@@ -1548,3 +1548,41 @@ fn tube_brush_stroke_lift_creates_a_live_editable_tube() {
     assert!(app.document.paths().is_empty());
     assert!(app.document.instances().sets.is_empty());
 }
+
+#[test]
+fn tube_brush_curve_tools_insert_extend_and_remove_saved_points() {
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let start = guide_screen(rect, -0.55, -0.45);
+    let end = guide_screen(rect, 0.35, -0.45);
+    click(&mut app, &ctx, start);
+    click(&mut app, &ctx, end);
+    let original = app.document.paths()[0].clone();
+    assert_eq!(original.points.len(), 2);
+
+    let insert = path_hud_button(&mut app, &ctx, "Insert point");
+    click(&mut app, &ctx, insert);
+    let middle = start + (end - start) * 0.5;
+    click(&mut app, &ctx, middle);
+    let inserted = app.document.path(original.id).unwrap().clone();
+    assert_eq!(inserted.points.len(), 3, "{}", app.ui.status);
+    assert_eq!(inserted.points[0], original.points[0]);
+    assert_eq!(inserted.points[2], original.points[1]);
+    assert_eq!(app.viewport.paths.selected, Some(1));
+
+    let remove = path_hud_button(&mut app, &ctx, "Remove point");
+    click(&mut app, &ctx, remove);
+    assert_eq!(app.document.path(original.id), Some(&original));
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.path(original.id), Some(&inserted));
+
+    let extend = path_hud_button(&mut app, &ctx, "Extend end");
+    click(&mut app, &ctx, extend);
+    click(&mut app, &ctx, guide_screen(rect, 0.65, -0.45));
+    let extended = app.document.path(original.id).unwrap();
+    assert_eq!(extended.points.len(), 4, "{}", app.ui.status);
+    assert_eq!(&extended.points[..3], &inserted.points);
+    assert_eq!(app.document.instances().sets.len(), 1);
+}

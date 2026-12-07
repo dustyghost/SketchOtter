@@ -262,7 +262,19 @@ impl PathEditor {
                                 self.confirm_delete = Some(path.id);
                             }
                             if path.ring_orientation.is_none() {
-                                if saved
+                                if tube_active
+                                    && !path.closed
+                                    && ui.selectable_label(
+                                        self.extend_on_path,
+                                        if self.extend_on_path { "Tap to extend" } else { "Extend end" },
+                                    )
+                                    .on_hover_text("Add a new curve point after the last one")
+                                    .clicked()
+                                {
+                                    self.extend_on_path = !self.extend_on_path;
+                                    self.insert_on_path = false;
+                                }
+                                if (saved || tube_active && path.points.len() >= 2)
                                     && ui
                                         .selectable_label(
                                             self.insert_on_path,
@@ -275,19 +287,24 @@ impl PathEditor {
                                         .clicked()
                                 {
                                     self.insert_on_path = !self.insert_on_path;
+                                    self.extend_on_path = false;
                                 }
                                 let minimum = if path.closed { 3 } else { 2 };
-                                if let Some(index) = self.selected
+                                if (tube_active || self.selected.is_some())
                                     && ui
                                         .add_enabled(
-                                            path.points.len() > minimum,
+                                            self.selected.is_some() && path.points.len() > minimum,
                                             egui::Button::new("Remove point"),
                                         )
+                                        .on_disabled_hover_text("Select a curve point first; keep at least two points (three for a loop)")
                                         .clicked()
+                                    && let Some(index) = self.selected
                                 {
                                     match path.remove_point(index) {
                                         Ok(()) => {
                                             self.selected = None;
+                                            self.extend_on_path = false;
+                                            self.insert_on_path = false;
                                             self.commit_gesture |= saved;
                                         }
                                         Err(error) => self.notice = Some(error),

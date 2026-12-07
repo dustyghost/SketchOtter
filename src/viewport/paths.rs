@@ -97,6 +97,7 @@ pub(crate) struct PathEditor {
     pub panel: bool,
     pub exit_brush: bool,
     insert_on_path: bool,
+    extend_on_path: bool,
     suspended: Option<SurfacePath>,
     ring_move: bool,
     camera_drag: Option<PathNavigation>,
@@ -161,6 +162,7 @@ impl PathEditor {
         self.confirm_delete = None;
         self.ring_move = false;
         self.insert_on_path = false;
+        self.extend_on_path = false;
         self.drag = None;
         self.draw_before = None;
         self.corner_drag = None;
@@ -231,6 +233,39 @@ impl PathEditor {
             });
             self.select(draft);
             self.tool = PathTool::Add;
+        }
+    }
+
+    pub(crate) fn point_tool_selected(&self, tool: PathTool) -> bool {
+        if self.tube.is_some() && self.brush.is_some() {
+            return match tool {
+                PathTool::Add => self.extend_on_path || (self.tool == tool && !self.insert_on_path),
+                PathTool::Insert => self.insert_on_path,
+                PathTool::Move => self.tool == tool && !self.extend_on_path && !self.insert_on_path,
+                _ => self.tool == tool,
+            };
+        }
+        self.brush.is_none() && self.tool == tool
+    }
+
+    pub(crate) fn choose_point_tool(&mut self, tool: PathTool) {
+        self.insert_on_path = false;
+        self.extend_on_path = false;
+        if self.tube.is_some() && self.brush.is_some() {
+            match tool {
+                PathTool::Insert => {
+                    self.tool = PathTool::Move;
+                    self.insert_on_path = true;
+                }
+                PathTool::Add if self.draft.as_ref().is_some_and(|path| path.id != 0) => {
+                    self.tool = PathTool::Move;
+                    self.extend_on_path = self.draft.as_ref().is_some_and(|path| !path.closed);
+                }
+                _ => self.tool = tool,
+            }
+        } else {
+            self.brush = None;
+            self.tool = tool;
         }
     }
 
@@ -616,6 +651,10 @@ impl PathEditor {
             .map(|(i, _)| i)
     }
     fn insert_index(&self, scene: &Scene, pos: Pos2) -> Option<usize> {
+        self.insertion_station(scene, pos).map(|(index, _)| index)
+    }
+
+    fn insertion_station(&self, scene: &Scene, pos: Pos2) -> Option<(usize, f32)> {
         let path = self.draft.as_ref()?;
         let n = path.points.len();
         if n < 2 {
@@ -627,24 +666,66 @@ impl PathEditor {
                 let b = scene.project(path.display_position(path.points[(i + 1) % n]));
                 let edge = b - a;
                 let t = ((pos - a).dot(edge) / edge.length_sq().max(1e-6)).clamp(0., 1.);
-                (i + 1, (a + edge * t).distance(pos))
+                (i + 1, t, (a + edge * t).distance(pos))
             })
-            .filter(|(_, d)| *d < 24.)
-            .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map(|(i, _)| i)
+            .filter(|(_, _, d)| *d < 24.)
+            .min_by(|a, b| a.2.total_cmp(&b.2))
+            .map(|(index, t, _)| (index, t))
     }
-    fn add(&mut self, point: PathPoint, index: Option<usize>) {
+
+    fn tube_insertion(&self, scene: &Scene, pos: Pos2) -> Option<(usize, PathPoint)> {
+        let path = self.draft.as_ref()?;
+        let (index, t) = self.insertion_station(scene, pos)?;
+        // At an existing knot we would create a degenerate edge. Pick a point between knots.
+        if !(0.025..=0.975).contains(&t) {
+            return None;
+        }
+        let a = path.points[index - 1];
+        let b = path.points[index % path.points.len()];
+        let position = a.position * (1. - t) + b.position * t;
+        let point = if path.mode == PathMode::Surface {
+            self.point(scene, scene.project(position))?
+        } else {
+            PathPoint {
+                position,
+                normal: (a.normal * (1. - t) + b.normal * t).norm(),
+            }
+        };
+        Some((index, point))
+    }
+
+    fn append_anchor(&self, scene: &Scene, pos: Pos2) -> Option<PathPoint> {
+        let path = self.draft.as_ref()?;
+        let last = *path.points.last()?;
+        let point = if path.mode == PathMode::Surface {
+            self.point(scene, pos)?
+        } else {
+            PathPoint {
+                position: scene.at_depth(pos, last.position),
+                normal: last.normal,
+            }
+        };
+        (!path.closed && (point.position - last.position).len() > 1e-5).then_some(point)
+    }
+
+    fn add(&mut self, point: PathPoint, index: Option<usize>) -> bool {
         let Some(path) = self.draft.as_mut() else {
-            return;
+            return false;
         };
         if path.points.len() >= crate::sculpt::paths::MAX_POINTS {
             self.notice = Some("A path supports up to 2048 control points".into());
-            return;
+            return false;
         }
         let i = index.unwrap_or(path.points.len());
         match path.insert_point(i, point) {
-            Ok(()) => self.selected = Some(i),
-            Err(error) => self.notice = Some(error),
+            Ok(()) => {
+                self.selected = Some(i);
+                true
+            }
+            Err(error) => {
+                self.notice = Some(error);
+                false
+            }
         }
     }
     fn corner_handles(&self, scene: &Scene) -> Vec<CornerHandle> {
@@ -844,6 +925,7 @@ impl PathEditor {
             if escape {
                 self.ring_move = false;
                 self.insert_on_path = false;
+                self.extend_on_path = false;
             }
             if let Some(drag) = self.ring_drag.take() {
                 self.draft = Some(drag.before);
@@ -903,6 +985,26 @@ impl PathEditor {
                         && !self.transform.press(path, scene, pos)
                     {
                         self.camera_drag = Some(PathNavigation::Orbit);
+                    }
+                } else if self.extend_on_path {
+                    if let Some(point) = self.append_anchor(scene, pos) {
+                        if self.add(point, None) {
+                            self.extend_on_path = false;
+                            self.commit_gesture =
+                                self.draft.as_ref().is_some_and(|path| path.id != 0);
+                        }
+                    } else {
+                        self.notice = Some("Pick a new position beyond the last point".into());
+                    }
+                } else if self.insert_on_path && self.tube.is_some() {
+                    if let Some((index, point)) = self.tube_insertion(scene, pos) {
+                        if self.add(point, Some(index)) {
+                            self.insert_on_path = false;
+                            self.commit_gesture =
+                                self.draft.as_ref().is_some_and(|path| path.id != 0);
+                        }
+                    } else {
+                        self.notice = Some("Tap the guide between two curve points".into());
                     }
                 } else if let Some((_, axis, _, _)) = self
                     .free_axes(scene)
