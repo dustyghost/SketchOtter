@@ -3,6 +3,8 @@ use super::uv::{UvMap, edge};
 use super::{Mesh, Vec3, max_triangles, max_vertices};
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 pub(crate) mod boolean;
+mod tube_junction;
+pub(crate) use tube_junction::weld_tube_junction;
 mod intersection;
 mod spatial;
 pub(crate) use intersection::{FusionReport, fuse, join_open_ends};
