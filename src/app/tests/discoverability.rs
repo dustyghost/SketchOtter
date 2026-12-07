@@ -1140,3 +1140,68 @@ fn spiral_preview_cancels_then_applies_one_editable_free_path_reused_by_tube() {
     app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.geometry_snapshot(), before);
 }
+
+#[test]
+fn tube_settings_charts_apply_once_and_hide_generic_sculpt_path_controls() {
+    use crate::{
+        command::PathCommand,
+        sculpt::{
+            Vec3,
+            instances::{Thickness, ThicknessMode, TwistProfile, tube::Profile},
+            paths::{PathMode, PathPoint},
+        },
+        viewport::paths::PathEditor,
+    };
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let mut path = PathEditor::new_draft(&app.document, PathMode::Free);
+    path.points = [-0.7, 0.7]
+        .map(|x| PathPoint {
+            position: Vec3(x, 0., 0.),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    let (id, _) = app
+        .document
+        .apply_tube(path, 0.035, Thickness::default(), Profile::Round)
+        .unwrap();
+    app.dispatch(Command::Path(PathCommand::Open), &ctx);
+    app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let before = app.document.geometry_snapshot();
+    let history = app.document.history_counts();
+    let output = settle(&mut app, &ctx);
+    assert!(output.shapes.iter().all(|s| {
+        !matches!(&s.shape, egui::Shape::Text(text) if text.galley.text() == "Automatic whole-path stroke" || text.galley.text() == "Save & sculpt")
+    }));
+    click(&mut app, &ctx, text_center(&output, "Rotation (°)"));
+    let output = settle(&mut app, &ctx);
+    text_center(&output, "Add key");
+    assert_eq!(app.document.geometry_snapshot(), before);
+
+    let thickness = Thickness {
+        mode: ThicknessMode::Taper,
+        start: 0.9,
+        end: 1.3,
+        ..Default::default()
+    };
+    let mut twist = TwistProfile::default();
+    twist.points[1].degrees = 135.;
+    app.dispatch(
+        Command::Path(PathCommand::SetTubeCurves(
+            id,
+            Box::new(thickness.clone()),
+            Box::new(twist.clone()),
+        )),
+        &ctx,
+    );
+    assert_eq!(
+        app.document.tube_curves(id),
+        Some((&thickness, &twist)),
+        "{}",
+        app.ui.status
+    );
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.geometry_snapshot(), before);
+}
