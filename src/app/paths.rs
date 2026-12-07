@@ -530,6 +530,19 @@ impl App {
                 }
                 .into();
             }
+            PathCommand::LeaveTubeForPaths => {
+                let editor = &mut self.viewport.paths;
+                if editor.has_unfinished(&self.document) || editor.gesture_active() {
+                    return Err("Finish or discard the current Tube edit first".into());
+                }
+                editor.tube = None;
+                editor.brush = None;
+                editor.clear_selection();
+                editor.tool = crate::viewport::paths::PathTool::Add;
+                editor.panel = true;
+                self.paths.selected_path = None;
+                self.ui.status = "General path tools active".into();
+            }
             PathCommand::SetTubeCurves(id, thickness, twist) => {
                 if self.viewport.paths.gesture_active()
                     || self.viewport.paths.has_unfinished(&self.document)

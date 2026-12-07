@@ -7,6 +7,7 @@ pub(crate) enum PathCommand {
     Open,
     ActivateBrush,
     ActivateTube,
+    LeaveTubeForPaths,
     ApplyTube,
     SetTubeCurves(u64, Box<Thickness>, Box<TwistProfile>),
     New(PathMode),

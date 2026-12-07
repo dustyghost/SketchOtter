@@ -256,7 +256,15 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: boo
     } else {
         selected
     };
-    size(ui, "Point thickness", &mut thickness.points[index].factor);
+    size(
+        ui,
+        if tube {
+            "Key thickness"
+        } else {
+            "Point thickness"
+        },
+        &mut thickness.points[index].factor,
+    );
     ui.ctx().data_mut(|d| d.insert_temp(selected_id, selected));
 }
 

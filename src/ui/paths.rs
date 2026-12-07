@@ -112,7 +112,12 @@ pub(crate) fn show(
             if !ready {
                 ui.weak("Finish the current edit before switching curves or applying a chart. Ctrl+Z clears an unfinished Tube edit.");
             }
-            if ui.button("Done").clicked() { open_panel = false; }
+            ui.horizontal_wrapped(|ui| {
+                if ui.add_enabled(ready, egui::Button::new("General path tools")).clicked() {
+                    commands.push(Command::Path(PathCommand::LeaveTubeForPaths));
+                }
+                if ui.button("Done").clicked() { open_panel = false; }
+            });
             return;
         }
         if !history_ready { ui.weak(if busy {"Wait or cancel the running stroke before Undo / Redo."} else if tube_draft_undo {"Undo clears unsaved curve edits before undoing earlier changes."} else if editor.tube_history_busy() {"Finish the current tube gesture before Undo / Redo."} else {"Save or discard path edits before Undo / Redo."}); }
