@@ -29,7 +29,7 @@ pub(super) fn show(
         .filter(|(committed, _)| *committed == original)
         .map_or(original, |(_, draft)| draft);
     egui::CollapsingHeader::new("Tube ends")
-        .id_salt(path)
+        .id_salt(("tube_end_shape", path))
         .show(ui, |ui| {
             ui.add_enabled_ui(enabled, |ui| {
                 let mut commit = end_controls(ui, "Start", &mut draft.start);

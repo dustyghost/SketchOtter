@@ -150,7 +150,7 @@ pub(super) fn show(
         draft.receive(result);
     }
     egui::CollapsingHeader::new("Along the tube")
-        .id_salt(path)
+        .id_salt(("tube_longitudinal_chart", path))
         .default_open(true)
         .show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
