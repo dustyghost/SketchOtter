@@ -223,6 +223,17 @@ pub(crate) fn recipe(path: u64, asset: u64, radius: f32, thickness: Thickness) -
 }
 
 pub(crate) fn check_bends(path: &SurfacePath, recipe: &PathAssembly) -> Result<(), String> {
+    let (load, _) = bend_load(path, recipe)?;
+    if load > 1. {
+        return Err(
+            "This bend is too tight for the tube: reduce its radius or smooth the curve".into(),
+        );
+    }
+    Ok(())
+}
+
+/// Peak ratio of requested radius to allowed radius and its path fraction.
+pub(crate) fn bend_load(path: &SurfacePath, recipe: &PathAssembly) -> Result<(f32, f32), String> {
     let length: f32 = path
         .dense_curve()
         .windows(2)
@@ -245,6 +256,7 @@ pub(crate) fn check_bends(path: &SurfacePath, recipe: &PathAssembly) -> Result<(
             });
         }
     }
+    let mut peak = (0., 0.);
     for window in samples.windows(WINDOW + 1) {
         let [a, b] = [window[0], window[WINDOW]];
         let span = b.distance - a.distance;
@@ -252,15 +264,19 @@ pub(crate) fn check_bends(path: &SurfacePath, recipe: &PathAssembly) -> Result<(
             continue;
         }
         let turn = (b.tangent - a.tangent).len();
-        let radius = recipe.scale
-            * recipe
-                .thickness
-                .at((a.distance + b.distance) / (2. * length), path.closed);
-        if radius * turn > span * 0.9 {
-            return Err(
-                "This bend is too tight for the tube: reduce its radius or smooth the curve".into(),
+        let fraction = (a.distance + b.distance) / (2. * length);
+        let radius = recipe.scale * recipe.thickness.at(fraction, path.closed);
+        let load = radius * turn / (span * 0.9);
+        if load > peak.0 {
+            peak = (
+                load,
+                if path.closed {
+                    fraction.rem_euclid(1.)
+                } else {
+                    fraction
+                },
             );
         }
     }
-    Ok(())
+    Ok(peak)
 }

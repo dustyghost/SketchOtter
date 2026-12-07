@@ -1,5 +1,6 @@
 //! Tube-only controls. Curve geometry is edited on the canvas, chart keys here.
 use crate::{
+    app::paths::TubeChartNotice,
     command::{Command, PathCommand},
     document::Document,
     sculpt::instances::{
@@ -30,6 +31,7 @@ pub(super) fn show(
     path: u64,
     enabled: bool,
     commands: &mut Vec<Command>,
+    notice: &mut Option<TubeChartNotice>,
 ) {
     let Some((thickness, twist)) = document.tube_curves(path) else {
         return;
@@ -82,16 +84,38 @@ pub(super) fn show(
             let dirty = draft.thickness != draft.original.0 || draft.twist != draft.original.1;
             ui.horizontal_wrapped(|ui| {
                 if ui.add_enabled(enabled && dirty, egui::Button::new("Apply curve changes")).clicked() {
-                    commands.push(Command::Path(PathCommand::SetTubeCurves(
-                        path, Box::new(draft.thickness.clone()), Box::new(draft.twist.clone()),
-                    )));
+                    commands.push(Command::Path(PathCommand::SetTubeCurves {
+                        path,
+                        thickness: Box::new(draft.thickness.clone()),
+                        twist: Box::new(draft.twist.clone()),
+                        fit_to_bends: false,
+                    }));
                 }
                 if ui.add_enabled(dirty, egui::Button::new("Discard chart edits")).clicked() {
                     (draft.thickness, draft.twist) = draft.original.clone();
+                    *notice = None;
                 }
             });
             if dirty {
-                ui.weak("Apply updates the tube in one Undo step.");
+                ui.weak("Unapplied chart changes. Apply updates only this tube, in one Undo step.");
+            }
+            if let Some(info) = notice.as_ref().filter(|info| info.path == path) {
+                if info.offer_fit {
+                    ui.colored_label(ui.visuals().warn_fg_color, &info.message);
+                    if ui.add_enabled(enabled && dirty, egui::Button::new("Fit thickness & apply"))
+                        .on_hover_text("Scales the thickness chart down as a whole. The curve and rotation stay as drawn.")
+                        .clicked()
+                    {
+                        commands.push(Command::Path(PathCommand::SetTubeCurves {
+                            path,
+                            thickness: Box::new(draft.thickness.clone()),
+                            twist: Box::new(draft.twist.clone()),
+                            fit_to_bends: true,
+                        }));
+                    }
+                } else {
+                    ui.label(&info.message);
+                }
             }
         });
     ui.ctx().data_mut(|data| data.insert_temp(key, draft));

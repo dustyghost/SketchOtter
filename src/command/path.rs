@@ -9,7 +9,12 @@ pub(crate) enum PathCommand {
     ActivateTube,
     LeaveTubeForPaths,
     ApplyTube,
-    SetTubeCurves(u64, Box<Thickness>, Box<TwistProfile>),
+    SetTubeCurves {
+        path: u64,
+        thickness: Box<Thickness>,
+        twist: Box<TwistProfile>,
+        fit_to_bends: bool,
+    },
     New(PathMode),
     NewRing,
     NewSpiral,

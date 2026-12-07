@@ -613,3 +613,4 @@ mod tests {
 }
 
 mod curves;
+pub(crate) use curves::TubeCurveEdit;

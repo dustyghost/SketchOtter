@@ -15,6 +15,12 @@ struct Worker {
     job: BackgroundJob<PathStrokePreview>,
     auto_apply: bool,
 }
+pub(crate) struct TubeChartNotice {
+    pub path: u64,
+    pub message: String,
+    pub offer_fit: bool,
+}
+
 pub(crate) struct PathState {
     worker: Option<Worker>,
     preview: Option<PathStrokePreview>,
@@ -25,6 +31,7 @@ pub(crate) struct PathState {
     pub brush_radius_world: Option<f32>,
     pub reproject_distance: f32,
     pub(crate) selected_path: Option<u64>,
+    pub(crate) tube_chart_notice: Option<TubeChartNotice>,
 }
 impl Default for PathState {
     fn default() -> Self {
@@ -38,6 +45,7 @@ impl Default for PathState {
             brush_radius_world: None,
             reproject_distance: 0.2,
             selected_path: None,
+            tube_chart_notice: None,
         }
     }
 }
@@ -548,14 +556,48 @@ impl App {
                 self.paths.selected_path = None;
                 self.ui.status = "General path tools active".into();
             }
-            PathCommand::SetTubeCurves(id, thickness, twist) => {
-                if self.viewport.paths.gesture_active()
+            PathCommand::SetTubeCurves {
+                path,
+                thickness,
+                twist,
+                fit_to_bends,
+            } => {
+                use crate::document::TubeCurveEdit;
+                self.paths.tube_chart_notice = None;
+                let result = if self.viewport.paths.gesture_active()
                     || self.viewport.paths.has_unfinished(&self.document)
                 {
-                    return Err("Finish the current curve edit before applying the chart".into());
-                }
-                self.document.set_tube_curves(id, *thickness, *twist)?;
-                self.ui.status = "Tube thickness and rotation updated".into();
+                    Err("Finish the current curve edit before applying the chart".into())
+                } else {
+                    self.document
+                        .set_tube_curves(path, *thickness, *twist, fit_to_bends)
+                };
+                let (message, offer_fit) = match result {
+                    Ok(TubeCurveEdit::Applied) => {
+                        ("Tube thickness and rotation updated".into(), false)
+                    }
+                    Ok(TubeCurveEdit::NeedsFit { at }) => (
+                        format!(
+                            "Not applied: the requested thickness is too large for the bend at {:.0}%. Lower the chart values or fit them to the bends.",
+                            at * 100.
+                        ),
+                        true,
+                    ),
+                    Ok(TubeCurveEdit::Fitted { scale }) => (
+                        format!(
+                            "Applied. Thickness adjusted to {:.0}% of the requested chart to fit the bends.",
+                            scale * 100.
+                        ),
+                        false,
+                    ),
+                    Err(error) => (format!("Not applied: {error}"), false),
+                };
+                self.ui.status.clone_from(&message);
+                self.paths.tube_chart_notice = Some(TubeChartNotice {
+                    path,
+                    message,
+                    offer_fit,
+                });
             }
             PathCommand::ApplyTube => {
                 let path = self

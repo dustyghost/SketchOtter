@@ -1188,11 +1188,12 @@ fn tube_settings_charts_apply_once_and_hide_generic_sculpt_path_controls() {
     let mut twist = TwistProfile::default();
     twist.points[1].degrees = 135.;
     app.dispatch(
-        Command::Path(PathCommand::SetTubeCurves(
-            id,
-            Box::new(thickness.clone()),
-            Box::new(twist.clone()),
-        )),
+        Command::Path(PathCommand::SetTubeCurves {
+            path: id,
+            thickness: Box::new(thickness.clone()),
+            twist: Box::new(twist.clone()),
+            fit_to_bends: false,
+        }),
         &ctx,
     );
     assert_eq!(

@@ -100,7 +100,9 @@ pub(crate) fn show(
                 ui.strong(format!("Editing live tube: {name}"));
                 if editor.tube.is_some() && editor.brush.is_some() {
                     ui.add_enabled_ui(ready, |ui| editor.tube_dimensions_settings(ui, document));
-                    tube_settings::show(ui, document, id, ready, &mut commands);
+                    tube_settings::show(
+                        ui, document, id, ready, &mut commands, &mut state.tube_chart_notice,
+                    );
                 } else if ui.add_enabled(ready, egui::Button::new("Edit with Tube")).clicked() {
                     commands.push(Command::Path(PathCommand::ActivateTube));
                 }

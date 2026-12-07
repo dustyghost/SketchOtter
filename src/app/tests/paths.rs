@@ -1725,3 +1725,94 @@ fn tube_body_selects_its_live_curve_instead_of_starting_a_new_draft() {
     assert!(!app.viewport.paths.has_unfinished(&app.document));
     assert_eq!(app.document.history_counts(), history);
 }
+
+#[test]
+fn tube_freehand_chart_updates_generated_shape_and_offers_fit_for_tight_bends() {
+    use crate::sculpt::instances::{Thickness, ThicknessMode, ThicknessPoint, TwistProfile};
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+
+    let point = |t: f32| {
+        guide_screen(
+            rect,
+            -0.7 + 1.4 * t,
+            -0.58 + 0.32 * (std::f32::consts::PI * t).sin(),
+        )
+    };
+    let start = point(0.);
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(start), primary_event(start, true)],
+    );
+    for i in 1..=36 {
+        navigation_frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(point(i as f32 / 36.))],
+        );
+    }
+    navigation_frame(&mut app, &ctx, vec![primary_event(point(1.), false)]);
+    let path = app.viewport.paths.draft.clone().unwrap();
+    assert!(path.points.len() > 5, "{}", app.ui.status);
+    let set = app.document.instances().sets[0].id;
+    let before = app.document.instance_placements().unwrap();
+    let history = app.document.history_counts().0;
+    let apply = |app: &mut App, factor: f32, fit_to_bends| {
+        let thickness = Thickness {
+            mode: ThicknessMode::Profile,
+            points: [0., 0.5, 1.]
+                .map(|position| ThicknessPoint {
+                    position,
+                    factor: if position == 0.5 { factor } else { 1. },
+                })
+                .to_vec(),
+            ..Default::default()
+        };
+        let mut twist = TwistProfile::default();
+        twist.points[1].degrees = 45.;
+        app.dispatch(
+            Command::Path(PathCommand::SetTubeCurves {
+                path: path.id,
+                thickness: Box::new(thickness),
+                twist: Box::new(twist),
+                fit_to_bends,
+            }),
+            &ctx,
+        );
+    };
+    apply(&mut app, 1.1, false);
+    assert_eq!(
+        app.document.tube_thickness_at(path.id, 0.5),
+        Some(1.1),
+        "{}",
+        app.ui.status
+    );
+    let after = app.document.instance_placements().unwrap();
+    assert_ne!(after.meshes[&(set, 0)], before.meshes[&(set, 0)]);
+    assert_eq!(app.document.history_counts().0, history + 1);
+
+    apply(&mut app, 10., false);
+    let notice = app.paths.tube_chart_notice.as_ref().unwrap();
+    assert!(notice.offer_fit, "{}", notice.message);
+    assert!(notice.message.starts_with("Not applied"));
+    assert_eq!(notice.path, path.id);
+    assert_eq!(app.document.instance_placements().unwrap(), after);
+    assert_eq!(app.document.history_counts().0, history + 1);
+
+    apply(&mut app, 10., true);
+    let applied = app.document.tube_thickness_at(path.id, 0.5).unwrap();
+    assert!(
+        applied > 1.1 && applied < 10.,
+        "{}: {applied}",
+        app.ui.status
+    );
+    assert!(app.ui.status.starts_with("Applied. Thickness adjusted"));
+    assert_eq!(app.document.path(path.id), Some(&path));
+    assert_eq!(app.document.history_counts().0, history + 2);
+    assert_ne!(app.document.instance_placements().unwrap(), after);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.instance_placements().unwrap(), after);
+}
