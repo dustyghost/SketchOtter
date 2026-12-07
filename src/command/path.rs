@@ -1,5 +1,5 @@
 use crate::sculpt::{
-    instances::{Thickness, TwistProfile},
+    instances::{Thickness, TubeEnds, TwistProfile},
     paths::PathMode,
 };
 
@@ -9,6 +9,7 @@ pub(crate) enum PathCommand {
     ActivateTube,
     LeaveTubeForPaths,
     ApplyTube,
+    SetTubeEnds(u64, TubeEnds),
     SetTubeCurves {
         path: u64,
         thickness: Box<Thickness>,

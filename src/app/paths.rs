@@ -32,6 +32,7 @@ pub(crate) struct PathState {
     pub reproject_distance: f32,
     pub(crate) selected_path: Option<u64>,
     pub(crate) tube_chart_notice: Option<TubeChartNotice>,
+    pub(crate) tube_end_error: Option<(u64, String)>,
 }
 impl Default for PathState {
     fn default() -> Self {
@@ -46,6 +47,7 @@ impl Default for PathState {
             reproject_distance: 0.2,
             selected_path: None,
             tube_chart_notice: None,
+            tube_end_error: None,
         }
     }
 }
@@ -551,6 +553,21 @@ impl App {
                 editor.panel = true;
                 self.paths.selected_path = None;
                 self.ui.status = "General path tools active".into();
+            }
+            PathCommand::SetTubeEnds(path, ends) => {
+                self.paths.tube_end_error = None;
+                let result = if self.viewport.paths.gesture_active()
+                    || self.viewport.paths.has_unfinished(&self.document)
+                {
+                    Err("Finish the current curve edit before changing the tube ends".into())
+                } else {
+                    self.document.set_tube_ends(path, ends)
+                };
+                if let Err(error) = result {
+                    self.paths.tube_end_error = Some((path, error.clone()));
+                    return Err(error);
+                }
+                self.ui.status = "Tube ends updated".into();
             }
             PathCommand::SetTubeCurves {
                 path,

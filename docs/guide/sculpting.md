@@ -191,6 +191,11 @@ If the requested thickness cannot fit a bend, the sidebar points to the bend;
 you can reduce the thickness or choose **Fit thickness** without moving the guide
 or changing rotation.
 
+Open **Tube ends** on an open tube to set **Start** and **End** independently.
+Flat ends stop at the guide endpoints. Rounded and Pointed ends have a **Length**
+relative to the local tube radius, so changing an end does not move the guide.
+Closed loops have no end shapes.
+
 
 ## Make a spiral or helix
 
