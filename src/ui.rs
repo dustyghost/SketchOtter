@@ -411,7 +411,7 @@ impl UiState {
                 } else {
                     "Saved"
                 };
-                ui.add_sized(egui::vec2(130., 32.), egui::Label::new(project_name).truncate())
+                ui.add_sized(egui::vec2(if narrow { 96. } else { 130. }, 32.), egui::Label::new(project_name).truncate())
                     .on_hover_text(project_path);
                 ui.weak(save_state);
                 ui.separator();
@@ -419,9 +419,12 @@ impl UiState {
                     .map_or_else(|| "Find a tool, setting or command".into(), |shortcut| {
                         format!("Find a tool, setting or command · {}", shortcut.label())
                     });
-                if design::help(ui.add(design::button(ui, Glyph::Search, "Search…")), search_help)
-                    .customize(Action::Search).clicked() {
-                    commands.push(Command::Action(Action::Search));
+                if ctx.content_rect().width() < 600. {
+                    if design::help(design::icon_button(ui, Glyph::Search, "Search SketchOtter"), search_help).clicked() {
+                        commands.push(Command::Action(Action::Search));
+                    }
+                } else {
+                    self.header_search(ui, if narrow { 120. } else { 182. }, search_help, &mut commands);
                 }
                 let workspace_label = if compact {
                     let name = self.workspace_label();
@@ -631,7 +634,8 @@ impl UiState {
     }
 
     fn brush_settings_dock(&self) -> Option<Dock> {
-        self.preferences.section_dock(SidebarSection::Tool(Tool::Brush))
+        self.preferences
+            .section_dock(SidebarSection::Tool(Tool::Brush))
     }
 
     fn tube_sidebar_dock(&self) -> Dock {
@@ -690,7 +694,10 @@ impl UiState {
             ui.add(egui::Label::new(egui::RichText::new(summary).weak()).truncate())
                 .on_hover_text(names.join(" · "));
         }
-        if ui.selectable_value(&mut self.narrow_panel, None, "Hide panels").clicked() {
+        if ui
+            .selectable_value(&mut self.narrow_panel, None, "Hide panels")
+            .clicked()
+        {
             ui.close();
         }
     }

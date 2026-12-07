@@ -122,9 +122,17 @@ fn compact_workspace_keeps_project_search_and_undo_reachable() {
         assert!(app.ui.file_picker.is_none());
         let output = frame(&mut app, &ctx, size, vec![]);
         let search = text_point(&output, "Search…");
+        assert!((search.y - text_point(&output, "Project").y).abs() <= 12.);
         for pressed in [true, false] {
             frame(&mut app, &ctx, size, pointer(search, pressed));
         }
+        assert!(!app.ui.search_open(), "clicking focuses the header field");
+        frame(
+            &mut app,
+            &ctx,
+            size,
+            vec![egui::Event::Text("viewport background".into())],
+        );
         assert!(
             app.ui.search_open(),
             "Search opens at {size:?}, scale {scale}"
@@ -135,9 +143,29 @@ fn compact_workspace_keeps_project_search_and_undo_reachable() {
         }
         let output = frame(&mut app, &ctx, size, vec![]);
         text_point(&output, "Close");
+        text_point(&output, "viewport background");
+        text_point(&output, "Viewport background");
         escape(&mut app, &ctx, size);
         assert!(!app.ui.search_open());
     }
+}
+
+#[test]
+fn compact_workspace_keeps_a_search_button_when_the_header_field_would_not_fit() {
+    let size = Vec2::new(520., 480.);
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    let mut app = App::default();
+    for _ in 0..4 {
+        frame(&mut app, &ctx, size, vec![]);
+    }
+    let rect = ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new(("icon_button", "Search SketchOtter"))))
+        .expect("very narrow header has a search button");
+    for pressed in [true, false] {
+        frame(&mut app, &ctx, size, pointer(rect.center(), pressed));
+    }
+    assert!(app.ui.search_open());
 }
 
 #[test]
@@ -251,13 +279,13 @@ fn discoverable_workspace_offscreen_review() {
                 let output = frame(&mut app, &ctx, size, pointer(search, pressed));
                 capture.render(&ctx, output);
             }
-            assert!(app.ui.search_open(), "Search opens at {size:?}");
+            let output = frame(&mut app, &ctx, size, vec![egui::Event::Text("cut".into())]);
+            capture.render(&ctx, output);
+            assert!(app.ui.search_open(), "Typing opens Search at {size:?}");
             for _ in 0..3 {
                 let output = frame(&mut app, &ctx, size, vec![]);
                 capture.render(&ctx, output);
             }
-            let output = frame(&mut app, &ctx, size, vec![egui::Event::Text("cut".into())]);
-            capture.render(&ctx, output);
             let output = frame(&mut app, &ctx, size, vec![]);
             let rgba = capture.render(&ctx, output.clone());
             capture.save(directory.join(format!("{name}-search-cut.png")), &rgba);
