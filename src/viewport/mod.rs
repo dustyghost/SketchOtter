@@ -213,6 +213,9 @@ impl Viewport {
     pub(crate) fn set_join_preview(&mut self, preview: Option<JoinDisplay>) {
         self.session.scene_preview = preview.map(|p| p.0);
     }
+    pub(crate) fn set_tube_weld_preview(&mut self, preview: Option<JoinDisplay>) {
+        self.session.tube_weld_preview = preview.map(|p| p.0);
+    }
     pub(crate) fn destroy_renderer(&self) {
         if let Some(renderer) = &self.renderer {
             renderer.destroy();
@@ -490,7 +493,10 @@ impl Viewport {
                     .or_else(|| self.modeling.preview())
                     .or_else(|| self.session.guided.preview())
                     .or_else(|| self.object_brush.as_ref().and_then(|b| b.preview())),
-                self.session.scene_preview.clone(),
+                self.session
+                    .tube_weld_preview
+                    .clone()
+                    .or_else(|| self.session.scene_preview.clone()),
                 tube_preview,
             )
         };
