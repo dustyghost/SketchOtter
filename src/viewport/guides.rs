@@ -43,76 +43,6 @@ pub(super) fn paint(
         }
     }
 }
-/// The intersection of the mirror plane and the camera-facing drawing plane.
-fn free_plane_segment(
-    rect: egui::Rect,
-    mut distance_at: impl FnMut(egui::Pos2) -> f32,
-) -> Option<[egui::Pos2; 2]> {
-    let corners = [
-        rect.left_top(),
-        rect.right_top(),
-        rect.right_bottom(),
-        rect.left_bottom(),
-    ];
-    let distances = corners.map(&mut distance_at);
-    if distances.iter().all(|d| d.abs() < 1e-6) {
-        return None; // Face-on to the mirror plane: there is no unique line.
-    }
-    let mut ends = Vec::with_capacity(2);
-    for (i, j) in [(0, 1), (1, 2), (2, 3), (3, 0)] {
-        let (a, b) = (distances[i], distances[j]);
-        let candidate = if a.abs() < 1e-6 {
-            Some(corners[i])
-        } else if a.signum() != b.signum() && b.abs() >= 1e-6 {
-            Some(corners[i] + (corners[j] - corners[i]) * (a / (a - b)))
-        } else {
-            None
-        };
-        if let Some(p) = candidate
-            && !ends.iter().any(|q| p.distance(*q) < 0.1)
-        {
-            ends.push(p);
-        }
-    }
-    (ends.len() == 2).then(|| [ends[0], ends[1]])
-}
-
-pub(super) fn paint_free_planes(
-    scene: &Scene,
-    painter: &egui::Painter,
-    symmetry: &Symmetry,
-    anchor: Vec3,
-    opacity: f32,
-) {
-    if !symmetry.enabled || symmetry.radial {
-        return;
-    }
-    for (i, (axis, colour)) in crate::sculpt::Axis::ALL
-        .into_iter()
-        .zip([
-            Color32::from_rgb(255, 120, 140),
-            Color32::from_rgb(135, 245, 160),
-            Color32::from_rgb(130, 190, 255),
-        ])
-        .enumerate()
-    {
-        if symmetry.mirror[i]
-            && let Some(line) = free_plane_segment(scene.rect.shrink(5.), |p| {
-                (scene.at_depth(p, anchor) - symmetry.center).dot(axis.vector())
-            })
-        {
-            painter.line_segment(
-                line,
-                egui::Stroke::new(3_f32, Color32::from_black_alpha((opacity * 205.) as u8)),
-            );
-            painter.line_segment(
-                line,
-                egui::Stroke::new(1.5_f32, colour.gamma_multiply(opacity)),
-            );
-        }
-    }
-}
-
 fn clip_guide(mut segment: [Vec3; 2], side: Option<Vec3>, center: Vec3) -> Option<[Vec3; 2]> {
     let Some(side) = side else {
         return Some(segment);
@@ -170,15 +100,6 @@ fn plane_segments(triangle: [Vec3; 3], normal: Vec3, center: Vec3) -> Vec<[Vec3;
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod tests {
     use super::*;
-    #[test]
-    fn free_mirror_plane_clips_at_edges_and_ignores_face_on_planes() {
-        let rect = egui::Rect::from_min_max(egui::pos2(10., 20.), egui::pos2(110., 80.));
-        let p = free_plane_segment(rect, |p| p.x - 82.).unwrap();
-        assert_eq!(p, [egui::pos2(82., 20.), egui::pos2(82., 80.)]);
-        assert!(free_plane_segment(rect, |_| 0.).is_none());
-        assert!(free_plane_segment(rect, |p| p.x - 900.).is_none());
-    }
-
     #[test]
     fn radial_boundaries_are_clipped_to_one_side_of_the_axis() {
         let segment = [Vec3(-1., 0., 0.), Vec3(1., 0., 0.)];

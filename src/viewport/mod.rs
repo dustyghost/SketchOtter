@@ -452,10 +452,11 @@ impl Viewport {
             if self.paths.spiral.is_some() {
                 return None;
             }
-            tube.refresh(paths::TubeDraft::preview_path(
-                self.paths.draft.as_ref(),
+            tube.refresh(
+                paths::TubeDraft::preview_path(self.paths.draft.as_ref(), document),
                 document,
-            ));
+                self.paths.branch_origin.is_some(),
+            );
             tube.display(document)
         });
         let scene = if let Some(display) = &self.cage.preview {
@@ -677,44 +678,20 @@ impl Viewport {
             return;
         }
         if self.paths.active {
-            if self.paths.tube.is_some() && options.show_guides {
+            // Tube uses the same model-surface guide as normal sculpting.
+            // The early return below must not skip it.
+            if self.paths.tube.is_some() && options.show_guides && document.active_visible() {
                 let symmetry = document.symmetry();
-                if self.paths.brush == Some(paths::PathBrush::Free) && !symmetry.radial {
-                    // Free space needs a reference beyond the model silhouette.
-                    // Use the same depth as the current free-space guide points.
-                    let anchor = self
-                        .paths
-                        .draft
-                        .as_ref()
-                        .filter(|path| {
-                            path.id == 0 && path.mode == crate::sculpt::paths::PathMode::Free
-                        })
-                        .and_then(|path| {
-                            self.paths
-                                .selected
-                                .and_then(|i| path.points.get(i))
-                                .or_else(|| path.points.last())
-                        })
-                        .map_or(crate::sculpt::Vec3::default(), |point| point.position);
-                    guides::paint_free_planes(
+                if let Some(renderer) = &self.renderer {
+                    renderer.set_guides(symmetry, options.guide_opacity);
+                } else {
+                    guides::paint(
                         &scene,
                         &painter,
+                        document.mesh(),
                         symmetry,
-                        anchor,
                         options.guide_opacity,
                     );
-                } else if document.active_visible() {
-                    if let Some(renderer) = &self.renderer {
-                        renderer.set_guides(symmetry, options.guide_opacity);
-                    } else {
-                        guides::paint(
-                            &scene,
-                            &painter,
-                            document.mesh(),
-                            symmetry,
-                            options.guide_opacity,
-                        );
-                    }
                 }
             }
             self.paths.navigation_rect = Some(navigation_rect);
@@ -722,7 +699,11 @@ impl Viewport {
                 .show(ui, &response, &painter, &scene, camera, document, options);
             if self.paths.tube.as_ref().is_some_and(|tube| {
                 self.paths.spiral.is_none()
-                    && tube.preview_changed(self.paths.draft.as_ref(), document)
+                    && tube.preview_changed(
+                        self.paths.draft.as_ref(),
+                        document,
+                        self.paths.branch_origin.is_some(),
+                    )
             }) {
                 ui.ctx().request_repaint();
             }

@@ -1410,7 +1410,7 @@ fn tube_draw_and_settings_use_the_existing_sidebar_section() {
 }
 
 #[test]
-fn tube_symmetry_toggle_and_free_guide_keep_the_current_draft() {
+fn tube_symmetry_toggle_and_surface_guide_keep_the_current_draft() {
     use crate::{
         action::Action,
         command::PathCommand,
@@ -1434,12 +1434,25 @@ fn tube_symmetry_toggle_and_free_guide_keep_the_current_draft() {
         .to_vec();
     app.viewport.paths.select(draft.clone());
     let guide = |output: &egui::FullOutput| {
-        output.shapes.iter().any(|shape| {
-            matches!(&shape.shape,
-            egui::Shape::LineSegment { points, stroke }
-                if stroke.color == egui::Color32::from_rgb(255, 120, 140)
-                    && points[0].distance(points[1]) > 250.)
-        })
+        let pieces: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::LineSegment { points, stroke }
+                    if stroke.color == egui::Color32::from_rgb(255, 120, 140) =>
+                {
+                    Some(points)
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(
+            pieces
+                .iter()
+                .all(|points| points[0].distance(points[1]) < 250.),
+            "Tube must keep the ordinary segmented model guide, not a screen-wide line"
+        );
+        pieces.len() > 1
     };
 
     let initial = settle(&mut app, &ctx);

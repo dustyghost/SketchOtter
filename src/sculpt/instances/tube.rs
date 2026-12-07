@@ -1,6 +1,7 @@
 //! The Tube brush is an ordinary welded path assembly with a built-in source.
 use super::*;
-use crate::sculpt::paths::PathSample;
+use crate::sculpt::Symmetry;
+use crate::sculpt::paths::{PathMode, PathPoint, PathSample};
 use crate::sculpt::{Alpha, Primitive, PrimitiveKind};
 mod silhouette;
 pub(crate) use silhouette::ContourMode;
@@ -231,6 +232,68 @@ pub(crate) fn recipe(path: u64, asset: u64, radius: f32, thickness: Thickness) -
         join_distance: 0.0001,
         thickness,
     }
+}
+
+pub(crate) fn mirror_eligible(
+    path: &SurfacePath,
+    profile: &ProfileSource,
+    symmetry: &Symmetry,
+) -> bool {
+    symmetry.enabled
+        && !symmetry.radial
+        && symmetry.mirror.iter().any(|&axis| axis)
+        && path.id == 0
+        && path.mode == PathMode::Free
+        && !path.closed
+        && path.ring_orientation.is_none()
+        && *profile == Profile::Round.into()
+}
+
+/// Shared reflection and coincidence rules for the preview and saved tubes.
+pub(crate) fn mirrored_drafts(
+    original: SurfacePath,
+    symmetry: &Symmetry,
+    thickness: &Thickness,
+) -> Vec<SurfacePath> {
+    let curve = original.dense_curve();
+    let mut paths = vec![original];
+    let mut curves = vec![curve];
+    let uniform = thickness.mode == ThicknessMode::Uniform;
+    for (i, axis) in crate::sculpt::Axis::ALL.into_iter().enumerate() {
+        if !symmetry.mirror[i] {
+            continue;
+        }
+        let axis = axis.vector();
+        let reflect = |p: Vec3| p - axis * (2. * (p - symmetry.center).dot(axis));
+        let count = paths.len();
+        for j in 0..count {
+            let centreline: Vec<_> = curves[j]
+                .iter()
+                .map(|point: &PathPoint| PathPoint {
+                    position: reflect(point.position),
+                    normal: point.normal - axis * (2. * point.normal.dot(axis)),
+                })
+                .collect();
+            let same = |(a, b): (&PathPoint, &PathPoint)| (a.position - b.position).len() <= 1e-6;
+            // A round tube on the plane needs no copy. A uniform round
+            // tube can also coincide with its reflection end-for-end.
+            if curves.iter().any(|other| {
+                other.len() == centreline.len()
+                    && (centreline.iter().zip(other).all(same)
+                        || (uniform && centreline.iter().zip(other.iter().rev()).all(same)))
+            }) {
+                continue;
+            }
+            let mut reflected = paths[j].clone();
+            for point in &mut reflected.points {
+                point.position = reflect(point.position);
+                point.normal = point.normal - axis * (2. * point.normal.dot(axis));
+            }
+            paths.push(reflected);
+            curves.push(centreline);
+        }
+    }
+    paths
 }
 
 pub(crate) fn check_bends(path: &SurfacePath, recipe: &PathAssembly) -> Result<(), String> {

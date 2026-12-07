@@ -1,9 +1,8 @@
 //! Apply a Tube brush path and its live assembly as one document transaction.
 use super::*;
 use crate::sculpt::{
-    Vec3,
     instances::{self, Layout, Set, Source, Thickness, TubeEnds, tube},
-    paths::{PathBranchAnchor, PathMode, PathPoint, SurfacePath},
+    paths::{PathBranchAnchor, PathMode, SurfacePath},
 };
 
 // Built-in profiles are shared like captured assets; switching a shape does
@@ -271,45 +270,7 @@ impl Document {
         original.name = "Tube path".into();
         original.attached_route = None;
         let id = self.append_path_draft(&mut next, original.clone())?;
-        let curve = original.dense_curve();
-        let mut paths = vec![original];
-        let mut curves = vec![curve];
-        let uniform = thickness.mode == crate::sculpt::instances::ThicknessMode::Uniform;
-        for (i, axis) in crate::sculpt::Axis::ALL.into_iter().enumerate() {
-            if !symmetry.mirror[i] {
-                continue;
-            }
-            let axis = axis.vector();
-            let reflect = |p: Vec3| p - axis * (2. * (p - symmetry.center).dot(axis));
-            let count = paths.len();
-            for j in 0..count {
-                let centreline: Vec<_> = curves[j]
-                    .iter()
-                    .map(|point: &PathPoint| PathPoint {
-                        position: reflect(point.position),
-                        normal: point.normal - axis * (2. * point.normal.dot(axis)),
-                    })
-                    .collect();
-                let same =
-                    |(a, b): (&PathPoint, &PathPoint)| (a.position - b.position).len() <= 1e-6;
-                // A round tube on the plane needs no copy. A uniform round
-                // tube can also coincide with its reflection end-for-end.
-                if curves.iter().any(|other| {
-                    other.len() == centreline.len()
-                        && (centreline.iter().zip(other).all(same)
-                            || (uniform && centreline.iter().zip(other.iter().rev()).all(same)))
-                }) {
-                    continue;
-                }
-                let mut reflected = paths[j].clone();
-                for point in &mut reflected.points {
-                    point.position = reflect(point.position);
-                    point.normal = point.normal - axis * (2. * point.normal.dot(axis));
-                }
-                paths.push(reflected);
-                curves.push(centreline);
-            }
-        }
+        let paths = tube::mirrored_drafts(original, symmetry, &thickness);
         let copies = paths.len() - 1;
         let set =
             self.append_tube_set(&mut next, id, radius, thickness.clone(), profile.clone())?;

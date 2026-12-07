@@ -671,13 +671,11 @@ impl App {
                 let is_branch = self.viewport.paths.branch_origin.is_some();
                 let symmetry = self.document.symmetry();
                 let mirror = tube.mirror_new
-                    && symmetry.enabled
-                    && !symmetry.radial
-                    && symmetry.mirror.iter().any(|&axis| axis)
-                    && path.id == 0
-                    && !path.closed
-                    && path.mode == PathMode::Free
-                    && tube.profile == crate::sculpt::instances::tube::Profile::Round.into();
+                    && crate::sculpt::instances::tube::mirror_eligible(
+                        &path,
+                        &tube.profile,
+                        symmetry,
+                    );
                 let (id, copies) = if let Some((trunk, anchor)) = self.viewport.paths.branch_origin
                 {
                     let (id, _) = self.document.apply_tube_branch(

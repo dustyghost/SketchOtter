@@ -1443,12 +1443,17 @@ impl PathEditor {
         }
         self.refresh_guide(document);
         self.paint_ghosts(document, scene, painter);
+        if let Some(tube) = &self.tube {
+            tube.paint_rejected_mirrors(scene, painter);
+        }
         let hovered = pos
             .filter(|_| response.contains_pointer() && self.tool == PathTool::Add)
             .and_then(|pos| self.nearest_point(scene, pos));
         if let Some(path) = self.draft.as_ref() {
             let cache = self.guide.as_ref().expect("draft guide refreshed");
-            let color = if cache.warning.is_some() {
+            let color = if cache.warning.is_some()
+                || self.tube.as_ref().is_some_and(|tube| tube.error.is_some())
+            {
                 Color32::from_rgb(245, 150, 90)
             } else {
                 controls::SHAPE
