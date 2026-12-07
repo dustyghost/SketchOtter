@@ -110,7 +110,7 @@ fn show_paths(
             .is_some_and(|path| document.tube_radius(path.id).is_some());
     let active_tube = editor.tube.is_some() && editor.brush.is_some();
     if editor.panel && active_tube == sidebar {
-        let panel = |ui: &mut egui::Ui| {
+        let mut panel = |ui: &mut egui::Ui| {
             search::mark_destination(ui, "setting:Path editing options");
             let busy = state.busy();
             let preview = state.has_preview();
