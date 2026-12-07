@@ -191,6 +191,7 @@ pub(crate) enum Command {
     SaveAlpha(Option<usize>, crate::sculpt::alpha::Asset),
     RemoveAlpha(usize),
     UseAlpha(usize, usize),
+    ChooseTubeAlpha(Option<u64>, crate::sculpt::instances::tube::ProfileSource),
     ExportAlpha(usize, bool),
     SetStencil(Option<crate::sculpt::alpha::Stencil>),
     AttachStencil,

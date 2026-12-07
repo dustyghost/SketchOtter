@@ -1,6 +1,7 @@
 //! Alpha library presentation and private image drafts.
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod tests;
+mod tube_picker;
 
 use super::*;
 use crate::sculpt::{
@@ -41,6 +42,7 @@ pub(crate) struct AlphaControls {
     pub draft: Option<Draft>,
     pub export_path: String,
     pub overwrite: Option<(usize, String)>,
+    tube_picker: Option<tube_picker::TubeAlphaPicker>,
     search: String,
     textures: Vec<(Alpha, egui::TextureHandle)>,
 }
@@ -51,12 +53,21 @@ impl Default for AlphaControls {
             draft: None,
             export_path: "alpha.png".into(),
             overwrite: None,
+            tube_picker: None,
             search: String::new(),
             textures: Vec::new(),
         }
     }
 }
 impl AlphaControls {
+    pub(crate) fn open_tube_picker(&mut self, target: Option<u64>) {
+        self.tube_picker = Some(tube_picker::TubeAlphaPicker::new(target));
+    }
+
+    pub(crate) fn tube_picker_open(&self) -> bool {
+        self.tube_picker.is_some()
+    }
+
     pub fn edit(&mut self, index: Option<usize>, asset: Asset) {
         self.draft = Some(Draft {
             index,

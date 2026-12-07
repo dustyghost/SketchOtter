@@ -253,3 +253,99 @@ fn tube_alpha_silhouette_import_uses_transparency_then_opaque_grayscale() {
     assert_eq!(label.asset().unwrap().mesh, source.mesh);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn tube_alpha_library_modal_and_selection_do_not_change_brush_alpha() {
+    use crate::{
+        command::PathCommand,
+        sculpt::{
+            Vec3,
+            instances::{Thickness, tube},
+            paths::{PathMode, PathPoint},
+        },
+        viewport::paths::PathEditor,
+    };
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let brush_alphas: Vec<_> = app
+        .document
+        .brushes()
+        .iter()
+        .map(|b| b.alpha.clone())
+        .collect();
+    let original_selection = app.ui.alphas.selected;
+    let mut path = PathEditor::new_draft(&app.document, PathMode::Free);
+    path.points = [Vec3(-0.5, 0., 0.), Vec3(0.5, 0., 0.)]
+        .into_iter()
+        .map(|position| PathPoint {
+            position,
+            normal: Vec3(0., 0., 1.),
+        })
+        .collect();
+    let (id, _) = app
+        .document
+        .apply_tube(path, 0.035, Thickness::default(), tube::Profile::Round)
+        .unwrap();
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
+    assert_eq!(app.viewport.paths.draft.as_ref().map(|p| p.id), Some(id));
+    let before = app.document.history_counts();
+
+    app.viewport
+        .paths
+        .tube
+        .as_mut()
+        .unwrap()
+        .browse_alpha_library = Some(id);
+    app.commit_path_gesture(&ctx);
+    assert!(app.ui.alphas.tube_picker_open());
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.history_counts(), before);
+    let mut result = None;
+    for events in [
+        vec![],
+        vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
+    ] {
+        let _ = ctx.run(
+            egui::RawInput {
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                result = app.ui.tube_alpha_popup(ctx, &app.document);
+            },
+        );
+        assert!(result.is_none());
+    }
+    assert!(!app.ui.alphas.tube_picker_open());
+    assert_eq!(app.document.tube_profile(id), Some(tube::Profile::Round));
+    let example = Alpha::Image {
+        width: 3,
+        height: 3,
+        pixels: vec![1., 0., 0., 1., 0., 0., 1., 1., 1.].into(),
+    };
+    let profile = tube::alpha_source("Example library alpha", &example).unwrap();
+    app.dispatch(Command::ChooseTubeAlpha(Some(id), profile), &ctx);
+    assert_eq!(
+        app.document.tube_profile_label(id),
+        Some("Example library alpha"),
+        "{}",
+        app.ui.status
+    );
+    assert_eq!(app.document.history_counts(), (before.0 + 1, 0));
+    assert_eq!(app.ui.alphas.selected, original_selection);
+    assert_eq!(
+        app.document
+            .brushes()
+            .iter()
+            .map(|b| b.alpha.clone())
+            .collect::<Vec<_>>(),
+        brush_alphas
+    );
+}

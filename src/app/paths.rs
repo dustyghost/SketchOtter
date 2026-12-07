@@ -209,10 +209,18 @@ impl App {
         name: &str,
         alpha: &crate::sculpt::Alpha,
     ) -> Result<(), String> {
+        let profile = crate::sculpt::instances::tube::alpha_source(name, alpha)?;
+        self.apply_tube_silhouette_profile(id, profile)
+    }
+
+    pub(super) fn apply_tube_silhouette_profile(
+        &mut self,
+        id: Option<u64>,
+        profile: crate::sculpt::instances::tube::ProfileSource,
+    ) -> Result<(), String> {
         if self.viewport.paths.tube.is_none() {
             return Err("Activate the Tube tool before choosing a silhouette.".into());
         }
-        let profile = crate::sculpt::instances::tube::alpha_source(name, alpha)?;
         if let Some(id) = id {
             if self
                 .viewport
@@ -305,25 +313,14 @@ impl App {
             );
             ctx.request_repaint();
         }
-        if let Some((id, index)) = self
+        if let Some(id) = self
             .viewport
             .paths
             .tube
             .as_mut()
-            .and_then(|tube| tube.choose_silhouette.take())
+            .and_then(|tube| tube.browse_alpha_library.take())
         {
-            let result = self
-                .document
-                .alphas()
-                .get(index)
-                .cloned()
-                .ok_or_else(|| "That project alpha no longer exists.".to_owned())
-                .and_then(|asset| {
-                    self.select_tube_silhouette((id != 0).then_some(id), &asset.name, &asset.image)
-                });
-            if let Err(error) = result {
-                self.ui.status = error;
-            }
+            self.ui.alphas.open_tube_picker((id != 0).then_some(id));
             ctx.request_repaint();
         }
         if std::mem::take(&mut self.viewport.paths.commit_gesture)

@@ -353,6 +353,7 @@ impl App {
             || self.ui.viewport_controls.arranging
             || self.ui.capturing.is_some()
             || self.ui.tool_change.is_some()
+            || self.ui.alphas.tube_picker_open()
             || self.ui.alphas.draft.is_some()
             || self.ui.alphas.overwrite.is_some()
             || self.ui.icon_capture_open()
@@ -652,6 +653,7 @@ impl App {
                     .ctx()
                     .pointer_hover_pos()
                     .is_some_and(|p| self.ui.viewport_menu.rect.is_some_and(|r| r.contains(p))))
+            && !self.ui.alphas.tube_picker_open()
             && self.ui.alphas.draft.is_none()
             && self.ui.alphas.overwrite.is_none()
             && !self.ui.icon_capture_open()
@@ -1390,6 +1392,9 @@ impl App {
             self.dispatch(command, ctx);
         }
         egui::CentralPanel::default().show(ctx, |ui| self.show_viewport(ui));
+        if let Some(command) = self.ui.tube_alpha_popup(ctx, &self.document) {
+            self.dispatch(command, ctx);
+        }
         if let Some(command) = self.ui.alpha_popup(ctx) {
             self.dispatch(command, ctx);
         }
@@ -1453,6 +1458,7 @@ impl App {
             && self.ui.file_picker.is_none()
             && !self.ui.submodel_confirmation_open()
             && !self.ui.icon_capture_open()
+            && !self.ui.alphas.tube_picker_open()
             && self.ui.alphas.draft.is_none()
             && self.ui.alphas.overwrite.is_none()
             && (self.ui.viewport_menu.context.is_none() || self.ui.viewport_menu.pinned)

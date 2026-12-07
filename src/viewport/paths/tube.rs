@@ -15,7 +15,7 @@ pub(crate) struct TubeDraft {
     pub radius: f32,
     pub profile: tube::ProfileSource,
     pub browse_silhouette: Option<u64>,
-    pub choose_silhouette: Option<(u64, usize)>,
+    pub browse_alpha_library: Option<u64>,
     pub change_profile: Option<(u64, tube::Profile)>,
     pub thickness: Thickness,
     pub apply: bool,
@@ -37,7 +37,7 @@ impl Default for TubeDraft {
             radius: tube::DEFAULT_RADIUS,
             profile: tube::ProfileSource::default(),
             browse_silhouette: None,
-            choose_silhouette: None,
+            browse_alpha_library: None,
             change_profile: None,
             thickness: Thickness::default(),
             apply: false,
@@ -166,8 +166,7 @@ impl TubeDraft {
         selected_point: Option<usize>,
     ) {
         if let Some(label) = document.tube_profile_label(id)
-            && let Some(choice) =
-                profile_controls(ui, id, label, document.tube_profile(id), document)
+            && let Some(choice) = profile_controls(ui, id, label, document.tube_profile(id))
         {
             self.choose_profile(id, choice);
         }
@@ -259,13 +258,13 @@ impl TubeDraft {
         }
     }
 
-    pub fn controls(&mut self, ui: &mut egui::Ui, saved_path: bool, document: &Document) {
+    pub fn controls(&mut self, ui: &mut egui::Ui, saved_path: bool) {
         ui.horizontal_wrapped(|ui| {
             let preset = match self.profile {
                 tube::ProfileSource::Preset(profile) => Some(profile),
                 tube::ProfileSource::Alpha(_) => None,
             };
-            if let Some(choice) = profile_controls(ui, 0, self.profile.label(), preset, document) {
+            if let Some(choice) = profile_controls(ui, 0, self.profile.label(), preset) {
                 self.choose_profile(0, choice);
             }
             ui.add(
@@ -308,7 +307,7 @@ impl TubeDraft {
             ProfileChoice::Preset(profile) if id == 0 => self.profile = profile.into(),
             ProfileChoice::Preset(profile) => self.change_profile = Some((id, profile)),
             ProfileChoice::File => self.browse_silhouette = Some(id),
-            ProfileChoice::ProjectAlpha(index) => self.choose_silhouette = Some((id, index)),
+            ProfileChoice::Library => self.browse_alpha_library = Some(id),
         }
     }
 }
@@ -316,7 +315,7 @@ impl TubeDraft {
 enum ProfileChoice {
     Preset(tube::Profile),
     File,
-    ProjectAlpha(usize),
+    Library,
 }
 
 fn profile_controls(
@@ -324,7 +323,6 @@ fn profile_controls(
     id: u64,
     label: &str,
     preset: Option<tube::Profile>,
-    document: &Document,
 ) -> Option<ProfileChoice> {
     let mut choice = None;
     egui::ComboBox::from_id_salt(("tube_profile", id))
@@ -340,22 +338,13 @@ fn profile_controls(
                 }
             }
             ui.separator();
+            if ui.button("Choose from Alpha Library…").clicked() {
+                choice = Some(ProfileChoice::Library);
+                ui.close();
+            }
             if ui.button("Import silhouette…").clicked() {
                 choice = Some(ProfileChoice::File);
                 ui.close();
-            }
-            if !document.alphas().is_empty() {
-                ui.menu_button("Use project alpha", |ui| {
-                    for (index, alpha) in document.alphas().iter().enumerate() {
-                        if ui
-                            .push_id(index, |ui| ui.button(&alpha.name).clicked())
-                            .inner
-                        {
-                            choice = Some(ProfileChoice::ProjectAlpha(index));
-                            ui.close();
-                        }
-                    }
-                });
             }
         })
         .response
