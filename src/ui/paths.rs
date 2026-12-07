@@ -92,6 +92,10 @@ pub(crate) fn show(
             }
         });
         if tube_context {
+            if editor.tube.is_some() && editor.brush.is_some() {
+                editor.brush_controls(ui, document);
+                ui.separator();
+            }
             let ready = !busy && !preview && !editor.has_unfinished(document) && !editor.tube_history_busy();
             let live_id = editor.draft.as_ref().map(|path| path.id)
                 .filter(|id| document.tube_radius(*id).is_some());
@@ -135,7 +139,7 @@ pub(crate) fn show(
                 if ui.add_enabled(ready, egui::Button::new("General path tools")).clicked() {
                     commands.push(Command::Path(PathCommand::LeaveTubeForPaths));
                 }
-                if ui.button("Done").clicked() { open_panel = false; }
+                if ui.button("Hide panel").clicked() { open_panel = false; }
             });
             return;
         }

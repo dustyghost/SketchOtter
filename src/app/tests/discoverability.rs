@@ -1282,3 +1282,32 @@ fn tube_settings_profile_and_thickness_widgets_apply_to_the_selected_tube() {
     assert_eq!(app.document.tube_thickness_at(target, 0.5), Some(1.));
     assert_eq!(app.document.tube_profile(target), Some(Profile::Oval));
 }
+
+#[test]
+fn tube_draw_and_settings_use_one_panel_with_a_single_reopen_button() {
+    use crate::command::PathCommand;
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let output = settle(&mut app, &ctx);
+    let labels = |output: &egui::FullOutput, label| {
+        output
+            .shapes
+            .iter()
+            .filter(|s| matches!(&s.shape, egui::Shape::Text(text) if text.galley.text() == label))
+            .count()
+    };
+    assert!(app.viewport.paths.panel);
+    assert_eq!(labels(&output, "Place points"), 1);
+    assert_eq!(labels(&output, "Tube settings…"), 0);
+    click(&mut app, &ctx, text_center(&output, "Hide panel"));
+    let output = settle(&mut app, &ctx);
+    assert!(!app.viewport.paths.panel);
+    assert_eq!(labels(&output, "Place points"), 0);
+    assert_eq!(labels(&output, "Tube settings…"), 1);
+    click(&mut app, &ctx, text_center(&output, "Tube settings…"));
+    let output = settle(&mut app, &ctx);
+    assert!(app.viewport.paths.panel);
+    assert_eq!(labels(&output, "Place points"), 1);
+    assert_eq!(labels(&output, "Tube settings…"), 0);
+}

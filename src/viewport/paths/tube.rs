@@ -258,7 +258,7 @@ impl TubeDraft {
         }
     }
 
-    pub fn controls(&mut self, ui: &mut egui::Ui, saved_path: bool) {
+    pub(super) fn drawing_controls(&mut self, ui: &mut egui::Ui) {
         ui.horizontal_wrapped(|ui| {
             let preset = match self.profile {
                 tube::ProfileSource::Preset(profile) => Some(profile),
@@ -293,9 +293,6 @@ impl TubeDraft {
                             .range(0.01..=10.),
                     );
                 }
-            }
-            if saved_path && ui.button("Tube from this path").clicked() {
-                self.apply = true;
             }
         });
         if let Some(error) = &self.error {

@@ -1262,7 +1262,7 @@ fn path_brush_releases_multiple_paths_and_picks_existing_handles() {
     assert!(app.document.path(first_id).is_some());
 }
 
-fn path_hud_button(app: &mut App, ctx: &egui::Context, label: &str) -> Pos2 {
+fn path_hud_button_once(app: &mut App, ctx: &egui::Context, label: &str) -> Option<Pos2> {
     // Give a newly opened floating control a frame to measure its size.
     navigation_frame(app, ctx, vec![]);
     let output = ctx.run(
@@ -1277,16 +1277,28 @@ fn path_hud_button(app: &mut App, ctx: &egui::Context, label: &str) -> Pos2 {
             egui::CentralPanel::default().show(ctx, |ui| app.show_viewport(ui));
         },
     );
-    output
-        .shapes
-        .iter()
-        .find_map(|shape| match &shape.shape {
-            egui::Shape::Text(text) if text.galley.text() == label => {
-                Some(text.pos + text.galley.size() * 0.5)
-            }
-            _ => None,
-        })
-        .unwrap_or_else(|| panic!("Missing viewport action {label}"))
+    output.shapes.iter().find_map(|shape| match &shape.shape {
+        egui::Shape::Text(text) if text.galley.text() == label => {
+            Some(text.pos + text.galley.size() * 0.5)
+        }
+        _ => None,
+    })
+}
+
+fn path_hud_button(app: &mut App, ctx: &egui::Context, label: &str) -> Pos2 {
+    let found = path_hud_button_once(app, ctx, label);
+    if let Some(pos) = found {
+        return pos;
+    }
+    if app.viewport.paths.tube.is_some()
+        && matches!(label, "Insert point" | "Extend end" | "Remove point")
+    {
+        let header = path_hud_button(app, ctx, "Curve points");
+        click(app, ctx, header);
+        return path_hud_button_once(app, ctx, label)
+            .unwrap_or_else(|| panic!("Missing Tube curve action {label}"));
+    }
+    panic!("Missing viewport action {label}");
 }
 
 #[test]

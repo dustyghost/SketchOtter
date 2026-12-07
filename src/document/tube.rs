@@ -599,7 +599,10 @@ mod tests {
             .windows(2)
             .map(|p| (p[1].position - p[0].position).len())
             .sum();
-        let samples = path.sample(length / 192.).unwrap();
+        let mut saved_path = path.clone();
+        saved_path.id = 1;
+        saved_path.target = 1;
+        let samples = saved_path.sample(length / 192.).unwrap();
         assert!(
             samples.windows(5).any(|w| {
                 recipe.scale * (w[4].tangent - w[0].tangent).len()

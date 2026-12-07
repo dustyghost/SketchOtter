@@ -94,7 +94,52 @@ impl PathEditor {
         }
     }
 
+    fn brush_controls_enabled(&self) -> bool {
+        !self.gesture_active()
+            && !self.frozen
+            && self.confirm_delete.is_none()
+            && self.camera_drag.is_none()
+    }
+
     pub(super) fn brush_hud(&mut self, ctx: &egui::Context, viewport: Rect, document: &Document) {
+        let can_complete = self.editable_draft()
+            && self
+                .draft
+                .as_ref()
+                .is_some_and(|p| p.points.len() >= if p.closed { 3 } else { 2 })
+            && self.tube.as_ref().is_none_or(|tube| tube.error.is_none());
+        self.commit_gesture |= self.brush_controls_enabled()
+            && can_complete
+            && !ctx.wants_keyboard_input()
+            && ctx.input(|input| input.key_pressed(egui::Key::Enter));
+        let tube_active = self.tube.is_some();
+        if tube_active && self.panel {
+            return;
+        }
+        egui::Area::new(egui::Id::new("path_brush_hud"))
+            .order(if tube_active {
+                egui::Order::Background
+            } else {
+                egui::Order::Foreground
+            })
+            .fixed_pos(viewport.left_top() + Vec2::new(24., 12.))
+            .show(ctx, |ui| {
+                egui::Frame::popup(ui.style()).show(ui, |ui| {
+                    ui.spacing_mut().interact_size.y = 28.;
+                    ui.set_max_width((viewport.width() - 48.).clamp(160., 540.));
+                    if tube_active {
+                        if ui.button("Tube settings…").clicked() {
+                            self.panel = true;
+                        }
+                    } else {
+                        self.brush_controls(ui, document);
+                    }
+                });
+            });
+    }
+
+    /// The shared brush controls can live in the viewport HUD or the Tube panel.
+    pub(crate) fn brush_controls(&mut self, ui: &mut egui::Ui, document: &Document) {
         let Some(mut brush) = self.brush else { return };
         let drawing = self.editable_draft();
         let can_complete = drawing
@@ -105,272 +150,261 @@ impl PathEditor {
         let can_complete =
             can_complete && self.tube.as_ref().is_none_or(|tube| tube.error.is_none());
         let saved = self.draft.as_ref().is_some_and(|p| p.id != 0);
-        let gesture = self.gesture_active();
-        let enabled =
-            !gesture && !self.frozen && self.confirm_delete.is_none() && self.camera_drag.is_none();
+        let enabled = self.brush_controls_enabled();
         let editing = drawing || self.suspended.is_some() || self.dirty(document);
-        let enter = enabled
-            && can_complete
-            && !ctx.wants_keyboard_input()
-            && ctx.input(|input| input.key_pressed(egui::Key::Enter));
-        self.commit_gesture |= enter;
         let tube_active = self.tube.is_some();
-
         let mut new_axis = None;
-        egui::Area::new(egui::Id::new("path_brush_hud"))
-            .order(if tube_active { egui::Order::Background } else { egui::Order::Foreground })
-            .fixed_pos(viewport.left_top() + Vec2::new(24., 12.))
-            .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.spacing_mut().interact_size.y = 28.;
-                    ui.set_max_width((viewport.width() - 48.).clamp(160., 540.));
-                    ui.add_enabled_ui(enabled, |ui| {
-                        ui.horizontal_wrapped(|ui| {
-                            ui.strong(format!("{} · {}", if tube_active { "Tube" } else { "Path Brush" }, brush.label()));
-                            egui::ComboBox::from_id_salt("path_brush_mode")
-                                .selected_text("Mode")
-                                .show_ui(ui, |ui| {
-                                    ui.add_enabled_ui(!editing, |ui| {
-                                        for mode in
-                                            [PathBrush::Surface, PathBrush::Free, PathBrush::Ring]
-                                        {
-                                            if !tube_active || mode != PathBrush::Ring {
-                                                ui.selectable_value(&mut brush, mode, mode.label());
-                                            }
-                                        }
-                                    });
-                                });
-                            if let Some(tube) = &mut self.tube {
-                                ui.add_enabled(!editing, egui::Checkbox::new(&mut tube.place_points, "Place points"))
-                                    .on_hover_text("Place a tube point by point instead of creating it when you lift the pen");
-                            }
-                            if drawing
-                                && ui
-                                    .add_enabled(can_complete, egui::Button::new(if tube_active { "Apply tube" } else { "Complete path" }))
-                                    .clicked()
+        ui.add_enabled_ui(enabled, |ui| {
+            ui.horizontal_wrapped(|ui| {
+                ui.strong(format!("{} · {}", if tube_active { "Tube" } else { "Path Brush" }, brush.label()));
+                egui::ComboBox::from_id_salt("path_brush_mode")
+                    .selected_text("Mode")
+                    .show_ui(ui, |ui| {
+                        ui.add_enabled_ui(!editing, |ui| {
+                            for mode in
+                                [PathBrush::Surface, PathBrush::Free, PathBrush::Ring]
                             {
-                                self.commit_gesture = true;
-                            }
-                            if drawing && ui.button("Cancel").clicked() {
-                                self.clear_selection();
-                            }
-                            if self.suspended.is_some() && ui.button("Resume draft").clicked() {
-                                self.resume_draft();
-                            }
-                            if ui.button(if tube_active { "Tube settings…" } else { "Paths…" }).clicked() {
-                                self.panel = !self.panel;
-                            }
-                            if ui
-                                .add_enabled(!editing, egui::Button::new("Exit"))
-                                .clicked()
-                            {
-                                self.exit_brush = true;
+                                if !tube_active || mode != PathBrush::Ring {
+                                    ui.selectable_value(&mut brush, mode, mode.label());
+                                }
                             }
                         });
-                        if let Some(tube) = &mut self.tube {
-                            if let Some((id, radius)) = self.draft.as_ref().and_then(|path| document.tube_radius(path.id).map(|radius| (path.id, radius))) {
-                                if !self.panel {
-                                    tube.saved_controls(ui, id, radius, document, if editing { None } else { self.selected });
-                                }
-                                ui.label("Tap a tube to select it · drag its points to reshape");
-                            } else {
-                                tube.controls(ui, saved && !editing && !self.panel);
-                                if self.draft.as_ref().is_none_or(|path| path.points.is_empty()) {
-                                    ui.weak(if tube.place_points {
-                                        "Tap to place points, then choose Apply tube."
-                                    } else {
-                                        "Draw one stroke, then lift to create the tube."
-                                    });
-                                }
+                    });
+                if let Some(tube) = &mut self.tube {
+                    ui.add_enabled(!editing, egui::Checkbox::new(&mut tube.place_points, "Place points"))
+                        .on_hover_text("Place a tube point by point instead of creating it when you lift the pen");
+                }
+                if drawing
+                    && ui
+                        .add_enabled(can_complete, egui::Button::new(if tube_active { "Apply tube" } else { "Complete path" }))
+                        .clicked()
+                {
+                    self.commit_gesture = true;
+                }
+                if drawing && ui.button("Cancel").clicked() {
+                    self.clear_selection();
+                }
+                if self.suspended.is_some() && ui.button("Resume draft").clicked() {
+                    self.resume_draft();
+                }
+                if !tube_active && ui.button("Paths…").clicked() {
+                    self.panel = !self.panel;
+                }
+                if ui
+                    .add_enabled(!editing, egui::Button::new("Exit"))
+                    .clicked()
+                {
+                    self.exit_brush = true;
+                }
+            });
+            if let Some(tube) = &mut self.tube {
+                if self.draft.as_ref().is_some_and(|path| document.tube_radius(path.id).is_some()) {
+                    ui.label("Tap a tube to select it · drag its points to reshape");
+                } else {
+                    tube.drawing_controls(ui);
+                    if self.draft.as_ref().is_none_or(|path| path.points.is_empty()) {
+                        ui.weak(if tube.place_points {
+                            "Tap to place points, then choose Apply tube."
+                        } else {
+                            "Draw one stroke, then lift to create the tube."
+                        });
+                    }
+                }
+            }
+            if brush == PathBrush::Ring {
+                egui::ComboBox::from_id_salt("new_ring_axis")
+                    .selected_text(format!("New ring · {:?}", self.ring_axis))
+                    .show_ui(ui, |ui| {
+                        for axis in
+                            [RingAxis::Auto, RingAxis::X, RingAxis::Y, RingAxis::Z]
+                        {
+                            ui.selectable_value(
+                                &mut self.ring_axis,
+                                axis,
+                                format!("{axis:?}"),
+                            );
+                        }
+                    });
+            }
+            if !(drawing || saved) || self.draft.is_none() {
+                return;
+            }
+            let mut geometry_controls = |ui: &mut egui::Ui| {
+                ui.separator();
+                if let Some(plane) = self.ring_plane {
+                    ui.horizontal_wrapped(|ui| {
+                        if self.ring_move {
+                            ui.label("Tap surface to move ring");
+                            if ui.button("Cancel").clicked() {
+                                self.ring_move = false;
                             }
+                        } else if ui.button("Move ring").clicked() {
+                            self.ring_move = true;
                         }
-                        if brush == PathBrush::Ring {
-                            egui::ComboBox::from_id_salt("new_ring_axis")
-                                .selected_text(format!("New ring · {:?}", self.ring_axis))
-                                .show_ui(ui, |ui| {
-                                    for axis in
-                                        [RingAxis::Auto, RingAxis::X, RingAxis::Y, RingAxis::Z]
-                                    {
-                                        ui.selectable_value(
-                                            &mut self.ring_axis,
-                                            axis,
-                                            format!("{axis:?}"),
-                                        );
-                                    }
-                                });
-                        }
-                        if !(drawing || saved) || self.draft.is_none() {
-                            return;
-                        }
-                        ui.separator();
-                        if let Some(plane) = self.ring_plane {
-                            ui.horizontal_wrapped(|ui| {
-                                if self.ring_move {
-                                    ui.label("Tap surface to move ring");
-                                    if ui.button("Cancel").clicked() {
-                                        self.ring_move = false;
-                                    }
-                                } else if ui.button("Move ring").clicked() {
-                                    self.ring_move = true;
-                                }
-                                egui::ComboBox::from_id_salt("ring_orientation")
-                                    .selected_text(format!("{:?}", plane.orientation))
-                                    .show_ui(ui, |ui| {
-                                        for axis in
-                                            [RingAxis::Auto, RingAxis::X, RingAxis::Y, RingAxis::Z]
-                                        {
-                                            if ui
-                                                .selectable_label(
-                                                    plane.orientation == axis,
-                                                    format!("{axis:?}"),
-                                                )
-                                                .clicked()
-                                            {
-                                                new_axis = Some((plane.hit, axis));
-                                            }
-                                        }
-                                    });
-                            });
-                        }
-                        if tube_active && drawing {
-                            ui.horizontal(|ui| {
-                                ui.selectable_value(&mut self.tool, PathTool::Add, "Draw");
-                                ui.selectable_value(&mut self.tool, PathTool::Move, "Move points");
-                            });
-                        }
-                        let live_tube = self.draft.as_ref().is_some_and(|path| document.tube_radius(path.id).is_some());
-                        let Some(path) = self.draft.as_mut() else {
-                            return;
-                        };
-                        ui.horizontal_wrapped(|ui| {
-                            if saved {
-                                ui.weak(&path.name);
-                            } else {
-                                ui.weak(format!("{} points", path.points.len()));
-                            }
-                            if path.ring_orientation.is_none() {
-                                let smooth = path.smoothing == 1. && path.corner_rounding.is_empty();
-                                if ui.selectable_label(smooth, "Smooth")
-                                    .on_hover_text("Curve the whole path. Replaces individual corner rounding; Undo restores it.")
-                                    .clicked()
+                        egui::ComboBox::from_id_salt("ring_orientation")
+                            .selected_text(format!("{:?}", plane.orientation))
+                            .show_ui(ui, |ui| {
+                                for axis in
+                                    [RingAxis::Auto, RingAxis::X, RingAxis::Y, RingAxis::Z]
                                 {
-                                    path.smoothing = if smooth { 0. } else { 1. };
-                                    path.corner_rounding.clear();
+                                    if ui
+                                        .selectable_label(
+                                            plane.orientation == axis,
+                                            format!("{axis:?}"),
+                                        )
+                                        .clicked()
+                                    {
+                                        new_axis = Some((plane.hit, axis));
+                                    }
+                                }
+                            });
+                    });
+                }
+                if tube_active && drawing {
+                    ui.horizontal(|ui| {
+                        ui.selectable_value(&mut self.tool, PathTool::Add, "Draw");
+                        ui.selectable_value(&mut self.tool, PathTool::Move, "Move points");
+                    });
+                }
+                let live_tube = self.draft.as_ref().is_some_and(|path| document.tube_radius(path.id).is_some());
+                let Some(path) = self.draft.as_mut() else {
+                    return;
+                };
+                ui.horizontal_wrapped(|ui| {
+                    if saved {
+                        ui.weak(&path.name);
+                    } else {
+                        ui.weak(format!("{} points", path.points.len()));
+                    }
+                    if path.ring_orientation.is_none() {
+                        let smooth = path.smoothing == 1. && path.corner_rounding.is_empty();
+                        if ui.selectable_label(smooth, "Smooth")
+                            .on_hover_text("Curve the whole path. Replaces individual corner rounding; Undo restores it.")
+                            .clicked()
+                        {
+                            path.smoothing = if smooth { 0. } else { 1. };
+                            path.corner_rounding.clear();
+                            self.commit_gesture |= saved;
+                        }
+                        let label = if path.closed { "Open loop" } else { "Close loop" };
+                        if ui.add_enabled(path.closed || path.points.len() >= 3, egui::Button::new(label))
+                            .on_disabled_hover_text("Place at least three points to close the loop")
+                            .clicked()
+                        {
+                            match path.set_closed(!path.closed) {
+                                Ok(()) => {
+                                    self.selected = None;
                                     self.commit_gesture |= saved;
                                 }
-                                let label = if path.closed { "Open loop" } else { "Close loop" };
-                                if ui.add_enabled(path.closed || path.points.len() >= 3, egui::Button::new(label))
-                                    .on_disabled_hover_text("Place at least three points to close the loop")
-                                    .clicked()
-                                {
-                                    match path.set_closed(!path.closed) {
-                                        Ok(()) => {
-                                            self.selected = None;
-                                            self.commit_gesture |= saved;
-                                        }
-                                        Err(error) => self.notice = Some(error),
-                                    }
-                                }
-                            }
-                            if path.mode == PathMode::Surface {
-                                let edit = ui.add(
-                                    egui::DragValue::new(&mut path.offset)
-                                        .speed(0.005)
-                                        .range(-1000. ..=1000.)
-                                        .prefix("Offset "),
-                                );
-                                self.commit_gesture |= saved && edit_finished(&edit);
-                            }
-                            if saved && !live_tube && ui.button("Delete…").clicked() {
-                                self.confirm_delete = Some(path.id);
-                            }
-                            if path.ring_orientation.is_none() {
-                                if tube_active
-                                    && !path.closed
-                                    && ui.selectable_label(
-                                        self.extend_on_path,
-                                        if self.extend_on_path { "Tap to extend" } else { "Extend end" },
-                                    )
-                                    .on_hover_text("Add a new curve point after the last one")
-                                    .clicked()
-                                {
-                                    self.extend_on_path = !self.extend_on_path;
-                                    self.insert_on_path = false;
-                                }
-                                if (saved || tube_active && path.points.len() >= 2)
-                                    && ui
-                                        .selectable_label(
-                                            self.insert_on_path,
-                                            if self.insert_on_path {
-                                                "Tap guide to insert"
-                                            } else {
-                                                "Insert point"
-                                            },
-                                        )
-                                        .clicked()
-                                {
-                                    self.insert_on_path = !self.insert_on_path;
-                                    self.extend_on_path = false;
-                                }
-                                let minimum = if path.closed { 3 } else { 2 };
-                                if (tube_active || self.selected.is_some())
-                                    && ui
-                                        .add_enabled(
-                                            self.selected.is_some() && path.points.len() > minimum,
-                                            egui::Button::new("Remove point"),
-                                        )
-                                        .on_disabled_hover_text("Select a curve point first; keep at least two points (three for a loop)")
-                                        .clicked()
-                                    && let Some(index) = self.selected
-                                {
-                                    match path.remove_point(index) {
-                                        Ok(()) => {
-                                            self.selected = None;
-                                            self.extend_on_path = false;
-                                            self.insert_on_path = false;
-                                            self.commit_gesture |= saved;
-                                        }
-                                        Err(error) => self.notice = Some(error),
-                                    }
-                                }
-                                if saved
-                                    && path.closed
-                                    && path.mode == PathMode::Surface
-                                    && ui.button("Fit as ring").clicked()
-                                {
-                                    new_axis = Some((path.points[path.seam], self.ring_axis));
-                                }
-                            }
-                        });
-                        if tube_active && let Some(index) = self.selected
-                            && path.corner_limit(index) > 1e-6
-                            && ui.button("Make corner sharp")
-                                .on_hover_text("Remove rounding at the selected control point")
-                                .clicked()
-                        {
-                            match path.set_sharp_corner(index) {
-                                Ok(()) => self.commit_gesture |= saved,
                                 Err(error) => self.notice = Some(error),
                             }
                         }
-                        if path.mode == PathMode::Free
-                            && let Some(point) = self.selected.and_then(|i| path.points.get_mut(i))
+                    }
+                    if path.mode == PathMode::Surface {
+                        let edit = ui.add(
+                            egui::DragValue::new(&mut path.offset)
+                                .speed(0.005)
+                                .range(-1000. ..=1000.)
+                                .prefix("Offset "),
+                        );
+                        self.commit_gesture |= saved && edit_finished(&edit);
+                    }
+                    if saved && !live_tube && ui.button("Delete…").clicked() {
+                        self.confirm_delete = Some(path.id);
+                    }
+                    if path.ring_orientation.is_none() {
+                        if tube_active
+                            && !path.closed
+                            && ui.selectable_label(
+                                self.extend_on_path,
+                                if self.extend_on_path { "Tap to extend" } else { "Extend end" },
+                            )
+                            .on_hover_text("Add a new curve point after the last one")
+                            .clicked()
                         {
-                            ui.horizontal(|ui| {
-                                for (label, value) in [
-                                    ("X ", &mut point.position.0),
-                                    ("Y ", &mut point.position.1),
-                                    ("Z ", &mut point.position.2),
-                                ] {
-                                    let edit = ui
-                                        .add(egui::DragValue::new(value).speed(0.01).prefix(label));
-                                    self.commit_gesture |= saved && edit_finished(&edit);
+                            self.extend_on_path = !self.extend_on_path;
+                            self.insert_on_path = false;
+                        }
+                        if (saved || tube_active && path.points.len() >= 2)
+                            && ui
+                                .selectable_label(
+                                    self.insert_on_path,
+                                    if self.insert_on_path {
+                                        "Tap guide to insert"
+                                    } else {
+                                        "Insert point"
+                                    },
+                                )
+                                .clicked()
+                        {
+                            self.insert_on_path = !self.insert_on_path;
+                            self.extend_on_path = false;
+                        }
+                        let minimum = if path.closed { 3 } else { 2 };
+                        if (tube_active || self.selected.is_some())
+                            && ui
+                                .add_enabled(
+                                    self.selected.is_some() && path.points.len() > minimum,
+                                    egui::Button::new("Remove point"),
+                                )
+                                .on_disabled_hover_text("Select a curve point first; keep at least two points (three for a loop)")
+                                .clicked()
+                            && let Some(index) = self.selected
+                        {
+                            match path.remove_point(index) {
+                                Ok(()) => {
+                                    self.selected = None;
+                                    self.extend_on_path = false;
+                                    self.insert_on_path = false;
+                                    self.commit_gesture |= saved;
                                 }
-                            });
+                                Err(error) => self.notice = Some(error),
+                            }
+                        }
+                        if saved
+                            && path.closed
+                            && path.mode == PathMode::Surface
+                            && ui.button("Fit as ring").clicked()
+                        {
+                            new_axis = Some((path.points[path.seam], self.ring_axis));
+                        }
+                    }
+                });
+                if tube_active && let Some(index) = self.selected
+                    && path.corner_limit(index) > 1e-6
+                    && ui.button("Make corner sharp")
+                        .on_hover_text("Remove rounding at the selected control point")
+                        .clicked()
+                {
+                    match path.set_sharp_corner(index) {
+                        Ok(()) => self.commit_gesture |= saved,
+                        Err(error) => self.notice = Some(error),
+                    }
+                }
+                if path.mode == PathMode::Free
+                    && let Some(point) = self.selected.and_then(|i| path.points.get_mut(i))
+                {
+                    ui.horizontal(|ui| {
+                        for (label, value) in [
+                            ("X ", &mut point.position.0),
+                            ("Y ", &mut point.position.1),
+                            ("Z ", &mut point.position.2),
+                        ] {
+                            let edit = ui
+                                .add(egui::DragValue::new(value).speed(0.01).prefix(label));
+                            self.commit_gesture |= saved && edit_finished(&edit);
                         }
                     });
-                });
-            });
+                }
+            };
+            if tube_active && saved {
+                egui::CollapsingHeader::new("Curve points")
+                    .id_salt("tool_curve_points")
+                    .show(ui, geometry_controls);
+            } else {
+                geometry_controls(ui);
+            }
+        });
 
         if self.brush != Some(brush) && !editing {
             self.brush = Some(brush);
