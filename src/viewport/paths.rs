@@ -1513,7 +1513,7 @@ impl PathEditor {
                     selected,
                 );
                 if document.junction_at(path.id, i).is_some() {
-                    painter.circle_stroke(center, 9., Stroke::new(1.5, controls::ACTION));
+                    painter.circle_stroke(center, 9., Stroke::new(1.5_f32, controls::ACTION));
                 }
                 if i == path.seam && !(path.closed && path.corner_rounding(path.seam) > 0.) {
                     painter.text(

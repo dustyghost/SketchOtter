@@ -1871,15 +1871,29 @@ fn path_branch_draft_cancels_without_changing_the_trunk() {
 
 #[test]
 fn path_branch_tube_segment_draw_is_one_undo_and_preserves_trunk_recipe() {
+    use crate::sculpt::{
+        Vec3,
+        instances::{Thickness, tube::Profile},
+        paths::{PathBranchAnchor, PathMode, PathPoint},
+    };
     let (mut app, ctx, _) = ring_setup();
     app.dispatch(Command::Path(PathCommand::Close), &ctx);
     app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let mut path = crate::viewport::paths::PathEditor::new_draft(&app.document, PathMode::Free);
+    path.points = [-0.65, 0.65]
+        .map(|x| PathPoint {
+            position: Vec3(x, -0.3, 1.6),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    let (trunk, _) = app
+        .document
+        .apply_tube(path, 0.08, Thickness::default(), Profile::Round)
+        .unwrap();
+    app.dispatch(Command::Path(PathCommand::Select(trunk)), &ctx);
     let rect = navigation_frame(&mut app, &ctx, vec![]);
-    let release = live_drag(&mut app, &ctx, rect, -0.3, -0.3);
-    navigation_frame(&mut app, &ctx, vec![primary_event(release, false)]);
     let initial = app.document.geometry_snapshot();
     let count = app.document.history_counts().0;
-    let trunk = app.document.paths()[0].id;
     let trunk_curve = app.document.path(trunk).unwrap();
     let source_recipe = app.document.instances().sets[0].layout.clone();
     assert!(trunk_curve.points.len() >= 2);
@@ -1889,9 +1903,10 @@ fn path_branch_tube_segment_draw_is_one_undo_and_preserves_trunk_recipe() {
     app.viewport.paths.selected = None;
     app.dispatch(Command::Path(PathCommand::AddBranch), &ctx);
     assert!(app.viewport.paths.branch_pick);
+    navigation_frame(&mut app, &ctx, vec![]);
     click(&mut app, &ctx, junction_pos);
     assert!(
-        app.viewport.paths.branch_origin.is_some(),
+        matches!(app.viewport.paths.branch_origin, Some((id, PathBranchAnchor::Segment { insert_at: 1, .. })) if id == trunk),
         "{}",
         app.ui.status
     );
@@ -1899,6 +1914,7 @@ fn path_branch_tube_segment_draw_is_one_undo_and_preserves_trunk_recipe() {
     let end = junction_pos - egui::vec2(0., 110.);
     click(&mut app, &ctx, end);
     assert_eq!(app.document.paths().len(), 2, "{}", app.ui.status);
+    assert_eq!(app.document.path(trunk).unwrap().points.len(), 3);
     assert_eq!(app.document.instances().sets.len(), 2);
     assert_eq!(app.document.instances().sets[0].layout, source_recipe);
     assert_eq!(app.document.path_junctions()[0].members.len(), 2);
