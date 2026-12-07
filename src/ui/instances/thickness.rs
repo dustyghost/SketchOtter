@@ -87,6 +87,10 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: boo
         .data(|d| d.get_temp::<usize>(selected_id))
         .unwrap_or(1)
         .min(thickness.points.len() - 1);
+    if tube {
+        // Keep the key actions above the plot in the scrolling Tube sidebar.
+        key_buttons(ui, thickness, closed, tube, &mut selected);
+    }
     let width = ui.available_width().clamp(80., 360.);
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(width, 118.), egui::Sense::click_and_drag());
@@ -191,41 +195,9 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: boo
         .data_mut(|d| d.insert_temp(egui::Id::new("path_thickness_plot"), (plot, max)));
     response.on_hover_text("Distance along the path: 0% on the left, 100% on the right. Click a point to select it; drag to change its position and thickness. The horizontal line marks 1×.");
     ui.weak("0% → 100% · drag points to shape thickness");
-    ui.horizontal(|ui| {
-        if ui
-            .add_enabled(
-                thickness.points.len() < MAX_THICKNESS_POINTS,
-                egui::Button::new(if tube { "Add key" } else { "Add point" }),
-            )
-            .clicked()
-        {
-            let i = thickness
-                .points
-                .windows(2)
-                .enumerate()
-                .max_by(|(_, a), (_, b)| {
-                    (a[1].position - a[0].position).total_cmp(&(b[1].position - b[0].position))
-                })
-                .unwrap()
-                .0;
-            let position = (thickness.points[i].position + thickness.points[i + 1].position) * 0.5;
-            let factor = thickness.at(position, closed);
-            thickness
-                .points
-                .insert(i + 1, ThicknessPoint { position, factor });
-            selected = i + 1;
-        }
-        if ui
-            .add_enabled(
-                selected > 0 && selected + 1 < thickness.points.len(),
-                egui::Button::new(if tube { "Remove key" } else { "Remove point" }),
-            )
-            .clicked()
-        {
-            thickness.points.remove(selected);
-            selected = selected.min(thickness.points.len() - 1);
-        }
-    });
+    if !tube {
+        key_buttons(ui, thickness, closed, tube, &mut selected);
+    }
     ui.label(format!(
         "{} {} of {}",
         if tube { "Key" } else { "Point" },
@@ -271,6 +243,50 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: boo
         tube,
     );
     ui.ctx().data_mut(|d| d.insert_temp(selected_id, selected));
+}
+
+fn key_buttons(
+    ui: &mut egui::Ui,
+    thickness: &mut Thickness,
+    closed: bool,
+    tube: bool,
+    selected: &mut usize,
+) {
+    ui.horizontal(|ui| {
+        if ui
+            .add_enabled(
+                thickness.points.len() < MAX_THICKNESS_POINTS,
+                egui::Button::new(if tube { "Add key" } else { "Add point" }),
+            )
+            .clicked()
+        {
+            let i = thickness
+                .points
+                .windows(2)
+                .enumerate()
+                .max_by(|(_, a), (_, b)| {
+                    (a[1].position - a[0].position).total_cmp(&(b[1].position - b[0].position))
+                })
+                .unwrap()
+                .0;
+            let position = (thickness.points[i].position + thickness.points[i + 1].position) * 0.5;
+            let factor = thickness.at(position, closed);
+            thickness
+                .points
+                .insert(i + 1, ThicknessPoint { position, factor });
+            *selected = i + 1;
+        }
+        if ui
+            .add_enabled(
+                *selected > 0 && *selected + 1 < thickness.points.len(),
+                egui::Button::new(if tube { "Remove key" } else { "Remove point" }),
+            )
+            .clicked()
+        {
+            thickness.points.remove(*selected);
+            *selected = (*selected).min(thickness.points.len() - 1);
+        }
+    });
 }
 
 fn position_range(thickness: &Thickness, index: usize) -> (f32, f32) {

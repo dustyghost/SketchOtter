@@ -236,6 +236,47 @@ fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool) {
         .data(|d| d.get_temp::<usize>(selected_id))
         .unwrap_or(0)
         .min(twist.points.len() - 1);
+    let interior = |index: usize, len: usize| index > 0 && index + 1 < len;
+    ui.horizontal_wrapped(|ui| {
+        if ui
+            .add_enabled(
+                twist.points.len() < MAX_TWIST_POINTS,
+                egui::Button::new("Add key"),
+            )
+            .clicked()
+            && let Some((index, pair)) =
+                twist
+                    .points
+                    .windows(2)
+                    .enumerate()
+                    .max_by(|(_, a), (_, b)| {
+                        (a[1].position - a[0].position).total_cmp(&(b[1].position - b[0].position))
+                    })
+        {
+            let position = (pair[0].position + pair[1].position) * 0.5;
+            if position > pair[0].position && position < pair[1].position {
+                selected = index + 1;
+                let angle = twist.at(position, closed);
+                twist.points.insert(
+                    selected,
+                    TwistPoint {
+                        position,
+                        degrees: angle,
+                    },
+                );
+            }
+        }
+        if ui
+            .add_enabled(
+                interior(selected, twist.points.len()),
+                egui::Button::new("Remove key"),
+            )
+            .clicked()
+        {
+            twist.points.remove(selected);
+            selected = selected.min(twist.points.len() - 1);
+        }
+    });
     let width = ui.available_width().clamp(80., 360.);
     let (rect, response) =
         ui.allocate_exact_size(egui::vec2(width, 116.), egui::Sense::click_and_drag());
@@ -288,7 +329,6 @@ fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool) {
             })
             .unwrap_or(0);
     }
-    let interior = |index: usize, len: usize| index > 0 && index + 1 < len;
     if (response.dragged() || response.drag_stopped())
         && let Some(cursor) = response.interact_pointer_pos()
     {
@@ -338,46 +378,6 @@ fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool) {
     response.on_hover_text(
         "Click a key to select it. Drag to change its angle and distance along the curve.",
     );
-    ui.horizontal_wrapped(|ui| {
-        if ui
-            .add_enabled(
-                twist.points.len() < MAX_TWIST_POINTS,
-                egui::Button::new("Add key"),
-            )
-            .clicked()
-            && let Some((index, pair)) =
-                twist
-                    .points
-                    .windows(2)
-                    .enumerate()
-                    .max_by(|(_, a), (_, b)| {
-                        (a[1].position - a[0].position).total_cmp(&(b[1].position - b[0].position))
-                    })
-        {
-            let position = (pair[0].position + pair[1].position) * 0.5;
-            if position > pair[0].position && position < pair[1].position {
-                selected = index + 1;
-                let angle = twist.at(position, closed);
-                twist.points.insert(
-                    selected,
-                    TwistPoint {
-                        position,
-                        degrees: angle,
-                    },
-                );
-            }
-        }
-        if ui
-            .add_enabled(
-                interior(selected, twist.points.len()),
-                egui::Button::new("Remove key"),
-            )
-            .clicked()
-        {
-            twist.points.remove(selected);
-            selected = selected.min(twist.points.len() - 1);
-        }
-    });
     ui.horizontal_wrapped(|ui| {
         let mut angle = degrees(selected, twist);
         if ui
