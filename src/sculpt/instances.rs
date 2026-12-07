@@ -16,6 +16,7 @@ pub use arrays::{
 mod brushes;
 mod thickness;
 pub(crate) mod tube;
+mod tube_ends;
 mod twist_profile;
 pub use brushes::{BrushBundle, BrushGroup};
 pub(crate) use brushes::{SHIP_GREEBLES_NAME, ship_greebles};
@@ -23,6 +24,7 @@ pub use thickness::{
     MAX_THICKNESS, MAX_THICKNESS_POINTS, MIN_THICKNESS, Thickness, ThicknessMode, ThicknessPoint,
 };
 
+pub use tube_ends::{MAX_TUBE_END_LENGTH, MIN_TUBE_END_LENGTH, TubeEnd, TubeEndStyle, TubeEnds};
 pub use twist_profile::{MAX_TWIST_DEGREES, MAX_TWIST_POINTS, TwistPoint, TwistProfile};
 
 pub const MAX_INSTANCES: usize = 256;
@@ -242,6 +244,8 @@ pub struct PathAssembly {
     pub twist: f32,
     #[serde(default, skip_serializing_if = "TwistProfile::is_default")]
     pub twist_profile: TwistProfile,
+    #[serde(default, skip_serializing_if = "TubeEnds::is_default")]
+    pub tube_ends: TubeEnds,
     pub scale: f32,
     #[serde(default)]
     pub bend: bool,
@@ -275,6 +279,7 @@ impl PathAssembly {
         }
         self.thickness.validate()?;
         self.twist_profile.validate()?;
+        self.tube_ends.validate()?;
         for p in [self.start, Some(self.middle), self.end]
             .into_iter()
             .flatten()
@@ -764,6 +769,7 @@ mod tests {
             fit_count: true,
             twist: 25.,
             twist_profile: Default::default(),
+            tube_ends: Default::default(),
             scale: 0.1,
             bend: false,
             fit_sections: false,

@@ -4,14 +4,14 @@ use super::*;
 use crate::sculpt::VertexGroup;
 use std::collections::{BTreeSet, HashSet};
 
-struct End {
-    vertices: Vec<usize>,
-    edges: HashSet<(usize, usize)>,
-    caps: Vec<usize>,
-    on_plane: Vec<bool>,
+pub(super) struct End {
+    pub(super) vertices: Vec<usize>,
+    pub(super) edges: HashSet<(usize, usize)>,
+    pub(super) caps: Vec<usize>,
+    pub(super) on_plane: Vec<bool>,
 }
 impl End {
-    fn new(
+    pub(super) fn new(
         mesh: &Mesh,
         piece: Piece,
         high: bool,

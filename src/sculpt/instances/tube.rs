@@ -223,6 +223,7 @@ pub(crate) fn recipe(path: u64, asset: u64, radius: f32, thickness: Thickness) -
         fit_count: true,
         twist: 0.,
         twist_profile: Default::default(),
+        tube_ends: Default::default(),
         scale: radius,
         bend: true,
         fit_sections: true,

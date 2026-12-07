@@ -1,7 +1,7 @@
 //! Apply a Tube brush path and its live assembly as one document transaction.
 use super::*;
 use crate::sculpt::{
-    instances::{self, Layout, Set, Source, Thickness, tube},
+    instances::{self, Layout, Set, Source, Thickness, TubeEnds, tube},
     paths::SurfacePath,
 };
 
@@ -83,6 +83,31 @@ impl Document {
     pub(crate) fn tube_radius(&self, id: u64) -> Option<f32> {
         self.tube_set_for_path(id)
             .map(|(_, recipe, _)| recipe.scale)
+    }
+
+    pub(crate) fn tube_ends(&self, id: u64) -> Option<TubeEnds> {
+        self.tube_set_for_path(id)
+            .map(|(_, recipe, _)| recipe.tube_ends)
+    }
+
+    pub(crate) fn set_tube_ends(&mut self, id: u64, ends: TubeEnds) -> Result<(), String> {
+        if self.instance_preview_active() {
+            return Err(
+                "Apply or cancel the current instance preview before changing tube ends".into(),
+            );
+        }
+        ends.validate()?;
+        let (index, old, _) = self.tube_set_for_path(id).ok_or("Tube is no longer live")?;
+        if old.tube_ends == ends {
+            return Ok(());
+        }
+        let mut recipe = old.clone();
+        recipe.tube_ends = ends;
+        let mut next = self.geometry_snapshot();
+        let library = &mut next.scene.instances;
+        library.sets[index].layout = Layout::Path(recipe);
+        validate_tube(&library.sets[index], &next.paths, library)?;
+        self.replace_geometry_named(next, "Change tube ends")
     }
 
     pub(crate) fn tube_profile(&self, id: u64) -> Option<tube::Profile> {
@@ -271,6 +296,177 @@ mod tests {
             }
         }
         assert!(edges.values().all(|&(n, dir)| n == 2 && dir == 0));
+    }
+
+    #[test]
+    fn tube_end_shapes_extend_by_local_radius_and_roundtrip_without_moving_shaft() {
+        use instances::{TubeEnd, TubeEndStyle};
+        let mut document = Document::default();
+        let (id, set) = document
+            .apply_tube(
+                draft(&[(-1., 0.), (1., 0.)], false),
+                0.1,
+                Thickness {
+                    mode: ThicknessMode::Taper,
+                    start: 0.5,
+                    end: 1.5,
+                    ..Default::default()
+                },
+                tube::Profile::Round,
+            )
+            .unwrap();
+        let path = document.path(id).unwrap().clone();
+        let before = document.instance_placements().unwrap();
+        let Layout::Path(old) = &document.instances().sets[0].layout else {
+            unreachable!()
+        };
+        let legacy_json = serde_json::to_value(old).unwrap();
+        assert!(legacy_json.get("tube_ends").is_none());
+        assert_eq!(
+            serde_json::from_value::<instances::PathAssembly>(legacy_json)
+                .unwrap()
+                .tube_ends,
+            TubeEnds::default()
+        );
+
+        let ends = TubeEnds {
+            start: TubeEnd {
+                style: TubeEndStyle::Rounded,
+                length: 2.,
+            },
+            end: TubeEnd {
+                style: TubeEndStyle::Pointed,
+                length: 1.5,
+            },
+        };
+        document.set_tube_ends(id, ends).unwrap();
+        assert_eq!(document.path(id), Some(&path));
+        assert_eq!(document.tube_ends(id), Some(ends));
+        let after = document.instance_placements().unwrap();
+        let mesh = &after.meshes[&(set, 0)];
+        closed_shell(mesh);
+        let (lo, hi) = mesh
+            .vertices
+            .iter()
+            .fold((f32::INFINITY, f32::NEG_INFINITY), |(lo, hi), p| {
+                (lo.min(p.0), hi.max(p.0))
+            });
+        assert!((lo - (-1. - 0.1 * 0.5 * 2.)).abs() < 1e-5, "{lo}");
+        assert!((hi - (1. + 0.1 * 1.5 * 1.5)).abs() < 1e-5, "{hi}");
+        assert!(mesh.quads.len() > before.meshes[&(set, 0)].quads.len());
+        assert!(
+            before.meshes[&(set, 0)]
+                .vertices
+                .iter()
+                .filter(|p| p.0.abs() < 1. - 1e-6)
+                .all(|p| mesh.vertices.contains(p))
+        );
+
+        document.set_tube_ends(id, ends).unwrap();
+        let bad = TubeEnds {
+            start: TubeEnd {
+                length: f32::NAN,
+                ..ends.start
+            },
+            ..ends
+        };
+        assert!(document.set_tube_ends(id, bad).is_err());
+        assert_eq!(document.history_counts(), (2, 0));
+        document.undo();
+        assert_eq!(document.tube_ends(id), Some(TubeEnds::default()));
+        assert_eq!(document.instance_placements().unwrap(), before);
+        document.redo();
+        let mut reopened = Document::default();
+        reopened
+            .replace_project(
+                serde_json::from_slice(&serde_json::to_vec(&document.project()).unwrap()).unwrap(),
+                "tube ends.clay",
+            )
+            .unwrap();
+        assert_eq!(reopened.tube_ends(id), Some(ends));
+        assert_eq!(reopened.instance_placements().unwrap(), after);
+    }
+
+    #[test]
+    fn tube_end_shapes_ignore_closed_seam_and_return_after_opening() {
+        use instances::{TubeEnd, TubeEndStyle};
+        let mut document = Document::default();
+        let points: Vec<_> = (0..12)
+            .map(|i| {
+                let angle = std::f32::consts::TAU * i as f32 / 12.;
+                (angle.cos(), angle.sin())
+            })
+            .collect();
+        let (id, set) = document
+            .apply_tube(
+                draft(&points, true),
+                0.03,
+                Thickness::default(),
+                tube::Profile::Triangle,
+            )
+            .unwrap();
+        let loop_mesh = document.instance_placements().unwrap();
+        let ends = TubeEnds {
+            start: TubeEnd {
+                style: TubeEndStyle::Rounded,
+                length: 1.,
+            },
+            ..Default::default()
+        };
+        document.set_tube_ends(id, ends).unwrap();
+        assert_eq!(document.instance_placements().unwrap(), loop_mesh);
+        let mut path = document.path(id).unwrap().clone();
+        path.set_closed(false).unwrap();
+        document.update_path(path).unwrap();
+        assert_eq!(document.tube_ends(id), Some(ends));
+        let opened = document.instance_placements().unwrap();
+        closed_shell(&opened.meshes[&(set, 0)]);
+        document.set_tube_ends(id, TubeEnds::default()).unwrap();
+        let flat = document.instance_placements().unwrap();
+        assert!(opened.meshes[&(set, 0)].quads.len() > flat.meshes[&(set, 0)].quads.len());
+    }
+
+    #[test]
+    fn tube_end_shapes_follow_a_concave_alpha_perimeter() {
+        use instances::{TubeEnd, TubeEndStyle};
+        let rows = ["##..", "##..", "####", "####"];
+        let alpha = crate::sculpt::Alpha::Image {
+            width: 4,
+            height: 4,
+            pixels: rows
+                .iter()
+                .flat_map(|row| row.bytes().map(|v| f32::from(v == b'#')))
+                .collect::<Vec<_>>()
+                .into(),
+        };
+        let mut document = Document::default();
+        let (id, set) = document
+            .apply_tube(
+                draft(&[(-1., 0.), (1., 0.)], false),
+                0.08,
+                Thickness::default(),
+                tube::alpha_source("concave test", &alpha).unwrap(),
+            )
+            .unwrap();
+        document
+            .set_tube_ends(
+                id,
+                TubeEnds {
+                    start: TubeEnd {
+                        style: TubeEndStyle::Pointed,
+                        length: 0.5,
+                    },
+                    end: TubeEnd {
+                        style: TubeEndStyle::Rounded,
+                        length: 2.,
+                    },
+                },
+            )
+            .unwrap();
+        let result = document.instance_placements().unwrap();
+        closed_shell(&result.meshes[&(set, 0)]);
+        assert!(result.meshes[&(set, 0)].vertices.iter().any(|p| p.0 < -1.));
+        assert!(result.meshes[&(set, 0)].vertices.iter().any(|p| p.0 > 1.));
     }
 
     #[test]
