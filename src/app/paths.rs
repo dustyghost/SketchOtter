@@ -109,10 +109,14 @@ impl App {
         self.ui.tube_brush_active = self.ui.path_brush_active && self.viewport.paths.tube.is_some();
         self.ui.paths_preview_active = self.paths.busy() || self.paths.has_preview();
         let editor = &self.viewport.paths;
-        self.ui.paths_undo_draft =
-            editor.active && !self.paths.busy() && editor.tube_draft_undo_ready(&self.document);
+        self.ui.paths_undo_draft = editor.active
+            && !self.paths.busy()
+            && editor.spiral.is_none()
+            && editor.tube_draft_undo_ready(&self.document);
         self.ui.paths_history_reason = if !editor.active {
             None
+        } else if editor.spiral.is_some() {
+            Some("Apply or cancel the spiral preview before Undo or Redo")
         } else if editor.tube_history_busy() {
             Some("Finish the current tube gesture before Undo or Redo")
         } else if editor.dirty(&self.document)
@@ -288,7 +292,8 @@ impl App {
         {
             self.paths.cancel();
         }
-        self.viewport.paths.frozen = self.paths.busy() || self.paths.has_preview();
+        self.viewport.paths.frozen =
+            self.paths.busy() || self.paths.has_preview() || self.viewport.paths.spiral.is_some();
         let commands = crate::ui::paths::show(
             ctx,
             &mut self.viewport.paths,
@@ -354,7 +359,59 @@ impl App {
         {
             return Err("Apply or cancel the brush preview first".into());
         }
+        if self.viewport.paths.spiral.is_some()
+            && !matches!(
+                command,
+                PathCommand::ApplySpiral | PathCommand::CancelSpiral
+            )
+        {
+            return Err("Apply or cancel the spiral preview first".into());
+        }
         match command {
+            PathCommand::NewSpiral => {
+                let editor = &mut self.viewport.paths;
+                if editor.has_unfinished(&self.document) || editor.gesture_active() {
+                    return Err(
+                        "Finish or discard the current path edits before starting a spiral".into(),
+                    );
+                }
+                editor.spiral = Some(crate::viewport::paths::SpiralDraft::for_active_model(
+                    &self.document,
+                ));
+                editor.frozen = true;
+            }
+            PathCommand::ApplySpiral => {
+                use crate::viewport::paths::{PathBrush, PathEditor, PathTool};
+                let spiral = self
+                    .viewport
+                    .paths
+                    .spiral
+                    .as_ref()
+                    .ok_or("Start a spiral first")?;
+                if spiral.target != self.document.active_model_id() {
+                    return Err("The active model changed. Start a new spiral.".into());
+                }
+                let mut path = PathEditor::new_draft(&self.document, PathMode::Free);
+                path.name = format!("Spiral {}", self.document.paths().len() + 1);
+                path.points = spiral.settings.points(spiral.centre)?;
+                path.smoothing = 1.;
+                let id = self.document.create_path_draft(path)?;
+                let editor = &mut self.viewport.paths;
+                editor.spiral = None;
+                editor.frozen = false;
+                if editor.brush.is_some() {
+                    editor.brush = Some(PathBrush::Free);
+                }
+                editor.select(self.document.path(id).unwrap().clone());
+                editor.tool = PathTool::Move;
+                self.paths.selected_path = Some(id);
+                self.ui.status = "Spiral saved as a free path. Edit its points, use Models Along Path, or turn it into a Tube.".into();
+            }
+            PathCommand::CancelSpiral => {
+                self.viewport.paths.spiral = None;
+                self.viewport.paths.frozen = false;
+                self.ui.status = "Spiral cancelled. No changes made.".into();
+            }
             PathCommand::ActivateTube => {
                 use crate::viewport::paths::{PathBrush, PathEditor, PathTool, TubeDraft};
                 if self.viewport.paths.tube.is_some() && self.viewport.paths.brush.is_some() {
@@ -380,19 +437,38 @@ impl App {
                     self.viewport.wait_for_release();
                     return Ok(());
                 }
+                let from_open_panel = self.viewport.paths.active && self.viewport.paths.panel;
                 if !self.viewport.paths.active {
                     self.dispatch_path(PathCommand::Open)?;
                 }
-                self.viewport.paths.panel = false;
-                self.viewport
-                    .paths
-                    .select(PathEditor::new_draft(&self.document, PathMode::Free));
-                self.viewport.paths.tube = Some(TubeDraft::default());
-                self.viewport.paths.brush = Some(PathBrush::Free);
-                self.viewport.paths.tool = PathTool::Add;
+                // Starting from an open Editable paths panel preserves its selected route.
+                let editor = &mut self.viewport.paths;
+                let reuse =
+                    from_open_panel && editor.draft.as_ref().is_some_and(|path| path.id != 0);
+                editor.panel = false;
+                if !reuse {
+                    editor.select(PathEditor::new_draft(&self.document, PathMode::Free));
+                }
+                editor.tube = Some(TubeDraft::default());
+                editor.brush = Some(
+                    if editor
+                        .draft
+                        .as_ref()
+                        .is_some_and(|p| p.mode == PathMode::Surface)
+                    {
+                        PathBrush::Surface
+                    } else {
+                        PathBrush::Free
+                    },
+                );
+                editor.tool = if reuse { PathTool::Move } else { PathTool::Add };
                 self.viewport.wait_for_release();
-                self.ui.status =
-                    "Draw a tube in one stroke. Lift to create it, then drag a point to reshape it.".into();
+                self.ui.status = if reuse {
+                    "Choose Tube from this path, or draw in a clear area for a new tube."
+                } else {
+                    "Draw a tube in one stroke. Lift to create it, then drag a point to reshape it."
+                }
+                .into();
             }
             PathCommand::ApplyTube => {
                 let path = self

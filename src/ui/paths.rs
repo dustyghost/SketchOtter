@@ -6,6 +6,7 @@ use crate::{
     sculpt::paths::PathMode,
     viewport::paths::{PathEditor, PathTool, RingAxis},
 };
+mod spiral;
 mod transform;
 
 pub(crate) fn show(
@@ -20,7 +21,15 @@ pub(crate) fn show(
     if !editor.active {
         return commands;
     }
-    if !state.busy()
+    if editor.spiral.is_some()
+        && !ctx.wants_keyboard_input()
+        && ctx.input(|input| input.key_pressed(egui::Key::Escape))
+    {
+        commands.push(Command::Path(PathCommand::CancelSpiral));
+        return commands;
+    }
+    if editor.spiral.is_none()
+        && !state.busy()
         && !state.has_preview()
         && !editor.gesture_active()
         && !ctx.wants_keyboard_input()
@@ -56,6 +65,10 @@ pub(crate) fn show(
         ui.spacing_mut().item_spacing = egui::vec2(6.,6.);
         let name=document.model(document.active_model_index()).map_or("Active submodel",|model|model.name);
         ui.label(format!("Target: {name}"));
+        if let Some(draft) = &mut editor.spiral {
+            spiral::controls(ui, draft, &mut commands);
+            return;
+        }
         let tube_draft_undo = !busy && editor.tube_draft_undo_ready(document);
         let history_ready = !busy && if editor.tube.is_some() {
             !editor.has_unfinished(document) && !editor.tube_history_busy()
@@ -83,6 +96,7 @@ pub(crate) fn show(
             ui.horizontal_wrapped(|ui| {
                 for (label, command) in [
                     ("New ring", PathCommand::NewRing),
+                    ("New spiral…", PathCommand::NewSpiral),
                     ("New surface path", PathCommand::New(PathMode::Surface)),
                     ("New free path", PathCommand::New(PathMode::Free)),
                 ] {
@@ -263,7 +277,9 @@ pub(crate) fn show(
     });
     }
     if !open || !open_panel {
-        if editor.tube.is_some() && editor.brush.is_some() {
+        if editor.spiral.is_some() {
+            commands.push(Command::Path(PathCommand::CancelSpiral));
+        } else if editor.tube.is_some() && editor.brush.is_some() {
             editor.panel = false;
         } else {
             commands.push(Command::Action(Action::Sculpt));

@@ -177,6 +177,12 @@ Choose **Tube** in the **Brush Library** and draw a continuous stroke. Lifting t
 
 Turn on **Place points** if you want to lay out a curve one point at a time instead. Then use **Apply tube** or **Enter** to create it. **Cancel** leaves the scene untouched. You can also select an existing saved guide and choose **Tube from this path**. Use **Editable paths** to return to the curve later, or **Instances → Edit path assembly** to refine thickness. **Profile** sets the cross-section: Round, Oval, Rounded square or Triangle. Change it before drawing or on a selected live tube; the curve, overall radius and local thickness are kept. **Bake set…** converts the live tube to sculptable geometry. Open paths have solid caps; a closed loop has a welded seam. Tight bends may need a smaller radius or smoother path.
 
+## Make a spiral or helix
+
+Open **Editable paths** and choose **New spiral…**. Select the X, Y or Z axis, number of turns, start and end radius, and clockwise or counterclockwise winding. The preview is centred on the active model. Distances are in model units. **Height** at zero makes a flat spiral; nonzero height makes a helix along the chosen axis. Negative height reverses its axial travel. Orbit to inspect the preview.
+
+**Apply spiral** saves one editable free path. Use **Move points**, **Insert point**, or **Delete point** to refine it. To make a tube, keep the spiral selected, choose **Tube** in the Brush Library, then **Tube from this path**. Or use the saved spiral as a guide in **Models Along Path**. **Cancel** leaves the project unchanged; Undo removes the saved spiral.
+
 ## Detail brush
 
 Detail cuts a narrow groove with raised shoulders. Use Subtract for a sharp ridge. It supports alpha, pressure, masking, and symmetry.

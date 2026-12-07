@@ -446,6 +446,9 @@ impl Viewport {
         }
         self.cage.sync(document, cage_mode);
         let tube_preview = self.paths.tube.as_mut().and_then(|tube| {
+            if self.paths.spiral.is_some() {
+                return None;
+            }
             tube.refresh(paths::TubeDraft::preview_path(
                 self.paths.draft.as_ref(),
                 document,
@@ -671,12 +674,10 @@ impl Viewport {
             self.paths.navigation_rect = Some(navigation_rect);
             self.paths
                 .show(ui, &response, &painter, &scene, camera, document, options);
-            if self
-                .paths
-                .tube
-                .as_ref()
-                .is_some_and(|tube| tube.preview_changed(self.paths.draft.as_ref(), document))
-            {
+            if self.paths.tube.as_ref().is_some_and(|tube| {
+                self.paths.spiral.is_none()
+                    && tube.preview_changed(self.paths.draft.as_ref(), document)
+            }) {
                 ui.ctx().request_repaint();
             }
             draw_gizmo(camera, &painter, gizmo_rect, response.hover_pos());

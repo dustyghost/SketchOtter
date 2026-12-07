@@ -4,6 +4,7 @@ use super::{Mesh, Vec3};
 use serde::{Deserialize, Serialize};
 pub mod closed;
 pub mod ring;
+pub(crate) mod spiral;
 mod transform;
 
 pub const MAX_PATHS: usize = 128;

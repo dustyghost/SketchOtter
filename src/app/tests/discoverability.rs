@@ -1088,3 +1088,55 @@ fn tube_undo_available_without_committed_history_but_generic_draft_is_protected(
         assert_eq!(app.document.history_counts(), (0, 0));
     }
 }
+
+#[test]
+fn spiral_preview_cancels_then_applies_one_editable_free_path_reused_by_tube() {
+    use crate::{command::PathCommand, sculpt::paths::PathMode};
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    app.dispatch(Command::Path(PathCommand::Open), &ctx);
+    let before = app.document.geometry_snapshot();
+    let history = app.document.history_counts();
+    let start = |app: &mut App| {
+        let output = settle(app, &ctx);
+        click(app, &ctx, text_center(&output, "New spiral…"));
+        assert!(app.viewport.paths.spiral.is_some(), "{}", app.ui.status);
+        assert_eq!(app.document.geometry_snapshot(), before);
+        assert_eq!(app.document.history_counts(), history);
+    };
+
+    start(&mut app);
+    press(&mut app, &ctx, egui::Key::Escape, egui::Modifiers::NONE);
+    assert!(app.viewport.paths.spiral.is_none());
+    assert!(app.viewport.paths.panel);
+    assert_eq!(app.document.geometry_snapshot(), before);
+
+    start(&mut app);
+    app.viewport.paths.spiral.as_mut().unwrap().settings.height = 0.8;
+    let output = settle(&mut app, &ctx);
+    click(&mut app, &ctx, text_center(&output, "Apply spiral"));
+    assert!(app.viewport.paths.spiral.is_none(), "{}", app.ui.status);
+    let path = app.document.paths()[0].clone();
+    assert_eq!(path.mode, PathMode::Free);
+    assert!(!path.closed);
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&path));
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    assert_ne!(
+        path.points[0].position.2,
+        path.points.last().unwrap().position.2
+    );
+
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    assert!(app.ui.tube_brush_active);
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&path));
+    let output = settle(&mut app, &ctx);
+    click(&mut app, &ctx, text_center(&output, "Tube from this path"));
+    assert_eq!(app.document.paths(), &[path]);
+    assert_eq!(app.document.instances().sets.len(), 1, "{}", app.ui.status);
+    assert_eq!(app.document.history_counts(), (history.0 + 2, 0));
+    app.dispatch(Command::Undo, &ctx);
+    assert!(app.document.instances().sets.is_empty());
+    assert_eq!(app.document.paths().len(), 1);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.geometry_snapshot(), before);
+}

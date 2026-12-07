@@ -12,6 +12,8 @@ use crate::{
 use eframe::egui::{self, Color32, Pos2, Stroke, Vec2};
 use std::collections::BTreeSet;
 mod hud;
+mod spiral;
+pub(crate) use spiral::SpiralDraft;
 mod tube;
 pub(crate) use tube::TubeDraft;
 pub(crate) mod transform;
@@ -108,6 +110,7 @@ pub(crate) struct PathEditor {
     pub ring_axis: RingAxis,
     pub brush: Option<PathBrush>,
     pub tube: Option<TubeDraft>,
+    pub spiral: Option<SpiralDraft>,
     pub commit_gesture: bool,
     pub confirm_delete: Option<u64>,
     pub notice: Option<String>,
@@ -966,7 +969,9 @@ impl PathEditor {
         );
         let camera_controls = hud::camera_targets(gizmo_rect);
         if self.brush.is_some() {
-            self.brush_hud(ui.ctx(), response.rect, document);
+            if self.spiral.is_none() {
+                self.brush_hud(ui.ctx(), response.rect, document);
+            }
             hud::paint_camera_targets(painter, &camera_controls, self.camera_drag, pos);
             if response.hovered() {
                 let over_camera = pos
@@ -981,7 +986,7 @@ impl PathEditor {
         let modifiers = ui.input(|i| i.modifiers);
         let escape =
             ui.input(|i| i.key_pressed(egui::Key::Escape)) && !ui.ctx().wants_keyboard_input();
-        if escape || !options.enabled {
+        if (escape || !options.enabled) && self.spiral.is_none() {
             if let Some(path) = &mut self.draft {
                 self.transform.cancel(path);
             }
@@ -1371,6 +1376,10 @@ impl PathEditor {
             self.drawing = false;
             self.camera_drag = None;
             self.navigation_last = None;
+        }
+        if let Some(spiral) = &self.spiral {
+            spiral.paint(scene, painter);
+            return;
         }
         self.refresh_guide(document);
         self.paint_ghosts(document, scene, painter);
