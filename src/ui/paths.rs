@@ -138,7 +138,7 @@ pub(crate) fn show(
                     .as_ref()
                     .map(|path| path.id)
                     .filter(|id| document.tube_radius(*id).is_some());
-                if live_id.is_none() && dock_tube {
+                if dock_tube {
                     editor.brush_controls(ui, document);
                     ui.separator();
                 }
@@ -176,10 +176,6 @@ pub(crate) fn show(
                     }
                 } else {
                     ui.weak("Draw a tube, or tap an existing tube to edit it.");
-                }
-                if live_id.is_some() && dock_tube {
-                    ui.separator();
-                    editor.brush_controls(ui, document);
                 }
                 egui::CollapsingHeader::new("Choose curve").show(ui, |ui| {
                     path_explorer(ui, editor, document, camera, &mut commands, false);

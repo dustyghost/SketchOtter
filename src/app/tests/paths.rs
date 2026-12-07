@@ -1564,6 +1564,7 @@ fn tube_brush_stroke_lift_creates_a_live_editable_tube() {
 #[test]
 fn tube_brush_curve_tools_insert_extend_and_remove_saved_points() {
     let (mut app, ctx, _) = ring_setup();
+    ctx.style_mut(|style| style.animation_time = 0.);
     app.dispatch(Command::Path(PathCommand::Close), &ctx);
     app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
     let rect = navigation_frame(&mut app, &ctx, vec![]);
@@ -1586,7 +1587,12 @@ fn tube_brush_curve_tools_insert_extend_and_remove_saved_points() {
 
     let remove = path_hud_button(&mut app, &ctx, "Remove point");
     click(&mut app, &ctx, remove);
-    assert_eq!(app.document.path(original.id), Some(&original));
+    assert_eq!(
+        app.document.path(original.id),
+        Some(&original),
+        "{}; remove at {remove:?}",
+        app.ui.status
+    );
     app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.path(original.id), Some(&inserted));
 
