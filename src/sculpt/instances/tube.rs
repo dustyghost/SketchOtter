@@ -253,12 +253,11 @@ pub(crate) fn bend_load(path: &SurfacePath, recipe: &PathAssembly) -> Result<(f3
         return Err("Draw a longer curve for the tube".into());
     }
     let mut samples = path.sample(length / 192.)?;
-    // The path sampler reports the tangent of the current polyline segment.
-    // Compare over roughly two output rings rather than across one tiny sample:
-    // a chord boundary isn't a kink in the actual meshed tube.
-    const WINDOW: usize = 4;
+    const SPAN: usize = 4;
+    let smooth = path.smoothing > 0. && path.corner_rounding.is_empty();
+    let real_samples = samples.len();
     if path.closed {
-        for i in 0..WINDOW.min(samples.len()) {
+        for i in 0..(2 * SPAN).min(real_samples) {
             let first = samples[i];
             samples.push(PathSample {
                 distance: length + first.distance,
@@ -267,24 +266,46 @@ pub(crate) fn bend_load(path: &SurfacePath, recipe: &PathAssembly) -> Result<(f3
         }
     }
     let mut peak = (0., 0.);
-    for window in samples.windows(WINDOW + 1) {
-        let [a, b] = [window[0], window[WINDOW]];
-        let span = b.distance - a.distance;
+    let mut check = |turn: f32, span: f32, distance: f32| {
         if span <= 1e-6 {
-            continue;
+            return;
         }
-        let turn = (b.tangent - a.tangent).len();
-        let fraction = (a.distance + b.distance) / (2. * length);
+        let fraction = if path.closed {
+            (distance / length).rem_euclid(1.)
+        } else {
+            (distance / length).clamp(0., 1.)
+        };
         let radius = recipe.scale * recipe.thickness.at(fraction, path.closed);
         let load = radius * turn / (span * 0.9);
         if load > peak.0 {
-            peak = (
-                load,
-                if path.closed {
-                    fraction.rem_euclid(1.)
-                } else {
-                    fraction
-                },
+            peak = (load, fraction);
+        }
+    };
+    if smooth {
+        // Use centreline chords over about two output rings on either side.
+        // Tangents of tiny interpolated segments overreact to freehand jitter;
+        // persistent curvature still produces a turn between these chords.
+        for w in samples.windows(2 * SPAN + 1).take(real_samples) {
+            let (a, m, b) = (w[0], w[SPAN], w[2 * SPAN]);
+            let left = (m.position - a.position).norm();
+            let right = (b.position - m.position).norm();
+            check(
+                (right - left).len(),
+                (b.distance - a.distance) * 0.5,
+                m.distance,
+            );
+        }
+    }
+    for w in samples.windows(SPAN + 1).take(real_samples) {
+        let (a, b) = (w[0], w[SPAN]);
+        let turn = (b.tangent - a.tangent).len();
+        // Retain the original hard-corner guard. For a smoothed curve still
+        // check abrupt reversals so averaging cannot hide a real hook.
+        if !smooth || turn >= 0.75 {
+            check(
+                turn,
+                b.distance - a.distance,
+                (a.distance + b.distance) * 0.5,
             );
         }
     }

@@ -583,6 +583,51 @@ mod tests {
     }
 
     #[test]
+    fn tube_bend_limit_tolerates_small_freehand_jitter_but_keeps_curvature_limit() {
+        let jittered: Vec<_> = (0..=18)
+            .map(|i| {
+                let bend = 0.14 * (i as f32 * std::f32::consts::PI / 18.).sin();
+                let jitter = if i % 2 == 0 { -0.0075 } else { 0.0075 };
+                (i as f32 * 0.1, bend + jitter)
+            })
+            .collect();
+        let mut path = draft(&jittered, false);
+        path.smoothing = 1.;
+        let recipe = tube::recipe(path.id, 1, 0.12, Thickness::default());
+        let length: f32 = path
+            .dense_curve()
+            .windows(2)
+            .map(|p| (p[1].position - p[0].position).len())
+            .sum();
+        let samples = path.sample(length / 192.).unwrap();
+        assert!(
+            samples.windows(5).any(|w| {
+                recipe.scale * (w[4].tangent - w[0].tangent).len()
+                    > (w[4].distance - w[0].distance) * 0.9
+            }),
+            "fixture should trigger the old chord-tangent check"
+        );
+        let mut d = Document::default();
+        let (_, set) = d
+            .apply_tube(path, 0.12, Thickness::default(), tube::Profile::Round)
+            .unwrap();
+        closed_shell(&d.instance_placements().unwrap().meshes[&(set, 0)]);
+
+        let tight_arc: Vec<_> = (0..=12)
+            .map(|i| {
+                let a = i as f32 * std::f32::consts::PI / 12.;
+                (0.15 * a.cos(), 0.15 * a.sin())
+            })
+            .collect();
+        let mut path = draft(&tight_arc, false);
+        path.smoothing = 1.;
+        assert!(
+            d.apply_tube(path, 0.25, Thickness::default(), tube::Profile::Round)
+                .is_err()
+        );
+    }
+
+    #[test]
     fn tube_brush_rejects_unsafe_bend_and_welds_closed_seam() {
         let mut d = Document::default();
         let before = d.project();
