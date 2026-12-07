@@ -1,6 +1,6 @@
 //! Pick a library alpha as a Tube section without changing any sculpting brush.
 use super::*;
-use crate::sculpt::instances::tube::{self, ProfileSource};
+use crate::sculpt::instances::tube::{self, ContourMode, ProfileSource};
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum Scope {
@@ -15,6 +15,9 @@ pub(super) struct TubeAlphaPicker {
     query: String,
     scope: Scope,
     selected: Option<Selection>,
+    cutoff: u32,
+    traced_cutoff: u32,
+    mode: ContourMode,
     profile: Option<Result<ProfileSource, String>>,
     invalid: Vec<(Selection, String)>,
 }
@@ -26,6 +29,9 @@ impl TubeAlphaPicker {
             query: String::new(),
             scope: Scope::default(),
             selected: None,
+            cutoff: 50,
+            traced_cutoff: 50,
+            mode: ContourMode::Strict,
             profile: None,
             invalid: Vec::new(),
         }
@@ -36,14 +42,26 @@ impl TubeAlphaPicker {
             return;
         }
         self.selected = Some(selected);
+        if self.traced_cutoff != self.cutoff {
+            self.invalid.clear();
+        }
+        self.traced_cutoff = self.cutoff;
         if let Some((_, error)) = self.invalid.iter().find(|(item, _)| *item == selected) {
             self.profile = Some(Err(error.clone()));
             return;
         }
+        self.refresh(document);
+    }
+
+    fn refresh(&mut self, document: &Document) {
+        let Some(selected) = self.selected else {
+            return;
+        };
+        self.traced_cutoff = self.cutoff;
         let result = selected
             .asset(document)
             .ok_or_else(|| "That alpha is no longer available.".to_owned())
-            .and_then(|asset| profile_from_alpha(&asset));
+            .and_then(|asset| profile_from_alpha(&asset, self.cutoff, self.mode));
         if let Err(error) = &result {
             self.invalid.push((selected, error.clone()));
         }
@@ -53,9 +71,14 @@ impl TubeAlphaPicker {
 
 /// Preset brush footprints are procedural rather than stored image alphas.
 /// Rasterize a chosen footprint once so it goes through the same contour checks.
-fn profile_from_alpha(asset: &Asset) -> Result<ProfileSource, String> {
+fn profile_from_alpha(
+    asset: &Asset,
+    cutoff: u32,
+    mode: ContourMode,
+) -> Result<ProfileSource, String> {
+    let cutoff = cutoff as f32 / 100.;
     if matches!(&asset.image, Alpha::Image { .. }) {
-        return tube::alpha_source(&asset.name, &asset.image);
+        return tube::alpha_source_with_cutoff(&asset.name, &asset.image, cutoff, mode);
     }
     const SIDE: usize = 192;
     let alpha = Alpha::Image {
@@ -71,7 +94,46 @@ fn profile_from_alpha(asset: &Asset) -> Result<ProfileSource, String> {
             .collect::<Vec<_>>()
             .into(),
     };
-    tube::alpha_source(&asset.name, &alpha)
+    tube::alpha_source_with_cutoff(&asset.name, &alpha, cutoff, mode)
+}
+
+fn draw_cross_section(ui: &mut egui::Ui, profile: Option<&ProfileSource>) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(76.), egui::Sense::hover());
+    let paint = ui.painter();
+    paint.rect_filled(rect, 4., ui.visuals().extreme_bg_color);
+    let Some(ProfileSource::Alpha(asset)) = profile else {
+        paint.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            "No outline",
+            egui::FontId::proportional(12.),
+            ui.visuals().weak_text_color(),
+        );
+        return;
+    };
+    let mesh = &asset.mesh;
+    let color = ui.visuals().text_color();
+    let end_vertices = mesh.vertices.iter().take_while(|v| v.1 == -1.).count();
+    let to_screen = |i: usize| {
+        let p = mesh.vertices[i];
+        rect.center() + Vec2::new(p.0, -p.2) * 32.
+    };
+    let other_end = mesh.vertices.len() - end_vertices;
+    for tri in mesh
+        .triangles
+        .iter()
+        .rev()
+        .take_while(|tri| {
+            tri.iter().all(|&i| i < end_vertices) || tri.iter().all(|&i| i >= other_end)
+        })
+        .filter(|tri| tri.iter().all(|&i| i < end_vertices))
+    {
+        paint.add(egui::Shape::convex_polygon(
+            tri.iter().map(|&i| to_screen(i)).collect(),
+            color,
+            egui::Stroke::NONE,
+        ));
+    }
 }
 
 impl UiState {
@@ -87,7 +149,7 @@ impl UiState {
             let width = (ctx.content_rect().width() - 60.).clamp(240., 620.);
             ui.set_width(width);
             ui.heading("Alpha Library · Tube profile");
-            ui.label("Choose one filled silhouette without holes or separate islands.");
+            ui.label("Pick an alpha and preview the cross-section before applying it.");
             ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut picker.scope, Scope::All, "All alphas");
                 ui.selectable_value(&mut picker.scope, Scope::Builtin, "Built-in");
@@ -122,7 +184,7 @@ impl UiState {
                 ui.weak("No matching alphas.");
             }
             let columns = ((width - 18.) / 106.).floor().clamp(1., 5.) as usize;
-            let height = (ctx.content_rect().height() - 295.).clamp(86., 350.);
+            let height = (ctx.content_rect().height() - 425.).clamp(86., 340.);
             let mut selected = None;
             egui::ScrollArea::vertical()
                 .id_salt("tube_alpha_thumbnails")
@@ -168,24 +230,65 @@ impl UiState {
             if let Some(selected) = selected {
                 picker.select(selected, document);
             }
+            if let Some(asset) = picker.selected.and_then(|item| item.asset(document)) {
+                let before = picker.mode;
+                let response = ui.add(egui::Slider::new(&mut picker.cutoff, 1..=99).suffix("%").text("Cutoff"))
+                    .on_hover_text("Include pixels at or above this brightness. Lower values include fainter details.");
+                ui.horizontal_wrapped(|ui| {
+                    ui.selectable_value(&mut picker.mode, ContourMode::Strict, "Strict outline")
+                        .on_hover_text("Keep a single connected outline, including concave parts. Reject holes and separate islands.");
+                    ui.selectable_value(&mut picker.mode, ContourMode::OuterEnvelope, "Outer envelope")
+                        .on_hover_text("Draw the convex outline around all bright areas. Bridges gaps and fills holes.");
+                });
+                if picker.mode != before || response.drag_stopped() || (response.changed() && !response.dragged()) {
+                    picker.invalid.clear();
+                    picker.refresh(document);
+                }
+                ui.horizontal(|ui| {
+                    ui.vertical(|ui| {
+                        ui.label("Original alpha");
+                        let texture = self.alphas.texture(ui.ctx(), &asset.image);
+                        ui.image((texture, Vec2::splat(76.)));
+                    });
+                    ui.vertical(|ui| {
+                        ui.label("Tube cross-section");
+                        let profile = picker.profile.as_ref().and_then(|result| result.as_ref().ok());
+                        draw_cross_section(ui, profile);
+                    });
+                });
+                if picker.mode == ContourMode::OuterEnvelope {
+                    ui.weak("Outer envelope bridges all islands and fills holes.");
+                }
+            }
             match &picker.profile {
                 Some(Ok(profile)) => {
                     ui.label(format!("{} · Ready to use", profile.label()));
                 }
                 Some(Err(error)) => {
+                    if picker.mode == ContourMode::Strict {
+                        ui.weak("Adjust Cutoff, or preview a convex outline around the whole texture.");
+                    }
                     ui.colored_label(
                         ui.visuals().warn_fg_color,
-                        format!("Not a Tube profile: {error}"),
+                        format!("No profile at this cutoff: {error}"),
                     );
                 }
                 None => {
                     ui.weak("Select a thumbnail to check its outline.");
                 }
             }
+            if picker.mode == ContourMode::Strict && matches!(picker.profile, Some(Err(_)))
+                && ui.button("Preview outer envelope").clicked()
+            {
+                picker.mode = ContourMode::OuterEnvelope;
+                picker.invalid.clear();
+                picker.refresh(document);
+                ctx.request_repaint();
+            }
             ui.horizontal_wrapped(|ui| {
                 if ui
                     .add_enabled(
-                        matches!(picker.profile, Some(Ok(_))),
+                        picker.cutoff == picker.traced_cutoff && matches!(picker.profile, Some(Ok(_))),
                         egui::Button::new("Use as tube profile"),
                     )
                     .clicked()
@@ -207,6 +310,24 @@ impl UiState {
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tube_alpha_library_pebbles_can_be_used_as_an_outer_envelope() {
+        let document = Document::default();
+        let index = builtins()
+            .iter()
+            .position(|asset| asset.name == "Pebbles")
+            .unwrap();
+        let mut picker = TubeAlphaPicker::new(None);
+        picker.select(Selection::Builtin(index), &document);
+        assert!(picker.profile.as_ref().unwrap().is_err());
+
+        picker.mode = ContourMode::OuterEnvelope;
+        picker.refresh(&document);
+        let source = picker.profile.take().unwrap().unwrap().asset().unwrap();
+        source.mesh.validate_closed().unwrap();
+        assert_eq!(source.mesh.vertices.len() % 97, 0);
+    }
 
     #[test]
     fn tube_alpha_library_checks_a_builtin_and_rejects_a_holed_project_alpha() {

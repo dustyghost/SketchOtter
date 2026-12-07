@@ -3,6 +3,7 @@ use super::*;
 use crate::sculpt::paths::PathSample;
 use crate::sculpt::{Alpha, Primitive, PrimitiveKind};
 mod silhouette;
+pub(crate) use silhouette::ContourMode;
 
 use std::sync::OnceLock;
 
@@ -105,6 +106,15 @@ impl ProfileSource {
 }
 
 pub(crate) fn alpha_source(name: &str, alpha: &Alpha) -> Result<ProfileSource, String> {
+    alpha_source_with_cutoff(name, alpha, 0.5, ContourMode::Strict)
+}
+
+pub(crate) fn alpha_source_with_cutoff(
+    name: &str,
+    alpha: &Alpha,
+    cutoff: f32,
+    mode: ContourMode,
+) -> Result<ProfileSource, String> {
     let clean: String = name.chars().filter(|c| !c.is_control()).take(45).collect();
     let title = if clean.trim().is_empty() {
         "Silhouette"
@@ -119,7 +129,7 @@ pub(crate) fn alpha_source(name: &str, alpha: &Alpha) -> Result<ProfileSource, S
         }
         source_name.push(ch);
     }
-    let mesh = Arc::new(silhouette::section(alpha)?);
+    let mesh = Arc::new(silhouette::section(alpha, cutoff, mode)?);
     Ok(ProfileSource::Alpha(Arc::new(make_asset(
         source_name,
         mesh,

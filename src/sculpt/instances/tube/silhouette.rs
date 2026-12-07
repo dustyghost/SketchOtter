@@ -7,7 +7,17 @@ const MAX_BOUNDARY: usize = 32_768;
 const MAX_OUTLINE: usize = 160;
 const RINGS: usize = 97;
 
-pub(super) fn section(alpha: &Alpha) -> Result<Mesh, String> {
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ContourMode {
+    #[default]
+    Strict,
+    OuterEnvelope,
+}
+
+pub(super) fn section(alpha: &Alpha, cutoff: f32, mode: ContourMode) -> Result<Mesh, String> {
+    if !(0.01..=0.99).contains(&cutoff) {
+        return Err("Choose a Tube alpha cutoff between 1% and 99%.".into());
+    }
     alpha.validate()?;
     let Alpha::Image {
         width,
@@ -22,50 +32,12 @@ pub(super) fn section(alpha: &Alpha) -> Result<Mesh, String> {
     let inside = |x, y| {
         (0..width).contains(&x)
             && (0..height).contains(&y)
-            && pixels[(y * width + x) as usize] >= 0.5
+            && pixels[(y * width + x) as usize] >= cutoff
     };
-    // Each directed edge has foreground to its right in image coordinates.
-    let mut edges = BTreeMap::<Pixel, Pixel>::new();
-    for y in 0..height {
-        for x in 0..width {
-            if !inside(x, y) {
-                continue;
-            }
-            for (covered, a, b) in [
-                (inside(x, y - 1), [x, y], [x + 1, y]),
-                (inside(x + 1, y), [x + 1, y], [x + 1, y + 1]),
-                (inside(x, y + 1), [x + 1, y + 1], [x, y + 1]),
-                (inside(x - 1, y), [x, y + 1], [x, y]),
-            ] {
-                if !covered {
-                    if edges.insert(a, b).is_some() {
-                        return Err("The silhouette touches itself at a corner. Use one clean outline without touching islands.".into());
-                    }
-                    if edges.len() > MAX_BOUNDARY {
-                        return Err("The silhouette boundary is too detailed. Try a smaller or simpler image.".into());
-                    }
-                }
-            }
-        }
-    }
-    let start = *edges
-        .keys()
-        .next()
-        .ok_or("The silhouette is empty. Use white on black or an opaque shape on transparency.")?;
-    let mut current = start;
-    let mut outline = Vec::with_capacity(edges.len());
-    loop {
-        outline.push(current);
-        current = edges
-            .remove(&current)
-            .ok_or("The silhouette does not have a valid closed outline.")?;
-        if current == start {
-            break;
-        }
-    }
-    if !edges.is_empty() {
-        return Err("Use one connected silhouette without holes or separate islands.".into());
-    }
+    let mut outline = match mode {
+        ContourMode::Strict => strict_outline(width, height, inside)?,
+        ContourMode::OuterEnvelope => outer_envelope(width, height, inside)?,
+    };
     outline = remove_collinear(&outline);
     if outline.len() > MAX_OUTLINE {
         let tolerance = (width.max(height) as f64 * 0.006).clamp(0.7, 8.);
@@ -120,6 +92,96 @@ pub(super) fn section(alpha: &Alpha) -> Result<Mesh, String> {
         shape.reverse();
     }
     capped_section(&shape)
+}
+
+fn strict_outline(
+    width: i32,
+    height: i32,
+    inside: impl Fn(i32, i32) -> bool,
+) -> Result<Vec<Pixel>, String> {
+    // Each directed edge has foreground to its right in image coordinates.
+    let mut edges = BTreeMap::<Pixel, Pixel>::new();
+    for y in 0..height {
+        for x in 0..width {
+            if !inside(x, y) {
+                continue;
+            }
+            for (covered, a, b) in [
+                (inside(x, y - 1), [x, y], [x + 1, y]),
+                (inside(x + 1, y), [x + 1, y], [x + 1, y + 1]),
+                (inside(x, y + 1), [x + 1, y + 1], [x, y + 1]),
+                (inside(x - 1, y), [x, y + 1], [x, y]),
+            ] {
+                if !covered {
+                    if edges.insert(a, b).is_some() {
+                        return Err("The silhouette touches itself at a corner. Use one clean outline without touching islands.".into());
+                    }
+                    if edges.len() > MAX_BOUNDARY {
+                        return Err("The silhouette boundary is too detailed. Try a smaller or simpler image.".into());
+                    }
+                }
+            }
+        }
+    }
+    let start = *edges
+        .keys()
+        .next()
+        .ok_or("The silhouette is empty. Use white on black or an opaque shape on transparency.")?;
+    let mut current = start;
+    let mut outline = Vec::with_capacity(edges.len());
+    loop {
+        outline.push(current);
+        current = edges
+            .remove(&current)
+            .ok_or("The silhouette does not have a valid closed outline.")?;
+        if current == start {
+            break;
+        }
+    }
+    if !edges.is_empty() {
+        return Err("Use one connected silhouette without holes or separate islands.".into());
+    }
+    Ok(outline)
+}
+
+/// Take a convex envelope of all foreground pixels, not just the largest island.
+/// The two occupied extrema per row are sufficient for the same pixel hull.
+fn outer_envelope(
+    width: i32,
+    height: i32,
+    inside: impl Fn(i32, i32) -> bool,
+) -> Result<Vec<Pixel>, String> {
+    let mut extrema = Vec::with_capacity(height as usize * 4);
+    for y in 0..height {
+        if let Some(left) = (0..width).find(|&x| inside(x, y)) {
+            let right = (left..width).rev().find(|&x| inside(x, y)).unwrap() + 1;
+            extrema.extend([[left, y], [left, y + 1], [right, y], [right, y + 1]]);
+        }
+    }
+    if extrema.is_empty() {
+        return Err("Nothing meets this cutoff. Try a lower cutoff or another alpha.".into());
+    }
+    extrema.sort_unstable();
+    extrema.dedup();
+    let mut lower = hull_chain(extrema.iter().copied());
+    let mut upper = hull_chain(extrema.iter().rev().copied());
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    Ok(lower)
+}
+
+fn hull_chain(points: impl Iterator<Item = Pixel>) -> Vec<Pixel> {
+    let mut result = Vec::<Pixel>::new();
+    for p in points {
+        while result.len() >= 2
+            && orientation(result[result.len() - 2], result[result.len() - 1], p) <= 0
+        {
+            result.pop();
+        }
+        result.push(p);
+    }
+    result
 }
 
 fn orientation(a: Pixel, b: Pixel, p: Pixel) -> i32 {
@@ -270,7 +332,7 @@ mod tests {
     #[test]
     fn tube_alpha_silhouette_traces_concave_outline_and_caps_it() {
         let mask = alpha(&[".....", ".#...", ".#...", ".###.", "....."]);
-        let mesh = section(&mask).unwrap();
+        let mesh = section(&mask, 0.5, ContourMode::Strict).unwrap();
         assert_eq!(mesh.vertices.len(), 6 * RINGS);
         assert_eq!(mesh.quads.len(), 6 * (RINGS - 1));
         assert_eq!(mesh.triangles.len(), 2 * mesh.quads.len() + 8);
@@ -286,8 +348,42 @@ mod tests {
             (&["###", "#.#", "###"][..], "without holes"),
             (&["#.", ".#"][..], "touches itself"),
         ] {
-            assert!(section(&alpha(rows)).unwrap_err().contains(error));
+            assert!(
+                section(&alpha(rows), 0.5, ContourMode::Strict)
+                    .unwrap_err()
+                    .contains(error)
+            );
         }
+    }
+
+    #[test]
+    fn tube_alpha_cutoff_changes_the_normalized_cross_section() {
+        let mask = Alpha::Image {
+            width: 4,
+            height: 2,
+            pixels: vec![1., 1., 0.25, 0.25, 1., 1., 0.25, 0.25].into(),
+        };
+        let below = section(&mask, 0.2, ContourMode::Strict).unwrap();
+        let above = section(&mask, 0.8, ContourMode::Strict).unwrap();
+        let height = |m: &Mesh| m.vertices.iter().map(|v| v.2.abs()).fold(0., f32::max);
+        assert!(height(&below) + 0.2 < height(&above));
+        below.validate_closed().unwrap();
+        above.validate_closed().unwrap();
+        assert!(section(&mask, f32::NAN, ContourMode::Strict).is_err());
+    }
+
+    #[test]
+    fn tube_alpha_outer_envelope_includes_every_fragment_and_fills_the_interior() {
+        let mask = alpha(&["#...#", ".....", "#...#"]);
+        assert!(section(&mask, 0.5, ContourMode::Strict).is_err());
+        let all = section(&mask, 0.5, ContourMode::OuterEnvelope).unwrap();
+        let expected = section(
+            &alpha(&["#####", "#####", "#####"]),
+            0.5,
+            ContourMode::OuterEnvelope,
+        )
+        .unwrap();
+        assert_eq!(all, expected);
     }
 
     #[test]
@@ -307,7 +403,7 @@ mod tests {
                 .collect::<Vec<_>>()
                 .into(),
         };
-        let mesh = section(&mask).unwrap();
+        let mesh = section(&mask, 0.5, ContourMode::Strict).unwrap();
         assert!(mesh.vertices.len() <= MAX_OUTLINE * RINGS);
         mesh.validate_closed().unwrap();
     }
