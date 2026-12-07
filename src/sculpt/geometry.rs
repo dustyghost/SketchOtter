@@ -27,6 +27,7 @@ impl Geometry {
 pub(crate) struct ValidatedGeometry(Geometry);
 impl ValidatedGeometry {
     pub fn new(geometry: Geometry, cancel: &impl Fn() -> bool) -> Result<Self, String> {
+        super::paths::validate_junctions(&geometry.paths, &geometry.scene.path_junctions)?;
         geometry
             .settings
             .validate_cancellable(&geometry.mesh, cancel)?;

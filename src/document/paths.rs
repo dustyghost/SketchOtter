@@ -1,5 +1,6 @@
 //! Transactional persistent path edits share the geometry undo timeline.
 use super::*;
+mod junctions;
 use crate::sculpt::paths::{self, PathMode, PathPoint, PathSample, SurfacePath};
 
 impl Document {
@@ -129,13 +130,15 @@ impl Document {
         if old.is_stale(self.mesh()) && shape_changed {
             return Err("Path surface changed; reproject it before editing its shape".into());
         }
+        let mut next = self.geometry.clone();
+        junctions::remap_junction_points(&mut next, old, &path)?;
         path.surface_signature = old.surface_signature;
         if path.mode == PathMode::Surface && shape_changed && !preserves_route {
             path.reproject(self.mesh(), 0.01)?;
         }
-        let mut next = self.geometry.clone();
         let id = path.id;
         *next.paths.iter_mut().find(|p| p.id == id).unwrap() = path;
+        self.sync_junction_points(&mut next, id, 0.01)?;
         if section_scale != 1. {
             for set in &mut next.scene.instances.sets {
                 if let crate::sculpt::instances::Layout::Path(recipe) = &mut set.layout
@@ -164,6 +167,7 @@ impl Document {
         path.validate()?;
         let mut next = self.geometry.clone();
         *next.paths.iter_mut().find(|p| p.id == id).unwrap() = path;
+        junctions::remove_members(&mut next, |member| member.path == id);
         self.replace_geometry_named(next, "Detach path from surface")
     }
     pub fn delete_path(&mut self, id: u64) -> Result<(), String> {
@@ -180,17 +184,27 @@ impl Document {
         }
         let mut next = self.geometry.clone();
         next.paths.retain(|p| p.id != id);
+        junctions::remove_members(&mut next, |member| member.path == id);
         self.replace_geometry_named(next, "Delete path")
     }
     pub fn reproject_path(&mut self, id: u64, max_distance: f32) -> Result<(), String> {
         let mut path = self.path(id).ok_or("Path no longer exists")?.clone();
         self.require_path_target(&path)?;
+        if path.mode != PathMode::Surface
+            && self
+                .path_junctions()
+                .iter()
+                .any(|j| j.members.iter().any(|member| member.path == id))
+        {
+            return Err("Detach the path junction before changing the path mode".into());
+        }
         path.reproject(self.mesh(), max_distance)?;
         if self.path(id) == Some(&path) {
             return Ok(());
         }
         let mut next = self.geometry.clone();
         *next.paths.iter_mut().find(|p| p.id == id).unwrap() = path;
+        self.sync_junction_points(&mut next, id, max_distance)?;
         self.replace_geometry_named(next, "Reproject path")
     }
     pub fn path_samples(&self, id: u64, spacing: f32) -> Result<Vec<PathSample>, String> {
