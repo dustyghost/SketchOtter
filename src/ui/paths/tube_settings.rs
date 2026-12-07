@@ -157,6 +157,11 @@ pub(super) fn show(
                 ui.selectable_value(&mut draft.chart, Chart::Thickness, "Thickness (×)");
                 ui.selectable_value(&mut draft.chart, Chart::Rotation, "Rotation (°)");
             });
+            let label = match draft.chart {
+                Chart::Thickness => "Reset thickness",
+                Chart::Rotation => "Reset rotation",
+            };
+            let reset_clicked = ui.add_enabled(enabled, egui::Button::new(label)).clicked();
             ui.weak(if closed {
                 "Distance along the loop · 0% and 100% meet at the seam"
             } else {
@@ -178,11 +183,7 @@ pub(super) fn show(
                     rotation_graph(ui, &mut draft.twist, closed);
                 }
             });
-            let label = match draft.chart {
-                Chart::Thickness => "Reset thickness",
-                Chart::Rotation => "Reset rotation",
-            };
-            if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+            if reset_clicked {
                 draft.reset_chart();
             }
             let gesture_active = ui.input(|i| i.pointer.primary_down());

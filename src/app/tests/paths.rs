@@ -1284,16 +1284,44 @@ fn path_hud_button_once(app: &mut App, ctx: &egui::Context, label: &str) -> Opti
     );
     output.shapes.iter().find_map(|shape| match &shape.shape {
         egui::Shape::Text(text) if text.galley.text() == label => {
-            Some(text.pos + text.galley.size() * 0.5)
+            let pos = text.pos + text.galley.size() * 0.5;
+            shape.clip_rect.contains(pos).then_some(pos)
         }
         _ => None,
     })
 }
 
 fn path_hud_button(app: &mut App, ctx: &egui::Context, label: &str) -> Pos2 {
-    let found = path_hud_button_once(app, ctx, label);
-    if let Some(pos) = found {
+    if let Some(pos) = path_hud_button_once(app, ctx, label) {
         return pos;
+    }
+    if app.viewport.paths.tube.is_some() && label == "Curve points" {
+        // The previous interaction may leave the normal sidebar scrolled
+        // partway down; scroll with the pointer over it, as an artist would.
+        let right = app.ui.preferences.panels.iter().any(|panel| {
+            panel.tool == crate::preferences::Tool::Brush
+                && panel.dock == crate::preferences::Dock::Right
+        });
+        let pointer = Pos2::new(if right { 950. } else { 50. }, 350.);
+        for dy in [280., 280., -280., -280., -280., -280.] {
+            navigation_frame(
+                app,
+                ctx,
+                vec![
+                    egui::Event::PointerMoved(pointer),
+                    egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: Vec2::new(0., dy),
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ],
+            );
+            for _ in 0..3 {
+                if let Some(pos) = path_hud_button_once(app, ctx, label) {
+                    return pos;
+                }
+            }
+        }
     }
     if app.viewport.paths.tube.is_some()
         && matches!(label, "Insert point" | "Extend end" | "Remove point")
