@@ -470,6 +470,15 @@ impl App {
                 }
                 .into();
             }
+            PathCommand::SetTubeCurves(id, thickness, twist) => {
+                if self.viewport.paths.gesture_active()
+                    || self.viewport.paths.has_unfinished(&self.document)
+                {
+                    return Err("Finish the current curve edit before applying the chart".into());
+                }
+                self.document.set_tube_curves(id, *thickness, *twist)?;
+                self.ui.status = "Tube thickness and rotation updated".into();
+            }
             PathCommand::ApplyTube => {
                 let path = self
                     .viewport

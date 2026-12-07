@@ -8,6 +8,7 @@ use crate::{
 };
 mod spiral;
 mod transform;
+mod tube_settings;
 
 pub(crate) fn show(
     ctx: &egui::Context,
@@ -53,8 +54,13 @@ pub(crate) fn show(
     }
     let mut open = true;
     let mut open_panel = true;
+    let tube_context = editor.tube.is_some() && editor.brush.is_some()
+        || editor
+            .draft
+            .as_ref()
+            .is_some_and(|path| document.tube_radius(path.id).is_some());
     if editor.panel {
-        egui::Window::new("Editable paths").id(egui::Id::new("editable_paths"))
+        egui::Window::new(if tube_context { "Tube settings" } else { "Editable paths" }).id(egui::Id::new("editable_paths"))
         .open(&mut open).default_pos(egui::pos2(20.,80.)).default_width(330.).default_height(620.)
         .resizable(true).vscroll(true).show(ctx,|ui| {
         search::mark_destination(ui, "setting:Path editing options");
@@ -85,6 +91,30 @@ pub(crate) fn show(
                 commands.push(Command::Redo);
             }
         });
+        if tube_context {
+            let ready = !busy && !preview && !editor.has_unfinished(document) && !editor.tube_history_busy();
+            if let Some(path) = editor.draft.as_ref().filter(|p| document.tube_radius(p.id).is_some()) {
+                ui.strong(&path.name);
+                ui.weak("Shape the guide with the curve controls on the canvas.");
+                tube_settings::show(ui, document, path.id, ready, &mut commands);
+            } else {
+                ui.weak("Draw a tube, or choose a saved curve to turn into a tube.");
+            }
+            if editor.brush.is_none() && ui.add_enabled(ready, egui::Button::new("Edit with Tube")).clicked() {
+                commands.push(Command::Path(PathCommand::ActivateTube));
+            }
+            egui::CollapsingHeader::new("Choose curve").show(ui, |ui| {
+                path_explorer(ui, editor, document, camera, &mut commands, false);
+                if ui.add_enabled(ready, egui::Button::new("New spiral…")).clicked() {
+                    commands.push(Command::Path(PathCommand::NewSpiral));
+                }
+            });
+            if !ready {
+                ui.weak("Finish the current edit before switching curves or applying a chart. Ctrl+Z clears an unfinished Tube edit.");
+            }
+            if ui.button("Done").clicked() { open_panel = false; }
+            return;
+        }
         if !history_ready { ui.weak(if busy {"Wait or cancel the running stroke before Undo / Redo."} else if tube_draft_undo {"Undo clears unsaved curve edits before undoing earlier changes."} else if editor.tube_history_busy() {"Finish the current tube gesture before Undo / Redo."} else {"Save or discard path edits before Undo / Redo."}); }
         if busy {
             ui.spinner(); ui.label(if state.applying_entire_path() { "Stroking the entire path…" } else { "Computing brush preview…" });
@@ -120,7 +150,7 @@ pub(crate) fn show(
                 ui.weak("Drag on the model to place a ring. Auto fits the local shape; X / Y / Z fix its axis.");
                 if before == RingAxis::Manual { ui.weak("Current ring: manual tilt"); }
             }
-            path_explorer(ui, editor, document, camera, &mut commands);
+            path_explorer(ui, editor, document, camera, &mut commands, true);
             if editor.draft.is_some() {
                 ui.horizontal_wrapped(|ui| {
                     for (tool, label) in [(PathTool::Add, "Add points"), (PathTool::Move, "Move points"), (PathTool::Insert, "Insert point")] {
@@ -320,6 +350,7 @@ fn path_explorer(
     document: &Document,
     camera: &Camera,
     commands: &mut Vec<Command>,
+    show_path_actions: bool,
 ) {
     let dirty = editor.dirty(document);
     let active = editor.draft.as_ref().map(|path| path.id);
@@ -394,7 +425,7 @@ fn path_explorer(
                     });
             }
         });
-    if let Some(path) = &mut editor.draft {
+    if show_path_actions && let Some(path) = &mut editor.draft {
         ui.horizontal(|ui| {
             ui.label("Name");
             ui.text_edit_singleline(&mut path.name);

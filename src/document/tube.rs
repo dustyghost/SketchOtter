@@ -533,3 +533,5 @@ mod tests {
         closed_shell(mesh);
     }
 }
+
+mod curves;

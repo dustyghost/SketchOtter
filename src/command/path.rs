@@ -1,10 +1,14 @@
-use crate::sculpt::paths::PathMode;
+use crate::sculpt::{
+    instances::{Thickness, TwistProfile},
+    paths::PathMode,
+};
 
 pub(crate) enum PathCommand {
     Open,
     ActivateBrush,
     ActivateTube,
     ApplyTube,
+    SetTubeCurves(u64, Box<Thickness>, Box<TwistProfile>),
     New(PathMode),
     NewRing,
     NewSpiral,

@@ -38,7 +38,7 @@ pub(super) fn controls(ui: &mut egui::Ui, thickness: &mut Thickness, closed: boo
             }
         }
         ThicknessMode::Profile => {
-            profile(ui, thickness, closed);
+            profile(ui, thickness, closed, false);
             ui.checkbox(&mut thickness.smooth, "Smooth transitions");
             if closed {
                 ui.weak("The 100% endpoint shares the seam's 0% size.");
@@ -68,7 +68,16 @@ fn size(ui: &mut egui::Ui, label: &str, value: &mut f32) {
     });
 }
 
-fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool) {
+pub(in crate::ui) fn tube_profile_chart(
+    ui: &mut egui::Ui,
+    thickness: &mut Thickness,
+    closed: bool,
+) {
+    profile(ui, thickness, closed, true);
+    ui.checkbox(&mut thickness.smooth, "Smooth transitions");
+}
+
+fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: bool) {
     let selected_id = ui.make_persistent_id("thickness_selected_point");
     let mut selected = ui
         .ctx()
@@ -183,7 +192,7 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool) {
         if ui
             .add_enabled(
                 thickness.points.len() < MAX_THICKNESS_POINTS,
-                egui::Button::new("Add point"),
+                egui::Button::new(if tube { "Add key" } else { "Add point" }),
             )
             .clicked()
         {
@@ -206,7 +215,7 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool) {
         if ui
             .add_enabled(
                 selected > 0 && selected + 1 < thickness.points.len(),
-                egui::Button::new("Remove point"),
+                egui::Button::new(if tube { "Remove key" } else { "Remove point" }),
             )
             .clicked()
         {
@@ -215,7 +224,8 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool) {
         }
     });
     ui.label(format!(
-        "Point {} of {}",
+        "{} {} of {}",
+        if tube { "Key" } else { "Point" },
         selected + 1,
         thickness.points.len()
     ));

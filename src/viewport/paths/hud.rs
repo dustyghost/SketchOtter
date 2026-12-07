@@ -144,7 +144,7 @@ impl PathEditor {
                             if self.suspended.is_some() && ui.button("Resume draft").clicked() {
                                 self.resume_draft();
                             }
-                            if ui.button("Paths…").clicked() {
+                            if ui.button(if tube_active { "Tube settings…" } else { "Paths…" }).clicked() {
                                 self.panel = !self.panel;
                             }
                             if ui
