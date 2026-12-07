@@ -1314,3 +1314,6 @@ fn tube_draw_and_settings_use_one_panel_with_a_single_reopen_button() {
     assert_eq!(labels(&output, "Place points"), 1);
     assert_eq!(labels(&output, "Tube settings…"), 0);
 }
+
+#[path = "tube_end_controls.rs"]
+mod tube_end_controls;

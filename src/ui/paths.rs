@@ -8,6 +8,7 @@ use crate::{
 };
 mod spiral;
 mod transform;
+mod tube_ends;
 mod tube_settings;
 
 pub(crate) fn show(
@@ -149,6 +150,14 @@ pub(crate) fn show(
                         ui.add_enabled_ui(ready, |ui| {
                             editor.tube_dimensions_settings(ui, document)
                         });
+                        tube_ends::show(
+                            ui,
+                            document,
+                            id,
+                            ready,
+                            &mut commands,
+                            state.tube_end_error.as_ref(),
+                        );
                         tube_settings::show(
                             ui,
                             document,
