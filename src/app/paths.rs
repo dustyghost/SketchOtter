@@ -261,6 +261,20 @@ impl App {
             .is_some_and(|tube| std::mem::take(&mut tube.apply))
         {
             self.dispatch(Command::Path(PathCommand::ApplyTube), ctx);
+            if self
+                .viewport
+                .paths
+                .draft
+                .as_ref()
+                .is_some_and(|path| path.id == 0)
+            {
+                // A rejected draw-on-lift is now an edit, not a continuing
+                // freehand stroke. Leave its curve available for recovery.
+                self.viewport.paths.tool = crate::viewport::paths::PathTool::Move;
+                self.ui
+                    .status
+                    .push_str(" The stroke ended; edit it or discard it.");
+            }
             ctx.request_repaint();
         }
         if let Some((id, radius)) = self

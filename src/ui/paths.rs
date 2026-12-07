@@ -209,7 +209,7 @@ fn show_paths(
                             .collect();
                         if supported {
                             design::checkbox(ui, &mut tube.mirror_new, &format!("Mirror new tubes ({axes})"))
-                                .on_hover_text("New open Round tubes in Free space mirror across the active planes. Copies remain independently editable; edits, branches and closed loops are not mirrored.");
+                                .on_hover_text("New open Round tubes in Free space mirror across the active planes. Copies remain independently editable and can overlap where they cross; they are not welded. Edits, branches and closed loops are not mirrored.");
                         } else {
                             ui.weak("Tube mirror requires Free, Round and planar symmetry.");
                         }

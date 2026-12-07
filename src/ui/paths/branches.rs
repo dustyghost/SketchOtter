@@ -23,7 +23,7 @@ pub(super) fn draft(
         if let Some(tube) = &mut editor.tube {
             egui::CollapsingHeader::new("New section profile and radius")
                 .default_open(tube.error.is_some())
-                .show(ui, |ui| tube.drawing_controls(ui));
+                .show(ui, |ui| tube.drawing_controls(ui, editor.draft.as_ref()));
             if let Some(error) = &tube.error {
                 ui.weak(error);
             }

@@ -1567,6 +1567,100 @@ fn tube_brush_stroke_lift_creates_a_live_editable_tube() {
 }
 
 #[test]
+fn tube_brush_rejected_lift_does_not_continue_on_next_pen_contact() {
+    use crate::{
+        sculpt::{Vec3, paths::PathPoint},
+        viewport::paths::{PathBrush, PathTool},
+    };
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    app.viewport.paths.brush = Some(PathBrush::Free);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let history = app.document.history_counts();
+    let end = live_drag(&mut app, &ctx, rect, -0.5, -0.15);
+    // Replace the sampled points with a reproducible hairpin while the
+    // pointer is still down. Lift goes through the real bend rejection.
+    app.viewport.paths.draft.as_mut().unwrap().points = [(-1., 0.), (0., 0.), (-0.9, 0.1)]
+        .map(|(x, y)| PathPoint {
+            position: Vec3(x, y, 0.),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    app.viewport.paths.tube.as_mut().unwrap().radius = 0.3;
+    let draft = app.viewport.paths.draft.clone().unwrap();
+    navigation_frame(&mut app, &ctx, vec![primary_event(end, false)]);
+    assert!(
+        app.ui.status.contains("The stroke ended"),
+        "{}",
+        app.ui.status
+    );
+    assert!(app.viewport.paths.tool == PathTool::Move);
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&draft));
+
+    let next = guide_screen(rect, 0.7, 0.65);
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(next), primary_event(next, true)],
+    );
+    let moved = next + Vec2::new(25., 15.);
+    navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(moved)]);
+    navigation_frame(&mut app, &ctx, vec![primary_event(moved, false)]);
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&draft));
+    assert_eq!(app.document.history_counts(), history);
+    assert!(app.document.paths().is_empty());
+}
+
+#[test]
+fn tube_draft_fit_radius_button_previews_before_creating() {
+    use crate::{
+        sculpt::{
+            Vec3,
+            paths::{PathMode, PathPoint},
+        },
+        viewport::paths::{PathBrush, PathEditor},
+    };
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    app.viewport.paths.brush = Some(PathBrush::Free);
+    app.viewport.paths.tube.as_mut().unwrap().radius = 0.3;
+    let mut draft = PathEditor::new_draft(&app.document, PathMode::Free);
+    draft.points = [(-1., 0.), (0., 0.), (-0.9, 0.1)]
+        .map(|(x, y)| PathPoint {
+            position: Vec3(x, y, 0.),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    app.viewport.paths.select(draft.clone());
+    let before = app.document.history_counts();
+    let fit = path_hud_button(&mut app, &ctx, "Fit radius to bends");
+    click(&mut app, &ctx, fit);
+    navigation_frame(&mut app, &ctx, vec![]);
+    let tube = app.viewport.paths.tube.as_ref().unwrap();
+    let fitted = tube.radius;
+    assert!(
+        fitted < 0.3 && tube.error.is_none() && tube.has_preview(),
+        "radius={fitted}, error={:?}, preview={}",
+        tube.error,
+        tube.has_preview()
+    );
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&draft));
+    assert!(app.document.paths().is_empty());
+    assert_eq!(app.document.history_counts(), before);
+
+    let apply = path_hud_button(&mut app, &ctx, "Apply tube");
+    click(&mut app, &ctx, apply);
+    assert_eq!(app.document.paths().len(), 1, "{}", app.ui.status);
+    assert_eq!(
+        app.document.tube_radius(app.document.paths()[0].id),
+        Some(fitted)
+    );
+    assert_eq!(app.document.history_counts(), (before.0 + 1, 0));
+}
+
+#[test]
 fn tube_brush_curve_tools_insert_extend_and_remove_saved_points() {
     let (mut app, ctx, _) = ring_setup();
     ctx.style_mut(|style| style.animation_time = 0.);

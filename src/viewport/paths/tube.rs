@@ -260,7 +260,7 @@ impl TubeDraft {
         }
     }
 
-    pub(crate) fn drawing_controls(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn drawing_controls(&mut self, ui: &mut egui::Ui, path: Option<&SurfacePath>) {
         ui.horizontal_wrapped(|ui| {
             let preset = match self.profile {
                 tube::ProfileSource::Preset(profile) => Some(profile),
@@ -299,6 +299,19 @@ impl TubeDraft {
         });
         if let Some(error) = &self.error {
             ui.colored_label(ui.visuals().warn_fg_color, error);
+            if let Some(path) = path
+                && error.starts_with("This bend is too tight")
+                && ui.button("Fit radius to bends")
+                    .on_hover_text("Reduce the radius just enough to fit. The curve and taper stay as drawn. Review the preview before applying.")
+                    .clicked()
+            {
+                let recipe = tube::recipe(path.id, 1, self.radius, self.thickness.clone());
+                match tube::radius_fitted_to_bends(path, recipe) {
+                    Ok(Some(radius)) => self.radius = radius,
+                    Ok(None) => {}
+                    Err(_) => self.error = Some("This bend cannot fit even at the minimum radius. Move a curve point to open up the bend.".into()),
+                }
+            }
         }
     }
     fn choose_profile(&mut self, id: u64, choice: ProfileChoice) {

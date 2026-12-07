@@ -243,6 +243,26 @@ pub(crate) fn check_bends(path: &SurfacePath, recipe: &PathAssembly) -> Result<(
     Ok(())
 }
 
+/// Choose a smaller legal radius for the existing centreline and thickness
+/// profile. The caller decides whether to use it; nothing is saved here.
+pub(crate) fn radius_fitted_to_bends(
+    path: &SurfacePath,
+    mut recipe: PathAssembly,
+) -> Result<Option<f32>, String> {
+    // Unsaved guides need a temporary identity for path sampling, just as
+    // they do for preview. Leave the actual draft unchanged.
+    let mut sampling_path = path.clone();
+    sampling_path.id = sampling_path.id.max(1);
+    sampling_path.target = sampling_path.target.max(1);
+    let (load, _) = bend_load(&sampling_path, &recipe)?;
+    if load <= 1. {
+        return Ok(None);
+    }
+    recipe.scale = (recipe.scale * (0.98 / load)).max(MIN_RADIUS);
+    check_bends(&sampling_path, &recipe)?;
+    Ok(Some(recipe.scale))
+}
+
 /// Keep path edits saveable, including edits propagated to other junction members.
 pub(crate) fn check_edited_bends(
     before: &crate::sculpt::Geometry,
