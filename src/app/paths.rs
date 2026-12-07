@@ -108,9 +108,16 @@ impl App {
             self.viewport.paths.active && self.viewport.paths.brush.is_some();
         self.ui.tube_brush_active = self.ui.path_brush_active && self.viewport.paths.tube.is_some();
         self.ui.paths_preview_active = self.paths.busy() || self.paths.has_preview();
-        self.ui.paths_history_reason = if !self.viewport.paths.active {
+        let editor = &self.viewport.paths;
+        self.ui.paths_undo_draft =
+            editor.active && !self.paths.busy() && editor.tube_draft_undo_ready(&self.document);
+        self.ui.paths_history_reason = if !editor.active {
             None
-        } else if self.viewport.paths.dirty(&self.document) {
+        } else if editor.tube_history_busy() {
+            Some("Finish the current tube gesture before Undo or Redo")
+        } else if editor.dirty(&self.document)
+            || (editor.tube.is_some() && editor.has_suspended_draft())
+        {
             Some("Finish editing paths: save or discard the draft before Undo or Redo")
         } else if self.paths.busy() {
             Some("Cancel the running path stroke or wait for it to finish before Undo or Redo")
@@ -119,12 +126,37 @@ impl App {
         };
         self.ui.paths_history_ready = self.ui.paths_history_reason.is_none();
     }
+    pub(super) fn undo_tube_draft(&mut self) -> bool {
+        if !self.ui.paths_undo_draft {
+            return false;
+        }
+        let editor = &mut self.viewport.paths;
+        if editor.dirty(&self.document) {
+            let saved = editor
+                .draft
+                .as_ref()
+                .and_then(|path| self.document.path(path.id));
+            if let Some(saved) = saved {
+                editor.accept_saved(saved.clone());
+            } else {
+                editor.clear_selection();
+            }
+        } else {
+            editor.discard_suspended_draft();
+        }
+        editor.notice = None;
+        self.paths.cancel();
+        editor.frozen = false;
+        self.refresh_path_after_history();
+        self.ui.status = "Undid unsaved tube draft edits; earlier changes are unchanged".into();
+        true
+    }
     pub(super) fn prepare_path_history(&mut self) -> Result<(), String> {
         if !self.viewport.paths.active {
             return Ok(());
         }
         self.sync_path_history_state();
-        super::policy::EditorPolicy::new(&self.ui, &self.document).history()?;
+        super::policy::EditorPolicy::new(&self.ui, &self.document).history(false)?;
         // A private preview is not history. Drop it before restoring committed state.
         self.paths.cancel();
         self.viewport.paths.frozen = false;

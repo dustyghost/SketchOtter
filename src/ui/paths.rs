@@ -48,10 +48,15 @@ pub(crate) fn show(
         ui.spacing_mut().item_spacing = egui::vec2(6.,6.);
         let name=document.model(document.active_model_index()).map_or("Active submodel",|model|model.name);
         ui.label(format!("Target: {name}"));
-        let history_ready=!busy && !editor.dirty(document);
+        let tube_draft_undo = !busy && editor.tube_draft_undo_ready(document);
+        let history_ready = !busy && if editor.tube.is_some() {
+            !editor.has_unfinished(document) && !editor.tube_history_busy()
+        } else {
+            !editor.dirty(document)
+        };
         ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(history_ready && document.can_undo(),egui::Button::new("Undo"))
-                .on_hover_text(document.undo_label().map_or("Nothing to undo".into(),|label|format!("Undo {label}; keep Editable paths open"))).clicked() {
+            if ui.add_enabled(tube_draft_undo || (history_ready && document.can_undo()),egui::Button::new("Undo"))
+                .on_hover_text(if tube_draft_undo { "Undo the unsaved tube draft edits first".into() } else { document.undo_label().map_or("Nothing to undo".into(),|label|format!("Undo {label}; keep Editable paths open")) }).clicked() {
                 commands.push(Command::Undo);
             }
             if ui.add_enabled(history_ready && document.can_redo(),egui::Button::new("Redo"))
@@ -59,7 +64,7 @@ pub(crate) fn show(
                 commands.push(Command::Redo);
             }
         });
-        if !history_ready { ui.weak(if busy {"Wait or cancel the running stroke before Undo / Redo."} else {"Save or discard path edits before Undo / Redo."}); }
+        if !history_ready { ui.weak(if busy {"Wait or cancel the running stroke before Undo / Redo."} else if tube_draft_undo {"Undo clears unsaved curve edits before undoing earlier changes."} else if editor.tube_history_busy() {"Finish the current tube gesture before Undo / Redo."} else {"Save or discard path edits before Undo / Redo."}); }
         if busy {
             ui.spinner(); ui.label(if state.applying_entire_path() { "Stroking the entire path…" } else { "Computing brush preview…" });
             if ui.button(if state.applying_entire_path() { "Cancel stroke" } else { "Cancel preview" }).clicked() { commands.push(Command::Path(PathCommand::CancelPreview)); }

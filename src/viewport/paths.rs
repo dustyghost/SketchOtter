@@ -277,6 +277,18 @@ impl PathEditor {
         self.suspended.is_some() || self.dirty(document)
     }
 
+    pub(crate) fn tube_history_busy(&self) -> bool {
+        self.tube.is_some() && (self.gesture_active() || self.transform.dragging())
+    }
+
+    pub(crate) fn tube_draft_undo_ready(&self, document: &Document) -> bool {
+        self.tube.is_some() && !self.tube_history_busy() && self.has_unfinished(document)
+    }
+
+    pub(crate) fn discard_suspended_draft(&mut self) {
+        self.suspended = None;
+    }
+
     fn editable_draft(&self) -> bool {
         self.brush.is_some()
             && self.draft.as_ref().is_some_and(|path| {

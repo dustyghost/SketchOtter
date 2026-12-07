@@ -71,6 +71,10 @@ impl Default for State {
     }
 }
 impl State {
+    pub(super) fn dragging(&self) -> bool {
+        self.drag.is_some()
+    }
+
     pub(crate) fn reset(&mut self) {
         self.translation = Vec3::default();
         self.angle = 0.;
