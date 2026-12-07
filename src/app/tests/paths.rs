@@ -1717,6 +1717,86 @@ fn tube_corner_handle_snaps_to_a_real_sharp_bend_and_undo_restores_the_fillet() 
 }
 
 #[test]
+fn tube_corner_sharpen_stops_at_a_fit_without_changing_radius_or_other_corners() {
+    use crate::sculpt::{
+        Vec3,
+        instances::tube::Profile,
+        paths::{PathMode, PathPoint},
+    };
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let mut draft = crate::viewport::paths::PathEditor::new_draft(&app.document, PathMode::Free);
+    draft.points = [(-1., 0.), (0., 0.), (0., 1.), (1., 1.)]
+        .map(|(x, y)| PathPoint {
+            position: Vec3(x, y, 0.),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    draft.set_corner_rounding(1, 0.4).unwrap();
+    draft.set_corner_rounding(2, 0.4).unwrap();
+    let (id, _) = app
+        .document
+        .apply_tube(draft, 0.08, Default::default(), Profile::Round)
+        .unwrap();
+    app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
+    let before = app.document.path(id).unwrap().clone();
+    let history = app.document.history_counts();
+    app.viewport.paths.selected = Some(1);
+    app.viewport
+        .paths
+        .draft
+        .as_mut()
+        .unwrap()
+        .set_sharp_corner(1)
+        .unwrap();
+    app.dispatch(Command::Path(PathCommand::Save), &ctx);
+    let after = app.document.path(id).unwrap();
+    assert!(after.corner_rounding(1) < before.corner_rounding(1));
+    assert!(after.corner_rounding(1) > 0.);
+    assert_eq!(after.corner_rounding(2), before.corner_rounding(2));
+    assert_eq!(after.points, before.points);
+    assert_eq!(app.document.tube_radius(id), Some(0.08));
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    assert!(app.ui.status.starts_with("Corner sharpened to fit"));
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.path(id), Some(&before));
+}
+
+#[test]
+fn tube_symmetry_from_app_uses_active_x_and_undoes_in_one_step() {
+    use crate::sculpt::{
+        Symmetry, Vec3,
+        paths::{PathMode, PathPoint},
+    };
+    let (mut app, ctx, _) = ring_setup();
+    app.document
+        .set_symmetry(Symmetry {
+            enabled: true,
+            ..Default::default()
+        })
+        .unwrap();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let mut draft = crate::viewport::paths::PathEditor::new_draft(&app.document, PathMode::Free);
+    draft.points = [1., 1.7]
+        .map(|x| PathPoint {
+            position: Vec3(x, 0., 0.),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    app.viewport.paths.select(draft);
+    let history = app.document.history_counts();
+    app.dispatch(Command::Path(PathCommand::ApplyTube), &ctx);
+    assert_eq!(app.document.paths().len(), 2, "{}", app.ui.status);
+    assert_eq!(app.document.paths()[1].points[0].position.0, -1.);
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    assert!(app.ui.status.contains("1 mirrored copy"));
+    app.dispatch(Command::Undo, &ctx);
+    assert!(app.document.paths().is_empty());
+}
+
+#[test]
 fn tube_body_selects_its_live_curve_instead_of_starting_a_new_draft() {
     use crate::sculpt::{
         Vec3,

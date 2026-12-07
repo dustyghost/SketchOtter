@@ -655,22 +655,42 @@ impl App {
                     .as_ref()
                     .ok_or("Choose Tube in the Brush Library")?;
                 let is_branch = self.viewport.paths.branch_origin.is_some();
-                let (id, _) = if let Some((trunk, anchor)) = self.viewport.paths.branch_origin {
-                    self.document.apply_tube_branch(
+                let symmetry = self.document.symmetry();
+                let mirror = tube.mirror_new
+                    && symmetry.enabled
+                    && !symmetry.radial
+                    && symmetry.mirror.iter().any(|&axis| axis)
+                    && path.id == 0
+                    && !path.closed
+                    && path.mode == PathMode::Free
+                    && tube.profile == crate::sculpt::instances::tube::Profile::Round.into();
+                let (id, copies) = if let Some((trunk, anchor)) = self.viewport.paths.branch_origin
+                {
+                    let (id, _) = self.document.apply_tube_branch(
                         trunk,
                         anchor,
                         path,
                         tube.radius,
                         tube.thickness.clone(),
                         tube.profile.clone(),
-                    )?
-                } else {
-                    self.document.apply_tube(
+                    )?;
+                    (id, 0)
+                } else if mirror {
+                    let (id, _, copies) = self.document.apply_tube_with_symmetry(
                         path,
                         tube.radius,
                         tube.thickness.clone(),
                         tube.profile.clone(),
-                    )?
+                    )?;
+                    (id, copies)
+                } else {
+                    let (id, _) = self.document.apply_tube(
+                        path,
+                        tube.radius,
+                        tube.thickness.clone(),
+                        tube.profile.clone(),
+                    )?;
+                    (id, 0)
                 };
                 self.viewport
                     .paths
@@ -680,10 +700,15 @@ impl App {
                 // Creation already consumed this stroke's release. Do not
                 // block the next pen contact when it starts on a curve point.
                 self.ui.status = if is_branch {
-                    "Branch added. Select a section to edit its Tube settings."
+                    "Branch added. Select a section to edit its Tube settings.".into()
+                } else if copies > 0 {
+                    format!(
+                        "Tube created with {copies} mirrored {}. Undo removes them together.",
+                        if copies == 1 { "copy" } else { "copies" }
+                    )
                 } else {
-                    "Tube created. Drag a point to reshape it, or draw another tube in a clear area."
-                }.into();
+                    "Tube created. Drag a point to reshape it, or draw another tube in a clear area.".into()
+                };
             }
             PathCommand::ActivateBrush => {
                 if self.viewport.paths.tube.is_some() {
@@ -808,6 +833,7 @@ impl App {
                     .draft
                     .clone()
                     .ok_or("Start a path first")?;
+                let mut limited_corner = false;
                 let id = if path.id == 0 {
                     // Opening a new loop at its chosen seam preserves that seam
                     // with create_path's canonical zero-index starting point.
@@ -831,10 +857,22 @@ impl App {
                     }
                 } else {
                     let id = path.id;
-                    let result = self.document.update_path_with_section_scale(
-                        path,
-                        self.viewport.paths.transform.pending_section_scale,
-                    );
+                    let section_scale = self.viewport.paths.transform.pending_section_scale;
+                    let try_sharpen = self.viewport.paths.tube.is_some() && section_scale == 1.;
+                    let requested = try_sharpen.then(|| path.clone());
+                    let result = self
+                        .document
+                        .update_path_with_section_scale(path, section_scale);
+                    let result = if result.is_err()
+                        && let Some(wanted) = requested.as_ref()
+                        && let Some(fitted) = self.document.fit_free_tube_corner_edit(wanted)
+                    {
+                        let fitted = self.document.update_path(fitted);
+                        limited_corner = fitted.is_ok();
+                        fitted
+                    } else {
+                        result
+                    };
                     if let Err(error) = result {
                         if self.viewport.paths.tube.is_some()
                             && let Some(saved) = self.document.path(id)
@@ -857,7 +895,12 @@ impl App {
                     .paths
                     .accept_saved(self.document.path(id).unwrap().clone());
                 self.paths.selected_path = Some(id);
-                self.ui.status = "Path saved; Undo restores the previous path".into();
+                self.ui.status = if limited_corner {
+                    "Corner sharpened to fit this thickness. Reduce the radius for a tighter bend."
+                } else {
+                    "Path saved; Undo restores the previous path"
+                }
+                .into();
             }
             PathCommand::Discard => {
                 if self.viewport.paths.cancel_branch(&self.document) {

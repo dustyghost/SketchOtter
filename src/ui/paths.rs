@@ -193,6 +193,27 @@ fn show_paths(
                 if sidebar {
                     ui.strong("Tube settings");
                     editor.brush_controls(ui, document);
+                    let symmetry = document.symmetry();
+                    if symmetry.enabled
+                        && let Some(tube) = &mut editor.tube
+                    {
+                        let supported = !symmetry.radial
+                            && symmetry.mirror.iter().any(|&axis| axis)
+                            && editor.brush == Some(crate::viewport::paths::PathBrush::Free)
+                            && tube.profile
+                                == crate::sculpt::instances::tube::Profile::Round.into();
+                        let axes: String = ['X', 'Y', 'Z']
+                            .into_iter()
+                            .zip(symmetry.mirror)
+                            .filter_map(|(axis, enabled)| enabled.then_some(axis))
+                            .collect();
+                        if supported {
+                            design::checkbox(ui, &mut tube.mirror_new, &format!("Mirror new tubes ({axes})"))
+                                .on_hover_text("New open Round tubes in Free space mirror across the active planes. Copies remain independently editable; edits, branches and closed loops are not mirrored.");
+                        } else {
+                            ui.weak("Tube mirror requires Free, Round and planar symmetry.");
+                        }
+                    }
                     ui.separator();
                 }
                 if let Some(id) = live_id {

@@ -218,8 +218,16 @@ impl PathEditor {
             if !(drawing || saved) || self.draft.is_none() {
                 return;
             }
-            let mut geometry_controls = |ui: &mut egui::Ui| {
+            let inline_curve = tube_active && saved;
+            ui.scope(|ui| {
                 ui.separator();
+                if inline_curve {
+                    if let Some(index) = self.selected {
+                        ui.strong(format!("Curve points · Point {}", index + 1));
+                    } else {
+                        ui.strong("Curve points");
+                    }
+                }
                 if let Some(plane) = self.ring_plane {
                     ui.horizontal_wrapped(|ui| {
                         if self.ring_move {
@@ -260,9 +268,9 @@ impl PathEditor {
                     return;
                 };
                 ui.horizontal_wrapped(|ui| {
-                    if saved {
+                    if saved && !inline_curve {
                         ui.weak(&path.name);
-                    } else {
+                    } else if !saved {
                         ui.weak(format!("{} points", path.points.len()));
                     }
                     if path.ring_orientation.is_none() {
@@ -289,6 +297,29 @@ impl PathEditor {
                             }
                         }
                     }
+                    if tube_active {
+                        let corner = self.selected.filter(|&i| path.corner_limit(i) > 1e-6);
+                        let (label, help) = if live_tube {
+                            (
+                                "Sharpen corner",
+                                "Reduce rounding as far as this section’s thickness allows.",
+                            )
+                        } else {
+                            ("Make corner sharp", "Remove rounding at the selected control point")
+                        };
+                        if ui
+                            .add_enabled(corner.is_some(), egui::Button::new(label))
+                            .on_hover_text(help)
+                            .on_disabled_hover_text("Select a bend point first")
+                            .clicked()
+                            && let Some(index) = corner
+                        {
+                            match path.set_sharp_corner(index) {
+                                Ok(()) => self.commit_gesture |= saved,
+                                Err(error) => self.notice = Some(error),
+                            }
+                        }
+                    }
                     if path.mode == PathMode::Surface {
                         let edit = ui.add(
                             egui::DragValue::new(&mut path.offset)
@@ -302,7 +333,8 @@ impl PathEditor {
                         self.confirm_delete = Some(path.id);
                     }
                     if path.ring_orientation.is_none() {
-                        if tube_active
+                        // Saved Tube sections use the junction-aware sidebar point tools.
+                        if !inline_curve && tube_active
                             && !path.closed
                             && ui.selectable_label(
                                 self.extend_on_path,
@@ -314,7 +346,8 @@ impl PathEditor {
                             self.extend_on_path = !self.extend_on_path;
                             self.insert_on_path = false;
                         }
-                        if (saved || tube_active && path.points.len() >= 2)
+                        if !inline_curve
+                            && (saved || tube_active && path.points.len() >= 2)
                             && ui
                                 .selectable_label(
                                     self.insert_on_path,
@@ -330,7 +363,8 @@ impl PathEditor {
                             self.extend_on_path = false;
                         }
                         let minimum = if path.closed { 3 } else { 2 };
-                        if (tube_active || self.selected.is_some())
+                        if !inline_curve
+                            && (tube_active || self.selected.is_some())
                             && ui
                                 .add_enabled(
                                     self.selected.is_some() && path.points.len() > minimum,
@@ -359,21 +393,10 @@ impl PathEditor {
                         }
                     }
                 });
-                if tube_active && let Some(index) = self.selected
-                    && path.corner_limit(index) > 1e-6
-                    && ui.button("Make corner sharp")
-                        .on_hover_text("Remove rounding at the selected control point")
-                        .clicked()
-                {
-                    match path.set_sharp_corner(index) {
-                        Ok(()) => self.commit_gesture |= saved,
-                        Err(error) => self.notice = Some(error),
-                    }
-                }
                 if path.mode == PathMode::Free
                     && let Some(point) = self.selected.and_then(|i| path.points.get_mut(i))
                 {
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         for (label, value) in [
                             ("X ", &mut point.position.0),
                             ("Y ", &mut point.position.1),
@@ -385,14 +408,7 @@ impl PathEditor {
                         }
                     });
                 }
-            };
-            if tube_active && saved {
-                egui::CollapsingHeader::new("Curve points")
-                    .id_salt("tool_curve_points")
-                    .show(ui, geometry_controls);
-            } else {
-                geometry_controls(ui);
-            }
+            });
         });
 
         if self.brush != Some(brush) && !editing {

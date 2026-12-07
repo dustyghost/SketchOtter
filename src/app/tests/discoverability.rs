@@ -1257,11 +1257,45 @@ fn tube_settings_profile_and_thickness_widgets_apply_to_the_selected_tube() {
     click(&mut app, &ctx, text_center(&output, "Add key"));
     assert_eq!(app.document.history_counts(), (before.0 + 2, 0));
     settle(&mut app, &ctx);
-    let (plot, max) = ctx
-        .data(|d| d.get_temp::<(egui::Rect, f32)>(egui::Id::new("path_thickness_plot")))
-        .unwrap();
+    let plot_state = || {
+        ctx.data(|d| {
+            let (plot, max) = d
+                .get_temp::<(egui::Rect, f32)>(egui::Id::new("path_thickness_plot"))
+                .unwrap();
+            let clip = d
+                .get_temp::<egui::Rect>(egui::Id::new("path_thickness_plot_clip"))
+                .unwrap();
+            (plot, max, clip)
+        })
+    };
+    let (plot, _, clip) = plot_state();
+    // Inline point controls can push the chart below the visible sidebar.
+    // Scroll it into view before driving the real chart drag.
+    if plot.bottom() > clip.bottom() {
+        let cursor = egui::pos2(plot.center().x, clip.center().y);
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(cursor),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0., clip.bottom() - plot.bottom() - 32.),
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        );
+        for _ in 0..40 {
+            frame(&mut app, &ctx, vec![]);
+        }
+    }
+    let (plot, max, clip) = plot_state();
     let start = egui::pos2(plot.center().x, plot.bottom() - plot.height() / max);
     let end = egui::pos2(start.x, plot.bottom() - 1.5 * plot.height() / max);
+    assert!(
+        clip.contains(start) && clip.contains(end),
+        "thickness chart must scroll into reach: {plot:?}, {clip:?}"
+    );
     frame(
         &mut app,
         &ctx,
@@ -1372,6 +1406,61 @@ fn tube_draw_and_settings_use_the_existing_sidebar_section() {
         let output = settle(&mut app, &ctx);
         assert!(app.viewport.paths.panel);
         assert_eq!(labels(&output, "Place points"), 1);
+    }
+}
+
+#[test]
+fn selected_tube_curve_controls_are_inline_once_before_the_charts() {
+    use crate::{
+        command::PathCommand,
+        sculpt::{
+            Vec3,
+            instances::{Thickness, tube::Profile},
+            paths::{PathMode, PathPoint},
+        },
+        viewport::paths::PathEditor,
+    };
+
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let mut path = PathEditor::new_draft(&app.document, PathMode::Free);
+    path.points = [-0.7, 0., 0.7]
+        .map(|x| PathPoint {
+            position: Vec3(x, 0., 0.),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    let id = app
+        .document
+        .apply_tube(path, 0.04, Thickness::default(), Profile::Round)
+        .unwrap()
+        .0;
+    app.dispatch(Command::Path(PathCommand::Open), &ctx);
+    app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+
+    let output = settle(&mut app, &ctx);
+    let chart = text_center(&output, "Along the tube");
+    let canvas = app.ui.viewport_menu.viewport_rect.unwrap();
+    for label in [
+        "Curve points",
+        "Smooth",
+        "Close loop",
+        "Sharpen corner",
+        "Insert point",
+        "Extend end",
+        "Remove point",
+        "Add branch",
+    ] {
+        let count = output
+            .shapes
+            .iter()
+            .filter(|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == label))
+            .count();
+        assert_eq!(count, 1, "{label}");
+        let point = text_center(&output, label);
+        assert!(point.y < chart.y, "{label} should be above the charts");
+        assert!(!canvas.contains(point), "{label} should be in the sidebar");
     }
 }
 
