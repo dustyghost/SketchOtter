@@ -297,9 +297,12 @@ impl App {
             .as_mut()
             .and_then(|tube| tube.browse_silhouette.take())
         {
-            self.browse_asset(crate::command::AssetKind::TubeSilhouette(
-                (id != 0).then_some(id),
-            ));
+            self.dispatch(
+                Command::BrowseAsset(crate::command::AssetKind::TubeSilhouette(
+                    (id != 0).then_some(id),
+                )),
+                ctx,
+            );
             ctx.request_repaint();
         }
         if let Some((id, index)) = self

@@ -870,7 +870,8 @@ impl<'a> EditorPolicy<'a> {
         let intent = match command {
             Command::DetailBake(crate::ui::detail_bake::BakeCommand::Cancel) => Intent::CancelJob,
             Command::Action(action) => return self.action(action),
-            Command::Path(_) => Intent::Path,
+            Command::Path(_)
+            | Command::BrowseAsset(crate::command::AssetKind::TubeSilhouette(_)) => Intent::Path,
             Command::OpenRetopology if self.ui.path_brush_active => Intent::Path,
             Command::Instances(_) => Intent::Instances,
             Command::Camera(_)
