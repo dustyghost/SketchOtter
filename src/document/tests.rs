@@ -1074,6 +1074,7 @@ mod primitive_tests {
 #[cfg(test)]
 mod brush_identity_tests {
     use super::*;
+    #[cfg(feature = "desktop")]
     #[test]
     fn brush_import_updates_identity_without_duplicates() {
         let mut doc = Document::default();

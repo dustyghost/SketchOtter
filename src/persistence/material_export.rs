@@ -58,6 +58,7 @@ struct ExportLight {
     colour: [f32; 3],
     intensity: f32,
 }
+#[cfg(feature = "desktop")]
 impl ExportLighting {
     pub(crate) fn capture(rig: &crate::lighting::Lighting, camera: crate::camera::Camera) -> Self {
         let (right, up, view) = camera.basis();
@@ -428,6 +429,7 @@ mod tests {
         }
         assert!(export_bytes(&project, ExportFormat::Ply, None, &|| true).is_err());
     }
+    #[cfg(feature = "desktop")]
     #[test]
     fn lighting_export_omits_disabled_lights_without_changing_the_rig() {
         let mut rig = crate::lighting::Lighting::default();
@@ -444,6 +446,7 @@ mod tests {
                 .is_empty()
         );
     }
+    #[cfg(feature = "desktop")]
     #[test]
     fn lighting_export_is_optional_and_freezes_camera_relative_lights() {
         use crate::lighting::{Light, LightKind, Lighting};

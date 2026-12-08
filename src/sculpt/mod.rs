@@ -71,7 +71,9 @@ pub use slice::{SliceMode, SliceOptions, SlicePlane};
 pub use slice_path::SlicePath;
 mod shading;
 pub use shading::ShadingSeams;
-pub(crate) use shading::{SurfaceShading, SurfaceShadingTopology};
+pub(crate) use shading::SurfaceShading;
+#[cfg(feature = "desktop")]
+pub(crate) use shading::SurfaceShadingTopology;
 
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod group_tests;
@@ -89,6 +91,7 @@ mod mirror_tests;
 mod edges;
 pub use edges::{BorderTarget, EdgeEdit};
 mod modeling;
+#[cfg(feature = "desktop")]
 pub(crate) use modeling::FusePreview;
 pub use modeling::{
     ComponentBuild, ComponentBuildOptions, ComponentTransform, Construction, ExtrudeContact,

@@ -86,7 +86,7 @@ impl Document {
         if self.model_count() >= 64 {
             return Err("A Boolean result needs a free submodel slot (64 maximum)".into());
         }
-        let before = self.geometry_snapshot();
+        let before = self.api_batch.is_none().then(|| self.geometry_snapshot());
         let group = self.geometry.scene.active_metadata.group.clone();
         // import_mesh validates its input before touching the scene.
         self.geometry.import_mesh(mesh, "Boolean result")?;
@@ -98,7 +98,9 @@ impl Document {
         }
         self.end_edit();
         self.end_stroke();
-        self.record_edit_owned(before, "Bake Boolean stack");
+        if let Some(before) = before {
+            self.record_edit_owned(before, "Bake Boolean stack");
+        }
         self.selected_instance = None;
         self.reconcile_paint_target();
         self.dirty = true;

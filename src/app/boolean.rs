@@ -2,7 +2,7 @@
 use super::*;
 use crate::{
     background_job::BackgroundJob,
-    sculpt::{BooleanMethod, Mesh, boolean::evaluate, fusion},
+    sculpt::{BooleanMethod, Mesh},
 };
 
 #[derive(Default)]
@@ -114,14 +114,7 @@ impl App {
             && self.boolean.job.is_none()
         {
             self.boolean.revision = Some(rev);
-            let resolution = self.document.boolean_resolution();
-            let method = self.document.boolean_method();
-            match self.document.boolean_operands().and_then(|operands| {
-                BackgroundJob::start("clay-boolean-stack", move |cancel| match method {
-                    BooleanMethod::Voxel => evaluate(&operands, resolution, cancel),
-                    BooleanMethod::Surface => fusion::boolean::evaluate(&operands, cancel),
-                })
-            }) {
+            match crate::editing::start_boolean(&self.document) {
                 Ok(job) => self.boolean.job = Some(job),
                 Err(e) => {
                     self.viewport

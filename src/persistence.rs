@@ -6,6 +6,7 @@ mod obj;
 pub mod object_brushes;
 pub mod texture;
 pub use obj::load_obj;
+#[cfg(feature = "desktop")]
 pub(crate) use obj::load_obj_cancellable;
 
 use crate::sculpt::{Alpha, Brush, Mesh, Project, validate_brush};
@@ -612,7 +613,7 @@ mod adaptive_storage_tests {
     }
 }
 
-#[cfg(all(test, not(feature = "focused-retopology")))]
+#[cfg(all(test, feature = "desktop", not(feature = "focused-retopology")))]
 mod brush_library_tests {
     use super::*;
     #[test]

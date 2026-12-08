@@ -4,7 +4,9 @@ use super::{Mesh, Vec3, paths::SurfacePath};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, sync::Arc};
 mod bake;
-pub(crate) use bake::{BakeDestination, BakeRequest, BakeScope};
+#[cfg(any(feature = "desktop", all(test, not(feature = "focused-retopology"))))]
+pub(crate) use bake::BakeDestination;
+pub(crate) use bake::{BakeRequest, BakeScope};
 mod path_output;
 pub use path_output::{GeneratedCopy, JoinMode, PathRegions, ResolvedCopies};
 mod surface;
@@ -19,6 +21,7 @@ pub(crate) mod tube;
 mod tube_ends;
 mod twist_profile;
 pub use brushes::{BrushBundle, BrushGroup};
+#[cfg(feature = "desktop")]
 pub(crate) use brushes::{SHIP_GREEBLES_NAME, ship_greebles};
 pub use thickness::{
     MAX_THICKNESS, MAX_THICKNESS_POINTS, MIN_THICKNESS, Thickness, ThicknessMode, ThicknessPoint,
