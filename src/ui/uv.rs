@@ -194,7 +194,7 @@ impl UiState {
         if self.mesh_busy || self.pending.is_some() {
             ui.disable();
         }
-        self.uv_header(ui);
+        self.uv_header(ui, document, commands);
         if self.uv.texture_tab {
             ui.scope(|ui| self.texture_controls(ui, document, commands));
         }
@@ -206,10 +206,11 @@ impl UiState {
             self.uv_layout(ui, document, model_faces, commands)
         });
     }
-    fn uv_header(&mut self, ui: &mut egui::Ui) {
+    fn uv_header(&mut self, ui: &mut egui::Ui, document: &Document, commands: &mut Vec<Command>) {
         ui.horizontal_wrapped(|ui| {
             ui.selectable_value(&mut self.uv.texture_tab, false, "UV layout");
             ui.selectable_value(&mut self.uv.texture_tab, true, "Texture library");
+            self.bake_maps_entry(ui, document, commands);
             if ui
                 .button(if self.uv.expanded {
                     "Restore window"
@@ -258,7 +259,7 @@ impl UiState {
                 controls.horizontal_wrapped(|ui| self.appearance_strip(ui, document, commands));
                 controls.separator();
                 controls.heading("UVs and textures");
-                self.uv_header(&mut controls);
+                self.uv_header(&mut controls, document, commands);
                 if controls.button("Close editor").clicked() {
                     self.uv.open = false;
                     self.uv.drag = None;

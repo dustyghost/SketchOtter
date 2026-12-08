@@ -25,6 +25,8 @@ pub(crate) enum BakeCommand {
 pub(crate) struct Controls {
     pub open: bool,
     pub source: Option<ProjectionSource>,
+    source_identity: Option<u64>,
+    selection_target: Option<u64>,
     pub cage: Option<usize>,
     pub options: NormalBakeOptions,
     pub displacement: crate::sculpt::detail_bake::displacement::Settings,
@@ -50,6 +52,26 @@ pub(crate) struct Controls {
     pixel_notice: String,
 }
 impl Controls {
+    pub(crate) fn clear_source(&mut self) {
+        self.source = None;
+        self.source_identity = None;
+        self.selection_target = None;
+    }
+    fn check_source_identity(&mut self, document: &Document) {
+        let target = document.active_model_id();
+        let new_identity = match self.source {
+            Some(ProjectionSource::Submodel(index)) => {
+                document.model(index).map(|m| m.metadata.model_id)
+            }
+            _ => None,
+        };
+        if self.selection_target.is_some_and(|last| last != target)
+            || self.source_identity.is_some() && new_identity != self.source_identity
+        {
+            self.clear_source();
+        }
+        self.selection_target = Some(target);
+    }
     pub fn clear_candidate(&mut self) {
         self.candidate = None;
         self.image = None;
@@ -142,7 +164,93 @@ impl Controls {
         }
     }
 }
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum BakeReadiness {
+    Target(String),
+    Uvs,
+    Source(String),
+}
+impl BakeReadiness {
+    pub(crate) fn message(&self) -> &str {
+        match self {
+            Self::Target(msg) | Self::Source(msg) => msg,
+            Self::Uvs => {
+                "The receiving model needs current UVs with at least one mapped visible face."
+            }
+        }
+    }
+}
+
+pub(crate) fn readiness(
+    document: &Document,
+    source: Option<ProjectionSource>,
+) -> Result<(), BakeReadiness> {
+    document
+        .require_projection_target()
+        .map_err(BakeReadiness::Target)?;
+    let mesh = document.mesh();
+    if !mesh.uv.current(mesh)
+        || !(0..mesh.triangles.len()).any(|f| mesh.face_visible(f) && mesh.uv.mapped(f))
+    {
+        return Err(BakeReadiness::Uvs);
+    }
+    let issue = match source {
+        None => Some("Choose a separate detailed model or another stored subdivision level."),
+        Some(ProjectionSource::Submodel(i)) if i == document.active_model_index() => {
+            Some("The detailed source must be different from the receiving model.")
+        }
+        Some(ProjectionSource::Submodel(i)) => match document.model(i) {
+            None => Some("That detailed source is no longer in the scene. Choose another source."),
+            Some(model) if model.metadata.temporary_thickness > 0. => {
+                Some("Apply or remove the detailed source’s Thickness modifier first.")
+            }
+            Some(model) if !(0..model.mesh.triangles.len()).any(|f| model.mesh.face_visible(f)) => {
+                Some("The detailed source has no visible surface faces.")
+            }
+            _ => None,
+        },
+        Some(ProjectionSource::Level(level))
+            if level == document.mesh_settings().level()
+                || level == 0
+                || level > document.mesh_settings().levels() =>
+        {
+            Some("Choose a stored subdivision level different from the receiving level.")
+        }
+        _ => None,
+    };
+    if let Some(message) = issue {
+        Err(BakeReadiness::Source(message.into()))
+    } else {
+        Ok(())
+    }
+}
+
 impl UiState {
+    pub(crate) fn bake_maps_entry(
+        &self,
+        ui: &mut egui::Ui,
+        document: &Document,
+        commands: &mut Vec<Command>,
+    ) -> bool {
+        let action = Action::OpenBakeMaps;
+        let blocked = self.action_unavailable(&action, document);
+        let clicked = ui
+            .add_enabled(
+                blocked.is_none(),
+                design::button(ui, Glyph::Layers, action.label()),
+            )
+            .on_hover_text(
+                "Project detail between surfaces to make normal, displacement and AO maps.",
+            )
+            .on_disabled_hover_text(blocked.unwrap_or_default())
+            .customize(action.clone())
+            .clicked();
+        if clicked {
+            commands.push(Command::Action(action));
+        }
+        clicked
+    }
+
     pub(crate) fn detail_bake_window(
         &mut self,
         ctx: &egui::Context,
@@ -153,6 +261,7 @@ impl UiState {
             return commands;
         }
         let state = &mut self.detail_bake;
+        state.check_source_identity(document);
         // Comparison is a child view, not a second way to discard the bake.
         // Handle its Escape before the review or viewport can use the key.
         if state.comparison_open
@@ -173,16 +282,41 @@ impl UiState {
                     ui.label(format!("Target receiving the map: {name}"));
                     ui.weak(format!("{} triangles · level {} · current triangulated surface", document.mesh().triangles.len(), document.mesh_settings().level()));
                     ui.label("Normal and bump change shading. Displacement moves the explicit reference surface.");
-                    ui.label("Generate current UVs in UV layout first. Both source and target stay editable.");
-                    ui.add_enabled_ui(!state.busy && !state.exporting, |ui| {
+                    ui.weak("This produces files from geometry. It does not copy vertex paint, alter the models or change the active paint image.");
+                    let ready = readiness(document, state.source);
+                    if let Err(problem) = &ready {
+                        ui.colored_label(Color32::YELLOW, problem.message());
+                        if *problem == BakeReadiness::Uvs && ui.button("Open UV layout…").clicked() {
+                            commands.push(Command::Action(Action::OpenUv));
+                            state.open = false;
+                        }
+                    }
+                    if self.mesh_busy {
+                        ui.weak("A mesh operation is running. Wait for it before baking.");
+                    }
+                    ui.add_enabled_ui(!self.mesh_busy && !state.busy && !state.exporting, |ui| {
+                        let previous_source = state.source;
                         egui::ComboBox::from_label("Detailed source").selected_text(source_label(document, state.source)).show_ui(ui, |ui| {
-                            for (i, name) in document.submodel_names().enumerate() {
-                                if i != document.active_model_index() { ui.selectable_value(&mut state.source, Some(ProjectionSource::Submodel(i)), name); }
+                            ui.selectable_value(&mut state.source, None, "No source selected");
+                            if document.model_count() > 1 {
+                                ui.strong("Separate models");
+                                for (i, name) in document.submodel_names().enumerate() {
+                                    if i != document.active_model_index() { ui.selectable_value(&mut state.source, Some(ProjectionSource::Submodel(i)), name); }
+                                }
                             }
-                            for level in 1..=document.mesh_settings().levels() {
-                                if level != document.mesh_settings().level() { ui.selectable_value(&mut state.source, Some(ProjectionSource::Level(level)), format!("Stored subdivision level {level}")); }
+                            if document.mesh_settings().levels() > 1 {
+                                ui.strong("Stored subdivision levels");
+                                for level in 1..=document.mesh_settings().levels() {
+                                    if level != document.mesh_settings().level() { ui.selectable_value(&mut state.source, Some(ProjectionSource::Level(level)), format!("Level {level}")); }
+                                }
                             }
                         });
+                        if previous_source != state.source {
+                            state.source_identity = match state.source {
+                                Some(ProjectionSource::Submodel(index)) => document.model(index).map(|m| m.metadata.model_id),
+                                _ => None,
+                            };
+                        }
                         egui::ComboBox::from_label("Projection cage").selected_text(state.cage.map_or("Uniform distances".to_owned(),|i|source_label(document,Some(ProjectionSource::Submodel(i))))).show_ui(ui,|ui| {
                             ui.selectable_value(&mut state.cage,None,"Uniform distances");
                             for (i,name) in document.submodel_names().enumerate() {if i!=document.active_model_index() {ui.selectable_value(&mut state.cage,Some(i),name);}}
@@ -229,9 +363,10 @@ impl UiState {
                             ui.checkbox(&mut ambient.include_others, "Include other visible models");
                             ui.weak("Unchecked: detailed source only. The low-resolution bake target and cage never act as occluders. AO supports up to 1024².");
                         }
-                        let options = state.options.validate();
-                        if ui.add_enabled(state.source.is_some() && options.is_ok(), egui::Button::new("Bake detail preview"))
-                            .on_disabled_hover_text(options.err().unwrap_or_else(|| "Choose a detailed source".into()))
+                        let blocked = readiness(document, state.source).err().map(|r| r.message().to_owned())
+                            .or_else(|| state.options.validate().err());
+                        if ui.add_enabled(blocked.is_none(), egui::Button::new("Bake detail preview"))
+                            .on_disabled_hover_text(blocked.unwrap_or_default())
                             .clicked() { commands.push(Command::DetailBake(BakeCommand::Preview)); }
                     });
                     if state.busy || state.exporting {
@@ -240,6 +375,7 @@ impl UiState {
                     }
                     ui.label(&state.notice);
                     if let Some(map) = &state.candidate {
+                        ui.strong(format!("Review: {} → {name}", source_label(document, state.source)));
                         let r = &map.report;
                         ui.label(format!("Valid {} · missed {} · opposed {} · ambiguous {} · UV overlap {} · invalid direction {} · uncovered {}", r.valid, r.missed, r.opposed, r.ambiguous, r.overlapping_uv, r.invalid_direction, r.uncovered));
                         ui.weak(format!("{} padded pixels · max encoded normal vector error {:.6}", map.padded, map.max_normal_error));
@@ -248,8 +384,8 @@ impl UiState {
                         ui.separator();
                         ui.label("Export to a new directory (existing directories are preserved)");
                         ui.text_edit_singleline(&mut state.export_directory);
-                        if ui.add_enabled(!state.busy && !state.exporting && !state.export_directory.trim().is_empty(), egui::Button::new("Export bake candidate…")).clicked() { commands.push(Command::DetailBake(BakeCommand::Export)); }
-                        ui.weak("Normal PNG + signed height/displacement + validity + exact reference + manifest. Inputs and authored textures are preserved.");
+                        if ui.add_enabled(!state.busy && !state.exporting && !state.export_directory.trim().is_empty(), egui::Button::new("Export baked maps…")).clicked() { commands.push(Command::DetailBake(BakeCommand::Export)); }
+                        ui.weak("Export baked maps works without a base-colour or other paint image. It includes the normal map, signed height, validity and exact reference.");
                         if map.ambient.is_some() {
                             ui.weak("Also exports ambient-occlusion.png: 16-bit linear grayscale, white open and black occluded.");
                         }
@@ -305,11 +441,11 @@ impl UiState {
                     }
                     ui.weak("Native export: up to 4096². Display previews sample at most 1024²; small failures may be missed on screen—inspect full-resolution validity.png. Targets: up to 100,000 triangles. Memory (768 MiB) and ray-search budgets can refuse heavy bakes, especially 2×2 antialiasing at 4K. Normal/tangent generation finishes its bounded stage before cancellation takes effect. Numeric settings are saved; source and cage choices stay session-specific.");
                 });
-                if ui.button("Discard and close").clicked() { commands.push(Command::DetailBake(BakeCommand::Cancel)); state.open = false; }
+                if ui.button("Discard bake and close").clicked() { commands.push(Command::DetailBake(BakeCommand::Cancel)); state.open = false; }
             });
-        if !open || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+        if !open || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
             state.open = false;
-            commands.push(Command::DetailBake(BakeCommand::Cancel));
+            state.comparison_open = false;
         }
         if state.comparison_open
             && let Some(scene) = &state.review

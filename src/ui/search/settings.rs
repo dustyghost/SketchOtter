@@ -3,12 +3,6 @@ use super::*;
 // Controls outside Action have explicit stable destinations instead of invented commands.
 pub(super) const SETTINGS: &[(&str, &str, Destination, &str)] = &[
     (
-        "Bake details",
-        "normal map MikkTSpace source target projection baking export",
-        Destination::Panel(Tool::Mesh),
-        "Open Bake details from Mesh management to inspect and export a geometric normal-map candidate.",
-    ),
-    (
         "Roughness",
         "material surface gloss shine",
         Destination::Menu(BuiltinMenu::Materials),

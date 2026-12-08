@@ -108,6 +108,9 @@ impl App {
                 }
                 None
             }
+            Action::OpenBakeMaps => Some(Command::DetailBake(
+                crate::ui::detail_bake::BakeCommand::Open,
+            )),
             Action::OpenTextures | Action::OpenUv => {
                 self.ui.uv.open = true;
                 self.ui.uv.texture_tab = action == Action::OpenTextures;

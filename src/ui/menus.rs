@@ -350,6 +350,9 @@ impl UiState {
                         ui.close_kind(egui::UiKind::Menu);
                     }
                 }
+                if self.bake_maps_entry(ui, document, commands) && popup {
+                    ui.close_kind(egui::UiKind::Menu);
+                }
                 ui.separator();
                 self.texture_library_controls(ui, document, commands);
             }

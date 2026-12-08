@@ -143,12 +143,7 @@ impl UiState {
             commands.push(Command::OpenPanels);
         }
         let enabled = !self.mesh_busy && document.require_projection_target().is_ok();
-        if ui
-            .add_enabled(enabled, egui::Button::new("Bake details…"))
-            .clicked()
-        {
-            commands.push(Command::DetailBake(super::detail_bake::BakeCommand::Open));
-        }
+        self.bake_maps_entry(ui, document, commands);
         if design::help(
             ui.add_enabled(
                 enabled,

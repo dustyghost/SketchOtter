@@ -71,6 +71,9 @@ impl AppearanceHarness {
                     ));
                 }
                 commands.extend(self.app.ui.uv_window(ctx, &self.app.document, &[]));
+                self.app
+                    .ui
+                    .search_dialog(ctx, &self.app.document, &mut commands);
                 egui::CentralPanel::default().show(ctx, |_ui| {});
             },
         );
@@ -831,4 +834,26 @@ fn colour_swap_preserves_selected_material_through_editor_history_and_reload() {
         h.app.document.brushes()[input].material.unlinked(),
         original.unlinked()
     );
+}
+
+#[test]
+fn bake_maps_visible_entries_open_setup_in_full_and_compact_workspaces() {
+    let mut full = AppearanceHarness::new([1400, 900], false);
+    full.click("Textures");
+    full.click("Bake maps…");
+    assert!(full.app.ui.detail_bake.open);
+    assert!(full.app.ui.detail_bake.source.is_none());
+
+    let mut compact = AppearanceHarness::new([700, 555], false);
+    compact.open(Action::OpenUv);
+    compact.click("Bake maps…");
+    assert!(compact.app.ui.detail_bake.open);
+    assert!(compact.app.ui.detail_bake.source.is_none());
+    compact.app.ui.detail_bake.open = false;
+    compact.app.ui.uv.open = false;
+    compact.open(Action::Search);
+    compact.frame(vec![egui::Event::Text("bake maps".into())]);
+    compact.click("Bake maps…");
+    assert!(compact.app.ui.detail_bake.open);
+    assert!(!compact.app.ui.search_open());
 }
