@@ -1699,6 +1699,80 @@ fn tube_symmetry_freehand_shows_both_sides_before_lift_and_saves_one_undo() {
 }
 
 #[test]
+fn tube_freehand_recovers_small_bends_at_the_previewed_radius() {
+    use crate::sculpt::{Vec3, instances::tube};
+    use crate::viewport::paths::PathBrush;
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    app.viewport.paths.brush = Some(PathBrush::Free);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let end = live_drag(&mut app, &ctx, rect, -0.5, -0.15);
+    let radius = 0.09;
+    app.viewport.paths.tube.as_mut().unwrap().radius = radius;
+    // Trace the reported stroke, including the short turn near pen lift.
+    let recorded = [
+        (160., 199.),
+        (175., 200.),
+        (191., 199.),
+        (203., 195.),
+        (231., 187.),
+        (247., 180.),
+        (258., 171.),
+        (268., 165.),
+        (281., 161.),
+        (294., 156.),
+        (308., 154.),
+        (351., 147.),
+        (364., 147.),
+        (377., 149.),
+        (394., 155.),
+        (406., 160.),
+        (418., 163.),
+        (430., 164.),
+        (443., 165.),
+        (458., 145.),
+    ]
+    .map(|(x, y)| PathPoint {
+        position: Vec3((x - 308.) * 0.01, (170. - y) * 0.01, 0.),
+        normal: Vec3(0., 0., 1.),
+    });
+    let draft = app.viewport.paths.draft.as_mut().unwrap();
+    draft.points = recorded.to_vec();
+    let mut raw = draft.clone();
+    raw.id = 1;
+    let recipe = tube::recipe(1, 1, radius, Default::default());
+    assert!(tube::check_bends(&raw, &recipe).is_err());
+
+    navigation_frame(&mut app, &ctx, vec![]);
+    let tube = app.viewport.paths.tube.as_ref().unwrap();
+    assert!(tube.has_preview(), "{:?}", tube.error);
+    let preview = tube.preview_meshes()[0].clone();
+    let history = app.document.history_counts().0;
+    navigation_frame(&mut app, &ctx, vec![primary_event(end, false)]);
+    let [path] = app.document.paths() else {
+        panic!("{}", app.ui.status);
+    };
+    assert_eq!(app.document.tube_radius(path.id), Some(radius));
+    assert_eq!(path.points.first(), recorded.first());
+    assert_eq!(path.points.last(), recorded.last());
+    assert!(
+        path.points
+            .iter()
+            .zip(&recorded)
+            .all(|(p, r)| { (p.position - r.position).len() <= radius / 4. + 1e-6 })
+    );
+    let resolved = app.document.instance_placements().unwrap();
+    assert_eq!(
+        resolved.meshes.values().next().unwrap().vertices,
+        preview.vertices
+    );
+    assert_eq!(app.document.history_counts().0, history + 1);
+    app.dispatch(Command::Undo, &ctx);
+    assert!(app.document.paths().is_empty());
+}
+
+#[test]
 fn tube_brush_rejected_lift_does_not_continue_on_next_pen_contact() {
     use crate::{
         sculpt::{Vec3, paths::PathPoint},

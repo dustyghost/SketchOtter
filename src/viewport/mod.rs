@@ -448,6 +448,7 @@ impl Viewport {
             self.wait_for_release();
         }
         self.cage.sync(document, cage_mode);
+        let fit_freehand = self.paths.drawing_new_tube_freehand();
         let tube_preview = self.paths.tube.as_mut().and_then(|tube| {
             if self.paths.spiral.is_some() {
                 return None;
@@ -456,6 +457,7 @@ impl Viewport {
                 paths::TubeDraft::preview_path(self.paths.draft.as_ref(), document),
                 document,
                 self.paths.branch_origin.is_some(),
+                fit_freehand,
             );
             tube.display(document)
         });
@@ -703,6 +705,7 @@ impl Viewport {
                         self.paths.draft.as_ref(),
                         document,
                         self.paths.branch_origin.is_some(),
+                        self.paths.drawing_new_tube_freehand(),
                     )
             }) {
                 ui.ctx().request_repaint();

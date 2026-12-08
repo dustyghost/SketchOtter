@@ -306,6 +306,64 @@ pub(crate) fn check_bends(path: &SurfacePath, recipe: &PathAssembly) -> Result<(
     Ok(())
 }
 
+/// Recover a new freehand stroke at its requested thickness by moving only
+/// interior control points a small distance from the recorded stroke.
+pub(crate) fn fit_freehand_bends(
+    path: &SurfacePath,
+    radius: f32,
+    thickness: &Thickness,
+) -> Option<SurfacePath> {
+    if path.id != 0
+        || path.mode != PathMode::Free
+        || path.closed
+        || path.smoothing != 1.
+        || !path.corner_rounding.is_empty()
+        || path.points.len() < 3
+    {
+        return None;
+    }
+    let recipe = recipe(1, 1, radius, thickness.clone());
+    let mut fitted = path.clone();
+    fitted.id = 1;
+    fitted.target = path.target.max(1);
+    if bend_load(&fitted, &recipe).ok()?.0 <= 1. {
+        return None;
+    }
+
+    let limits: Vec<_> = path
+        .points
+        .windows(3)
+        .map(|w| {
+            let left = (w[1].position - w[0].position).len();
+            let right = (w[2].position - w[1].position).len();
+            (left.min(right) / 3.).min(radius / 4.)
+        })
+        .collect();
+    let mut previous = fitted.points.clone();
+    for _ in 0..4 {
+        for (i, (w, &limit)) in previous.windows(3).zip(&limits).enumerate() {
+            let [a, p, b] = [w[0].position, w[1].position, w[2].position];
+            let left = (p - a).len();
+            let right = (b - p).len();
+            if left + right <= 1e-6 {
+                continue;
+            }
+            // Distance weighting leaves straight runs with uneven pen samples alone.
+            let chord = a + (b - a) * (left / (left + right));
+            let original = path.points[i + 1].position;
+            let delta = p + (chord - p) * 0.5 - original;
+            fitted.points[i + 1].position = original + delta.norm() * delta.len().min(limit);
+        }
+        if check_bends(&fitted, &recipe).is_ok() {
+            fitted.id = path.id;
+            fitted.target = path.target;
+            return Some(fitted);
+        }
+        previous.clone_from(&fitted.points);
+    }
+    None
+}
+
 /// Choose a smaller legal radius for the existing centreline and thickness
 /// profile. The caller decides whether to use it; nothing is saved here.
 pub(crate) fn radius_fitted_to_bends(

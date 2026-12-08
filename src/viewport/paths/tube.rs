@@ -40,6 +40,7 @@ struct PreviewKey {
     thickness: Thickness,
     profile: tube::ProfileSource,
     symmetry: Option<Symmetry>,
+    fit_freehand: bool,
 }
 
 impl Default for TubeDraft {
@@ -97,6 +98,7 @@ impl TubeDraft {
         path: Option<&SurfacePath>,
         document: &Document,
         is_branch: bool,
+        fit_freehand: bool,
     ) -> bool {
         let shape = Self::preview_path(path, document)
             .filter(|p| p.points.len() >= if p.closed { 3 } else { 2 });
@@ -107,6 +109,7 @@ impl TubeDraft {
                     || key.radius != self.radius
                     || key.thickness != self.thickness
                     || key.profile != self.profile
+                    || key.fit_freehand != fit_freehand
                     || key.symmetry.as_ref() != self.preview_symmetry(path, document, is_branch)
             }
             _ => true,
@@ -118,8 +121,9 @@ impl TubeDraft {
         path: Option<&SurfacePath>,
         document: &Document,
         is_branch: bool,
+        fit_freehand: bool,
     ) {
-        if !self.preview_changed(path, document, is_branch) {
+        if !self.preview_changed(path, document, is_branch, fit_freehand) {
             return;
         }
         let key = path
@@ -130,6 +134,7 @@ impl TubeDraft {
                 thickness: self.thickness.clone(),
                 profile: self.profile.clone(),
                 symmetry: self.preview_symmetry(path, document, is_branch).cloned(),
+                fit_freehand,
             });
         self.preview.clear();
         self.rejected_mirrors.clear();
@@ -196,10 +201,16 @@ impl TubeDraft {
     }
 
     fn build_preview(&self, key: &PreviewKey) -> Result<Vec<Mesh>, String> {
-        let mut paths = if let Some(symmetry) = &key.symmetry {
-            tube::mirrored_drafts(key.path.clone(), symmetry, &key.thickness)
+        let path = if key.fit_freehand {
+            tube::fit_freehand_bends(&key.path, key.radius, &key.thickness)
+                .unwrap_or_else(|| key.path.clone())
         } else {
-            vec![key.path.clone()]
+            key.path.clone()
+        };
+        let mut paths = if let Some(symmetry) = &key.symmetry {
+            tube::mirrored_drafts(path, symmetry, &key.thickness)
+        } else {
+            vec![path]
         };
         let source = key.profile.asset()?;
         paths

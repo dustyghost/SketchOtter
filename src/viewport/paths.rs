@@ -311,6 +311,12 @@ impl PathEditor {
         self.tube.is_some() && (self.gesture_active() || self.transform.dragging())
     }
 
+    pub(super) fn drawing_new_tube_freehand(&self) -> bool {
+        self.drawing
+            && self.branch_origin.is_none()
+            && self.tube.as_ref().is_some_and(|tube| !tube.place_points)
+    }
+
     pub(crate) fn tube_draft_undo_ready(&self, document: &Document) -> bool {
         self.tube.is_some() && !self.tube_history_busy() && self.has_unfinished(document)
     }
@@ -1406,6 +1412,7 @@ impl PathEditor {
             }
         }
         if !primary {
+            let fit_freehand = self.drawing_new_tube_freehand();
             // A freehand Tube stroke creates a live object on lift. Point
             // placement remains available when an artist wants to lay out the
             // curve a point at a time before creating the object.
@@ -1418,6 +1425,16 @@ impl PathEditor {
                 && let Some(tube) = &mut self.tube
                 && !tube.place_points
             {
+                if fit_freehand
+                    && let Some(path) = &self.draft
+                    && let Some(fitted) = crate::sculpt::instances::tube::fit_freehand_bends(
+                        path,
+                        tube.radius,
+                        &tube.thickness,
+                    )
+                {
+                    self.draft = Some(fitted);
+                }
                 tube.apply = true;
             }
             self.commit_gesture |= self.brush.is_some()
