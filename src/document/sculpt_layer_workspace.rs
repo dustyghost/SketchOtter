@@ -118,18 +118,32 @@ impl SculptLayerWorkspace {
         &mut self,
         decision: LayerWorkspaceDecision,
     ) -> Result<Option<Document>, String> {
+        let mut document = Document::default();
+        if self.handoff_into(decision, &mut document)? {
+            Ok(Some(document))
+        } else {
+            Ok(None)
+        }
+    }
+
+    /// Install into an existing desktop document so its editing IDs and
+    /// renderer revisions are invalidated without reusing old cache keys.
+    pub(crate) fn handoff_into(
+        &mut self,
+        decision: LayerWorkspaceDecision,
+        document: &mut Document,
+    ) -> Result<bool, String> {
         let Some(session) = &self.session else {
-            return Ok(None);
+            return Ok(false);
         };
         if decision == LayerWorkspaceDecision::Cancel {
-            return Ok(None);
+            return Ok(false);
         }
-        let mut document = Document::default();
         document.replace_project(session.baked_project(), "untitled.clay")?;
         document.has_saved_path = false;
         document.dirty = true;
         self.session = None;
-        Ok(Some(document))
+        Ok(true)
     }
 }
 

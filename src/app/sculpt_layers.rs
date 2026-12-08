@@ -65,6 +65,7 @@ impl App {
             && self.ui.file_picker.is_none()
             && !self.ui.projection.open
             && !self.ui.fusion.open
+            && !self.ui.boolean_enabled
             && !self.ui.uv.open
             && !self.viewport.paths.active
     }
@@ -176,8 +177,9 @@ impl App {
                         });
                     if chosen != active {
                         state.canvas.cancel();
-                        if let Err(error) = session.select_model(chosen) {
-                            state.status = error;
+                        match session.select_model(chosen) {
+                            Ok(()) => state.dirty = true,
+                            Err(error) => state.status = error,
                         }
                     }
                     let mut selection = None;
@@ -338,10 +340,9 @@ impl App {
                 .workspace
                 .as_mut()
                 .expect("workspace remains active")
-                .handoff(LayerWorkspaceDecision::BakeVisible)
+                .handoff_into(LayerWorkspaceDecision::BakeVisible, &mut self.document)
             {
-                Ok(Some(document)) => {
-                    self.document = document;
+                Ok(true) => {
                     self.camera = state.camera;
                     self.ui.path = self.document.current_path().into();
                     self.ui.status = "Baked visible sculpt layers into an unsaved project.".into();
@@ -349,7 +350,7 @@ impl App {
                     state.status.clear();
                     self.reset_detail_bake_scene_inputs();
                 }
-                Ok(None) => {}
+                Ok(false) => {}
                 Err(error) => state.status = error,
             }
         } else if return_to_source {
@@ -438,5 +439,16 @@ mod tests {
             workspace.session().unwrap().document().mesh().vertices,
             original
         );
+        workspace.session_mut().unwrap().redo();
+        let old_revision = app.document.display_revision();
+        assert!(
+            workspace
+                .handoff_into(LayerWorkspaceDecision::BakeVisible, &mut app.document)
+                .unwrap()
+        );
+        assert_ne!(app.document.display_revision(), old_revision);
+        assert_eq!(app.document.mesh().vertices, sculpt);
+        assert!(app.document.is_dirty());
+        assert!(!app.document.has_saved_path());
     }
 }
