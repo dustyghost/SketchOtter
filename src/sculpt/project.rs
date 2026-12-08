@@ -214,6 +214,29 @@ pub struct Project {
 }
 impl Project {
     pub const VERSION: u32 = 7;
+    /// Files with editable sculpt layers must not open in older desktop builds
+    /// which could otherwise ignore the layer data on their next save.
+    pub const SCULPT_LAYER_VERSION: u32 = 8;
+    fn layer_stacks(&self) -> impl Iterator<Item = &super::sculpt_layers::SculptLayerStack> {
+        std::iter::once(&self.mesh_settings)
+            .chain(self.submodels.iter().map(|model| &model.mesh_settings))
+            .filter_map(|settings| settings.sculpt_layers.as_ref())
+    }
+    pub fn has_sculpt_layers(&self) -> bool {
+        self.layer_stacks().next().is_some()
+    }
+    pub(crate) fn validate_sculpt_layer_budget(&self) -> Result<(), String> {
+        if self
+            .layer_stacks()
+            .map(|layers| layers.position_count())
+            .sum::<usize>()
+            > super::sculpt_layers::MAX_LAYER_POSITIONS
+        {
+            return Err("Sculpt layers exceed the project position budget".into());
+        }
+        Ok(())
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self
             .scene
@@ -253,9 +276,12 @@ impl Project {
         }
         crate::reference::validate(&self.references)?;
         crate::saved_camera::validate(&self.saved_cameras)?;
-        if !(1..=Self::VERSION).contains(&self.version) {
+        if !(1..=Self::SCULPT_LAYER_VERSION).contains(&self.version)
+            || self.has_sculpt_layers() && self.version != Self::SCULPT_LAYER_VERSION
+        {
             return Err("Unsupported project version".into());
         }
+        self.validate_sculpt_layer_budget()?;
         if self.scene.active_index > self.submodels.len() || self.scene.groups.len() > 64 {
             return Err("Invalid scene organization".into());
         }

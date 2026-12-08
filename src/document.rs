@@ -40,6 +40,8 @@ mod references;
 pub(crate) mod regions;
 mod relax;
 mod scene;
+mod sculpt_layers;
+pub use sculpt_layers::SculptLayerSession;
 mod stroke;
 #[cfg(all(test, not(feature = "focused-retopology")))]
 pub(crate) mod stroke_capture;
@@ -254,13 +256,22 @@ impl Document {
             .duplicate_transform
             .as_ref()
             .map_or_else(|| self.geometry_snapshot(), |drag| drag.before.clone());
+        let has_layers = geometry.settings.sculpt_layers.is_some()
+            || geometry
+                .submodels
+                .iter()
+                .any(|model| model.mesh_settings.sculpt_layers.is_some());
         Project {
             paths: geometry.paths,
             alphas: self.alphas.clone(),
             stencil: self.stencil.clone(),
             references: self.references.clone(),
             saved_cameras: self.saved_cameras.clone(),
-            version: Project::VERSION,
+            version: if has_layers {
+                Project::SCULPT_LAYER_VERSION
+            } else {
+                Project::VERSION
+            },
             scene: geometry.scene,
             model_name: geometry.name,
             submodels: geometry.submodels,
@@ -297,6 +308,13 @@ impl Document {
     }
     /// Validate before changing anything, so an invalid open leaves the current document intact.
     pub fn replace_project(&mut self, project: Project, path: &str) -> Result<(), String> {
+        if project.has_sculpt_layers() {
+            return Err("This project has editable sculpt layers. Open it through the sculpt-layer session, or explicitly export a baked copy first.".into());
+        }
+        self.install_project(project, path)
+    }
+
+    fn install_project(&mut self, project: Project, path: &str) -> Result<(), String> {
         project.validate()?;
         self.array_source_edit = None;
         self.cancel_instance_preview();

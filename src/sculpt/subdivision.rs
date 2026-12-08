@@ -29,6 +29,8 @@ pub struct MeshSettings {
     pub quad_remesh_algorithm: super::QuadRemeshAlgorithm,
     #[serde(default, skip_serializing_if = "AdaptiveSettings::is_default")]
     pub adaptive: AdaptiveSettings,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) sculpt_layers: Option<super::sculpt_layers::SculptLayerStack>,
 }
 // Removed head recipes load as ordinary sculpt meshes. The project already
 // stores their complete geometry; never regenerate or discard that surface.
@@ -58,6 +60,7 @@ impl Default for MeshSettings {
             remesh_topology: super::Topology::Quads,
             quad_remesh_algorithm: super::QuadRemeshAlgorithm::default(),
             adaptive: AdaptiveSettings::default(),
+            sculpt_layers: None,
         }
     }
 }
@@ -155,6 +158,9 @@ impl MeshSettings {
             );
         }
         self.adaptive.validate()?;
+        if let Some(layers) = &self.sculpt_layers {
+            layers.validate(self, mesh, cancel)?;
+        }
         if (self.adaptive.enabled && (self.dynamic || self.levels() != 1))
             || !(16..=96).contains(&self.resolution)
             || self.levels() > MAX_LEVELS
@@ -208,6 +214,9 @@ impl Geometry {
         cancel: &impl Fn() -> bool,
     ) -> Result<(), String> {
         check_cancel(cancel)?;
+        if self.settings.sculpt_layers.is_some() {
+            return Err("Bake visible sculpt layers before subdividing this mesh".into());
+        }
         if self.settings.primitive.is_some() {
             return Err("Convert the primitive to a sculpting mesh first".into());
         }

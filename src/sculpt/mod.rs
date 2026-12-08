@@ -20,6 +20,7 @@ mod overlap;
 mod polish;
 mod project;
 mod remesh;
+pub mod sculpt_layers;
 mod topology;
 #[cfg(test)]
 mod topology_benchmarks;
