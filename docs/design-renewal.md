@@ -114,3 +114,23 @@ selection and search, a floating custom menu’s pin action after scrolling,
 closing a dialog above viewport controls, the Join/Retopo feedback roles,
 and live viewport background/reset. Keep physical pen testing separate from
 virtual input, and compare saved workspaces before and after the change.
+
+## Workflow audit: 8 December
+
+Checked the first design pass (`d12b3b4`) with a disposable offscreen Vulkan
+workspace. These are virtual pointer and fixture checks, not physical pen
+acceptance.
+
+| Workflow | Observed | Next check |
+| --- | --- | --- |
+| Modeling boundary edit | Joined adjacent openings with viewport input and checked the resulting wireframe. The 1100×900 toolbar still wraps while some action labels crowd the right edge. | Check selection context and panel density at short and scaled widths, including disabled reasons on a saved production-like mesh. |
+| Sculpt repair | Opened Seal holes on a curved fixture, inspected included/excluded rims, previewed and applied a patch, then brushed and smoothed the result. The normal-size dialog kept the repair and cancel actions visible. | Retest the new repair candidates independently. The fixture and a successful preview do not establish every rim is sealable. |
+| UV, bake and export | Opened UV texture/island controls, rendered normal/coverage and three-way previews, and exercised comparison, cage wire, displacement and pixel-to-target navigation with pointer clicks. The bake review left the scene and history unchanged; a separate export-state test retained the completed folder after preview errors/cancel. | Check the full UV-to-export sequence at short width with a real asset and verify the exported 2K/4K file in a downstream app. The analytic preview is not a production bake. |
+| Compact chrome | At 640×480, the baseline spent four rows on its toolbar and two bars on help. The follow-up moves lower-frequency tools into More tools and keeps idle guidance under Help, while leaving result messages and operation controls visible. | Compare normal, short and scaled windows, then try undo and menu dismissal during a physical pen session. |
+
+Remaining hands-on coverage also includes mask and visibility gestures,
+Guided Retopology cancellation on stale inputs at compact width, and Tube
+point/branch editing while docked. For workspace placement, the next
+consolidation target is the lifecycle of Q/Z/E and custom shortcut menus;
+they reuse body scrolling and pin presentation but have distinct dismissal
+and persistence rules.
