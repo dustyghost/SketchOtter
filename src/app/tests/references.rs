@@ -624,9 +624,39 @@ fn reference_planes_arrange_move_scale_rotate_lock_and_reopen() {
     assert!((rotated.degrees - 90.).abs() < 1e-3);
     assert_eq!(rotated.size, resized.size);
 
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::PointerMoved(moved_center),
+            primary_event(moved_center, true),
+        ],
+    );
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(moved_center + Vec2::splat(28.))],
+    );
+    assert_eq!(app.document.references()[0].placement.plane, Some(rotated));
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }],
+    );
+    navigation_frame(&mut app, &ctx, vec![primary_event(moved_center, false)]);
+    assert_eq!(app.document.references()[0].placement.plane, Some(rotated));
+    assert!(!app.ui.arrange_references);
+
     let mut placement = app.document.references()[0].placement;
     placement.locked = true;
     app.dispatch(Command::PlaceReference(0, placement), &ctx);
+    app.dispatch(Command::ArrangeReferences(true), &ctx);
     navigation_frame(&mut app, &ctx, vec![]);
     assert_eq!(
         drag(&mut app, moved_center, moved_center + Vec2::X * 32.),
@@ -644,4 +674,28 @@ fn reference_planes_arrange_move_scale_rotate_lock_and_reopen() {
         .unwrap();
     assert_eq!(app.document.references()[0].placement, placement);
     assert!(app.document.references()[1].placement.plane.is_none());
+
+    app.dispatch(Command::ArrangeReferences(false), &ctx);
+    navigation_frame(&mut app, &ctx, vec![]);
+    let before = app.document.geometry_snapshot();
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![
+            egui::Event::PointerMoved(center),
+            primary_event(center, true),
+        ],
+    );
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(center + Vec2::X * 12.)],
+    );
+    navigation_frame(&mut app, &ctx, vec![primary_event(center, false)]);
+    assert_ne!(
+        app.document.geometry_snapshot(),
+        before,
+        "a reference plane must not consume sculpt input"
+    );
+    assert_eq!(app.document.references()[0].placement, placement);
 }
