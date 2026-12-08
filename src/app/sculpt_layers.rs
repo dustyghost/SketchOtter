@@ -279,7 +279,9 @@ impl App {
                         }
                     });
                     ui.separator();
-                    ui.add(egui::Slider::new(&mut brush.radius, 0.03..=0.65).text("Brush radius"));
+                    ui.add(
+                        egui::Slider::new(&mut brush.radius, 4. ..=160.).text("Brush radius (px)"),
+                    );
                     ui.add(
                         egui::Slider::new(&mut brush.strength, 0.01..=1.).text("Brush strength"),
                     );
@@ -404,7 +406,11 @@ mod tests {
         advance(&mut app, 0.2, vec![click(center, true)]);
         let end = center + egui::vec2(15., 0.);
         advance(&mut app, 0.3, vec![egui::Event::PointerMoved(end)]);
-        advance(&mut app, 0.4, vec![click(end, false)]);
+        advance(
+            &mut app,
+            0.4,
+            vec![click(end, false), egui::Event::PointerGone],
+        );
         let workspace = app.sculpt_layers.workspace.as_ref().unwrap();
         let sculpt = workspace
             .session()
@@ -413,7 +419,11 @@ mod tests {
             .mesh()
             .vertices
             .clone();
-        assert_ne!(sculpt, original);
+        assert!(
+            sculpt != original,
+            "pointer stroke did not deform geometry: {}",
+            app.sculpt_layers.status
+        );
         assert_eq!(app.document.mesh().vertices, original);
         assert!(app.sculpt_layers.dirty);
 

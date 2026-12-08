@@ -35,10 +35,19 @@ impl LayerCanvas {
         let (pressed, released, position, focused, scroll, orbit, pan, invert, cancelled) = ui
             .input(|input| {
                 let pointer = &input.pointer;
+                let release_position = input.events.iter().rev().find_map(|event| match event {
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed: false,
+                        ..
+                    } => Some(*pos),
+                    _ => None,
+                });
                 (
                     pointer.button_pressed(egui::PointerButton::Primary),
-                    pointer.button_released(egui::PointerButton::Primary),
-                    pointer.interact_pos(),
+                    release_position.is_some(),
+                    release_position.or_else(|| pointer.interact_pos()),
                     input.focused,
                     input.smooth_scroll_delta.y,
                     pointer
@@ -49,10 +58,11 @@ impl LayerCanvas {
                         .then(|| pointer.delta()),
                     input.modifiers.shift,
                     input.key_pressed(egui::Key::Escape)
-                        || input
-                            .events
-                            .iter()
-                            .any(|e| matches!(e, egui::Event::PointerGone)),
+                        || (release_position.is_none()
+                            && input
+                                .events
+                                .iter()
+                                .any(|e| matches!(e, egui::Event::PointerGone))),
                 )
             });
         if !focused || cancelled || !enabled {
@@ -86,9 +96,8 @@ impl LayerCanvas {
         }
         if let Some(pos) = position.filter(|p| rect.contains(*p)) {
             let (right, up, _) = camera.basis();
-            if let Some((point, _)) = scene.pick(pos) {
-                let radius_points = (brush.radius * camera.scale_at(rect.size(), point)).max(1.);
-                painter.circle_stroke(pos, radius_points, (1_f32, Color32::LIGHT_GRAY));
+            if scene.pick(pos).is_some() {
+                painter.circle_stroke(pos, brush.radius, (1_f32, Color32::LIGHT_GRAY));
             }
             if let Some(dabs) = &mut self.pending {
                 let last = self.last.unwrap_or(pos);
@@ -105,7 +114,8 @@ impl LayerCanvas {
                                 normal,
                                 right,
                                 up,
-                                radius: brush.radius,
+                                radius: (brush.radius / camera.scale_at(rect.size(), center))
+                                    .clamp(0.00001, 1000.),
                                 pressure,
                                 delta: Vec3::default(),
                                 invert,
