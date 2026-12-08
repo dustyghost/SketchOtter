@@ -1298,10 +1298,25 @@ fn path_hud_button(app: &mut App, ctx: &egui::Context, label: &str) -> Pos2 {
     if app.viewport.paths.tube.is_some()
         && matches!(label, "Insert point" | "Extend end" | "Remove point")
     {
-        let header = path_hud_button(app, ctx, "Curve points");
-        click(app, ctx, header);
+        // After a canvas edit, the inline actions may be above the
+        // current scroll position. Reveal them in the real sidebar.
+        let viewport = app.ui.viewport_menu.viewport_rect.unwrap();
+        let cursor = Pos2::new(viewport.left() * 0.5, viewport.center().y);
+        navigation_frame(app, ctx, vec![egui::Event::PointerMoved(cursor)]);
+        navigation_frame(
+            app,
+            ctx,
+            vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Page,
+                delta: Vec2::Y,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        for _ in 0..30 {
+            navigation_frame(app, ctx, vec![]);
+        }
         return path_hud_button_once(app, ctx, label)
-            .unwrap_or_else(|| panic!("Missing Tube curve action {label}"));
+            .unwrap_or_else(|| panic!("Missing inline Tube action {label} after scrolling"));
     }
     panic!("Missing viewport action {label}");
 }
