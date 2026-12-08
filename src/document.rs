@@ -42,6 +42,10 @@ mod relax;
 mod scene;
 mod sculpt_layers;
 pub use sculpt_layers::SculptLayerSession;
+mod sculpt_layer_workspace;
+pub use sculpt_layer_workspace::{
+    LayerWorkspaceCommand, LayerWorkspaceDecision, LayerWorkspaceRoute, SculptLayerWorkspace,
+};
 mod stroke;
 #[cfg(all(test, not(feature = "focused-retopology")))]
 pub(crate) mod stroke_capture;
