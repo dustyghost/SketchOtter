@@ -196,6 +196,23 @@ Flat ends stop at the guide endpoints. Rounded and Pointed ends have a **Length*
 relative to the local tube radius, so changing an end does not move the guide.
 Closed loops have no end shapes.
 
+### Mirror a new tube
+
+In Tube settings, turn on **Enable symmetry** and **Mirror new tubes**. Use
+the normal Symmetry menu to choose the planes and centre. The model shows the
+same guide as other brushes when **Show symmetry lines** is on.
+
+Start with an open **Free** stroke and the **Round** profile. Both sides appear
+while drawing, and one **Ctrl+Z** removes both. The tubes stay independently
+editable; crossing the mirror plane does not join them. Surface tubes, radial
+symmetry, other profiles, closed loops, branches and later edits do not mirror.
+
+Small freehand wobbles that would make a bend too tight can be smoothed on
+creation without changing radius or endpoints. If a bend still cannot fit,
+lifting ends the stroke and keeps its editable guide. Move a point to soften
+the turn, or choose **Fit radius to bends** to preview a smaller radius before
+applying.
+
 
 ## Branch a path or Tube
 

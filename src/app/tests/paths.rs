@@ -1700,12 +1700,30 @@ fn tube_symmetry_freehand_shows_both_sides_before_lift_and_saves_one_undo() {
 
 #[test]
 fn tube_freehand_recovers_small_bends_at_the_previewed_radius() {
-    use crate::sculpt::{Vec3, instances::tube};
+    check_tube_bend_recovery(false);
+}
+
+#[test]
+fn tube_freehand_recovers_small_bends_with_x_symmetry() {
+    check_tube_bend_recovery(true);
+}
+
+fn check_tube_bend_recovery(mirror: bool) {
+    use crate::sculpt::{Symmetry, Vec3, instances::tube};
     use crate::viewport::paths::PathBrush;
     let (mut app, ctx, _) = ring_setup();
     app.dispatch(Command::Path(PathCommand::Close), &ctx);
     app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
     app.viewport.paths.brush = Some(PathBrush::Free);
+    if mirror {
+        app.dispatch(
+            Command::SetSymmetry(Symmetry {
+                enabled: true,
+                ..Default::default()
+            }),
+            &ctx,
+        );
+    }
     let rect = navigation_frame(&mut app, &ctx, vec![]);
     let end = live_drag(&mut app, &ctx, rect, -0.5, -0.15);
     let radius = 0.09;
@@ -1747,13 +1765,17 @@ fn tube_freehand_recovers_small_bends_at_the_previewed_radius() {
     navigation_frame(&mut app, &ctx, vec![]);
     let tube = app.viewport.paths.tube.as_ref().unwrap();
     assert!(tube.has_preview(), "{:?}", tube.error);
-    let preview = tube.preview_meshes()[0].clone();
+    let preview = tube.preview_meshes().to_vec();
+    let expected_count = if mirror { 2 } else { 1 };
+    assert_eq!(preview.len(), expected_count);
     let history = app.document.history_counts().0;
     navigation_frame(&mut app, &ctx, vec![primary_event(end, false)]);
-    let [path] = app.document.paths() else {
-        panic!("{}", app.ui.status);
-    };
-    assert_eq!(app.document.tube_radius(path.id), Some(radius));
+    let paths = app.document.paths();
+    assert_eq!(paths.len(), expected_count, "{}", app.ui.status);
+    for path in paths {
+        assert_eq!(app.document.tube_radius(path.id), Some(radius));
+    }
+    let path = &paths[0];
     assert_eq!(path.points.first(), recorded.first());
     assert_eq!(path.points.last(), recorded.last());
     assert!(
@@ -1763,13 +1785,19 @@ fn tube_freehand_recovers_small_bends_at_the_previewed_radius() {
             .all(|(p, r)| { (p.position - r.position).len() <= radius / 4. + 1e-6 })
     );
     let resolved = app.document.instance_placements().unwrap();
-    assert_eq!(
-        resolved.meshes.values().next().unwrap().vertices,
-        preview.vertices
-    );
+    assert_eq!(resolved.meshes.len(), expected_count);
+    for expected in preview {
+        assert!(
+            resolved.meshes.values().any(|mesh| {
+                mesh.vertices == expected.vertices && mesh.triangles == expected.triangles
+            }),
+            "every recovered preview mesh must match a committed tube"
+        );
+    }
     assert_eq!(app.document.history_counts().0, history + 1);
     app.dispatch(Command::Undo, &ctx);
     assert!(app.document.paths().is_empty());
+    assert!(app.document.instances().sets.is_empty());
 }
 
 #[test]
