@@ -418,6 +418,8 @@ impl App {
         }
     }
     pub(super) fn request(&mut self, action: PendingAction, ctx: &egui::Context) {
+        // File/close confirmation takes precedence over a staged topology bake.
+        self.pending_native_layer_bake = None;
         if self.ui.fusion.open {
             self.cancel_fusion();
         }

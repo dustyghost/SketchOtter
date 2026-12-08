@@ -273,7 +273,13 @@ mod tests {
         let file = directory.join("ordinary.clay");
         let path = file.to_str().unwrap();
         crate::persistence::save_project(path, &Document::default().project()).unwrap();
+        app.dispatch(Command::Remesh, &ctx);
+        assert!(app.pending_native_layer_bake.is_some());
         app.request(PendingAction::Open(path.into()), &ctx);
+        assert!(
+            app.pending_native_layer_bake.is_none(),
+            "ordinary file prompt takes ownership"
+        );
         assert!(
             app.ui.pending.is_some(),
             "ordinary Open still prompts about a dirty layered project"
