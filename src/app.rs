@@ -58,6 +58,7 @@ pub struct App {
     native_project_dialog: Option<std::sync::mpsc::Receiver<native_project_dialog::Selection>>,
     mesh_job: Option<MeshJob>,
     texture_exchange: Option<textures::ExchangeJob>,
+    texture_set_export: Option<textures::SetExportJob>,
     detail_bake: detail_bake::State,
     export_job: Option<
         crate::background_job::BackgroundJob<(
@@ -164,6 +165,7 @@ impl Default for App {
             native_project_dialog: None,
             mesh_job: None,
             texture_exchange: None,
+            texture_set_export: None,
             detail_bake: Default::default(),
             export_job: None,
             recovery: None,
@@ -1568,6 +1570,7 @@ impl eframe::App for App {
         self.poll_mesh_job();
         self.poll_export(ctx);
         self.poll_texture_exchange(ctx);
+        self.poll_texture_set_export(ctx);
         self.poll_detail_bake(ctx);
         if self.texture_exchange.is_some() && !self.ui.uv.open {
             let mut cancel = false;

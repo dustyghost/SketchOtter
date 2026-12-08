@@ -190,3 +190,25 @@ If local paint changed after export, Reload asks whether to keep it or replace i
 Projects with older PNG/EXR exchanges still reload their original image; choose New snapshot to create a layered working document.
 
 Geometric normal maps from a detailed source use the separate [Bake details review workflow](detail-baking.md). Colour capture below does not bake geometric detail.
+
+### Reuse a texture-set export recipe
+
+In **Texture library → Export texture set**, name one or more outputs and choose
+**Base colour**, **Roughness**, **Metallic**, or **Packed data (RGBA)**. An
+individual map needs a matching assigned image on the active model. Packed
+channels can read the red value of a roughness or metallic image or use a
+constant from 0 to 1; source coverage is not applied. Use same-sized assigned
+images for packed data. Export does not implicitly resize, composite with
+vertex values, or bake a missing image.
+
+The filename pattern accepts `{model}` and `{map}` and the current recipe is
+retained in Preferences. Preview the resolved names, dimensions and encoding,
+then enter a new output folder. PNG stores 16-bit samples; choose EXR for a
+32-bit float source. Set packed and scalar channels to **Non-Color** when
+loading in a renderer; interpret packed alpha as a separate data channel.
+An existing folder is never overwritten. A successful set contains
+`textures.json`, which records the encoding and source for each output.
+Cancellation removes the incomplete output; the editable project is untouched.
+
+This recipe currently exports assigned paint images for a single 0–1 tile.
+Export geometric normal and displacement data with [Bake details](detail-baking.md).
