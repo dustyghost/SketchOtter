@@ -1132,6 +1132,12 @@ impl UiState {
                             .text("Interior fairing"),
                     )
                     .on_hover_text("Smooth the added interior vertices. The rim stays fixed.");
+                    ui.add(
+                        egui::Slider::new(&mut options.fairing_limit, 0..=100)
+                            .suffix("%")
+                            .text("Fairing movement limit"),
+                    )
+                    .on_hover_text("Maximum movement from the unfared cap, as a percentage of target spacing. Zero disables fairing; the original rim never moves.");
                 }
                 if options.strategy == CapStrategy::Grid {
                     ui.add(

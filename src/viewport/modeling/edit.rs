@@ -1148,6 +1148,10 @@ impl ModelingState {
             summary.push_str(" · Triangles retained where the quad layout did not fit");
         }
         if options.strategy == crate::sculpt::CapStrategy::Adaptive {
+            summary.push_str(&format!(
+                " · Fairing movement limit {}% of target spacing",
+                options.fairing_limit
+            ));
             let worst_aspect = added_faces
                 .iter()
                 .map(|face| {
