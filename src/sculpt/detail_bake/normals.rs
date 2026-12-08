@@ -45,6 +45,7 @@ pub struct NormalBakeOptions {
     pub padding: u32,
     pub antialiasing: u32,
     pub source_normals: SourceNormals,
+    pub ambient: ambient::Settings,
 }
 impl Default for NormalBakeOptions {
     fn default() -> Self {
@@ -58,6 +59,7 @@ impl Default for NormalBakeOptions {
             padding: 4,
             antialiasing: 1,
             source_normals: SourceNormals::Smooth,
+            ambient: Default::default(),
         }
     }
 }
@@ -110,6 +112,7 @@ impl NormalBakeOptions {
     }
     pub fn validate(self) -> Result<(), String> {
         self.capture.validate()?;
+        self.ambient.validate(self.capture.size)?;
         // Bound candidate + raw capture + review images on the supported laptop.
         if self.padding > 32 || ![1, 2].contains(&self.antialiasing) {
             return Err(
@@ -128,6 +131,7 @@ pub struct NormalMap {
     pub pixels: Vec<[u16; 4]>,
     /// Signed model-unit displacement along the reference normal.
     pub heights: Vec<f32>,
+    pub ambient: Option<ambient::AmbientMap>,
     pub(crate) cage_positions: Option<Vec<Vec3>>,
     pub status: Vec<SampleStatus>,
     pub report: DetailBakeReport,
@@ -271,6 +275,18 @@ impl Mesh {
         &self,
         source: &Mesh,
         cage: Option<&Mesh>,
+        options: NormalBakeOptions,
+        cancel: &impl Fn() -> bool,
+        progress: &impl Fn(f32),
+    ) -> Result<NormalMap, String> {
+        self.bake_detail_bundle(source, cage, &[], options, cancel, progress)
+    }
+
+    pub(crate) fn bake_detail_bundle(
+        &self,
+        source: &Mesh,
+        cage: Option<&Mesh>,
+        occluders: &[Mesh],
         mut options: NormalBakeOptions,
         cancel: &impl Fn() -> bool,
         progress: &impl Fn(f32),
@@ -282,6 +298,52 @@ impl Mesh {
         }
         options.validate()?;
         options.require_budget(self, source)?;
+        let settings = options.ambient;
+        let settings = settings.enabled.then_some(settings);
+        let occluders = occluders
+            .iter()
+            .filter(|_| settings.is_some_and(|s| s.include_others))
+            .collect::<Vec<_>>();
+        let base_bytes = options.working_bytes(
+            self.vertices.len(),
+            self.triangles.len(),
+            source.vertices.len(),
+            source.triangles.len(),
+        );
+        let other_bytes = occluders.iter().fold(0usize, |n, mesh| {
+            n.saturating_add(
+                mesh.vertices
+                    .len()
+                    .saturating_mul(64)
+                    .saturating_add(mesh.triangles.len().saturating_mul(128)),
+            )
+        });
+        let ao_bytes = if settings.is_some() {
+            (options.capture.size as usize).pow(2) * 6
+        } else {
+            0
+        };
+        if base_bytes
+            .saturating_add(other_bytes)
+            .saturating_add(ao_bytes)
+            > 768 * 1024 * 1024
+        {
+            return Err("The detail bake exceeds the 768 MiB budget with ambient occlusion. Reduce resolution or exclude other models.".into());
+        }
+        let others = occluders
+            .into_iter()
+            .filter(|mesh| {
+                mesh.triangles
+                    .iter()
+                    .enumerate()
+                    .any(|(f, _)| mesh.face_visible(f))
+            })
+            .map(|mesh| {
+                mesh.validate()?;
+                Surface::new(mesh, cancel)
+            })
+            .collect::<Result<Vec<_>, String>>()?;
+        let mut sampler = settings.map(ambient::Sampler::new);
         let tangents = Tangents::new(self, cancel)?;
         let source_shading =
             (options.source_normals == SourceNormals::Smooth).then(|| source.surface_shading());
@@ -290,6 +352,7 @@ impl Mesh {
         let mut sums = vec![Vec3::default(); count];
         let mut heights = vec![0.; count];
         let mut counts = vec![0u8; count];
+        let mut visibility = settings.map(|_| vec![0.; count]);
         let mut owners = vec![u32::MAX; count];
         let mut status = vec![SampleStatus::Uncovered; count];
         let passes = options.antialiasing * options.antialiasing;
@@ -310,7 +373,7 @@ impl Mesh {
                     work: &mut work,
                     cage,
                 },
-                &mut |index, face, weights, source_face, source_weights, sample| {
+                &mut |index, face, weights, source_hit, sample, surface| {
                     if owners[index] != u32::MAX && owners[index] as usize != face {
                         let old = owners[index] as usize;
                         let shared = self.triangles[old]
@@ -328,14 +391,14 @@ impl Mesh {
                             || tangents.corners[old][0][3] != tangents.corners[face][0][3]
                         {
                             sample.status = SampleStatus::Ambiguous;
-                            return;
+                            return Ok(());
                         }
                     }
                     let [t, b, n] = tangents.basis(face, weights);
                     let determinant = t.dot(b.cross(n));
                     if !determinant.is_finite() || determinant.abs() < 1e-8 {
                         sample.status = SampleStatus::InvalidDirection;
-                        return;
+                        return Ok(());
                     }
                     let source_normal =
                         source_shading
@@ -343,14 +406,15 @@ impl Mesh {
                             .map_or(sample.source_normal, |shading| {
                                 (0..3)
                                     .fold(Vec3::default(), |v, k| {
-                                        v + shading.vertices[shading.triangles[source_face][k]].1
-                                            * source_weights[k]
+                                        v + shading.vertices[shading.triangles[source_hit.face][k]]
+                                            .1
+                                            * source_hit.weights[k]
                                     })
                                     .norm()
                             });
                     if source_normal.len() < 0.5 {
                         sample.status = SampleStatus::InvalidDirection;
-                        return;
+                        return Ok(());
                     }
                     let local = (Vec3(
                         source_normal.dot(b.cross(n)),
@@ -358,12 +422,17 @@ impl Mesh {
                         source_normal.dot(t.cross(b)),
                     ) * determinant.signum())
                     .norm();
+                    if let (Some(sampler), Some(visibility)) = (&mut sampler, &mut visibility) {
+                        visibility[index] +=
+                            sampler.visibility(source, surface, &others, source_hit, cancel)?;
+                    }
                     sums[index] = sums[index] + local;
                     heights[index] += sample.height;
                     counts[index] += 1;
                     if owners[index] == u32::MAX {
                         owners[index] = face as u32;
                     }
+                    Ok(())
                 },
             )?;
             for (i, sample) in captured.into_iter().enumerate() {
@@ -383,6 +452,7 @@ impl Mesh {
         let mut review = vec![[Vec3::default(); 2]; review_size * review_size];
         let mut report = DetailBakeReport::default();
         let mut max_error = 0f32;
+        let mut ambient_pixels = settings.map(|_| vec![u16::MAX; count]);
         for i in 0..count {
             if i.is_multiple_of(1024) && cancel() {
                 return Err("Detail bake cancelled".into());
@@ -393,6 +463,11 @@ impl Mesh {
                     .map(|v| ((v * 0.5 + 0.5).clamp(0., 1.) * 65535.).round() as u16);
                 pixels[i] = [encoded[0], encoded[1], encoded[2], 65535];
                 heights[i] /= counts[i] as f32;
+                if let (Some(visibility), Some(ambient_pixels)) = (&visibility, &mut ambient_pixels)
+                {
+                    ambient_pixels[i] =
+                        (visibility[i] / f32::from(counts[i]) * 65535.).round() as u16;
+                }
                 let decoded = encoded.map(|v| v as f32 / 65535. * 2. - 1.);
                 let decoded = Vec3(
                     decoded[0],
@@ -455,11 +530,13 @@ impl Mesh {
         // These are never needed by padding or review/export. Release them
         // before allocating the padding frontier (up to one index per texel).
         drop(sums);
+        drop(visibility);
         drop(counts);
         drop(owners);
         let (padded, padding_mask) = pad(
             &mut pixels,
             &mut heights,
+            ambient_pixels.as_deref_mut(),
             &status,
             size,
             options.padding,
@@ -471,6 +548,13 @@ impl Mesh {
             options,
             pixels,
             heights,
+            ambient: settings
+                .zip(ambient_pixels)
+                .map(|(settings, pixels)| ambient::AmbientMap {
+                    settings,
+                    pixels,
+                    other_meshes: others.len(),
+                }),
             cage_positions: cage.map(|c| c.vertices.clone()),
             status,
             report,
@@ -528,6 +612,7 @@ fn validate_cage(target: &Mesh, cage: &Mesh) -> Result<f32, String> {
 fn pad(
     pixels: &mut [[u16; 4]],
     heights: &mut [f32],
+    mut ambient: Option<&mut [u16]>,
     status: &[SampleStatus],
     size: usize,
     steps: u32,
@@ -565,6 +650,9 @@ fn pad(
                 if !filled[j] && status[j] == SampleStatus::Uncovered {
                     filled[j] = true;
                     heights[j] = heights[i];
+                    if let Some(ambient) = ambient.as_deref_mut() {
+                        ambient[j] = ambient[i];
+                    }
                     pixels[j] = [pixels[i][0], pixels[i][1], pixels[i][2], 0];
                     next.push(j as u32);
                     padded += 1;

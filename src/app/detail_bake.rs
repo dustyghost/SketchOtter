@@ -47,6 +47,59 @@ impl App {
         self.ui.detail_bake.clear_candidate();
         self.ui.detail_bake.notice = "Choose a detailed source for this project.".into();
     }
+    fn ambient_occluders(&self, key: Key) -> Result<Vec<crate::sculpt::Mesh>, String> {
+        if !key.options.ambient.enabled || !key.options.ambient.include_others {
+            return Ok(Vec::new());
+        }
+        let mut edit_meshes = Vec::new();
+        let mut bytes = 0usize;
+        for i in 0..self.document.model_count() {
+            if i == self.document.active_model_index()
+                || key.source == ProjectionSource::Submodel(i)
+                || key.cage == Some(i)
+            {
+                continue;
+            }
+            let model = self.document.model(i).expect("known model index");
+            if !model.metadata.visible {
+                continue;
+            }
+            bytes = bytes.saturating_add(
+                model
+                    .mesh
+                    .vertices
+                    .len()
+                    .saturating_mul(64)
+                    .saturating_add(model.mesh.triangles.len().saturating_mul(128)),
+            );
+            if bytes > 256 * 1024 * 1024 {
+                return Err("Visible occluders exceed the 256 MiB snapshot budget. Hide distant models or choose Detailed source only.".into());
+            }
+            if model.metadata.temporary_thickness > 0. {
+                return Err(format!(
+                    "Apply the Thickness modifier on {} or hide it before including other models in ambient occlusion.",
+                    model.name
+                ));
+            }
+            edit_meshes.push(model.mesh);
+        }
+        Ok(edit_meshes
+            .into_iter()
+            .map(|mesh| {
+                // AO needs only positions, triangles and individual face visibility.
+                crate::sculpt::Mesh {
+                    vertices: mesh.vertices.clone(),
+                    triangles: mesh.triangles.clone(),
+                    mask: vec![0.; mesh.vertices.len()],
+                    hidden_faces: (0..mesh.triangles.len())
+                        .map(|f| !mesh.face_visible(f))
+                        .collect(),
+                    ..Default::default()
+                }
+            })
+            .collect())
+    }
+
     fn normal_bake_key(&self) -> Option<Key> {
         Some(Key {
             revision: self.document.display_revision(),
@@ -90,7 +143,7 @@ impl App {
                 Ok(())
             }
             BakeCommand::Preview => {
-                if self.detail_bake.busy() {
+                if self.detail_bake.busy() || self.ui.detail_bake.exporting {
                     return Err("Wait for or cancel the current bake operation".into());
                 }
                 self.ui.detail_bake.options.validate()?;
@@ -107,6 +160,7 @@ impl App {
                 {
                     key.options.require_budget(self.document.mesh(), source)?;
                 }
+                let occluders = self.ambient_occluders(key)?;
                 let source = self.document.projection_source(key.source)?;
                 let cage = key
                     .cage
@@ -119,9 +173,10 @@ impl App {
                 let progress = Arc::new(AtomicU32::new(0));
                 let worker_progress = progress.clone();
                 let worker = BackgroundJob::start("sketchotter-normal-bake", move |cancel| {
-                    let map = Arc::new(target.bake_normal_map_with_cage(
+                    let map = Arc::new(target.bake_detail_bundle(
                         &source,
                         cage.as_ref(),
+                        &occluders,
                         key.options,
                         &cancel,
                         &|p| worker_progress.store((p * 850.) as u32, Ordering::Relaxed),
@@ -139,7 +194,11 @@ impl App {
                 })?;
                 self.ui.detail_bake.clear_candidate();
                 self.ui.detail_bake.busy = true;
-                self.ui.detail_bake.notice = "Baking normal candidate…".into();
+                self.ui.detail_bake.notice = if key.options.ambient.enabled {
+                    "Baking detail and ambient occlusion…".into()
+                } else {
+                    "Baking normal candidate…".into()
+                };
                 self.detail_bake.key = Some(key);
                 self.detail_bake.progress = progress;
                 self.detail_bake.worker = Some(worker);
@@ -232,6 +291,9 @@ impl App {
             self.ui.detail_bake.busy = false;
             match result {
                 Ok(candidate) if self.detail_bake.key.is_some() && self.ui.detail_bake.open => {
+                    self.ui
+                        .detail_bake
+                        .prepare_review(candidate.map.ambient.is_some());
                     self.ui.detail_bake.candidate = Some(candidate.map);
                     self.ui.detail_bake.notice = match candidate.review {
                         Ok(scene) => {
@@ -323,13 +385,25 @@ mod tests {
     }
     #[test]
     fn texture_set_with_detail_uses_the_same_candidate_and_keeps_scene() {
+        export_bundle(false);
+    }
+
+    #[test]
+    fn ambient_occlusion_texture_set_exports_with_no_authored_colour_edit() {
+        export_bundle(true);
+    }
+
+    fn export_bundle(ambient: bool) {
         use crate::sculpt::texture::{Channel, Texture};
         let mut app = setup();
         app.document
             .assign_texture(Texture::new(Channel::Color, 16, &Default::default()).unwrap())
             .unwrap();
+        app.ui.detail_bake.options.ambient.enabled = ambient;
         app.detail_bake_command(BakeCommand::Preview).unwrap();
         finish(&mut app);
+        let map = app.ui.detail_bake.candidate.as_ref().unwrap();
+        assert_eq!(map.ambient.is_some(), ambient);
         let before = app.document.geometry_snapshot();
         let history = app.document.history_counts();
         let directory =
@@ -366,6 +440,24 @@ mod tests {
         assert!(directory.join("detail/normal.png").is_file());
         assert!(directory.join("detail/displacement.exr").is_file());
         assert!(directory.join("detail/target.obj").is_file());
+        assert_eq!(
+            directory.join("detail/ambient-occlusion.png").is_file(),
+            ambient
+        );
+        if ambient {
+            assert_eq!(detail["ambient_occlusion"]["file"], "ambient-occlusion.png");
+            assert_eq!(detail["ambient_occlusion"]["encoding"], "grayscale UNORM16");
+            let png = image::open(directory.join("detail/ambient-occlusion.png"))
+                .unwrap()
+                .into_luma16();
+            assert!(
+                png.into_raw()
+                    .into_iter()
+                    .all(|visibility| visibility == u16::MAX)
+            );
+        } else {
+            assert!(detail.get("ambient_occlusion").is_none());
+        }
         assert!(
             directory
                 .join(set["outputs"][0]["file"].as_str().unwrap())

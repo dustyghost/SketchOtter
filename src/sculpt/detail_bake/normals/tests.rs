@@ -557,3 +557,149 @@ fn native_resolution_detail_bake_and_export() {
         directory.display()
     );
 }
+
+#[test]
+fn ambient_occlusion_compares_open_plane_nearby_object_distance_and_self_crease() {
+    let target = plane(0.);
+    let source = plane(0.);
+    let occluder = plane(0.12);
+    let options = NormalBakeOptions {
+        // The occluder is not a projection input, even if it lies within the
+        // normal projection range. Keep the valid capture unchanged.
+        ambient: ambient::Settings {
+            enabled: true,
+            distance: 0.5,
+            samples: 32,
+            include_others: false,
+        },
+        ..options()
+    };
+    let bake = |src: &Mesh, others: &[Mesh], options| {
+        target
+            .bake_detail_bundle(src, None, others, options, &|| false, &|_| {})
+            .unwrap()
+    };
+    let open = bake(&source, std::slice::from_ref(&occluder), options);
+    let visible = NormalBakeOptions {
+        ambient: ambient::Settings {
+            include_others: true,
+            ..options.ambient
+        },
+        ..options
+    };
+    let occluded = bake(&source, std::slice::from_ref(&occluder), visible);
+    let short = bake(
+        &source,
+        std::slice::from_ref(&occluder),
+        NormalBakeOptions {
+            ambient: ambient::Settings {
+                distance: 0.05,
+                ..visible.ambient
+            },
+            ..visible
+        },
+    );
+    let mut hidden = occluder.clone();
+    hidden.hidden_faces = vec![true; 2];
+    let hidden = bake(&source, &[hidden], visible);
+    let centre = 8 * 16 + 8;
+    for map in [&open, &short, &hidden] {
+        assert_eq!(map.ambient.as_ref().unwrap().pixels, vec![u16::MAX; 256]);
+    }
+    let shadow = occluded.ambient.as_ref().unwrap();
+    assert_eq!(open.ambient.as_ref().unwrap().other_meshes, 0);
+    assert_eq!(hidden.ambient.as_ref().unwrap().other_meshes, 0);
+    assert_eq!(shadow.other_meshes, 1);
+    assert!(shadow.pixels[centre] < u16::MAX / 4);
+    assert_eq!(open.pixels, occluded.pixels);
+    assert_eq!(open.heights, occluded.heights);
+    assert_eq!(open.status, occluded.status);
+    let again = bake(&source, &[occluder], visible);
+    assert_eq!(again.ambient.unwrap().pixels, shadow.pixels);
+
+    // The low-poly target sees the floor only; detailed source contains the
+    // connected wall and must occlude even without any other model.
+    let mut crease = source.clone();
+    crease
+        .vertices
+        .extend([Vec3(0., 0., 0.7), Vec3(0., 1., 0.7)]);
+    crease.mask.extend([0., 0.]);
+    crease.triangles.extend([[0, 4, 5], [0, 5, 3]]);
+    crease.uv = Default::default();
+    let crease = bake(&crease, &[], options);
+    let values = crease.ambient.unwrap().pixels;
+    assert!(values[8 * 16] < 49151);
+    assert_eq!(values[8 * 16 + 15], u16::MAX);
+    assert_eq!(crease.report.valid, 256);
+}
+
+#[test]
+fn ambient_occlusion_respects_cancel_padding_and_linear_png_export() {
+    let mut target = plane(0.);
+    target
+        .uv
+        .corners
+        .iter_mut()
+        .flatten()
+        .for_each(|p| p[0] *= 0.5);
+    let source = plane(0.);
+    let occluder = plane(0.05);
+    let options = NormalBakeOptions {
+        ambient: ambient::Settings {
+            enabled: true,
+            distance: 0.5,
+            samples: 16,
+            include_others: true,
+        },
+        padding: 2,
+        ..options()
+    };
+    let start = std::cell::Cell::new(false);
+    let cancel = || start.get();
+    let result = target.bake_detail_bundle(
+        &source,
+        None,
+        std::slice::from_ref(&occluder),
+        options,
+        &cancel,
+        &|_| start.set(true),
+    );
+    assert!(result.err().unwrap().contains("cancelled"));
+
+    let map = target
+        .bake_detail_bundle(&source, None, &[occluder], options, &|| false, &|_| {})
+        .unwrap();
+    let ambient = map.ambient.as_ref().unwrap();
+    assert_eq!(map.report.valid, 128);
+    assert!(map.padded > 0);
+    let padded = 8 * 16 + 8;
+    assert!(map.padding_mask[padded]);
+    assert_eq!(map.status[padded], SampleStatus::Uncovered);
+    assert_eq!(ambient.pixels[padded], ambient.pixels[padded - 1]);
+    assert_eq!(ambient.pixels[padded + 4], u16::MAX);
+    let directory = std::env::temp_dir().join(format!(
+        "sketchotter-ambient-{}",
+        crate::sculpt::texture::Texture::new_id()
+    ));
+    crate::persistence::detail_bake::export_candidate(
+        &directory,
+        &target,
+        &map,
+        Default::default(),
+        "AO regression fixture",
+        &|| false,
+    )
+    .unwrap();
+    let decoded = image::open(directory.join("ambient-occlusion.png"))
+        .unwrap()
+        .into_luma16();
+    assert_eq!(decoded.into_raw(), ambient.pixels);
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(directory.join("bake.json")).unwrap()).unwrap();
+    assert_eq!(manifest["ambient_occlusion"]["distance"], 0.5);
+    assert_eq!(manifest["ambient_occlusion"]["include_other_models"], true);
+    assert_eq!(manifest["ambient_occlusion"]["occluder_models"], 1);
+    assert_eq!(manifest["ambient_occlusion"]["rays_per_subpixel"], 16);
+    assert_eq!(manifest["normal"]["orientation"], "OpenGL (+Y)");
+    std::fs::remove_dir_all(directory).unwrap();
+}
