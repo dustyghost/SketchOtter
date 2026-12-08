@@ -1993,9 +1993,9 @@ fn gpu_scalar_texture_edits_change_lit_material_not_unlit_colour() {
         intensity: 0.45,
         ..Default::default()
     }];
-    let render = |gpu: &mut Gpu, inspection| {
+    let render = |gpu: &mut Gpu, params: &Params, inspection| {
         gpu.paint(
-            &params,
+            params,
             [128, 128],
             false,
             WireMode::Visible,
@@ -2007,10 +2007,18 @@ fn gpu_scalar_texture_edits_change_lit_material_not_unlit_colour() {
         );
         gpu.read()
     };
-    let before = render(&mut gpu, InspectionMode::Lit);
-    let colour_before = render(&mut gpu, InspectionMode::Color);
+    let colour_before = render(&mut gpu, &params, InspectionMode::Color);
     let center = (64 * 128 + 64) * 4;
     for (channel, value) in [(Channel::Roughness, 0.38), (Channel::Metallic, 1.)] {
+        // A frontal key exposes the roughness highlight. An off-axis key
+        // with weak fill exposes the metallic loss of diffuse reflection.
+        if channel == Channel::Metallic {
+            params.lighting.lights[0].azimuth = 30.;
+            params.lighting.lights[0].intensity = 0.85;
+            params.lighting.fill = 0.15;
+        }
+        gpu.upload(&display);
+        let before = render(&mut gpu, &params, InspectionMode::Lit);
         let mut edited = mesh.clone();
         let image = &mut edited.uv.textures[channel.index()];
         for i in 0..256 {
@@ -2020,7 +2028,7 @@ fn gpu_scalar_texture_edits_change_lit_material_not_unlit_colour() {
         doc.replace_geometry(Geometry::new(edited)).unwrap();
         let updated = Arc::new(display.with_texture_updates(&doc).unwrap());
         gpu.upload(&updated);
-        let after = render(&mut gpu, InspectionMode::Lit);
+        let after = render(&mut gpu, &params, InspectionMode::Lit);
         let delta = before[center..center + 3]
             .iter()
             .zip(&after[center..center + 3])
@@ -2030,6 +2038,9 @@ fn gpu_scalar_texture_edits_change_lit_material_not_unlit_colour() {
             delta > 15,
             "{channel:?} only changed the lit pixel by {delta}"
         );
-        assert_eq!(render(&mut gpu, InspectionMode::Color), colour_before);
+        assert_eq!(
+            render(&mut gpu, &params, InspectionMode::Color),
+            colour_before
+        );
     }
 }
