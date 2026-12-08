@@ -384,6 +384,130 @@ mod tests {
         }
     }
     #[test]
+    #[ignore = "produces a combined export for scripts/review-texture-set.py"]
+    fn texture_set_blender_review_fixture() {
+        use crate::persistence::texture_set::{Component, Format, Output, Resolution, Source};
+        use crate::sculpt::{
+            Material, Submodel,
+            detail_bake::{displacement, normals::NormalOrientation},
+            texture::{Channel, Texture},
+        };
+        let root = std::path::PathBuf::from(
+            std::env::var_os("SKETCHOTTER_TEXTURE_SET_REVIEW").expect("new fixture root"),
+        );
+        std::fs::create_dir(&root).unwrap();
+        for (name, orientation) in [
+            ("opengl", NormalOrientation::OpenGl),
+            ("directx", NormalOrientation::DirectX),
+        ] {
+            let mut app = App::default();
+            let mut geometry = Geometry::new(plane(0.));
+            geometry.name = "Review".into();
+            let ramp = |extra: f32, x_scale: f32| {
+                let mut mesh = plane(0.);
+                for p in &mut mesh.vertices {
+                    p.0 *= x_scale;
+                    p.2 = 0.05 + 0.10 * p.0 + 0.20 * p.1 + extra;
+                }
+                mesh
+            };
+            geometry.submodels.push(Submodel {
+                name: "Analytic ramp".into(),
+                mesh: ramp(0., 1.),
+                mesh_settings: Default::default(),
+                metadata: Default::default(),
+            });
+            geometry.submodels.push(Submodel {
+                name: "Nearby half-width blocker".into(),
+                mesh: ramp(0.09, 0.5),
+                mesh_settings: Default::default(),
+                metadata: Default::default(),
+            });
+            app.document.replace_geometry(geometry).unwrap();
+            let material = Material {
+                base_color: [0.20, 0.40, 0.80],
+                roughness: 0.40,
+                metallic: 0.80,
+                ..Default::default()
+            };
+            for channel in Channel::ALL {
+                app.document
+                    .assign_texture(Texture::new(channel, 32, &material).unwrap())
+                    .unwrap();
+            }
+            app.ui.preferences.texture_set_preset.outputs = vec![
+                Output {
+                    name: "base_colour".into(),
+                    format: Format::Exr32,
+                    source: Source::Image {
+                        channel: Channel::Color,
+                    },
+                    resolution: Resolution::Native,
+                },
+                Output {
+                    name: "orm".into(),
+                    format: Format::Png16,
+                    source: Source::Packed {
+                        rgba: [
+                            Component::Constant { value: 0.20 },
+                            Component::Roughness,
+                            Component::Metallic,
+                            Component::Constant { value: 1. },
+                        ],
+                    },
+                    resolution: Resolution::Fixed {
+                        width: 16,
+                        height: 32,
+                    },
+                },
+            ];
+            app.detail_bake_command(BakeCommand::Open).unwrap();
+            app.ui.detail_bake.source = Some(ProjectionSource::Submodel(1));
+            let opts = &mut app.ui.detail_bake.options;
+            opts.capture.size = 64;
+            opts.capture.outward = 0.5;
+            opts.orientation = orientation;
+            opts.ambient.enabled = true;
+            opts.ambient.include_others = true;
+            opts.ambient.distance = 0.20;
+            opts.ambient.samples = 32;
+            if orientation == NormalOrientation::DirectX {
+                let settings = &mut app.ui.detail_bake.displacement;
+                settings.precision = displacement::Precision::Integer16;
+                settings.encoding.midlevel = 0.3;
+                settings.encoding.scale = 2.;
+            }
+            let before = app.document.geometry_snapshot();
+            let history = app.document.history_counts();
+            app.detail_bake_command(BakeCommand::Preview).unwrap();
+            finish(&mut app);
+            assert_eq!(
+                app.ui.detail_bake.candidate.as_ref().unwrap().report.valid,
+                4096
+            );
+            let directory = root.join(name);
+            app.ui.detail_bake.export_directory = directory.to_string_lossy().into_owned();
+            app.detail_bake_command(BakeCommand::ExportWithTextureSet)
+                .unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            let ctx = egui::Context::default();
+            while app.ui.detail_bake.exporting {
+                assert!(std::time::Instant::now() < deadline);
+                app.poll_texture_set_export(&ctx);
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            assert!(
+                app.ui.detail_bake.notice.contains("complete"),
+                "{}",
+                app.ui.detail_bake.notice
+            );
+            assert!(directory.join("textures.json").is_file());
+            assert_eq!(before, app.document.geometry_snapshot());
+            assert_eq!(history, app.document.history_counts());
+        }
+    }
+
+    #[test]
     fn texture_set_with_detail_uses_the_same_candidate_and_keeps_scene() {
         export_bundle(false);
     }
