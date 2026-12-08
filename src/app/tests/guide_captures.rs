@@ -5387,11 +5387,12 @@ fn paint_target_scope_inspection_offscreen_review() {
     g.frame(vec![]);
     assert!(g.app.ui.preferences.paint_workspace_backup.is_some());
     click_paint_control(&mut g, "Roughness (grayscale)");
-    assert!(
-        g.text_positions
-            .iter()
-            .any(|(text, _)| text == "Metallic (grayscale)")
+    click_guide_label(&mut g, "Metallic (grayscale)");
+    assert_eq!(
+        g.app.ui.preferences.paint_inspection,
+        InspectionMode::Metallic
     );
+    click_paint_control(&mut g, "Metallic (grayscale)");
     click_guide_label(&mut g, "Unlit colour");
     assert_eq!(g.app.ui.preferences.paint_inspection, InspectionMode::Color);
     g.save("paint-inspection-unlit");
