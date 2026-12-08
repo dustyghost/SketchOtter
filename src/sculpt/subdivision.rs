@@ -30,7 +30,7 @@ pub struct MeshSettings {
     #[serde(default, skip_serializing_if = "AdaptiveSettings::is_default")]
     pub adaptive: AdaptiveSettings,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) sculpt_layers: Option<super::sculpt_layers::SculptLayerStack>,
+    pub sculpt_layers: Option<super::sculpt_layers::SculptLayerStack>,
 }
 // Removed head recipes load as ordinary sculpt meshes. The project already
 // stores their complete geometry; never regenerate or discard that surface.
