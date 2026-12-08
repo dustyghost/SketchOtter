@@ -5399,6 +5399,7 @@ fn paint_target_scope_inspection_offscreen_review() {
     click_paint_control(&mut g, "Image: Base colour");
     click_guide_label(&mut g, "Roughness image · Roughness");
     assert_eq!(g.app.document.texture_paint, Some(Channel::Roughness));
+    assert_eq!(g.app.ui.preferences.paint_inspection, InspectionMode::Lit);
     click_paint_control(&mut g, "Sample roughness");
     let point = g.frame(vec![]).0.center();
     g.frame(vec![

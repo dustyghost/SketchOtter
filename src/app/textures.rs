@@ -634,6 +634,21 @@ impl App {
                 self.ui.uv.checker = false;
                 self.ui.show_polygroups = false;
                 self.ui.uv.open = false;
+                use crate::viewport::InspectionMode;
+                let inspection = self.ui.preferences.paint_inspection;
+                if self.document.texture_paint != channel
+                    && matches!(channel, Some(Channel::Roughness | Channel::Metallic))
+                    && !matches!(
+                        (channel, inspection),
+                        (_, InspectionMode::Lit)
+                            | (Some(Channel::Roughness), InspectionMode::Roughness)
+                            | (Some(Channel::Metallic), InspectionMode::Metallic)
+                    )
+                {
+                    // Start the new target in a view that can show its edits.
+                    // An artist can still choose any inspection after switching.
+                    self.ui.preferences.paint_inspection = InspectionMode::Lit;
+                }
                 self.ui.status = format!(
                     "Paint {} directly on the 3D model. Use the Paint controls to set the next stroke’s value.",
                     channel.map_or("vertex materials", |c| c.label())
