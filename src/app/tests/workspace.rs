@@ -152,8 +152,11 @@ fn compact_workspace_keeps_project_search_and_undo_reachable() {
 
 #[test]
 fn short_workspace_keeps_two_toolbar_rows_and_one_help_strip() {
-    let size = Vec2::new(640., 480.);
-    for scale in [1., 1.5] {
+    for (size, scale) in [
+        (Vec2::new(640., 480.), 1.),
+        (Vec2::new(640., 480.), 1.5),
+        (Vec2::new(800., 480.), 1.),
+    ] {
         let ctx = egui::Context::default();
         ctx.set_pixels_per_point(scale);
         ctx.style_mut(|style| style.animation_time = 0.);

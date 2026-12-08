@@ -379,7 +379,7 @@ impl UiState {
     }
     pub(crate) fn short_workspace(ctx: &egui::Context) -> bool {
         let area = ctx.content_rect();
-        area.width() < 720. && area.height() < 560.
+        area.width() < 960. && area.height() < 560.
     }
 
     pub fn toolbar(
