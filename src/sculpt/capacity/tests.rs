@@ -12,6 +12,7 @@ fn triangle() -> Mesh {
     }
 }
 
+#[cfg(feature = "desktop")]
 #[test]
 fn mesh_capacity_preferences_migrate_roundtrip_and_validate() {
     let mut prefs = preferences::Preferences::default();

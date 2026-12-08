@@ -502,6 +502,7 @@ mod tests {
             export_bytes(&project, ExportFormat::Ply, None, &|| false).unwrap()
         );
     }
+    #[cfg(feature = "desktop")]
     #[test]
     #[ignore = "manual Blender light interoperability validation; requires Blender on PATH"]
     fn lighting_blender_export_manual_review() {
