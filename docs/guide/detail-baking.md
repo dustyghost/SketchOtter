@@ -137,3 +137,13 @@ See [complete bake validation](../validation/complete-bake-2026-12-02/README.md)
 for measured independent reconstruction and GPU checks. Representative artist
 acceptance remains a review step; issue #13 stays In progress until acceptance
 and merge. AO and reusable export presets belong to #69.
+
+## Optional ambient occlusion
+
+In **Bake Details**, enable **Include ambient occlusion (AO)** when you want nearby geometry to darken indirect lighting. Bake at 256² to start (AO currently supports up to 1024²; turn it off for 2K/4K normal and displacement). Set the maximum ray distance in model units. A distance smaller than a gap leaves it unoccluded. More rays reduce sampling variation but cost more; use 16 for checks and try 32 or 64 for the final map. At high resolutions or on dense geometry, the job can hit its work budget; reduce distance, samples or resolution, or exclude nearby meshes.
+
+With **Include other visible models** off, only the detailed source casts occlusion, even if it is a hidden reference copy. Turn it on for nearby visible editable meshes. The receiving target, projection cage, hidden faces and hidden unrelated models are excluded. Unapplied instances are not occluders. Finish or remove any Thickness preview on an included model before baking.
+
+Use **AO grayscale** to inspect visibility independently of lighting. White is open, black is fully occluded, and invalid samples keep their coverage colours. **AO shaded** shows how the map affects the indirect contribution under a simple preview light. Its strength slider changes only the preview. Neither the bake nor the review edits your base-colour image.
+
+Both export actions include **ambient-occlusion.png** when the candidate includes AO. It is linear grayscale UNORM16 in the same top-left image convention and UV layout as the normal and height maps. Uncovered and invalid texels are neutral white except in padded uncovered areas; check **validity.png** to tell valid results from padding and failures. Load the image as **Non-Color**. Use it as a visibility multiplier on an indirect lighting contribution, rather than treating it as base colour, shadow from a particular light or a displacement input. The bake manifest records ray distance and count, exclusion rules and map interpretation. When using **Export bake + texture set**, these files live under the set's **detail/** folder.

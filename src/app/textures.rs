@@ -23,6 +23,8 @@ pub(crate) enum TextureCommand {
     UnassignAsset(u64),
     DeleteAsset(u64),
     ExportAsset(u64, String, bool),
+    ExportSet(String),
+    CancelExportSet,
     #[cfg(test)]
     Create(Channel, u32, Precision),
     Start(Channel, u32, Precision, TextureStart, bool),
@@ -50,7 +52,100 @@ pub(super) struct ExchangeJob {
     retry: TextureCommand,
 }
 
+pub(super) struct SetExportJob {
+    worker: crate::background_job::BackgroundJob<crate::persistence::texture_set::Prepared>,
+    path: std::path::PathBuf,
+    pub(super) includes_detail: bool,
+}
+
 impl App {
+    pub(super) fn poll_texture_set_export(&mut self, ctx: &egui::Context) {
+        let Some(job) = &mut self.texture_set_export else {
+            return;
+        };
+        let Some(result) = job.worker.poll() else {
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            return;
+        };
+        let path = job.path.clone();
+        let includes_detail = job.includes_detail;
+        self.texture_set_export = None;
+        self.ui.uv.texture_set_busy = false;
+        let result = result.and_then(|prepared| prepared.finish());
+        let notice = match &result {
+            Ok(()) => format!("Texture set complete: {}", path.display()),
+            Err(error) => error.clone(),
+        };
+        if includes_detail {
+            self.ui.detail_bake.exporting = false;
+            if result.is_ok() {
+                self.ui.detail_bake.last_export_directory =
+                    Some(path.canonicalize().unwrap_or(path));
+            }
+            self.ui.detail_bake.notice = notice.clone();
+        }
+        self.ui.uv.texture_set_notice = notice.clone();
+        self.ui.status = notice;
+    }
+
+    pub(super) fn start_texture_set_export(
+        &mut self,
+        path: String,
+        detail: Option<crate::persistence::texture_set::DetailBundle>,
+    ) -> Result<(), String> {
+        if self.texture_set_export.is_some() {
+            return Err("Wait for or cancel the current texture-set export.".into());
+        }
+        let model = self
+            .document
+            .model(self.document.active_model_index())
+            .unwrap();
+        let model_name = model.name.to_owned();
+        let preset = self.ui.preferences.texture_set_preset.clone();
+        let images = model.mesh.uv.textures.clone();
+        preset.plan(&model_name, &images)?;
+        let path = std::path::PathBuf::from(path);
+        if path.as_os_str().is_empty() {
+            return Err("Enter a new output folder.".into());
+        }
+        let destination = path.clone();
+        let includes_detail = detail.is_some();
+        let worker = crate::background_job::BackgroundJob::start(
+            "sketchotter-texture-set",
+            move |cancel| {
+                crate::persistence::texture_set::prepare(
+                    &destination,
+                    &model_name,
+                    &preset,
+                    &images,
+                    detail.as_ref(),
+                    cancel,
+                )
+            },
+        )?;
+        self.texture_set_export = Some(SetExportJob {
+            worker,
+            path,
+            includes_detail,
+        });
+        self.ui.uv.texture_set_busy = true;
+        self.ui.uv.texture_set_notice = "Exporting the active model’s assigned images…".into();
+        if includes_detail {
+            self.ui.detail_bake.exporting = true;
+            self.ui.detail_bake.notice =
+                "Exporting the frozen detail candidate and texture recipe…".into();
+        }
+        Ok(())
+    }
+
+    pub(super) fn cancel_combined_texture_set_export(&mut self) {
+        if let Some(job) = &self.texture_set_export
+            && job.includes_detail
+        {
+            job.worker.cancel();
+        }
+    }
+
     fn select_assigned_colour_texture(&mut self) {
         if let Some(id) = self
             .document
@@ -351,6 +446,19 @@ impl App {
 
     pub(super) fn texture_command(&mut self, command: TextureCommand) -> Result<(), String> {
         use TextureCommand::*;
+        // Export only snapshots images; it must not cancel a live edit or
+        // replace data in the current document.
+        match &command {
+            ExportSet(path) => return self.start_texture_set_export(path.clone(), None),
+            CancelExportSet => {
+                if let Some(job) = &self.texture_set_export {
+                    job.worker.cancel();
+                    self.ui.uv.texture_set_notice = "Cancelling texture-set export…".into();
+                }
+                return Ok(());
+            }
+            _ => {}
+        }
         self.viewport.cancel(&mut self.document);
         let get = |document: &Document, channel: Channel| {
             document
@@ -363,6 +471,9 @@ impl App {
                 .ok_or_else(|| "Create or import a texture for this channel first".to_string())
         };
         match command {
+            ExportSet(_) | CancelExportSet => {
+                unreachable!("export handled without editing the viewport")
+            }
             NewAsset(name, size, precision, transparent) => {
                 let index = self
                     .ui
@@ -758,6 +869,52 @@ mod tests {
     fn finish_exchange(app: &mut App) {
         app.finish_texture_exchange_for_test(&egui::Context::default());
     }
+    #[test]
+    fn texture_set_command_exports_snapshot_without_editing_project() {
+        let mut app = App::default();
+        let mesh = crate::sculpt::texture::tests::sheets();
+        app.document
+            .replace_geometry(crate::sculpt::Geometry::new(mesh))
+            .unwrap();
+        let before = app.document.geometry_snapshot();
+        let history = app.document.history_counts();
+        let path = std::env::temp_dir().join(format!("sketchotter-textures-{}", Texture::new_id()));
+        let ctx = egui::Context::default();
+        app.dispatch(
+            Command::Texture(TextureCommand::ExportSet(
+                path.to_string_lossy().into_owned(),
+            )),
+            &ctx,
+        );
+        assert!(app.ui.uv.texture_set_busy, "{}", app.ui.status);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        while app.ui.uv.texture_set_busy && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            app.poll_texture_set_export(&ctx);
+        }
+        assert!(
+            app.ui.uv.texture_set_notice.contains("complete"),
+            "{}",
+            app.ui.uv.texture_set_notice
+        );
+        let manifest = std::fs::read(path.join("textures.json")).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&manifest).unwrap();
+        assert_eq!(json["complete"], true);
+        let file = json["outputs"][0]["file"].as_str().unwrap();
+        let image =
+            persistence::texture::load(path.join(file).to_str().unwrap(), Channel::Color).unwrap();
+        assert_eq!(image.pixels, before.mesh.uv.textures[0].pixels);
+        assert_eq!(app.document.geometry_snapshot(), before);
+        assert_eq!(app.document.history_counts(), history);
+        let saved = serde_json::to_vec(&app.ui.preferences).unwrap();
+        let restored: crate::preferences::Preferences = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(
+            restored.texture_set_preset,
+            app.ui.preferences.texture_set_preset
+        );
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
     #[test]
     fn hdr_sampling_paints_float_colour_and_bounds_vertex_materials() {
         let mut app = App::default();

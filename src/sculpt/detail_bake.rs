@@ -9,9 +9,10 @@ use super::{
     Mesh, Vec3,
     projection::{
         Surface,
-        bake::{BakeHit, spend},
+        bake::{BakeHit, Hit, spend},
     },
 };
+pub mod ambient;
 pub mod displacement;
 pub mod normals;
 
@@ -201,7 +202,10 @@ impl Mesh {
                 work: &mut work,
                 cage: None,
             },
-            &mut |index, _, _, _, _, sample| result.samples[index] = *sample,
+            &mut |index, _, _, _, sample, _| {
+                result.samples[index] = *sample;
+                Ok(())
+            },
         )?;
         for (sample, status) in result.samples.iter_mut().zip(status) {
             sample.status = status;
@@ -223,7 +227,14 @@ impl Mesh {
         cancel: &impl Fn() -> bool,
         progress: &impl Fn(f32),
         context: Capture<'_>,
-        visit: &mut impl FnMut(usize, usize, [f32; 3], usize, [f32; 3], &mut DetailSample),
+        visit: &mut impl FnMut(
+            usize,
+            usize,
+            [f32; 3],
+            Hit,
+            &mut DetailSample,
+            &Surface<'_>,
+        ) -> Result<(), String>,
     ) -> Result<Vec<SampleStatus>, String> {
         options.validate()?;
         if cancel() {
@@ -336,14 +347,7 @@ impl Mesh {
                                 height: hit.height * direction.dot(reference_normal),
                                 source_normal: hit.normal,
                             };
-                            visit(
-                                y * size + x,
-                                face,
-                                weights,
-                                hit.face,
-                                hit.weights,
-                                &mut sample,
-                            );
+                            visit(y * size + x, face, weights, hit, &mut sample, &surface)?;
                         }
                     }
                     *status = sample.status;

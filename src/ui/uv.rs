@@ -3,6 +3,7 @@ mod interaction;
 mod library;
 #[cfg(all(test, target_os = "linux", not(feature = "focused-retopology")))]
 mod tests;
+mod texture_set;
 #[derive(Default)]
 pub(crate) struct UvControls {
     pub asset_selected: Option<u64>,
@@ -27,6 +28,9 @@ pub(crate) struct UvControls {
     report: crate::sculpt::uv::Report,
     stretch: bool,
     pub texture_tab: bool,
+    pub(crate) texture_set_busy: bool,
+    pub(crate) texture_set_notice: String,
+    texture_set_path: String,
     pub channel: crate::sculpt::texture::Channel,
     pub image_path: String,
     pub export_overwrite: Option<String>,
@@ -312,6 +316,7 @@ impl UiState {
             .show(ui, |ui| {
                 self.texture_library_controls(ui, document, commands);
             });
+        self.texture_set_controls(ui, document, commands);
         let uv = &document.mesh().uv;
 
         use crate::app::textures::TextureCommand as T;
