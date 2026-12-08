@@ -13,7 +13,7 @@ impl UiState {
         document: &Document,
         commands: &mut Vec<Command>,
     ) {
-        ui.collapsing("Export texture set", |ui| {
+        egui::CollapsingHeader::new("Export texture set").default_open(true).show(ui, |ui| {
             let model = document.model(document.active_model_index()).unwrap();
             ui.label(format!("Active model: {}", model.name));
             ui.weak("Exports assigned images and linear channel packs. This recipe is kept in your preferences.");

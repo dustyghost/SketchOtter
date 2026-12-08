@@ -89,6 +89,7 @@ fn destination_key(destination: &Destination) -> String {
         Destination::Recovery => "recovery".into(),
         Destination::Uv(true) => "textures".into(),
         Destination::Uv(false) => "uv".into(),
+        Destination::BakeMaps => "bake_maps".into(),
     }
 }
 impl UiState {
@@ -229,9 +230,10 @@ impl UiState {
                 }
             }
             Destination::Recovery => self.recovery_open = true,
+            Destination::BakeMaps => self.open_bake_page(),
             Destination::Uv(texture) => {
                 self.uv.open = true;
-                self.uv.texture_tab = *texture;
+                self.uv.show_images(*texture);
             }
         }
         let dock = match &entry.destination {

@@ -124,7 +124,7 @@ impl App {
                 self.ui.uv.close_expanded();
                 Ok(())
             }
-            BakeCommand::Cancel => {
+            BakeCommand::Cancel | BakeCommand::Stop => {
                 self.cancel_combined_texture_set_export();
                 if let Some(worker) = &self.detail_bake.worker {
                     worker.cancel();
@@ -132,9 +132,14 @@ impl App {
                 if let Some(worker) = &self.detail_bake.export {
                     worker.cancel();
                 }
-                self.ui.detail_bake.clear_candidate();
-                self.ui.detail_bake.notice =
-                    "Candidate discarded; original scene and maps kept.".into();
+                if matches!(command, BakeCommand::Cancel) {
+                    self.ui.detail_bake.clear_candidate();
+                    self.ui.detail_bake.notice =
+                        "Candidate discarded; original scene and maps kept.".into();
+                } else {
+                    self.ui.detail_bake.notice =
+                        "Stopping the current job. Any completed bake is kept.".into();
+                }
                 Ok(())
             }
             BakeCommand::Preview => {

@@ -263,7 +263,7 @@ fn uv_island_controls_offscreen_review() {
     h.app.dispatch(Command::Undo, &h.ctx);
     h.frame(vec![]);
     assert_eq!(h.app.document.geometry_snapshot(), before_remove);
-    h.click("Texture library");
+    h.click("Paint & images");
     h.click("Project image library");
     assert_eq!(h.canvas(), big, "image controls stay in the sidebar too");
     assert!(h.label("Create and assign image").x > big.right());
@@ -272,7 +272,7 @@ fn uv_island_controls_offscreen_review() {
     h.frame(vec![]);
     assert_eq!(h.app.document.mesh().uv.textures.len(), 1);
     assert_eq!(h.canvas(), big);
-    h.click("UV layout");
+    h.click("UVs");
     h.click("Restore window");
     assert!(!h.ui.uv.expanded);
     assert!(h.canvas().width() < big.width());

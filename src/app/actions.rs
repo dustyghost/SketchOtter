@@ -108,12 +108,14 @@ impl App {
                 }
                 None
             }
-            Action::OpenBakeMaps => Some(Command::DetailBake(
-                crate::ui::detail_bake::BakeCommand::Open,
-            )),
+            Action::OpenBakeMaps => {
+                self.ui.open_bake_page();
+                Some(Command::DetailBake(
+                    crate::ui::detail_bake::BakeCommand::Open,
+                ))
+            }
             Action::OpenTextures | Action::OpenUv => {
-                self.ui.uv.open = true;
-                self.ui.uv.texture_tab = action == Action::OpenTextures;
+                self.ui.uv.show_images(action == Action::OpenTextures);
                 None
             }
             Action::TemporaryMaskRectangle

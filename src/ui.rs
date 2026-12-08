@@ -17,7 +17,7 @@ mod material;
 mod operation_status;
 pub(crate) mod search;
 mod startup;
-mod uv;
+pub(crate) mod uv;
 use design::Glyph;
 pub(crate) mod context_menu;
 mod customization;
