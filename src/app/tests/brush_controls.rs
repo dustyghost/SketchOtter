@@ -422,6 +422,40 @@ fn brush_controls_popup_drag_edits_preset_without_closing_or_sculpting() {
     assert!(app.ui.customization.popup_menu.is_none());
 }
 
+#[test]
+fn custom_popup_escape_dismisses_only_the_topmost_surface() {
+    let (mut app, ctx) = setup();
+    let size = Vec2::new(1100., 750.);
+    app.dispatch(Command::ModelingMode(true), &ctx);
+    frame(&mut app, &ctx, size, vec![]);
+    assert!(app.ui.modeling.active);
+    let menu = app.ui.preferences.menus[0].id;
+    frame(&mut app, &ctx, size, vec![key(egui::Key::S)]);
+    frame(&mut app, &ctx, size, vec![]);
+    assert_eq!(app.ui.customization.popup_menu, Some(menu));
+
+    // Egui manages the nested popup layer used by shelf placement/colour controls.
+    let nested = egui::Id::new("nested_shelf_options");
+    egui::Popup::open_id(&ctx, nested);
+    assert!(egui::Popup::is_id_open(&ctx, nested));
+    frame(&mut app, &ctx, size, vec![key(egui::Key::Escape)]);
+    assert!(!egui::Popup::is_id_open(&ctx, nested));
+    assert_eq!(app.ui.customization.popup_menu, Some(menu));
+    assert!(app.ui.modeling.active);
+
+    frame(&mut app, &ctx, size, vec![key(egui::Key::Escape)]);
+    assert!(app.ui.customization.popup_menu.is_none());
+    assert!(app.ui.modeling.active);
+    assert_eq!(app.ui.preferences.menus[0].placement, Placement::LeftPanel);
+    assert_eq!(
+        app.ui.preferences.shortcut(&Action::OpenMenu(menu)),
+        Some(&Shortcut::new(egui::Key::S, egui::Modifiers::NONE))
+    );
+
+    frame(&mut app, &ctx, size, vec![key(egui::Key::Escape)]);
+    assert!(!app.ui.modeling.active);
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "visual brush control review; requires Vulkan and CLAY_BRUSH_CONTROLS_PREVIEW"]
