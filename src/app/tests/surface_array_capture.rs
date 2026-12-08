@@ -196,6 +196,39 @@ fn surface_array_controls_offscreen_review() {
     g.app.camera.yaw = 0.4;
     g.app.camera.pitch = -0.3;
     g.save("progressive-rotation");
-    click_guide_label(&mut g, "Cancel preview");
+    // Cancel belongs to the top of this editor; the lower field was
+    // deliberately brought into view above. Scroll back like an artist.
+    let mut cancel = None;
+    for _ in 0..12 {
+        let (_, clip) = rotation_bounds(&g);
+        cancel = g
+            .visible_text_positions
+            .iter()
+            .find(|(label, point)| label == "Cancel preview" && clip.contains(*point))
+            .map(|(_, point)| *point);
+        if cancel.is_some() {
+            break;
+        }
+        g.frame_with_readback(
+            vec![
+                egui::Event::PointerMoved(clip.center()),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0., 180.),
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+            false,
+        );
+        for _ in 0..4 {
+            g.frame_with_readback(vec![], false);
+        }
+    }
+    let cancel = cancel.expect("Cancel preview can scroll back into view");
+    g.frame(vec![
+        egui::Event::PointerMoved(cancel),
+        primary_event(cancel, true),
+    ]);
+    g.frame(vec![primary_event(cancel, false), egui::Event::PointerGone]);
     assert!(g.app.document.instances().sets.is_empty());
 }
