@@ -1046,3 +1046,59 @@ fn viewport_background_picker_previews_and_reset_only_changes_active_workspace()
     reopened.switch_workspace(1);
     assert_eq!(reopened.appearance, expected);
 }
+
+#[test]
+fn long_floating_custom_menu_keeps_placement_actions_outside_its_scroll_body() {
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    let doc = Document::default();
+    let mut state = empty_state();
+    state.preferences.add_menu();
+    let menu = &mut state.preferences.menus[0];
+    menu.name = "Long custom palette".into();
+    menu.placement = Placement::Floating;
+    menu.position = [270., 90.];
+    menu.items = (0..90)
+        .map(|_| CustomItem::action(Action::InvertMask))
+        .collect();
+
+    let pin_rect = |ctx: &egui::Context| {
+        ctx.data(|d| d.get_temp::<egui::Rect>(egui::Id::new(("icon_button", "Unpin menu"))))
+            .unwrap()
+    };
+    let _ = frame(&mut state, &ctx, &doc, vec![]);
+    let (output, _) = frame(&mut state, &ctx, &doc, vec![]);
+    let first = text_center(&output, "Invert mask");
+    let before = pin_rect(&ctx);
+    let cursor = egui::pos2(first.x, first.y + 110.);
+    frame(
+        &mut state,
+        &ctx,
+        &doc,
+        vec![
+            egui::Event::PointerMoved(cursor),
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0., -600.),
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    for _ in 0..30 {
+        frame(&mut state, &ctx, &doc, vec![]);
+    }
+    assert_eq!(pin_rect(&ctx), before, "the placement row must not scroll");
+
+    click(
+        &mut state,
+        &ctx,
+        &doc,
+        before.center(),
+        egui::PointerButton::Primary,
+    );
+    assert_eq!(
+        state.preferences.menus[0].placement,
+        Placement::Menu,
+        "unpin must remain clickable after scrolling the content"
+    );
+}

@@ -106,24 +106,16 @@ pub(super) fn sidebar_options(ui: &mut egui::Ui, placement: Placement) {
 }
 fn custom_dock_options(ui: &mut egui::Ui, menu: &CustomMenu) {
     ui.horizontal(|ui| {
-        for (glyph, label, placement) in [
-            (
-                if menu.placement == Placement::Floating {
-                    super::Glyph::Unpin
-                } else {
-                    super::Glyph::Pin
-                },
-                if menu.placement == Placement::Floating {
-                    "Unpin menu"
-                } else {
-                    "Pin menu open"
-                },
-                if menu.placement == Placement::Floating {
-                    Placement::Menu
-                } else {
-                    Placement::Floating
-                },
-            ),
+        let pinned = menu.placement == Placement::Floating;
+        let pin_placement = if pinned {
+            Placement::Menu
+        } else {
+            Placement::Floating
+        };
+        let mut placement = super::menus::menu_pin(ui, pinned)
+            .clicked()
+            .then_some(pin_placement);
+        for (glyph, label, destination) in [
             (
                 super::Glyph::DockLeft,
                 "Make collapsible on left",
@@ -136,11 +128,13 @@ fn custom_dock_options(ui: &mut egui::Ui, menu: &CustomMenu) {
             ),
         ] {
             if super::design::icon_button(ui, glyph, label).clicked() {
-                ui.ctx().data_mut(|d| {
-                    d.insert_temp(request_id(), Request::DockMenu(menu.id, placement))
-                });
-                ui.close_kind(egui::UiKind::Menu);
+                placement = Some(destination);
             }
+        }
+        if let Some(placement) = placement {
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(request_id(), Request::DockMenu(menu.id, placement)));
+            ui.close_kind(egui::UiKind::Menu);
         }
     });
 }
@@ -625,7 +619,15 @@ impl UiState {
                     let response = ui.menu_button(&menu.name, |ui| {
                         custom_dock_options(ui, &menu);
                         ui.separator();
-                        self.custom_items(ui, &menu, document, commands, true)
+                        super::menus::menu_body(
+                            ui,
+                            ("custom_dropdown", menu.id),
+                            180.,
+                            false,
+                            |ui| {
+                                self.custom_items(ui, &menu, document, commands, true);
+                            },
+                        );
                     });
                     // The context menu needs a different popup ID from the primary menu.
                     egui::Popup::context_menu(&response.response)
@@ -726,11 +728,13 @@ impl UiState {
                 .id(egui::Id::new(("custom_float", menu.id)))
                 .current_pos(menu.position)
                 .open(&mut open)
-                .vscroll(true)
+                .max_height((ctx.content_rect().height() - 80.).max(80.))
                 .show(ctx, |ui| {
                     custom_dock_options(ui, &menu);
                     ui.separator();
-                    self.custom_items(ui, &menu, document, &mut commands, false);
+                    super::menus::menu_body(ui, ("custom_pinned", menu.id), 160., false, |ui| {
+                        self.custom_items(ui, &menu, document, &mut commands, false);
+                    });
                 });
             if let Some(response) = &response {
                 self.search_placement_drag(

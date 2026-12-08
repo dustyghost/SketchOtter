@@ -8,10 +8,10 @@ where a result went, or whether Escape will discard work.
 
 | Stream | First slice | Remaining work |
 | --- | --- | --- |
-| Artist workflows ([#238](https://github.com/dustyghost/SketchOtter/issues/238)) | Walk core tasks, document failing steps, and make Detail Bake safer and easier to enter. | Fix confirmed blockers in compact/custom docks, selection and visibility, modelling, retopology and export; preserve Tube's connected sections. |
-| Workspace presentation ([#50](https://github.com/dustyghost/SketchOtter/issues/50)) | Retain the existing toolbar, docks and preferences while improving the visual system underneath. | Consolidate placement, lifecycle and dismissal incrementally. Retain custom shelves, saved layouts, search, Zen and shortcuts. |
+| Artist workflows ([#238](https://github.com/dustyghost/SketchOtter/issues/238)) | Walk core tasks, document failing steps, and make the header search and compact panels easier to reach. | Fix confirmed blockers in compact/custom docks, selection and visibility, modelling, retopology and export; preserve Tube's connected sections. |
+| Workspace presentation ([#50](https://github.com/dustyghost/SketchOtter/issues/50)) | Share pin styling and bounded, independently scrolling bodies across built-in, custom and shortcut menus. | Consolidate placement, lifecycle and dismissal incrementally. Retain custom shelves, saved layouts, search, Zen and shortcuts. |
 | Theme and components ([#242](https://github.com/dustyghost/SketchOtter/issues/242)) | Establish semantic roles for layered surfaces, text, focus, selection and feedback. Pilot consistent progress, preview and next-action controls in Join Meshes and Guided Retopology. | Migrate remaining panels by workflow. Cover Dark, Light, Warm and saved custom palettes; model/viewport colours and materials are separate. |
-| Editing boundary ([#179](https://github.com/dustyghost/SketchOtter/issues/179)) | Give saved cameras a read-only view and typed controller intents. Start a shared modelling operation for desktop and later scripting. | Make a headless editing build with no desktop renderer/toolkit dependencies. Expand explicit scene queries, primitives, transforms, Boolean operations and bounded transactions for the plate-and-cutters example. |
+| Editing boundary ([#179](https://github.com/dustyghost/SketchOtter/issues/179)) | Keep separate from this UI-only change; use the typed camera and modeling prototypes as reference. | Make a headless editing build with no desktop renderer/toolkit dependencies. Expand explicit scene queries, primitives, transforms, Boolean operations and bounded transactions for the plate-and-cutters example. |
 | Scripting ([#139](https://github.com/dustyghost/SketchOtter/issues/139)) | Treat the shared editing API as a prerequisite. | Choose a runtime, bind its operations, and add Run/Stop and examples. No second mutation path and no widget automation. |
 
 ## Interaction rules
@@ -108,10 +108,9 @@ scene; the compact checks exercised Project, Search and Zen. At 640×480 the
 viewport still competes with several rows of toolbar and help text. Make that
 a shell-layout priority rather than making every control smaller.
 
-Focused checks passed for saved cameras, the named controller intent, theme
-contrast and saved palette switching, Join/Retopo action styling primitives,
-Bake Escape/export and UV readiness, modelling replacement with Undo and
-rejected edits, and the existing Tube chart interactions. A full GitHub CI
-run, physical Huion, and native cross-platform checks are not established by
-this checkpoint. Continue with compact/custom docking and a discoverable
-background control before expanding the theme migration to more panels.
+This UI series does not include the camera/controller, editing API or Detail
+Bake prototypes. For the current workspace slices, verify compact sidebar
+selection and search, a floating custom menu’s pin action after scrolling,
+closing a dialog above viewport controls, the Join/Retopo feedback roles,
+and live viewport background/reset. Keep physical pen testing separate from
+virtual input, and compare saved workspaces before and after the change.

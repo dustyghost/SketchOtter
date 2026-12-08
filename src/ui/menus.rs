@@ -1,6 +1,32 @@
 //! Shared controls for drop-down menus and persistent movable menu windows.
 use super::*;
 
+/// Placement controls stay outside this scroll area, so a long menu never
+/// hides its pin or dock actions. Callers reserve space for their own chrome.
+pub(super) fn menu_body(
+    ui: &mut egui::Ui,
+    id: impl std::hash::Hash,
+    reserved_height: f32,
+    reset_scroll: bool,
+    contents: impl FnOnce(&mut egui::Ui),
+) {
+    let height = (ui.ctx().content_rect().height() - reserved_height).max(40.);
+    let mut scroll = egui::ScrollArea::vertical().id_salt(id).max_height(height);
+    if reset_scroll {
+        scroll = scroll.vertical_scroll_offset(0.);
+    }
+    scroll.show(ui, contents);
+}
+
+pub(super) fn menu_pin(ui: &mut egui::Ui, pinned: bool) -> egui::Response {
+    let (glyph, label) = if pinned {
+        (Glyph::Unpin, "Unpin menu")
+    } else {
+        (Glyph::Pin, "Pin menu open")
+    };
+    design::icon_button(ui, glyph, label)
+}
+
 impl UiState {
     /// File operations stay reachable even when the rest of the toolbar is compact.
     pub(super) fn project_menu(
@@ -192,11 +218,9 @@ impl UiState {
                 ui.set_min_width(280.);
                 self.menu_placement_controls(ui, menu, false);
                 ui.separator();
-                egui::ScrollArea::vertical()
-                    .max_height((ui.ctx().content_rect().height() - 180.).max(120.))
-                    .show(ui, |ui| {
-                        self.builtin_menu_contents(menu, ui, document, camera, commands)
-                    });
+                menu_body(ui, ("builtin_dropdown", menu), 180., false, |ui| {
+                    self.builtin_menu_contents(menu, ui, document, camera, commands)
+                });
             },
         );
         if clicked && !self.mesh_busy {
@@ -222,17 +246,7 @@ impl UiState {
         let mut unpin = false;
         ui.horizontal(|ui| {
             ui.weak("Panel");
-            if design::icon_button(
-                ui,
-                if pinned { Glyph::Unpin } else { Glyph::Pin },
-                if pinned {
-                    "Unpin menu"
-                } else {
-                    "Pin menu open"
-                },
-            )
-            .clicked()
-            {
+            if menu_pin(ui, pinned).clicked() {
                 if pinned {
                     unpin = true;
                 } else {
@@ -284,12 +298,9 @@ impl UiState {
                     // Placement controls must stay reachable when the menu body scrolls.
                     unpin = self.menu_placement_controls(ui, pinned.menu, true);
                     ui.separator();
-                    egui::ScrollArea::vertical()
-                        .id_salt(("pinned_menu_body", pinned.menu))
-                        .max_height((max_height - 80.).max(40.))
-                        .show(ui, |ui| {
-                            self.builtin_menu_contents(pinned.menu, ui, document, camera, commands);
-                        });
+                    menu_body(ui, ("pinned_menu_body", pinned.menu), 160., false, |ui| {
+                        self.builtin_menu_contents(pinned.menu, ui, document, camera, commands);
+                    });
                 });
             if let Some(response) = response {
                 self.search_placement_drag(

@@ -1400,7 +1400,10 @@ fn compact_workspaces_identify_actual_panels_and_keep_the_open_tube_inspector() 
         frame_with_size(
             app,
             &ctx,
-            vec![egui::Event::PointerMoved(position), primary_event(position, true)],
+            vec![
+                egui::Event::PointerMoved(position),
+                primary_event(position, true),
+            ],
             size,
         );
         frame_with_size(app, &ctx, vec![primary_event(position, false)], size);
