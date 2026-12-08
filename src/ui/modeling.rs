@@ -1030,7 +1030,7 @@ impl UiState {
         commands: &mut Vec<Command>,
     ) {
         use crate::viewport::SelectionSpan;
-        ui.strong("Fill boundary");
+        ui.strong("Fill boundary · Preview");
         let ready = self.modeling.active
             && self.modeling.mode == ComponentMode::Edge
             && self.modeling.tool == ModelTool::Select
