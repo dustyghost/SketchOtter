@@ -177,6 +177,7 @@ scene = bpy.context.scene
 scene.render.engine = "CYCLES"
 scene.cycles.device = "CPU"
 scene.cycles.samples = 1
+scene.cycles.use_denoising = False
 scene.render.threads_mode = "FIXED"
 scene.render.threads = 1
 scene.render.resolution_x = scene.render.resolution_y = SIZE
