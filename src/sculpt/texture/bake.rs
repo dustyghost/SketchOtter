@@ -240,9 +240,10 @@ fn filter(
             total += w;
         }
     }
-    if result[3] > 0. {
-        for c in 0..3 {
-            result[c] /= result[3];
+    let weight = if with_coverage { result[3] } else { total };
+    if weight > 0. {
+        for value in &mut result[..3] {
+            *value /= weight;
         }
     }
     result[3] /= total.max(f32::MIN_POSITIVE);
