@@ -26,7 +26,8 @@ pub(crate) struct Controls {
     pub open: bool,
     pub source: Option<ProjectionSource>,
     source_identity: Option<u64>,
-    selection_target: Option<u64>,
+    selection_target: Option<(u64, usize)>,
+    selection_revision: Option<u64>,
     pub cage: Option<usize>,
     pub options: NormalBakeOptions,
     pub displacement: crate::sculpt::detail_bake::displacement::Settings,
@@ -56,16 +57,31 @@ impl Controls {
         self.source = None;
         self.source_identity = None;
         self.selection_target = None;
+        self.selection_revision = None;
     }
     fn check_source_identity(&mut self, document: &Document) {
-        let target = document.active_model_id();
+        let target = (document.active_model_id(), document.active_model_index());
         let new_identity = match self.source {
             Some(ProjectionSource::Submodel(index)) => {
                 document.model(index).map(|m| m.metadata.model_id)
             }
             _ => None,
         };
-        if self.selection_target.is_some_and(|last| last != target)
+        let changed_target = self.selection_target.is_some_and(|last| {
+            if last.0 != 0 && target.0 != 0 {
+                last.0 != target.0
+            } else {
+                last.1 != target.1
+            }
+        });
+        // Older and ordinary meshes can have unassigned IDs. Never reuse their
+        // positional source index after a scene edit: it might name another mesh.
+        let ambiguous_after_edit = (target.0 == 0 || self.source_identity == Some(0))
+            && self
+                .selection_revision
+                .is_some_and(|r| r != document.display_revision());
+        if changed_target
+            || ambiguous_after_edit
             || self.source_identity.is_some() && new_identity != self.source_identity
         {
             self.clear_source();
@@ -312,6 +328,7 @@ impl UiState {
                             }
                         });
                         if previous_source != state.source {
+                            state.selection_revision = Some(document.display_revision());
                             state.source_identity = match state.source {
                                 Some(ProjectionSource::Submodel(index)) => document.model(index).map(|m| m.metadata.model_id),
                                 _ => None,
