@@ -2,7 +2,10 @@
 use crate::sculpt::{
     Mesh,
     detail_bake::{displacement, normals::NormalMap},
-    texture::{Channel, Precision, Texture},
+    texture::{
+        Channel, Pixels, Precision, Texture,
+        bake::{resample, resample_raw},
+    },
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, fs, path::Path};
@@ -20,6 +23,39 @@ pub struct Output {
     pub name: String,
     pub source: Source,
     pub format: Format,
+    #[serde(default, skip_serializing_if = "Resolution::is_native")]
+    pub resolution: Resolution,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "mode", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Resolution {
+    #[default]
+    Native,
+    Fixed {
+        width: u32,
+        height: u32,
+    },
+}
+impl Resolution {
+    fn is_native(&self) -> bool {
+        *self == Self::Native
+    }
+
+    fn fixed_size(self) -> Result<Option<[u32; 2]>, String> {
+        let Self::Fixed { width, height } = self else {
+            return Ok(None);
+        };
+        const MAX_FIXED_PIXELS: u32 = 2048 * 2048;
+        if [width, height]
+            .into_iter()
+            .any(|d| !(16..=crate::sculpt::texture::MAX_SIZE).contains(&d))
+            || width.saturating_mul(height) > MAX_FIXED_PIXELS
+        {
+            return Err("Custom outputs need 16–4096 pixels per side and at most 4,194,304 pixels (2048²). Use Native for larger assigned images.".into());
+        }
+        Ok(Some([width, height]))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -79,6 +115,7 @@ impl Default for Preset {
                     channel: Channel::Color,
                 },
                 format: Format::Png16,
+                resolution: Resolution::Native,
             }],
         }
     }
@@ -89,6 +126,7 @@ pub struct PlannedOutput {
     pub file: String,
     pub dimensions: [u32; 2],
     pub encoding: &'static str,
+    pub resolution: Resolution,
     pub source: Source,
     pub format: Format,
 }
@@ -137,13 +175,14 @@ impl Preset {
             if !filenames.insert(file.to_ascii_lowercase()) {
                 return Err(format!("More than one output would write {file}; give the maps distinct names."));
             }
+            let fixed = output.resolution.fixed_size()?;
             let (dimensions, encoding) = match output.source {
                 Source::Image { channel } => {
                     let source = image(images, channel)?;
                     if output.format == Format::Png16 && source.pixels.precision() == Precision::Float32 {
                         return Err(format!("{} is a float image. Choose EXR to preserve its precision.", channel.label()));
                     }
-                    ([source.width, source.height], match (channel, output.format) {
+                    (fixed.unwrap_or([source.width, source.height]), match (channel, output.format) {
                         (Channel::Color, Format::Png16) => "sRGB or embedded ICC profile; alpha is paint coverage",
                         (Channel::Color, Format::Exr32) => "linear Rec.709; associated alpha is paint coverage",
                         (_, Format::Png16) => "linear data; alpha is paint coverage",
@@ -156,8 +195,8 @@ impl Preset {
                         if let Some(channel) = component.channel() {
                             let t = image(images, channel)?;
                             let size = [t.width, t.height];
-                            if dimensions.is_some_and(|d| d != size) {
-                                return Err("Packed images must have the same width and height; this export does not resample data.".into());
+                            if fixed.is_none() && dimensions.is_some_and(|d| d != size) {
+                                return Err("Native packed inputs must match in size. Choose Custom resolution to resample them explicitly.".into());
                             }
                             dimensions = Some(size);
                         } else if let Component::Constant { value } = component
@@ -165,7 +204,7 @@ impl Preset {
                             return Err("Packed constants must be finite values between 0 and 1.".into());
                         }
                     }
-                    let dimensions = dimensions.ok_or("Include at least one image to define packed dimensions.")?;
+                    let dimensions = fixed.or(dimensions).ok_or("Include an image or choose Custom resolution for a constants-only pack.")?;
                     if output.format == Format::Exr32 {
                         // Generic EXR texture writers associate alpha. Packing treats it
                         // as an independent data channel and therefore uses a raw encoder.
@@ -175,7 +214,7 @@ impl Preset {
                     }
                 }
             };
-            Ok(PlannedOutput { file, dimensions, encoding, source: output.source, format: output.format })
+            Ok(PlannedOutput { file, dimensions, encoding, source: output.source, format: output.format, resolution: output.resolution })
         }).collect()
     }
 }
@@ -263,7 +302,8 @@ pub(crate) fn prepare(
             "tile": 1001,
             "outputs": outputs,
             "detail_manifest": detail.map(|_| "detail/bake.json"),
-            "packing": "Uses source scalar red values directly; source alpha is ignored. RGB and A in a packed output are independent data. Import as Non-Color and ignore alpha association."
+            "packing": "Uses source scalar red values, ignoring source alpha. RGB and A are independent. Import packs as Non-Color and ignore alpha association.",
+            "resampling": "Native preserves image dimensions. Custom applies area filtering when shrinking and bilinear when enlarging. Assigned images filter in linear light with paint coverage. Packed values filter as independent linear scalars. Detail maps retain their bake resolution."
         }),
         complete: false,
         includes_detail: false,
@@ -272,7 +312,15 @@ pub(crate) fn prepare(
         cancelled()?;
         let file = directory.join(&output.file);
         match output.source {
-            Source::Image { channel } => super::texture::save(&file, image(images, channel)?)?,
+            Source::Image { channel } => {
+                let original = image(images, channel)?;
+                if [original.width, original.height] == output.dimensions {
+                    super::texture::save(&file, original)?;
+                } else {
+                    let resized = resized_image(original, output, &cancelled)?;
+                    super::texture::save(&file, &resized)?;
+                }
+            }
             Source::Packed { rgba } => packed(&file, output, images, rgba, &cancelled)?,
         }
     }
@@ -292,6 +340,50 @@ pub(crate) fn prepare(
     Ok(prepared)
 }
 
+fn resized_image(
+    original: &Texture,
+    output: &PlannedOutput,
+    cancelled: &impl Fn() -> Result<(), String>,
+) -> Result<Texture, String> {
+    use std::sync::Arc;
+    let [width, height] = output.dimensions;
+    let count = width as usize * height as usize;
+    let each_sample = |visit: &mut dyn FnMut([f32; 4])| -> Result<(), String> {
+        for y in 0..height as usize {
+            cancelled()?;
+            for x in 0..width as usize {
+                visit(resample(original, x, y, width, height));
+            }
+        }
+        Ok(())
+    };
+    let pixels = if output.format == Format::Png16 {
+        let mut pixels = Vec::with_capacity(4 * count);
+        each_sample(&mut |mut sample| {
+            if original.channel == Channel::Color {
+                for value in &mut sample[..3] {
+                    *value = crate::sculpt::material::linear_to_srgb(*value);
+                }
+            }
+            pixels.extend(sample.map(|v| (v.clamp(0., 1.) * 65535.).round() as u16));
+        })?;
+        Pixels::U16(Arc::new(pixels))
+    } else {
+        let mut pixels = Vec::with_capacity(4 * count);
+        each_sample(&mut |sample| pixels.extend(sample))?;
+        Pixels::Float32(Arc::new(pixels))
+    };
+    let mut resized = original.clone();
+    resized.width = width;
+    resized.height = height;
+    resized.pixels = pixels;
+    if resized.pixels.precision() == Precision::Float32 {
+        resized.profile.clear();
+    }
+    resized.exchange = None;
+    Ok(resized)
+}
+
 fn packed(
     path: &Path,
     output: &PlannedOutput,
@@ -308,10 +400,18 @@ fn packed(
             if let Component::Constant { value } = rgba[c] {
                 value
             } else {
-                source[c]
-                    .expect("preflight requires source image")
-                    .pixels
-                    .pixel(index)[0]
+                let texture = source[c].expect("preflight requires source image");
+                if [texture.width, texture.height] == output.dimensions {
+                    texture.pixels.pixel(index)[0]
+                } else {
+                    resample_raw(
+                        texture,
+                        index % width as usize,
+                        index / width as usize,
+                        width,
+                        height,
+                    )
+                }
             }
         })
     };
@@ -319,7 +419,7 @@ fn packed(
     if output.format.precision() == Precision::U16 {
         let mut pixels = Vec::with_capacity(count * 4);
         for i in 0..count {
-            if i.is_multiple_of(65536) {
+            if i.is_multiple_of(width as usize) {
                 cancelled()?;
             }
             let p = sample(i);
@@ -341,7 +441,7 @@ fn packed(
     } else {
         let mut pixels = Vec::with_capacity(count * 4);
         for i in 0..count {
-            if i.is_multiple_of(65536) {
+            if i.is_multiple_of(width as usize) {
                 cancelled()?;
             }
             pixels.extend(sample(i));
@@ -366,6 +466,124 @@ mod tests {
     use super::*;
     use crate::sculpt::Material;
     #[test]
+    fn texture_set_custom_dimensions_preserve_channel_meanings_and_project_images() {
+        let material = Material {
+            metallic: 0.8,
+            ..Default::default()
+        };
+        let mut colour = Texture::new(Channel::Color, 32, &material).unwrap();
+        let mut rough =
+            Texture::new_with_precision(Channel::Roughness, 32, &material, Precision::Float32)
+                .unwrap();
+        let metal = Texture::new(Channel::Metallic, 16, &material).unwrap();
+        for y in 0..32 {
+            for x in 0..32 {
+                let i = y * 32 + x;
+                let even = x % 2 == 0;
+                let rgba = match (y < 2, even) {
+                    (true, true) => [1., 0., 0., 0.],
+                    (true, false) => [0., 1., 0., 1.],
+                    (false, true) => [0., 0., 0., 1.],
+                    (false, false) => [1., 1., 1., 1.],
+                };
+                colour.pixels.set_pixel(i, rgba);
+                let (r, a) = if even { (0.1, 0.) } else { (0.7, 1.) };
+                rough.pixels.set_pixel(i, [r, r, r, a]);
+            }
+        }
+        let images = [colour, rough, metal];
+        let before = images.clone();
+        let custom = Resolution::Fixed {
+            width: 16,
+            height: 16,
+        };
+        let packed = Source::Packed {
+            rgba: [
+                Component::Constant { value: 0.2 },
+                Component::Roughness,
+                Component::Metallic,
+                Component::Constant { value: 1. },
+            ],
+        };
+        let preset = Preset {
+            filename: "{map}".into(),
+            outputs: vec![
+                Output {
+                    name: "base".into(),
+                    source: Source::Image {
+                        channel: Channel::Color,
+                    },
+                    format: Format::Png16,
+                    resolution: custom,
+                },
+                Output {
+                    name: "orm".into(),
+                    source: packed,
+                    format: Format::Png16,
+                    resolution: custom,
+                },
+                Output {
+                    name: "rough".into(),
+                    source: Source::Image {
+                        channel: Channel::Roughness,
+                    },
+                    format: Format::Exr32,
+                    resolution: custom,
+                },
+            ],
+        };
+        let saved = serde_json::to_vec(&preset).unwrap();
+        let preset: Preset = serde_json::from_slice(&saved).unwrap();
+        assert!(
+            preset
+                .plan("Plate", &images)
+                .unwrap()
+                .iter()
+                .all(|o| o.dimensions == [16, 16])
+        );
+        let mut invalid = preset.clone();
+        invalid.outputs[1].resolution = Resolution::Native;
+        assert!(
+            invalid
+                .plan("Plate", &images)
+                .unwrap_err()
+                .contains("Custom resolution")
+        );
+        invalid.outputs[1].resolution = Resolution::Fixed {
+            width: 4096,
+            height: 4096,
+        };
+        assert!(invalid.plan("Plate", &images).is_err());
+        let legacy: Output = serde_json::from_value(serde_json::json!({
+            "name": "base", "source": { "kind": "image", "channel": "Color" }, "format": "png16"
+        }))
+        .unwrap();
+        assert_eq!(legacy.resolution, Resolution::Native);
+        let dir =
+            std::env::temp_dir().join(format!("sketchotter-resized-set-{}", Texture::new_id()));
+        export(&dir, "Plate", &preset, &images, &|| false).unwrap();
+        let color = image::open(dir.join("base.png")).unwrap().to_rgba16();
+        assert_eq!(color.get_pixel(0, 0).0, [0, 65535, 0, 32768]);
+        let half_linear = (crate::sculpt::material::linear_to_srgb(0.5) * 65535.).round() as u16;
+        assert_eq!(
+            color.get_pixel(0, 1).0,
+            [half_linear, half_linear, half_linear, 65535]
+        );
+        let orm = image::open(dir.join("orm.png")).unwrap().to_rgba16();
+        assert_eq!(orm.get_pixel(0, 0).0, [13107, 26214, 52428, 65535]);
+        let rough = super::super::texture::load(
+            dir.join("rough.exr").to_str().unwrap(),
+            Channel::Roughness,
+        )
+        .unwrap();
+        let [value, _, _, coverage] = rough.pixels.pixel(0);
+        assert!((value - 0.7).abs() < 1e-6);
+        assert_eq!(coverage, 0.5);
+        assert_eq!(images, before);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn texture_set_preset_reuses_names_and_independent_rgba_with_no_overwrite() {
         let material = Material {
             roughness: 0.33,
@@ -380,6 +598,7 @@ mod tests {
         let recipe = |format, name: &str| Output {
             name: name.into(),
             format,
+            resolution: Resolution::Native,
             source: Source::Packed {
                 rgba: [
                     Component::Roughness,

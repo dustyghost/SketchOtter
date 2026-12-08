@@ -2,7 +2,7 @@
 use super::*;
 use crate::{
     app::textures::TextureCommand,
-    persistence::texture_set::{Component, Format, Output, Source},
+    persistence::texture_set::{Component, Format, Output, Resolution, Source},
     sculpt::texture::Channel,
 };
 
@@ -56,6 +56,26 @@ impl UiState {
                                 ui.selectable_value(&mut output.format, Format::Png16, "PNG · 16-bit");
                                 ui.selectable_value(&mut output.format, Format::Exr32, "EXR · 32-bit float");
                             });
+                        egui::ComboBox::from_id_salt("export_resolution")
+                            .selected_text(match output.resolution {
+                                Resolution::Native => "Native resolution",
+                                Resolution::Fixed { .. } => "Custom resolution",
+                            })
+                            .show_ui(ui, |ui| {
+                                ui.selectable_value(&mut output.resolution, Resolution::Native, "Native resolution");
+                                if ui.selectable_label(matches!(output.resolution, Resolution::Fixed { .. }), "Custom resolution").clicked()
+                                    && output.resolution == Resolution::Native
+                                {
+                                    output.resolution = Resolution::Fixed { width: 1024, height: 1024 };
+                                }
+                            });
+                        if let Resolution::Fixed { width, height } = &mut output.resolution {
+                            ui.horizontal_wrapped(|ui| {
+                                ui.add(egui::DragValue::new(width).range(16..=4096).prefix("Width "));
+                                ui.add(egui::DragValue::new(height).range(16..=4096).prefix("Height "));
+                            });
+                            ui.weak("Area filter down; bilinear up. Detail maps keep the original bake resolution.");
+                        }
                         if let Source::Packed { rgba } = &mut output.source {
                             for (c, component) in ["R", "G", "B", "A"].into_iter().zip(rgba) {
                                 ui.horizontal(|ui| {
@@ -91,6 +111,7 @@ impl UiState {
                         name: format!("map_{}", preset.outputs.len() + 1),
                         source: Source::Image { channel: Channel::Color },
                         format: Format::Png16,
+                        resolution: Resolution::Native,
                     });
                 }
                 if ui.button("Reset export recipe").clicked() {

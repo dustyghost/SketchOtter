@@ -217,3 +217,5 @@ set…** there. The set retains the complete detail package in `detail/`;
 `detail/bake.json` records normal orientation, validity, reference geometry
 and displacement units. The top-level `textures.json` is the completion
 marker for the full set.
+
+Set each recipe output to **Native resolution** to keep its assigned image dimensions, or **Custom resolution** and enter width and height. Custom sizes allow 16–4096 pixels per side and up to 4,194,304 pixels total (2048²); larger already-authored images can still export at Native resolution. When shrinking, the exporter averages a texel's source footprint; when enlarging, it interpolates the nearest source pixels. Assigned images filter in linear light with paint coverage, so hidden colour does not bleed into the result. Packed channels ignore coverage and filter their numeric values independently; use Custom when source images have different dimensions or when packing only constants. The preview and manifest show the actual output dimensions. The project keeps its original images. A bundled normal, height, validity or AO map always retains its reviewed bake resolution.
