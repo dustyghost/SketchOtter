@@ -400,6 +400,7 @@ impl App {
         if save && let Err(error) = state.save() {
             state.status = error;
         }
+        let mut did_bake = false;
         if bake {
             match state
                 .workspace
@@ -413,7 +414,7 @@ impl App {
                     self.ui.status = "Baked visible sculpt layers into an unsaved project.".into();
                     state.workspace = None;
                     state.status.clear();
-                    self.reset_detail_bake_scene_inputs();
+                    did_bake = true;
                 }
                 Ok(false) => {}
                 Err(error) => state.status = error,
@@ -435,6 +436,9 @@ impl App {
             }
         } else {
             state.recovery.refresh();
+        }
+        if did_bake {
+            self.reset_detail_bake_scene_inputs();
         }
         // Do not let the same release/close event leak into ordinary UI.
         true
