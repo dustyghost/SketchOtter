@@ -43,19 +43,33 @@ impl UiState {
             "Assigned image: {}",
             assigned.map_or("None", |t| t.name.as_str())
         ));
+        for image in model
+            .mesh
+            .uv
+            .textures
+            .iter()
+            .filter(|image| image.channel != Channel::Color)
+        {
+            ui.label(format!(
+                "Assigned {} image: {}",
+                image.channel.label().to_lowercase(),
+                image.name
+            ));
+        }
         ui.weak(match document.texture_paint {
             Some(Channel::Color) => format!(
                 "Paint destination: {} / {}",
                 model.name,
                 assigned.map_or("Unavailable image", |t| t.name.as_str())
             ),
+            Some(channel) => format!(
+                "Paint destination: {} / {} image",
+                model.name,
+                channel.label()
+            ),
             _ => format!("Paint destination: {} / vertices", model.name),
         });
-        let assets: Vec<_> = document
-            .texture_assets()
-            .into_iter()
-            .filter(|t| t.channel == Channel::Color)
-            .collect();
+        let assets = document.texture_assets();
         if self
             .uv
             .asset_selected
@@ -91,11 +105,12 @@ impl UiState {
                         .show(ui, |ui| {
                             for (i, texture) in assets.iter().enumerate() {
                                 let preview = self.texture_asset_preview(ui.ctx(), texture);
-                                let label = if assigned.is_some_and(|t| t.id == texture.id) {
-                                    format!("{} · assigned", texture.name)
-                                } else {
-                                    texture.name.clone()
-                                };
+                                let label =
+                                    if model.mesh.uv.textures.iter().any(|t| t.id == texture.id) {
+                                        format!("{} · assigned", texture.name)
+                                    } else {
+                                        texture.name.clone()
+                                    };
                                 let response = design::brush_tile(
                                     ui,
                                     preview,
@@ -163,14 +178,17 @@ impl UiState {
         let users = document.texture_users(id);
         ui.separator();
         ui.strong(format!("Selected image: {}", texture.name));
+        if texture.channel != Channel::Color {
+            ui.weak(format!("{} image · linear data", texture.channel.label()));
+        }
         ui.label(format!(
             "{} × {} · {}",
             texture.width,
             texture.height,
-            if texture.pixels.precision() == Precision::Float32 {
-                "32-bit float / linear"
-            } else {
-                "16-bit colour"
+            match (texture.channel, texture.pixels.precision()) {
+                (_, Precision::Float32) => "32-bit float / linear",
+                (Channel::Color, Precision::U16) => "16-bit colour",
+                (_, Precision::U16) => "16-bit linear data",
             }
         ));
         ui.weak(if users.is_empty() {
@@ -189,6 +207,12 @@ impl UiState {
             ui.image((preview, source * scale));
             ui.weak("Image pixels only. UV layout belongs to each model, not to this asset.");
         });
+        let assigned = model
+            .mesh
+            .uv
+            .textures
+            .iter()
+            .find(|t| t.channel == texture.channel);
         let current = assigned.is_some_and(|t| t.id == id);
         let used_on_model = std::iter::once(model.mesh)
             .chain(&model.settings.lower)
@@ -219,7 +243,7 @@ impl UiState {
                 .add_enabled(ready && current, egui::Button::new("Paint assigned image"))
                 .clicked()
             {
-                commands.push(Command::Texture(T::Paint(Some(Channel::Color))));
+                commands.push(Command::Texture(T::Paint(Some(texture.channel))));
             }
             if ui
                 .add_enabled(used_on_model, egui::Button::new("Unassign selected image"))
@@ -301,7 +325,11 @@ impl UiState {
         }
         ui.collapsing("Export selected image", |ui| {
             ui.add(egui::TextEdit::singleline(&mut self.uv.asset_export_path).desired_width(ui.available_width()));
-            ui.weak("PNG: 16-bit display colour. EXR: linear float. Use EXR to retain HDR/negative samples.");
+            ui.weak(if texture.channel == Channel::Color {
+                "PNG: 16-bit display colour. EXR: linear float. Use EXR to retain HDR/negative samples."
+            } else {
+                "Non-Color data. PNG is 16-bit; EXR is 32-bit float."
+            });
             if ui.button("Export selected pixels").clicked() { commands.push(Command::Texture(T::ExportAsset(id, self.uv.asset_export_path.clone(), false))); }
             if let Some((pending_id, path)) = self.uv.asset_export_pending.clone() {
                 ui.label(format!("Replace existing file {path}?"));
@@ -329,7 +357,9 @@ impl UiState {
                     let source = (y * texture.height as usize / height) * texture.width as usize
                         + x * texture.width as usize / width;
                     let mut p = texture.pixels.pixel(source);
-                    if texture.pixels.precision() == Precision::Float32 {
+                    if texture.channel != Channel::Color {
+                        p = [p[0], p[0], p[0], p[3]];
+                    } else if texture.pixels.precision() == Precision::Float32 {
                         for v in &mut p[..3] {
                             *v = crate::sculpt::material::linear_to_srgb(*v);
                         }

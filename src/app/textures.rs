@@ -29,7 +29,9 @@ pub(crate) enum TextureCommand {
     Cancel,
     NewSnapshot(Channel),
     Relink(Channel, String),
+    #[cfg(test)]
     Bake(bool, u32, Precision),
+    Capture(Channel, u32, Precision),
     CreateAndPaint(Channel, u32, Precision),
     Paint(Option<Channel>),
     Remove(Channel),
@@ -51,14 +53,14 @@ pub(super) struct ExchangeJob {
 }
 
 impl App {
-    fn select_assigned_colour_texture(&mut self) {
+    fn select_assigned_texture(&mut self, channel: Channel) {
         if let Some(id) = self
             .document
             .mesh()
             .uv
             .textures
             .iter()
-            .find(|t| t.channel == Channel::Color)
+            .find(|t| t.channel == channel)
             .map(|t| t.id)
         {
             self.ui.uv.select_asset(&self.document, id);
@@ -269,19 +271,18 @@ impl App {
                 let path = path.clone();
                 // Persist the working path even if the chosen editor cannot launch.
                 self.document.assign_textures(textures)?;
-                self.select_assigned_colour_texture();
+                self.select_assigned_texture(self.ui.uv.channel);
                 persistence::gimp::open(&executable, std::path::Path::new(&path))?;
                 Ok("Working document ready. Save back to it, then Reload. The separate UV guide is excluded automatically.")
             } else {
+                let first_channel = textures.first().map(|texture| texture.channel);
                 self.document.assign_textures(textures)?;
-                self.select_assigned_colour_texture();
+                if let Some(channel) = first_channel {
+                    self.select_assigned_texture(channel);
+                }
                 self.ui.uv.reload_conflict = false;
                 Ok(if job.bake {
-                    if matches!(&retry, TextureCommand::Bake(true, _, _)) {
-                        "Baked material maps. Undo restores the previous textures."
-                    } else {
-                        "Captured vertex colour into the colour texture. Use Paint on model to continue painting. Undo restores the previous image."
-                    }
+                    "Texture capture complete. Use Paint on model to continue. Undo restores the previous image."
                 } else { "Reloaded saved paint layers without the UV guide; Undo restores the previous texture" })
             }
         });
@@ -314,6 +315,12 @@ impl App {
         if self.texture_exchange.is_some() {
             return Err("Wait for or cancel the current texture operation".into());
         }
+        let description = match channels.as_slice() {
+            [Channel::Color] => "Capturing vertex colour",
+            [Channel::Roughness] => "Capturing vertex roughness",
+            [Channel::Metallic] => "Capturing vertex metallic",
+            _ => "Capturing texture channels",
+        };
         let geometry = self.document.geometry_snapshot();
         let mesh = self.document.mesh().clone();
         let progress = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
@@ -325,11 +332,6 @@ impl App {
                         .store((value * 1000.) as u32, std::sync::atomic::Ordering::Relaxed);
                 })
             })?;
-        let description = if options.composite {
-            "Baking surface colour and material maps"
-        } else {
-            "Capturing vertex colour into colour texture"
-        };
         self.texture_exchange = Some(ExchangeJob {
             geometry,
             worker,
@@ -462,6 +464,20 @@ impl App {
                 }
                 self.ui.uv.operation = "Cancelling texture operation…".into();
             }
+            Capture(channel, size, precision) => {
+                self.start_texture_bake(
+                    vec![channel],
+                    crate::sculpt::texture::bake::BakeOptions {
+                        size,
+                        precision,
+                        preserve_existing: !self.ui.uv.bake_override,
+                        composite: false,
+                    },
+                    None,
+                    Capture(channel, size, precision),
+                )?;
+            }
+            #[cfg(test)]
             Bake(all, size, precision) => {
                 let channels = if all {
                     Channel::ALL.to_vec()
@@ -535,7 +551,7 @@ impl App {
                         }
                     }
                     self.document.assign_texture(texture)?;
-                    self.select_assigned_colour_texture();
+                    self.select_assigned_texture(channel);
                     if paint {
                         self.texture_command(Paint(Some(channel)))?;
                     }
@@ -619,7 +635,7 @@ impl App {
                 self.ui.show_polygroups = false;
                 self.ui.uv.open = false;
                 self.ui.status = format!(
-                    "Paint {} directly on the 3D model. Choose stroke inputs in Materials or Colours.",
+                    "Paint {} directly on the 3D model. Use the Paint controls to set the next stroke’s value.",
                     channel.map_or("vertex materials", |c| c.label())
                 );
                 self.document.texture_paint = channel;
@@ -637,7 +653,7 @@ impl App {
                     format!("{} copy", texture.name.chars().take(48).collect::<String>());
                 texture.exchange = None;
                 self.document.assign_texture(texture)?;
-                self.select_assigned_colour_texture();
+                self.select_assigned_texture(channel);
             }
             Export(channel, path, overwrite) => {
                 let texture = get(&self.document, channel)?;
@@ -757,6 +773,100 @@ mod tests {
     use super::*;
     fn finish_exchange(app: &mut App) {
         app.finish_texture_exchange_for_test(&egui::Context::default());
+    }
+    #[test]
+    fn scalar_texture_authoring_capture_fill_history_and_export_preserve_other_channels() {
+        use crate::sculpt::{Geometry, Material};
+        let mut app = App::default();
+        let mut mesh = crate::sculpt::texture::tests::sheets();
+        let colour = mesh.uv.textures[0].clone();
+        let material = Material::from_srgb([0.4, 0.2, 0.1], 0.34, 0.61);
+        mesh.materials = vec![material.clone(); mesh.vertices.len()];
+        app.document.replace_geometry(Geometry::new(mesh)).unwrap();
+        app.texture_command(TextureCommand::Start(
+            Channel::Roughness,
+            32,
+            Precision::U16,
+            TextureStart::Surface,
+            true,
+        ))
+        .unwrap();
+        finish_exchange(&mut app);
+        assert_eq!(app.document.texture_paint, Some(Channel::Roughness));
+        app.texture_command(TextureCommand::Capture(
+            Channel::Metallic,
+            32,
+            Precision::Float32,
+        ))
+        .unwrap();
+        finish_exchange(&mut app);
+        assert_eq!(app.document.texture_paint, Some(Channel::Roughness));
+        let texture = |app: &App, channel| {
+            app.document
+                .mesh()
+                .uv
+                .textures
+                .iter()
+                .find(|t| t.channel == channel)
+                .unwrap()
+                .clone()
+        };
+        assert_eq!(texture(&app, Channel::Color), colour);
+        let roughness = texture(&app, Channel::Roughness);
+        let metallic = texture(&app, Channel::Metallic);
+        let interior = |image: &Texture| {
+            (0..image.pixels.len() / 4)
+                .find(|&i| image.pixels.pixel(i)[3] > 0.99)
+                .unwrap()
+        };
+        let r = interior(&roughness);
+        let m = interior(&metallic);
+        assert!((roughness.linear_pixel(r)[0] - 0.34).abs() < 2e-5);
+        assert!((metallic.linear_pixel(m)[0] - 0.61).abs() < 1e-6);
+        let brush_index = app.ui.selected;
+        let mut brush = app.document.brushes()[brush_index].clone();
+        brush.material = Material {
+            roughness: 0.81,
+            ..brush.material.unlinked()
+        };
+        let ctx = egui::Context::default();
+        let prior = app.document.history_counts().0;
+        app.dispatch(Command::FillAllMaterial(brush), &ctx);
+        assert_eq!(app.document.history_counts().0, prior + 1);
+        let filled = texture(&app, Channel::Roughness);
+        assert!((filled.linear_pixel(r)[0] - 0.81).abs() < 2e-5);
+        assert_eq!(texture(&app, Channel::Color), colour);
+        assert_eq!(texture(&app, Channel::Metallic), metallic);
+        app.dispatch(Command::Undo, &ctx);
+        assert_eq!(texture(&app, Channel::Roughness).pixels, roughness.pixels);
+        app.dispatch(Command::Redo, &ctx);
+        assert_eq!(texture(&app, Channel::Roughness).pixels, filled.pixels);
+        let paths = [("png", filled), ("exr", metallic)];
+        for (ext, expected) in paths {
+            let path =
+                std::env::temp_dir().join(format!("sketchotter-scalar-{}.{ext}", expected.id));
+            app.texture_command(TextureCommand::Export(
+                expected.channel,
+                path.to_string_lossy().into_owned(),
+                false,
+            ))
+            .unwrap();
+            let actual =
+                persistence::texture::load(path.to_str().unwrap(), expected.channel).unwrap();
+            assert_eq!(actual.pixels.precision(), expected.pixels.precision());
+            let index = interior(&expected);
+            assert_eq!(actual.linear_pixel(index), expected.linear_pixel(index));
+            if let Some(directory) = std::env::var_os("SKETCHOTTER_SCALAR_REVIEW") {
+                let directory = std::path::PathBuf::from(directory);
+                std::fs::create_dir_all(&directory).unwrap();
+                std::fs::copy(
+                    &path,
+                    directory.join(format!("{}.{ext}", expected.channel.label().to_lowercase())),
+                )
+                .unwrap();
+            }
+            std::fs::remove_file(path).unwrap();
+        }
     }
     #[test]
     fn hdr_sampling_paints_float_colour_and_bounds_vertex_materials() {
@@ -1215,7 +1325,7 @@ mod tests {
         assert_eq!(app.document.mesh().uv.textures[0].pixels, before);
         app.dispatch(Command::Redo, &ctx);
         assert_eq!(app.document.mesh().uv.textures[0].pixels, after);
-        // Older scalar assets remain embedded and renderable, but are not image editing targets.
+        // Capturing just base colour preserves the editable scalar images.
         for (channel, precision) in [
             (Channel::Roughness, Precision::U16),
             (Channel::Metallic, Precision::Float32),
@@ -1237,7 +1347,7 @@ mod tests {
             .cloned()
             .collect();
         let before_capture = app.document.geometry_snapshot();
-        app.ui.uv.channel = Channel::Metallic;
+        app.ui.uv.channel = Channel::Color;
         app.ui.uv.open = true;
         capture.render(&ctx, frame(&mut app, vec![egui::Event::PointerGone]));
         let out = frame(&mut app, vec![]);
@@ -1251,7 +1361,7 @@ mod tests {
         }
         let out = frame(&mut app, vec![]);
         assert_eq!(app.ui.uv.channel, Channel::Color);
-        assert!(!out.shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(text) if matches!(text.galley.text(), "Roughness (linear)" | "Metallic (linear)" | "Bake material maps"))));
+        assert!(!out.shapes.iter().any(|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == "Bake material maps")));
         let p = point(&out, "Capture vertex colour");
         capture.render(&ctx, out);
         for events in [

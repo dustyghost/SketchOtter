@@ -1947,3 +1947,89 @@ fn gpu_paint_inspection_and_incremental_texture_upload_match_stored_channels() {
     );
     assert_eq!(&gpu.read()[center..center + 4], &[255, 0, 0, 255]);
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires Vulkan; verifies authored scalar maps in actual lit material rendering"]
+fn gpu_scalar_texture_edits_change_lit_material_not_unlit_colour() {
+    use crate::lighting::Light;
+    use crate::sculpt::{
+        Material,
+        texture::{Channel, Precision, Texture},
+    };
+    let headless = Headless::new();
+    let renderer = Renderer::new(&headless.state).unwrap();
+    let mut gpu = renderer.gpu.lock().unwrap();
+    let mut mesh = Primitive::for_kind(PrimitiveKind::Plane).mesh().unwrap();
+    mesh.uv = mesh.unwrap_uv(true, 0.02, &|| false).unwrap();
+    let material = Material {
+        base_color: [0.5, 0.13, 0.035],
+        roughness: 0.80,
+        metallic: 0.,
+        ..Default::default()
+    };
+    for channel in Channel::ALL {
+        mesh.uv
+            .textures
+            .push(Texture::new_with_precision(channel, 16, &material, Precision::Float32).unwrap());
+    }
+    let mut doc = Document::default();
+    doc.replace_geometry(Geometry::new(mesh.clone())).unwrap();
+    let display = Arc::new(DisplayMesh::new(&doc));
+    gpu.upload(&display);
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::splat(128.));
+    let mut params = Params::new(
+        rect,
+        Vec3(1., 0., 0.),
+        Vec3(0., 1., 0.),
+        Vec3(0., 0., 1.),
+        45.,
+        rect.center(),
+        3.,
+    );
+    params.lighting.lights = vec![Light {
+        azimuth: 0.,
+        elevation: 0.,
+        intensity: 0.45,
+        ..Default::default()
+    }];
+    let render = |gpu: &mut Gpu, inspection| {
+        gpu.paint(
+            &params,
+            [128, 128],
+            false,
+            WireMode::Visible,
+            false,
+            &Preview {
+                inspection,
+                ..Default::default()
+            },
+        );
+        gpu.read()
+    };
+    let before = render(&mut gpu, InspectionMode::Lit);
+    let colour_before = render(&mut gpu, InspectionMode::Color);
+    let center = (64 * 128 + 64) * 4;
+    for (channel, value) in [(Channel::Roughness, 0.38), (Channel::Metallic, 1.)] {
+        let mut edited = mesh.clone();
+        let image = &mut edited.uv.textures[channel.index()];
+        for i in 0..256 {
+            image.pixels.set_pixel(i, [value, value, value, 1.]);
+        }
+        image.upload.record(0..256);
+        doc.replace_geometry(Geometry::new(edited)).unwrap();
+        let updated = Arc::new(display.with_texture_updates(&doc).unwrap());
+        gpu.upload(&updated);
+        let after = render(&mut gpu, InspectionMode::Lit);
+        let delta = before[center..center + 3]
+            .iter()
+            .zip(&after[center..center + 3])
+            .map(|(&a, &b)| u16::from(a.abs_diff(b)))
+            .sum::<u16>();
+        assert!(
+            delta > 15,
+            "{channel:?} only changed the lit pixel by {delta}"
+        );
+        assert_eq!(render(&mut gpu, InspectionMode::Color), colour_before);
+    }
+}
