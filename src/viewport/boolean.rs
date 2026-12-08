@@ -21,6 +21,13 @@ impl Viewport {
         gizmo: egui::Rect,
     ) {
         let rect = response.rect;
+        let external_background = self.references.paint_background(
+            painter,
+            rect,
+            *camera,
+            document,
+            options.references_visible,
+        );
         let scene = if let Some(display) = self.boolean_display.clone() {
             Scene::paint_cached_preview(
                 painter,
@@ -31,9 +38,10 @@ impl Viewport {
                 options.wire,
                 options.wire_mode,
                 options.wire_triangles,
+                external_background,
             )
         } else {
-            Scene::paint_with_renderer(
+            Scene::paint_with_background(
                 painter,
                 rect,
                 document,
@@ -42,6 +50,7 @@ impl Viewport {
                 options.wire_mode,
                 options.wire_triangles,
                 self.renderer.as_mut(),
+                external_background,
             )
         };
         if let Some(renderer) = &self.renderer {

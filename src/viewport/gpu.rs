@@ -239,6 +239,7 @@ impl Renderer {
         mode: WireMode,
         triangles: bool,
         geometry: Option<Arc<DisplayMesh>>,
+        external_background: bool,
     ) {
         let gpu = self.gpu.clone();
         let preview = self.preview.clone();
@@ -257,6 +258,7 @@ impl Renderer {
         );
         params.set_perspective(scene.eye_distance, geometry.depth_extent);
         params.flat_shading = super::flat_shading(painter.ctx());
+        params.external_background = external_background;
         params.lighting = crate::lighting::Lighting::current(painter.ctx());
         params.background = crate::preferences::viewport_background(painter.ctx()).to_array()[..3]
             .try_into()
@@ -718,7 +720,11 @@ impl Gpu {
                     "fragment"
                 }),
                 compilation_options: Default::default(),
-                targets: &[Some(format.into())],
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
             }),
             multiview: None,
             cache: None,
@@ -1567,11 +1573,15 @@ impl Gpu {
                 resolve_target: None,
                 depth_slice: None,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color {
-                        r: p.background[0] as f64 / 255.,
-                        g: p.background[1] as f64 / 255.,
-                        b: p.background[2] as f64 / 255.,
-                        a: 1.,
+                    load: wgpu::LoadOp::Clear(if p.external_background {
+                        wgpu::Color::TRANSPARENT
+                    } else {
+                        wgpu::Color {
+                            r: p.background[0] as f64 / 255.,
+                            g: p.background[1] as f64 / 255.,
+                            b: p.background[2] as f64 / 255.,
+                            a: 1.,
+                        }
                     }),
                     store: wgpu::StoreOp::Store,
                 },

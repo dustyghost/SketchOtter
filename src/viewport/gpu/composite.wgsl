@@ -10,6 +10,7 @@ struct Vertex { @builtin(position) position: vec4f, @location(0) uv: vec2f }
 // encodes the output, so the surface format does not change material appearance.
 @fragment fn fragment_srgb(v: Vertex) -> @location(0) vec4f {
  let c=textureSample(image,image_sampler,v.uv);
- let linear=select(pow((c.rgb+vec3f(0.055))/1.055,vec3f(2.4)),c.rgb/12.92,c.rgb<=vec3f(0.04045));
- return vec4f(linear,c.a);
+ let rgb=c.rgb/max(c.a,1e-6);
+ let linear=select(pow((rgb+vec3f(0.055))/1.055,vec3f(2.4)),rgb/12.92,rgb<=vec3f(0.04045));
+ return vec4f(linear*c.a,c.a);
 }

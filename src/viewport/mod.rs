@@ -458,6 +458,13 @@ impl Viewport {
             ));
             tube.display(document)
         });
+        let external_background = self.references.paint_background(
+            &painter,
+            rect,
+            *camera,
+            document,
+            options.references_visible,
+        );
         let scene = if let Some(display) = &self.cage.preview {
             Scene::paint_cached_preview(
                 &painter,
@@ -468,6 +475,7 @@ impl Viewport {
                 options.wire,
                 options.wire_mode,
                 options.wire_triangles,
+                external_background,
             )
         } else {
             Scene::paint_with_stroke(
@@ -498,6 +506,7 @@ impl Viewport {
                     .clone()
                     .or_else(|| self.session.scene_preview.clone()),
                 tube_preview,
+                external_background,
             )
         };
         let mut over_gizmo_toggle = false;
@@ -750,7 +759,7 @@ impl Viewport {
             .map(|s| stencil::project(s, &scene));
         self.paint_edges(document, &scene, &painter);
         self.references
-            .show(ui, &response, &painter, document, options);
+            .show(ui, &response, &painter, document, options, *camera);
         if options.show_guides && document.active_visible() {
             if let Some(renderer) = &self.renderer {
                 renderer.set_guides(document.symmetry(), options.guide_opacity);

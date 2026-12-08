@@ -580,3 +580,68 @@ fn reference_images_offscreen_preview() {
         app.viewport.destroy_renderer();
     }
 }
+
+#[test]
+fn reference_planes_arrange_move_scale_rotate_lock_and_reopen() {
+    use crate::reference::{PlanePlacement, PlaneView};
+
+    let (mut app, ctx, rect) = setup();
+    let mut reference = app.document.references()[0].placement;
+    let mut original = PlanePlacement::new(PlaneView::Front, [120, 160]);
+    original.size[0] = 1.;
+    reference.plane = Some(original);
+    app.dispatch(Command::PlaceReference(0, reference), &ctx);
+    app.dispatch(Command::ArrangeReferences(true), &ctx);
+    navigation_frame(&mut app, &ctx, vec![]);
+    let geometry = app.document.geometry_snapshot();
+    let center = rect.center();
+    let scale = app.camera.scale_at(rect.size(), Default::default());
+    let drag = |app: &mut App, from: Pos2, to: Pos2| {
+        navigation_frame(
+            app,
+            &ctx,
+            vec![egui::Event::PointerMoved(from), primary_event(from, true)],
+        );
+        navigation_frame(app, &ctx, vec![egui::Event::PointerMoved(to)]);
+        navigation_frame(app, &ctx, vec![primary_event(to, false)]);
+        app.document.references()[0].placement.plane.unwrap()
+    };
+    let moved_center = center + Vec2::new(35., 27.);
+    let moved = drag(&mut app, center, moved_center);
+    assert!((moved.offset[0] - 35. / scale).abs() < 1e-5);
+    assert!((moved.offset[1] + 27. / scale).abs() < 1e-5);
+
+    let size = moved.size([120, 160]);
+    let br = moved_center + Vec2::from(size) * scale * 0.5;
+    let resized = drag(&mut app, br, br + (br - moved_center) * 0.3);
+    assert!((resized.size[0] - 1.3).abs() < 1e-5);
+    assert_eq!(resized.offset, moved.offset);
+
+    let [w, h] = resized.size([120, 160]);
+    let tr = moved_center + Vec2::new(w, -h) * scale * 0.5;
+    let delta = tr - moved_center;
+    let rotated = drag(&mut app, tr, moved_center + Vec2::new(delta.y, -delta.x));
+    assert!((rotated.degrees - 90.).abs() < 1e-3);
+    assert_eq!(rotated.size, resized.size);
+
+    let mut placement = app.document.references()[0].placement;
+    placement.locked = true;
+    app.dispatch(Command::PlaceReference(0, placement), &ctx);
+    navigation_frame(&mut app, &ctx, vec![]);
+    assert_eq!(
+        drag(&mut app, moved_center, moved_center + Vec2::X * 32.),
+        rotated
+    );
+    assert_eq!(app.document.references()[0].placement, placement);
+    assert_eq!(app.document.geometry_snapshot(), geometry);
+    assert!(!app.document.can_undo());
+
+    app.document.add_reference(image()).unwrap();
+    let project = app.document.project();
+    let restored = serde_json::from_slice(&serde_json::to_vec(&project).unwrap()).unwrap();
+    app.document
+        .replace_project(restored, "reference-planes.clay")
+        .unwrap();
+    assert_eq!(app.document.references()[0].placement, placement);
+    assert!(app.document.references()[1].placement.plane.is_none());
+}

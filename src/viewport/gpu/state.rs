@@ -23,6 +23,7 @@ pub(super) struct Params {
     pub(super) flat_shading: bool,
     pub(super) lighting: crate::lighting::Lighting,
     pub(super) background: [u8; 3],
+    pub(super) external_background: bool,
     pub(super) right: Vec3,
     pub(super) up: Vec3,
     pub(super) view: Vec3,
@@ -55,6 +56,7 @@ impl Params {
             depth: 1. / extent,
             perspective: [0.; 3],
             background: [23, 26, 31],
+            external_background: false,
         }
     }
     pub(super) fn set_perspective(&mut self, distance: f32, extent: f32) {
