@@ -71,7 +71,7 @@ pub(crate) struct UiState {
     pub(crate) surface_edit_warning: Option<SurfaceEditWarning>,
     pub(crate) primitive_warning: Option<(usize, String)>,
     pub(crate) primitive_controls_requested: bool,
-    pub(crate) modeling_primitive: Option<(crate::sculpt::Primitive, u64)>,
+    pub(crate) modeling_primitive: Option<(crate::sculpt::Primitive, crate::editing::ModelHandle)>,
     pub transform_mode: crate::viewport::TransformMode,
     pub edges: edges::EdgeControls,
     pub projection: projection::ProjectionControls,

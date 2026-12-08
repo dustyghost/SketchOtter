@@ -11,6 +11,7 @@ mod attributes;
 mod brushes;
 mod diagnostics;
 mod edit;
+pub(crate) mod editing_batch;
 mod fusion;
 mod mask;
 mod mesh;
@@ -22,6 +23,7 @@ mod primitive;
 mod tube;
 mod tube_junction_weld;
 pub use path_stroke::{PathStrokeOptions, PathStrokePreview, PathStrokeRequest, PathStrokeSession};
+#[cfg(feature = "desktop")]
 pub(crate) use tube::TubeCurveEdit;
 mod panels;
 mod projection;
@@ -90,6 +92,8 @@ pub struct Document {
     hidden_count_scans: std::sync::atomic::AtomicUsize,
     regions: regions::Journal,
     display_revision: u64,
+    pub(crate) api_batch: Option<usize>,
+    pub(crate) editing_id: std::sync::OnceLock<u64>,
     geometry_display_revision: u64,
     source_revision: u64,
     // Preserved only for level navigation without attribute changes. Every edit,
@@ -135,6 +139,8 @@ impl Default for Document {
             hidden_count_scans: Default::default(),
             regions: regions::Journal::default(),
             display_revision: 0,
+            api_batch: None,
+            editing_id: Default::default(),
             geometry_display_revision: 0,
             source_revision: 0,
             level_content_revision: 0,

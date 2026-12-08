@@ -135,7 +135,9 @@ impl Document {
             }
             Transformed::Levels(levels)
         };
-        self.begin_stroke_with_snapshot(self.duplicate_transform.is_none());
+        self.begin_stroke_with_snapshot(
+            self.duplicate_transform.is_none() && self.api_batch.is_none(),
+        );
         if let Some(before) = self.stroke_before.take() {
             self.record_edit_owned(before, "Transform submodel");
         }

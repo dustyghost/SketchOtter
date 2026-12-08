@@ -7,7 +7,10 @@ mod tube_junction;
 pub(crate) use tube_junction::weld_tube_junction;
 mod intersection;
 mod spatial;
-pub(crate) use intersection::{FusionReport, fuse, join_open_ends};
+#[cfg(feature = "desktop")]
+pub(crate) use intersection::FusionReport;
+#[cfg(any(feature = "desktop", all(test, not(feature = "focused-retopology"))))]
+pub(crate) use intersection::{fuse, join_open_ends};
 pub(crate) use spatial::validate_connector as validate_added_faces;
 pub(crate) use spatial::validate_panel_faces;
 pub(crate) use spatial::validate_panel_faces as validate_patch_faces;

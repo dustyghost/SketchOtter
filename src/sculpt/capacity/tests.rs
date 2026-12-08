@@ -1,8 +1,7 @@
 use super::*;
-use crate::{
-    preferences,
-    sculpt::{Mesh, Vec3},
-};
+#[cfg(feature = "desktop")]
+use crate::preferences;
+use crate::sculpt::{Mesh, Vec3};
 
 fn triangle() -> Mesh {
     Mesh {
@@ -13,6 +12,7 @@ fn triangle() -> Mesh {
     }
 }
 
+#[cfg(feature = "desktop")]
 #[test]
 fn mesh_capacity_preferences_migrate_roundtrip_and_validate() {
     let mut prefs = preferences::Preferences::default();
@@ -156,6 +156,7 @@ fn mesh_capacity_accepts_counts_above_old_cap_and_preserves_project_io() {
     std::fs::remove_file(path).unwrap();
 }
 
+#[cfg(feature = "desktop")]
 #[test]
 fn mesh_capacity_startup_budget_is_shared_with_workers_and_immutable() {
     // A fresh process tests OnceLock initialization without changing other tests' budgets.
