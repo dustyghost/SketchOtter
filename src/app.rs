@@ -1343,13 +1343,14 @@ impl App {
         } else {
             self.zen_toolbar(ctx);
         }
-        if !self.ui.zen_mode {
+        let short = UiState::short_workspace(ctx);
+        if !self.ui.zen_mode && !short {
             self.ui.status_bar(ctx);
         }
         let mut status_commands = Vec::new();
         egui::TopBottomPanel::bottom("operation_status").show(ctx, |ui| {
             self.ui
-                .operation_status(ui, &self.document, &mut status_commands);
+                .operation_status(ui, &self.document, &mut status_commands, short);
         });
         for command in status_commands {
             self.dispatch(command, ctx);

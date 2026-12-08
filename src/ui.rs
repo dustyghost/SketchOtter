@@ -377,6 +377,11 @@ impl UiState {
         }
         self.selected = index;
     }
+    pub(crate) fn short_workspace(ctx: &egui::Context) -> bool {
+        let area = ctx.content_rect();
+        area.width() < 720. && area.height() < 560.
+    }
+
     pub fn toolbar(
         &mut self,
         ctx: &egui::Context,
@@ -388,33 +393,27 @@ impl UiState {
         let mut commands = Vec::new();
         let narrow = ctx.content_rect().width() < 960.;
         let compact = self.preferences.compact_toolbar || narrow;
+        let short = Self::short_workspace(ctx);
         egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
             ui.spacing_mut().item_spacing = Vec2::new(6., 5.);
             // Keep the project and finding tools in the same place in every layout.
             ui.horizontal_wrapped(|ui| {
-                ui.strong("SketchOtter");
+                if !short {
+                    ui.strong("SketchOtter");
+                }
                 self.project_menu(ui, document, &mut commands);
                 if !compact {
                     self.toolbar_action(ui, Glyph::New, "New sphere", Action::New, document, &mut commands);
                     self.toolbar_action(ui, Glyph::Open, "Open", Action::Open, document, &mut commands);
                 }
                 self.toolbar_action(ui, Glyph::Save, "Save", Action::Save, document, &mut commands);
-                let project_path = if document.has_saved_path() { document.current_path() } else { &self.path };
-                let project_name = std::path::Path::new(project_path)
-                    .file_name()
-                    .and_then(|name| name.to_str())
-                    .unwrap_or("Untitled project");
-                let save_state = if !document.has_saved_path() {
-                    "Not saved"
-                } else if document.is_dirty() {
-                    "Modified"
-                } else {
-                    "Saved"
-                };
-                ui.add_sized(egui::vec2(if narrow { 96. } else { 130. }, 32.), egui::Label::new(project_name).truncate())
-                    .on_hover_text(project_path);
-                ui.weak(save_state);
-                ui.separator();
+                if !short {
+                    let (project_name, save_state, project_path) = self.project_identity(document);
+                    ui.add_sized(egui::vec2(if narrow { 96. } else { 130. }, 32.), egui::Label::new(project_name).truncate())
+                        .on_hover_text(project_path);
+                    ui.weak(save_state);
+                    ui.separator();
+                }
                 let search_help = self.preferences.shortcut(&Action::Search)
                     .map_or_else(|| "Find a tool, setting or command".into(), |shortcut| {
                         format!("Find a tool, setting or command · {}", shortcut.label())
@@ -464,10 +463,12 @@ impl UiState {
                 self.toolbar_action(ui, Glyph::Undo, "Undo", Action::Undo, document, &mut commands);
                 self.toolbar_action(ui, Glyph::Redo, "Redo", Action::Redo, document, &mut commands);
                 ui.separator();
-                self.builtin_menu(ui, BuiltinMenu::Symmetry, document, camera, &mut commands);
-                self.builtin_menu(ui, BuiltinMenu::Edit, document, camera, &mut commands);
-                self.builtin_menu(ui, BuiltinMenu::Settings, document, camera, &mut commands);
-                self.custom_menu_bar(ui, document, &mut commands);
+                if !short {
+                    self.builtin_menu(ui, BuiltinMenu::Symmetry, document, camera, &mut commands);
+                    self.builtin_menu(ui, BuiltinMenu::Edit, document, camera, &mut commands);
+                    self.builtin_menu(ui, BuiltinMenu::Settings, document, camera, &mut commands);
+                    self.custom_menu_bar(ui, document, &mut commands);
+                }
                 if compact {
                     self.builtin_menu(ui, BuiltinMenu::Modeling, document, camera, &mut commands);
                     self.builtin_menu(ui, BuiltinMenu::View, document, camera, &mut commands);
@@ -475,6 +476,14 @@ impl UiState {
                         egui::ScrollArea::vertical()
                             .max_height((ui.ctx().content_rect().height() - 100.).max(120.))
                             .show(ui, |ui| {
+                        if short {
+                            ui.weak("Workspace tools");
+                            for menu in [BuiltinMenu::Symmetry, BuiltinMenu::Edit, BuiltinMenu::Settings] {
+                                self.builtin_menu(ui, menu, document, camera, &mut commands);
+                            }
+                            self.custom_menu_bar(ui, document, &mut commands);
+                            ui.separator();
+                        }
                         ui.weak("Appearance");
                         for menu in [BuiltinMenu::Materials, BuiltinMenu::Colours, BuiltinMenu::Textures] {
                             self.builtin_menu(ui, menu, document, camera, &mut commands);

@@ -151,6 +151,75 @@ fn compact_workspace_keeps_project_search_and_undo_reachable() {
 }
 
 #[test]
+fn short_workspace_keeps_two_toolbar_rows_and_one_help_strip() {
+    let size = Vec2::new(640., 480.);
+    for scale in [1., 1.5] {
+        let ctx = egui::Context::default();
+        ctx.set_pixels_per_point(scale);
+        ctx.style_mut(|style| style.animation_time = 0.);
+        let mut app = App::default();
+        for _ in 0..4 {
+            frame(&mut app, &ctx, size, vec![]);
+        }
+        let output = frame(&mut app, &ctx, size, vec![]);
+        let first = text_point(&output, "Project");
+        let second = text_point(&output, "Undo");
+        for label in ["Save", "Search…", "Workspace: Custom", "Panels", "Zen mode"] {
+            assert!(
+                (text_point(&output, label).y - first.y).abs() <= 12.,
+                "{label} must stay in the first row"
+            );
+        }
+        for label in ["Redo", "Modeling", "View", "More tools"] {
+            assert!(
+                (text_point(&output, label).y - second.y).abs() <= 12.,
+                "{label} must stay in the second row"
+            );
+        }
+        let clay = app.ui.viewport_menu.viewport_rect.unwrap();
+        assert!(
+            clay.top() < 112. && clay.height() > 330.,
+            "idle chrome must leave room for sculpting at {scale}×: {clay:?}"
+        );
+        for pressed in [true, false] {
+            frame(&mut app, &ctx, size, pointer(first, pressed));
+        }
+        let output = frame(&mut app, &ctx, size, vec![]);
+        text_point(&output, "sculpt.clay · Not saved");
+        escape(&mut app, &ctx, size);
+        let output = frame(&mut app, &ctx, size, vec![]);
+        let more = text_point(&output, "More tools");
+        for pressed in [true, false] {
+            frame(&mut app, &ctx, size, pointer(more, pressed));
+        }
+        let output = frame(&mut app, &ctx, size, vec![]);
+        for label in ["Symmetry", "Edit", "Settings", "Tool controls"] {
+            text_point(&output, label);
+        }
+        escape(&mut app, &ctx, size);
+        let output = frame(&mut app, &ctx, size, vec![]);
+        let help = text_point(&output, "Help");
+        for pressed in [true, false] {
+            frame(&mut app, &ctx, size, pointer(help, pressed));
+        }
+        let output = frame(&mut app, &ctx, size, vec![]);
+        text_point(
+            &output,
+            "Drag to apply the sculpting brush along the surface.",
+        );
+        escape(&mut app, &ctx, size);
+
+        app.ui.status = "Repair could not seal this opening.".into();
+        let output = frame(&mut app, &ctx, size, vec![]);
+        text_point(&output, "Repair could not seal this opening.");
+        assert!(
+            !app.document.is_dirty(),
+            "browsing must not touch the scene"
+        );
+    }
+}
+
+#[test]
 fn compact_workspace_keeps_a_search_button_when_the_header_field_would_not_fit() {
     let size = Vec2::new(520., 480.);
     let ctx = egui::Context::default();

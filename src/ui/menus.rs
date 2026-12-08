@@ -28,6 +28,29 @@ pub(super) fn menu_pin(ui: &mut egui::Ui, pinned: bool) -> egui::Response {
 }
 
 impl UiState {
+    pub(super) fn project_identity<'a>(
+        &'a self,
+        document: &'a Document,
+    ) -> (&'a str, &'static str, &'a str) {
+        let project_path = if document.has_saved_path() {
+            document.current_path()
+        } else {
+            &self.path
+        };
+        let project_name = std::path::Path::new(project_path)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("Untitled project");
+        let save_state = if !document.has_saved_path() {
+            "Not saved"
+        } else if document.is_dirty() {
+            "Modified"
+        } else {
+            "Saved"
+        };
+        (project_name, save_state, project_path)
+    }
+
     /// File operations stay reachable even when the rest of the toolbar is compact.
     pub(super) fn project_menu(
         &mut self,
@@ -47,6 +70,12 @@ impl UiState {
         commands: &mut Vec<Command>,
     ) {
         search::mark_destination(ui, "project");
+        if Self::short_workspace(ui.ctx()) {
+            let (project_name, save_state, project_path) = self.project_identity(document);
+            ui.label(format!("{project_name} · {save_state}"))
+                .on_hover_text(project_path);
+            ui.separator();
+        }
         for (glyph, label, action) in [
             (Glyph::New, "New sphere", Action::New),
             (Glyph::Open, "Open…", Action::Open),

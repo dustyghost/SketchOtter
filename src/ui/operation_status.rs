@@ -289,6 +289,7 @@ impl UiState {
         ui: &mut egui::Ui,
         document: &Document,
         commands: &mut Vec<Command>,
+        short: bool,
     ) {
         let summary = self.operation_summary(document, ui.ctx());
         ui.horizontal_wrapped(|ui| {
@@ -340,8 +341,27 @@ impl UiState {
                     commands.push(command);
                 }
             }
+            if short {
+                ui.menu_button("Help", |ui| {
+                    ui.label(&summary.hint);
+                    if self.status.starts_with("Ready •") {
+                        ui.weak(&self.status);
+                    }
+                });
+            }
         });
-        ui.label(&summary.hint);
+        if short {
+            // A real result or failure must remain visible without opening Help.
+            if !self.ui_idle_status() {
+                ui.label(&self.status);
+            }
+        } else {
+            ui.label(&summary.hint);
+        }
+    }
+
+    fn ui_idle_status(&self) -> bool {
+        self.status.is_empty() || self.status == "Ready" || self.status.starts_with("Ready •")
     }
 }
 
