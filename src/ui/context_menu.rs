@@ -813,19 +813,7 @@ impl UiState {
         .show(ctx, |ui| {
             ui.horizontal(|ui| {
                 let pinned = self.viewport_menu.pinned;
-                if super::design::icon_button(
-                    ui,
-                    if pinned {
-                        super::Glyph::Unpin
-                    } else {
-                        super::Glyph::Pin
-                    },
-                    if pinned {
-                        "Unpin menu"
-                    } else {
-                        "Pin menu open"
-                    },
-                )
+                if super::menus::menu_pin(ui, pinned)
                 .on_hover_text(
                     "Keep this menu open while working in the viewport. Drag its title to move it.",
                 )
@@ -843,13 +831,7 @@ impl UiState {
             // Keep the pin reachable while the long tool/options list scrolls.
             // Q, Z and E share a window, but must not inherit each other's
             // scroll position. A newly opened chooser starts with its tabs.
-            let mut scroll = egui::ScrollArea::vertical()
-                .id_salt(context as u8)
-                .max_height((ctx.content_rect().height() - 145.).max(80.));
-            if just_opened {
-                scroll = scroll.vertical_scroll_offset(0.);
-            }
-            scroll.show(ui, |ui| {
+            super::menus::menu_body(ui, context as u8, 145., just_opened, |ui| {
                 if let Some(entry) = entries.get(index) {
                     ui.label(format!("{}: {}", entry.label, entry.hint));
                 }

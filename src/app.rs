@@ -1343,18 +1343,24 @@ impl App {
         } else {
             self.zen_toolbar(ctx);
         }
-        if !self.ui.zen_mode {
+        let short = UiState::short_workspace(ctx);
+        if (!self.ui.zen_mode && !short) || (short && self.ui.has_operation_notice()) {
             self.ui.status_bar(ctx);
         }
         let mut status_commands = Vec::new();
         egui::TopBottomPanel::bottom("operation_status").show(ctx, |ui| {
             self.ui
-                .operation_status(ui, &self.document, &mut status_commands);
+                .operation_status(ui, &self.document, &mut status_commands, short);
         });
         for command in status_commands {
             self.dispatch(command, ctx);
         }
-        if !self.ui.zen_mode {
+        if self.ui.zen_mode {
+            // Zen hides fixed shelves, not an explicitly requested transient menu.
+            for command in self.ui.custom_shortcut_surface(ctx, &self.document) {
+                self.dispatch(command, ctx);
+            }
+        } else {
             for command in self.ui.custom_surfaces(ctx, &self.document) {
                 self.dispatch(command, ctx);
             }

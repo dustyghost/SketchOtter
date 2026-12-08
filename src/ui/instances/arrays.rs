@@ -116,7 +116,10 @@ pub(super) fn editor(ui: &mut egui::Ui, a: &mut Array, active: &mut usize, docum
             for (axis, value) in [&mut layer.step_rotation.0, &mut layer.step_rotation.1, &mut layer.step_rotation.2].into_iter().enumerate() {
                 let response = ui.add(egui::DragValue::new(value).speed(0.5).prefix(format!("{} ", ["X", "Y", "Z"][axis])).suffix("°"));
                 #[cfg(test)]
-                ui.ctx().data_mut(|data| data.insert_temp(egui::Id::new(("rotation_per_copy", axis)), response.rect));
+                ui.ctx().data_mut(|data| data.insert_temp(
+                    egui::Id::new(("rotation_per_copy", axis)),
+                    (response.rect, ui.clip_rect()),
+                ));
                 let _ = response;
             }
         });

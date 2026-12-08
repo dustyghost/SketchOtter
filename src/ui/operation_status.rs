@@ -289,6 +289,7 @@ impl UiState {
         ui: &mut egui::Ui,
         document: &Document,
         commands: &mut Vec<Command>,
+        short: bool,
     ) {
         let summary = self.operation_summary(document, ui.ctx());
         ui.horizontal_wrapped(|ui| {
@@ -340,8 +341,23 @@ impl UiState {
                     commands.push(command);
                 }
             }
+            if short {
+                ui.menu_button("Help", |ui| {
+                    ui.label(&summary.hint);
+                    if self.status.starts_with("Ready •") {
+                        ui.weak(&self.status);
+                    }
+                });
+            }
         });
-        ui.label(&summary.hint);
+        if !short {
+            ui.label(&summary.hint);
+        }
+    }
+
+    // Keep results/errors on a visible status line even while idle tips are hidden.
+    pub(crate) fn has_operation_notice(&self) -> bool {
+        !self.status.is_empty() && self.status != "Ready" && !self.status.starts_with("Ready •")
     }
 }
 

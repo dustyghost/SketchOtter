@@ -1,6 +1,6 @@
 # Architecture
 
-[Documentation home](../README.md#documentation)
+[Documentation home](../README.md#documentation) · [Desktop and scripting API direction](design-renewal.md#api-contract-for-future-scripting)
 
 Start here to find the owner of a change. Follow the linked references when you need an algorithm, validation rule, or interaction contract.
 
