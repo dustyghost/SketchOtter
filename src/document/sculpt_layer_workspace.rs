@@ -3,6 +3,7 @@
 //! Keep the ordinary document out of the command router while this workspace
 //! is active. Only fixed-topology session methods can mutate the working copy.
 use super::{Document, SculptLayerSession};
+use crate::persistence::sculpt_layers::{self, Purpose};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LayerWorkspaceCommand {
@@ -49,6 +50,45 @@ impl SculptLayerWorkspace {
                 "sculpt-layers-preview.clay",
             )?),
         })
+    }
+
+    /// Open an editable .claylayers file in isolation. The ordinary editor
+    /// must never route this through its .clay project loader.
+    pub fn open_saved(path: &str) -> Result<Self, String> {
+        Self::open_file(path, Purpose::Workspace)
+    }
+
+    pub fn save_editable(&self, path: &str) -> Result<(), String> {
+        self.save_file(path, Purpose::Workspace)
+    }
+
+    /// Write a dedicated recoverable snapshot, never to an ordinary project
+    /// or to the user's explicitly saved layer workspace.
+    pub fn write_checkpoint(&self, path: &str) -> Result<(), String> {
+        self.save_file(path, Purpose::Recovery)
+    }
+
+    /// Restore into a new workspace only after complete validation, so a bad
+    /// checkpoint does not replace the current document.
+    pub fn restore_checkpoint(path: &str) -> Result<Self, String> {
+        Self::open_file(path, Purpose::Recovery)
+    }
+
+    fn open_file(path: &str, purpose: Purpose) -> Result<Self, String> {
+        Ok(Self {
+            session: Some(SculptLayerSession::open(
+                sculpt_layers::load(path, purpose)?,
+                "sculpt-layers-preview.clay",
+            )?),
+        })
+    }
+
+    fn save_file(&self, path: &str, purpose: Purpose) -> Result<(), String> {
+        let session = self
+            .session
+            .as_ref()
+            .ok_or("Sculpt Layers workspace has closed")?;
+        sculpt_layers::save(path, session.project(), purpose)
     }
 
     pub fn session(&self) -> Option<&SculptLayerSession> {
@@ -98,6 +138,161 @@ mod tests {
     use super::*;
     use crate::sculpt::{Brush, Dab, Kind, Vec3};
 
+    fn fixture_dab(center: Vec3) -> Dab {
+        Dab {
+            center,
+            normal: center,
+            right: Vec3(1., 0., 0.),
+            up: Vec3(0., 1., 0.),
+            delta: Vec3(0., 0., 0.),
+            radius: 0.45,
+            pressure: 1.,
+            invert: false,
+        }
+    }
+
+    struct FixtureDirectory(std::path::PathBuf);
+    impl FixtureDirectory {
+        fn new() -> Self {
+            let path = std::env::temp_dir().join(format!(
+                "sketchotter-layer-persistence-{}-{}",
+                std::process::id(),
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .unwrap()
+                    .as_nanos(),
+            ));
+            std::fs::create_dir(&path).unwrap();
+            Self(path)
+        }
+
+        fn path(&self, name: &str) -> String {
+            self.0.join(name).into_os_string().into_string().unwrap()
+        }
+    }
+    impl Drop for FixtureDirectory {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn sculpt_layer_workspace_roundtrips_editable_geometry_and_recovery_independently() {
+        let files = FixtureDirectory::new();
+        let saved = files.path("sculpt.claylayers");
+        let recovery = files.path("auto.claylayers-recovery");
+        let mut source = Document::default();
+        source.duplicate_model(false).unwrap();
+        let mut workspace = SculptLayerWorkspace::begin(&source).unwrap();
+        let session = workspace.session_mut().unwrap();
+        session.select_model(0).unwrap();
+        let base = session.document().mesh().vertices.clone();
+        let first = session.create_layer("Expression").unwrap();
+        let brush = Brush::new(Kind::Inflate);
+        assert!(
+            session
+                .record_stroke(&brush, &[fixture_dab(Vec3(0., 0., 1.))])
+                .unwrap()
+        );
+        session.set_layer_strength(first, 0.5).unwrap();
+        let half = session.document().mesh().vertices.clone();
+        let second = session.create_layer("Surface detail").unwrap();
+        assert!(
+            session
+                .record_stroke(&brush, &[fixture_dab(Vec3(0., 1., 0.))])
+                .unwrap()
+        );
+        let both = session.document().mesh().vertices.clone();
+        session.set_layer_visible(second, false).unwrap();
+        assert_eq!(session.document().mesh().vertices, half);
+        // Put the edited stack on an inactive submodel at save time.
+        session.select_model(1).unwrap();
+        session.create_layer("Second model").unwrap();
+        let expected = session.project();
+        workspace.save_editable(&saved).unwrap();
+        assert!(crate::persistence::load_project(&saved).is_err());
+        assert!(
+            workspace
+                .save_editable(&files.path("ordinary.clay"))
+                .is_err()
+        );
+
+        let session = workspace.session_mut().unwrap();
+        session.select_model(0).unwrap();
+        session.set_layer_visible(second, true).unwrap();
+        workspace.write_checkpoint(&recovery).unwrap();
+        assert!(crate::persistence::load_project(&recovery).is_err());
+        assert!(workspace.write_checkpoint(&saved).is_err());
+        assert!(SculptLayerWorkspace::restore_checkpoint(&saved).is_err());
+        assert!(SculptLayerWorkspace::open_saved(&recovery).is_err());
+
+        let mut reopened = SculptLayerWorkspace::open_saved(&saved).unwrap();
+        let session = reopened.session_mut().unwrap();
+        assert!(session.project() == expected);
+        assert_eq!(session.layers().unwrap().layers()[0].name(), "Second model");
+        session.select_model(0).unwrap();
+        let layers = session.layers().unwrap().layers();
+        assert_eq!(layers[0].name(), "Expression");
+        assert_eq!(layers[0].strength(), 0.5_f32);
+        assert_eq!(layers[1].name(), "Surface detail");
+        assert!(!layers[1].visible());
+        assert_eq!(session.document().mesh().vertices, half);
+        session.set_layer_visible(second, true).unwrap();
+        assert_eq!(session.document().mesh().vertices, both);
+        session.set_layer_strength(first, 0.).unwrap();
+        session.set_layer_strength(second, 0.).unwrap();
+        assert_eq!(session.document().mesh().vertices, base);
+
+        let restored = SculptLayerWorkspace::restore_checkpoint(&recovery).unwrap();
+        let session = restored.session().unwrap();
+        assert_eq!(session.document().mesh().vertices, both);
+        assert!(session.layers().unwrap().layers()[second].visible());
+    }
+
+    #[test]
+    fn sculpt_layer_workspace_refuses_incompatible_or_incomplete_files() {
+        let files = FixtureDirectory::new();
+        let path = files.path("fixture.claylayers");
+        let source = Document::default();
+        let mut workspace = SculptLayerWorkspace::begin(&source).unwrap();
+        workspace
+            .session_mut()
+            .unwrap()
+            .create_layer("Detail")
+            .unwrap();
+        workspace.save_editable(&path).unwrap();
+        let raw = std::fs::read(&path).unwrap();
+        let original: serde_json::Value = serde_json::from_slice(&raw).unwrap();
+        for (field, bad) in [
+            ("workspace_version", serde_json::json!(2)),
+            ("format", serde_json::json!("wrong")),
+            ("purpose", serde_json::json!("recovery")),
+            ("model_layers", serde_json::json!([])),
+        ] {
+            let mut mutated = original.clone();
+            mutated[field] = bad;
+            std::fs::write(&path, serde_json::to_vec(&mutated).unwrap()).unwrap();
+            assert!(SculptLayerWorkspace::open_saved(&path).is_err(), "{field}");
+        }
+        let mut mutated = original.clone();
+        mutated.as_object_mut().unwrap().remove("model_layers");
+        std::fs::write(&path, serde_json::to_vec(&mutated).unwrap()).unwrap();
+        assert!(SculptLayerWorkspace::open_saved(&path).is_err());
+        let mut mutated = original;
+        mutated["project"]["mesh"]["vertices"][0][0] = serde_json::json!(2);
+        std::fs::write(&path, serde_json::to_vec(&mutated).unwrap()).unwrap();
+        assert!(
+            SculptLayerWorkspace::open_saved(&path)
+                .err()
+                .unwrap()
+                .contains("composition")
+        );
+        assert_eq!(
+            workspace.session().unwrap().layers().unwrap().layers()[0].name(),
+            "Detail"
+        );
+    }
+
     #[test]
     fn sculpt_layer_workspace_cancel_preserves_editability_and_blocks_ordinary_commands() {
         let source = Document::default();
@@ -144,16 +339,7 @@ mod tests {
         let mut workspace = SculptLayerWorkspace::begin(&source).unwrap();
         let session = workspace.session_mut().unwrap();
         session.create_layer("Keep visible").unwrap();
-        let dab = Dab {
-            center: Vec3(0., 0., 1.),
-            normal: Vec3(0., 0., 1.),
-            right: Vec3(1., 0., 0.),
-            up: Vec3(0., 1., 0.),
-            delta: Vec3(0., 0., 0.),
-            radius: 0.45,
-            pressure: 1.,
-            invert: false,
-        };
+        let dab = fixture_dab(Vec3(0., 0., 1.));
         assert!(
             session
                 .record_stroke(&Brush::new(Kind::Inflate), &[dab])

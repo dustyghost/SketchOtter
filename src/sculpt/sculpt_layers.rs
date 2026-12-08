@@ -1,12 +1,14 @@
 //! Internal fixed-topology sculpt deformation data. Positions remain
 //! composed on the mesh, so ordinary rendering and export can use the result.
 use super::{Mesh, MeshSettings, Vec3};
+use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, sync::Arc};
 
 pub const MAX_SCULPT_LAYERS: usize = 16;
 pub(crate) const MAX_LAYER_POSITIONS: usize = 2_000_000;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct SculptLayer {
     pub(crate) name: String,
     pub(crate) visible: bool,
@@ -28,7 +30,8 @@ impl SculptLayer {
     }
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(deny_unknown_fields)]
 pub struct SculptLayerStack {
     pub(crate) base: Arc<[Vec3]>,
     pub(crate) topology: u64,
