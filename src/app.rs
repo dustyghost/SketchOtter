@@ -1349,8 +1349,12 @@ impl App {
 impl App {
     /// Workspace rendering is shared by the desktop update and interaction regressions.
     fn workspace_ui(&mut self, ctx: &egui::Context) {
-        self.workspace_shortcuts(ctx);
-        self.show_native_layer_bake(ctx);
+        if self.pending_native_layer_bake.is_some() {
+            self.show_native_layer_bake(ctx);
+        } else {
+            self.workspace_shortcuts(ctx);
+            self.show_native_layer_bake(ctx);
+        }
         self.ui.search_blocks_frame = self.ui.search_open();
         let mut search_commands = Vec::new();
         self.ui

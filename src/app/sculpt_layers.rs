@@ -34,7 +34,13 @@ pub(super) fn layer_action_allowed(action: &Action) -> bool {
 
 impl App {
     pub(super) fn warn_incompatible_layer_operation(&mut self) {
-        if self.document.native_layers().is_some() && !self.document.edit_in_progress() {
+        if self.document.native_layers().is_some()
+            && !self.document.edit_in_progress()
+            && self.ui.pending.is_none()
+            && self.ui.file_picker.is_none()
+            && self.native_project_dialog.is_none()
+            && !self.ui.search_open()
+        {
             self.pending_native_layer_bake = Some(self.document.active_model_id());
         } else {
             self.ui.status = "This operation may change a layered model. Select the affected model and use Bake Visible, or keep the layers and cancel.".into();
@@ -47,6 +53,14 @@ impl App {
         };
         if model != self.document.active_model_id() || self.document.native_layers().is_none() {
             self.pending_native_layer_bake = None;
+            return;
+        }
+        // The workbench owns this confirmation from the frame it opens.
+        // Egui's backdrop interaction/layer ordering can settle a frame
+        // later, so take Escape before painting or dispatching other tools.
+        if ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+            self.pending_native_layer_bake = None;
+            self.viewport.wait_for_release();
             return;
         }
         let mut bake = false;
