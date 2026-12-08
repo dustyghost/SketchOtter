@@ -665,7 +665,10 @@ fn boundary_preview_search_reveals_compact_panel_without_editing_then_caps_selec
     };
     let size = Vec2::new(760., 720.);
     let ctx = egui::Context::default();
-    ctx.style_mut(|style| style.animation_time = 0.);
+    ctx.style_mut(|style| {
+        style.animation_time = 0.;
+        style.scroll_animation = egui::style::ScrollAnimation::none();
+    });
     let mut app = App::default();
     // A square opening in front of a single open shell. The fractionally
     // wider rear rim makes the front rim an actual visible hit target.
@@ -723,12 +726,34 @@ fn boundary_preview_search_reveals_compact_panel_without_editing_then_caps_selec
     assert!(!app.ui.modeling.active);
     assert_eq!(app.document.geometry_snapshot(), before);
     assert_eq!(app.document.history_counts(), history);
-    zen_click(
-        &mut app,
-        &ctx,
-        size,
-        text_center(&shown, "Set up rim selection"),
-    );
+    let setup = shown
+        .shapes
+        .iter()
+        .find_map(|shape| {
+            if let egui::Shape::Text(text) = &shape.shape {
+                let centre = text.pos + text.galley.size() * 0.5;
+                if text.galley.text() == "Set up rim selection" && shape.clip_rect.contains(centre)
+                {
+                    return Some(centre);
+                }
+            }
+            None
+        })
+        .unwrap_or_else(|| {
+            let drawn: Vec<_> = shown
+                .shapes
+                .iter()
+                .filter_map(|shape| {
+                    if let egui::Shape::Text(text) = &shape.shape {
+                        Some(text.galley.text())
+                    } else {
+                        None
+                    }
+                })
+                .collect();
+            panic!("Search did not reveal a visible rim setup button. Drawn: {drawn:?}");
+        });
+    zen_click(&mut app, &ctx, size, setup);
     assert!(app.ui.modeling.active);
     assert_eq!(app.ui.modeling.mode, ComponentMode::Edge);
     assert_eq!(app.ui.modeling.tool, ModelTool::Select);

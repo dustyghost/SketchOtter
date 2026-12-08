@@ -1018,9 +1018,19 @@ impl UiState {
         unavailable: Option<&str>,
         commands: &mut Vec<Command>,
     ) {
-        use crate::viewport::SelectionSpan;
         ui.separator();
-        search::setting_response(ui.strong("Fill boundary"), "Preview boundary fill");
+        let section = ui.group(|ui| self.modeling_boundary_contents(ui, unavailable, commands));
+        search::setting_response(section.response, "Preview boundary fill");
+    }
+
+    fn modeling_boundary_contents(
+        &mut self,
+        ui: &mut egui::Ui,
+        unavailable: Option<&str>,
+        commands: &mut Vec<Command>,
+    ) {
+        use crate::viewport::SelectionSpan;
+        ui.strong("Fill boundary");
         let ready = self.modeling.active
             && self.modeling.mode == ComponentMode::Edge
             && self.modeling.tool == ModelTool::Select
