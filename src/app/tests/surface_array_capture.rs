@@ -148,12 +148,37 @@ fn surface_array_controls_offscreen_review() {
     g.app.ui.instances.focus_array = true;
     g.frame(vec![]);
     g.frame(vec![]);
-    let rect = g
-        .ctx
-        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new(("rotation_per_copy", 2usize))))
-        .unwrap();
-    let point = rect.center();
-    assert!(point.y < 1000.);
+    let rotation_bounds = |g: &Guide| {
+        g.ctx
+            .data(|d| {
+                d.get_temp::<(egui::Rect, egui::Rect)>(egui::Id::new(("rotation_per_copy", 2usize)))
+            })
+            .expect("the Z rotation control is laid out")
+    };
+    // The sidebar scrolls. Reveal the field with ordinary pointer input
+    // instead of assuming every typography preset puts it above the fold.
+    let mut drag_start = None;
+    for _ in 0..8 {
+        let (field, clip) = rotation_bounds(&g);
+        let point = field.center();
+        if clip.contains(point) && g.ctx.content_rect().contains(point) {
+            drag_start = Some(point);
+            break;
+        }
+        g.frame(vec![
+            egui::Event::PointerMoved(clip.center()),
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: Vec2::new(0., (clip.center().y - point.y).clamp(-240., 240.)),
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]);
+        // egui spreads a wheel notch over several frames.
+        for _ in 0..4 {
+            g.frame_with_readback(vec![], false);
+        }
+    }
+    let point = drag_start.expect("the Z rotation field can scroll into the visible sidebar");
     g.frame(vec![
         egui::Event::PointerMoved(point),
         primary_event(point, true),
