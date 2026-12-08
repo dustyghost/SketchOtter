@@ -246,6 +246,10 @@ impl App {
             app.ui.status = error;
         }
         app.initialize_recovery(path.with_file_name("recovery"));
+        if app.sculpt_layers.enabled {
+            app.sculpt_layers
+                .configure_recovery(path.with_file_name("sculpt-layer-recovery"));
+        }
         app.preferences_path = Some(path);
         app.ui.initialize_startup_notice();
         app

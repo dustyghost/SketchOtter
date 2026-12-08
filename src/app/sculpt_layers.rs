@@ -7,8 +7,11 @@ use crate::{
     viewport::sculpt_layers::LayerCanvas,
 };
 
+mod recovery;
+
 #[derive(Default)]
 pub(super) struct State {
+    recovery: recovery::Recovery,
     pub(super) enabled: bool,
     workspace: Option<SculptLayerWorkspace>,
     camera: Camera,
@@ -23,6 +26,9 @@ pub(super) struct State {
 }
 
 impl State {
+    pub(super) fn configure_recovery(&mut self, directory: std::path::PathBuf) {
+        self.recovery.configure(directory);
+    }
     pub(super) fn active(&self) -> bool {
         self.workspace.is_some()
     }
@@ -38,6 +44,9 @@ impl State {
     }
 
     fn save(&mut self) -> Result<(), String> {
+        if self.recovery.running() {
+            return Err("Wait for the recovery checkpoint to finish.".into());
+        }
         let path = self.path.trim();
         if self.saved_path.as_deref() != Some(path) && std::fs::symlink_metadata(path).is_ok() {
             return Err("That file already exists. Choose a new path or open it first.".into());
@@ -48,6 +57,7 @@ impl State {
         workspace.save_editable(path)?;
         self.saved_path = Some(path.into());
         self.dirty = false;
+        self.recovery.retire_saved();
         self.status = "Editable layers saved.".into();
         Ok(())
     }
@@ -90,6 +100,7 @@ impl App {
             layers.saved_path = None;
             SculptLayerWorkspace::begin(&self.document)?
         };
+        layers.recovery.new_workspace();
         layers.workspace = Some(workspace);
         layers.canvas = LayerCanvas::default();
         layers.camera = self.camera;
@@ -101,6 +112,36 @@ impl App {
         Ok(())
     }
 
+    fn restore_layer_checkpoint(&mut self) -> Result<(), String> {
+        if !self.layer_entry_allowed() || self.sculpt_layers.active() || self.document.is_dirty() {
+            return Err(
+                "Save the ordinary project and finish active edits before restoring layers".into(),
+            );
+        }
+        let layers = &mut self.sculpt_layers;
+        let path = layers
+            .recovery
+            .latest
+            .clone()
+            .ok_or("No editable layers checkpoint")?;
+        let workspace = SculptLayerWorkspace::restore_checkpoint(
+            path.to_str()
+                .ok_or("Sculpt Layers recovery path is not UTF-8")?,
+        )?;
+        layers.recovery.restored(path);
+        layers.workspace = Some(workspace);
+        layers.canvas = LayerCanvas::default();
+        layers.camera = self.camera;
+        layers.brush = Some(Brush::new(Kind::Inflate));
+        layers.path.clear();
+        layers.saved_path = None;
+        layers.new_layer.clear();
+        layers.dirty = true;
+        layers.confirm_bake = false;
+        layers.status = "Restored editable layers. Save to a new .claylayers file.".into();
+        Ok(())
+    }
+
     /// Returns true only while the exclusive mini-workspace owns the frame.
     pub(super) fn layer_workspace_frame(&mut self, ctx: &egui::Context) -> bool {
         if !self.sculpt_layers.enabled {
@@ -109,6 +150,7 @@ impl App {
         if !self.sculpt_layers.active() {
             let mut begin = false;
             let mut open = false;
+            let mut restore = false;
             let available = self.layer_entry_allowed();
             egui::TopBottomPanel::top("experimental_sculpt_layers_entry").show(ctx, |ui| {
                 ui.add_enabled_ui(available, |ui| {
@@ -119,12 +161,18 @@ impl App {
                                 .hint_text("Path to a .claylayers file"),
                         );
                         open = ui.button("Open editable layers").clicked();
+                        if self.sculpt_layers.recovery.latest.is_some() {
+                            restore = ui.button("Restore latest layer checkpoint").clicked();
+                        }
                     });
                 });
                 if !self.sculpt_layers.status.is_empty() {
                     ui.label(&self.sculpt_layers.status);
                 }
             });
+            if restore && let Err(error) = self.restore_layer_checkpoint() {
+                self.sculpt_layers.status = error;
+            }
             if (begin || open)
                 && let Err(error) = self.open_layer_workspace(open)
             {
@@ -134,6 +182,7 @@ impl App {
         }
 
         let state = &mut self.sculpt_layers;
+        let checkpoint_running = state.recovery.running();
         if ctx.input(|i| i.viewport().close_requested()) {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             state.canvas.cancel();
@@ -290,14 +339,28 @@ impl App {
                         egui::TextEdit::singleline(&mut state.path)
                             .hint_text("Path to a .claylayers file"),
                     );
-                    save = ui.button("Save editable layers").clicked();
+                    save = ui
+                        .add_enabled(
+                            !checkpoint_running,
+                            egui::Button::new("Save editable layers"),
+                        )
+                        .clicked();
                     return_to_source = ui
-                        .add_enabled(!state.dirty, egui::Button::new("Return to ordinary editor"))
+                        .add_enabled(
+                            !state.dirty && !checkpoint_running,
+                            egui::Button::new("Return to ordinary editor"),
+                        )
                         .clicked();
                     if state.dirty {
                         ui.label("Save editable layers before returning.");
                     }
-                    if ui.button("Bake visible layers…").clicked() {
+                    if ui
+                        .add_enabled(
+                            !checkpoint_running,
+                            egui::Button::new("Bake visible layers…"),
+                        )
+                        .clicked()
+                    {
                         state.canvas.cancel();
                         state.confirm_bake = true;
                     }
@@ -358,6 +421,20 @@ impl App {
         } else if return_to_source {
             state.workspace = None;
             state.status.clear();
+        }
+        if let Some(workspace) = &state.workspace {
+            let settings = &self.ui.preferences.recovery;
+            let ready = settings.enabled
+                && state.dirty
+                && !state.confirm_bake
+                && !ctx.input(|i| i.pointer.any_down());
+            let interval =
+                std::time::Duration::from_secs(u64::from(settings.interval_minutes) * 60);
+            if let Err(error) = state.recovery.tick(ctx, workspace, ready, interval) {
+                state.status = format!("Could not checkpoint editable layers: {error}");
+            }
+        } else {
+            state.recovery.refresh();
         }
         // Do not let the same release/close event leak into ordinary UI.
         true
@@ -460,5 +537,87 @@ mod tests {
         assert_eq!(app.document.mesh().vertices, sculpt);
         assert!(app.document.is_dirty());
         assert!(!app.document.has_saved_path());
+    }
+    #[test]
+    fn sculpt_layers_desktop_checkpoints_only_completed_edits_and_restores_explicitly() {
+        let unique = format!(
+            "sketchotter-layer-desktop-recovery-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        );
+        let directory = std::env::temp_dir().join(unique);
+        let mut app = App::default();
+        app.sculpt_layers.enabled = true;
+        app.sculpt_layers.configure_recovery(directory.clone());
+        app.open_layer_workspace(false).unwrap();
+        let state = &mut app.sculpt_layers;
+        let workspace = state.workspace.as_mut().unwrap();
+        workspace
+            .session_mut()
+            .unwrap()
+            .create_layer("Recover editable")
+            .unwrap();
+        state.dirty = true;
+        let ctx = egui::Context::default();
+        state
+            .recovery
+            .tick(&ctx, workspace, false, std::time::Duration::ZERO)
+            .unwrap();
+        assert!(!directory.exists(), "unready edits must not write");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        loop {
+            state
+                .recovery
+                .tick(&ctx, workspace, true, std::time::Duration::ZERO)
+                .unwrap();
+            if !state.recovery.running() {
+                break;
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "recovery worker timed out"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        let checkpoint = state.recovery.latest.clone().unwrap();
+        assert!(checkpoint.exists());
+        assert!(crate::persistence::load_project(checkpoint.to_str().unwrap()).is_err());
+        drop(app); // Simulate losing the in-memory working copy.
+
+        let mut app = App::default();
+        let ordinary = app.document.project();
+        app.sculpt_layers.enabled = true;
+        app.sculpt_layers.configure_recovery(directory.clone());
+        assert!(
+            !app.sculpt_layers.active(),
+            "startup must not restore automatically"
+        );
+        app.restore_layer_checkpoint().unwrap();
+        assert!(app.sculpt_layers.dirty);
+        let state = &mut app.sculpt_layers;
+        let layers = state
+            .workspace
+            .as_ref()
+            .unwrap()
+            .session()
+            .unwrap()
+            .layers()
+            .unwrap();
+        assert_eq!(layers.layers()[0].name(), "Recover editable");
+        assert!(app.document.project() == ordinary);
+        assert!(
+            checkpoint.exists(),
+            "restoring must not delete the crash copy"
+        );
+        let path = directory.join("explicit-save.claylayers");
+        state.path = path.to_str().unwrap().to_owned();
+        state.save().unwrap();
+        assert!(path.exists());
+        assert!(!state.dirty);
+        assert!(checkpoint.exists());
+        std::fs::remove_dir_all(directory).unwrap();
     }
 }
