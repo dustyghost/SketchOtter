@@ -14,8 +14,8 @@ const MIN_RECORDING_STRENGTH: f32 = 0.001;
 
 /// An explicit, fixed-topology editing session for named sculpt deformation
 /// layers. Provides the real geometric brush engine without access to
-/// topology-changing commands. This is not wired into the desktop or the
-/// project format yet. Only an explicitly baked copy can be saved to disk.
+/// topology-changing commands. The experimental desktop uses a dedicated
+/// workspace format; only a baked copy can use the ordinary .clay format.
 pub struct SculptLayerSession {
     document: Document,
 }
@@ -170,73 +170,11 @@ impl SculptLayerSession {
     /// engine in an isolated fixed-topology document. It becomes one Undo.
     /// Unsupported brushes never mutate the layered document.
     pub fn record_stroke(&mut self, brush: &Brush, dabs: &[Dab]) -> Result<bool, String> {
-        validate_brush(brush)?;
-        if !matches!(
-            brush.kind,
-            Kind::Standard
-                | Kind::Clay
-                | Kind::Inflate
-                | Kind::Smooth
-                | Kind::Flatten
-                | Kind::Polish
-                | Kind::Pinch
-                | Kind::Crease
-        ) || brush.effective_stroke_mode() != StrokeMode::Freehand
-        {
-            return Err(
-                "This sculpt-layer session supports fixed-topology freehand geometry brushes only"
-                    .into(),
-            );
-        }
-        if dabs.len() > MAX_STROKE_DABS
-            || dabs.iter().any(|dab| {
-                ![dab.center, dab.normal, dab.right, dab.up, dab.delta]
-                    .into_iter()
-                    .all(finite)
-                    || !dab.radius.is_finite()
-                    || dab.radius <= 0.
-                    || !(0. ..=1.).contains(&dab.pressure)
-            })
-        {
-            return Err("Invalid or oversized layered sculpt stroke".into());
-        }
-        let Some(first) = dabs.first().copied() else {
+        let Some(mut result) = self.sculpted_mesh(brush, dabs)? else {
             return Ok(false);
         };
-        if !self.document.active_visible() {
-            return Err("Show the active model before recording a sculpt stroke".into());
-        }
+        let first = dabs[0];
         let source = &self.document.geometry;
-        let stack = source
-            .settings
-            .sculpt_layers
-            .as_ref()
-            .ok_or("Create a sculpt layer first")?;
-        if let Some(index) = stack.active {
-            let layer = &stack.layers[index];
-            if !layer.visible || layer.strength < MIN_RECORDING_STRENGTH {
-                return Err(
-                    "Show the active layer and raise its strength before recording a stroke".into(),
-                );
-            }
-        }
-        let scratch_geometry = Geometry::new(source.mesh.clone());
-        let mut scratch = Document {
-            geometry: scratch_geometry,
-            symmetry: self.document.symmetry.clone(),
-            ..Default::default()
-        };
-        scratch.begin_stroke_with_snapshot(false);
-        for &dab in dabs {
-            scratch.apply_dab(brush, dab);
-        }
-        scratch.end_stroke();
-        let mut result = scratch.geometry.mesh;
-        if result.vertices.len() != source.mesh.vertices.len() {
-            return Err(
-                "This stroke changed vertex count; sculpt layers were left untouched".into(),
-            );
-        }
         let positions = std::mem::replace(&mut result.vertices, source.mesh.vertices.clone());
         if result != source.mesh {
             return Err("This stroke changed mesh topology or attributes; sculpt layers were left untouched".into());
@@ -273,6 +211,87 @@ impl SculptLayerSession {
         let settings = self.document.stroke_edit_settings(brush, first);
         self.commit(next, "Sculpt layer stroke", Some(settings))?;
         Ok(true)
+    }
+
+    /// Uses the same scratch brush engine as commit. Never touches the
+    /// workspace's visible document, edit history or recovery revision.
+    pub(crate) fn preview_stroke(
+        &self,
+        brush: &Brush,
+        dabs: &[Dab],
+    ) -> Result<Option<Mesh>, String> {
+        self.sculpted_mesh(brush, dabs)
+    }
+
+    fn sculpted_mesh(&self, brush: &Brush, dabs: &[Dab]) -> Result<Option<Mesh>, String> {
+        validate_brush(brush)?;
+        if !matches!(
+            brush.kind,
+            Kind::Standard
+                | Kind::Clay
+                | Kind::Inflate
+                | Kind::Smooth
+                | Kind::Flatten
+                | Kind::Polish
+                | Kind::Pinch
+                | Kind::Crease
+        ) || brush.effective_stroke_mode() != StrokeMode::Freehand
+        {
+            return Err(
+                "This sculpt-layer session supports fixed-topology freehand geometry brushes only"
+                    .into(),
+            );
+        }
+        if dabs.len() > MAX_STROKE_DABS
+            || dabs.iter().any(|dab| {
+                ![dab.center, dab.normal, dab.right, dab.up, dab.delta]
+                    .into_iter()
+                    .all(finite)
+                    || !dab.radius.is_finite()
+                    || dab.radius <= 0.
+                    || !(0. ..=1.).contains(&dab.pressure)
+            })
+        {
+            return Err("Invalid or oversized layered sculpt stroke".into());
+        }
+        if dabs.is_empty() {
+            return Ok(None);
+        }
+        if !self.document.active_visible() {
+            return Err("Show the active model before recording a sculpt stroke".into());
+        }
+        let source = &self.document.geometry;
+        let stack = source
+            .settings
+            .sculpt_layers
+            .as_ref()
+            .ok_or("Create a sculpt layer first")?;
+        if let Some(index) = stack.active {
+            let layer = &stack.layers[index];
+            if !layer.visible || layer.strength < MIN_RECORDING_STRENGTH {
+                return Err(
+                    "Show the active layer and raise its strength before recording a stroke".into(),
+                );
+            }
+        }
+        let scratch_geometry = Geometry::new(source.mesh.clone());
+        let mut scratch = Document {
+            geometry: scratch_geometry,
+            symmetry: self.document.symmetry.clone(),
+            ..Default::default()
+        };
+        scratch.begin_stroke_with_snapshot(false);
+        for &dab in dabs {
+            scratch.apply_dab(brush, dab);
+        }
+        scratch.end_stroke();
+        let result = scratch.geometry.mesh;
+        if result.vertices.len() != source.mesh.vertices.len() {
+            return Err(
+                "This stroke changed vertex count; sculpt layers were left untouched".into(),
+            );
+        }
+        Ok(Some(result))
     }
 
     fn edit(

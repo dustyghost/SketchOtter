@@ -208,7 +208,7 @@ impl App {
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     ui.heading("Sculpt Layers · experimental");
-                    ui.label("Fixed topology. Draw to sculpt; edits apply on release.");
+                    ui.label("Fixed topology. Preview while drawing; edits commit on release.");
                     ui.label("Right drag to orbit · middle drag to pan · scroll to zoom");
                     ui.separator();
 
@@ -372,7 +372,7 @@ impl App {
             let sculptable = session.layers().is_some() && !state.confirm_bake;
             if let Some(dabs) = state.canvas.show(
                 ui,
-                session.document(),
+                session,
                 &mut state.camera,
                 brush,
                 self.pressure,
@@ -428,6 +428,7 @@ impl App {
             let ready = settings.enabled
                 && state.dirty
                 && !state.confirm_bake
+                && !state.canvas.recording()
                 && !ctx.input(|i| i.pointer.any_down());
             let interval =
                 std::time::Duration::from_secs(u64::from(settings.interval_minutes) * 60);
@@ -485,6 +486,28 @@ mod tests {
         };
         advance(&mut app, 0.1, vec![egui::Event::PointerMoved(center)]);
         advance(&mut app, 0.2, vec![click(center, true)]);
+        let state = &app.sculpt_layers;
+        assert!(
+            state.canvas.preview_rendered,
+            "eligible surface should draw a live brush preview"
+        );
+        assert!(!state.dirty, "a preview must not alter checkpoint state");
+        let preview_session = state.workspace.as_ref().unwrap().session().unwrap();
+        assert_eq!(preview_session.document().mesh().vertices, original);
+        assert_eq!(
+            preview_session.document().undo_label(),
+            Some("Add sculpt layer")
+        );
+        // An orphaned contact must discard the visual preview and leave history untouched.
+        advance(&mut app, 0.22, vec![egui::Event::PointerGone]);
+        assert!(!app.sculpt_layers.canvas.preview_rendered);
+        assert!(!app.sculpt_layers.canvas.recording());
+        assert!(!app.sculpt_layers.dirty);
+        advance(&mut app, 0.24, vec![click(center, false)]);
+        advance(&mut app, 0.25, vec![egui::Event::PointerMoved(center)]);
+        advance(&mut app, 0.26, vec![click(center, true)]);
+        assert!(app.sculpt_layers.canvas.preview_rendered);
+
         let end = center + egui::vec2(15., 0.);
         advance(&mut app, 0.3, vec![egui::Event::PointerMoved(end)]);
         advance(

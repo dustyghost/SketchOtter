@@ -385,6 +385,10 @@ impl Scene {
             .map(Vec::as_slice)
             .unwrap_or(&self.all_faces)
     }
+    pub(super) fn paint_layer_surface(&self, painter: &egui::Painter) {
+        self.paint_geometry(painter, None, false, super::WireMode::Visible, false, None);
+    }
+
     fn paint_geometry(
         &self,
         painter: &egui::Painter,
