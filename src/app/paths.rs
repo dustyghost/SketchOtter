@@ -33,6 +33,7 @@ pub(crate) struct PathState {
     pub(crate) selected_path: Option<u64>,
     pub(crate) tube_chart_notice: Option<TubeChartNotice>,
     pub(crate) tube_end_error: Option<(u64, String)>,
+    pub(crate) make_tube_sculptable: Option<u64>,
 }
 impl Default for PathState {
     fn default() -> Self {
@@ -48,6 +49,7 @@ impl Default for PathState {
             selected_path: None,
             tube_chart_notice: None,
             tube_end_error: None,
+            make_tube_sculptable: None,
         }
     }
 }
@@ -399,6 +401,7 @@ impl App {
         if matches!(command, PathCommand::Close) {
             self.cancel_tube_junction_weld();
             self.paths.cancel();
+            self.paths.make_tube_sculptable = None;
             self.viewport.paths = Default::default();
             self.ui.paths_active = false;
             self.viewport.wait_for_release();

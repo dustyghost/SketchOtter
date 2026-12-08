@@ -80,6 +80,19 @@ impl Document {
         })
     }
 
+    pub(crate) fn tube_set_id(&self, path: u64) -> Option<u64> {
+        let (index, _, _) = self.tube_set_for_path(path)?;
+        Some(self.instances().sets[index].id)
+    }
+
+    pub(crate) fn tube_path_id(&self, set: u64) -> Option<u64> {
+        let set = self.instances().sets.iter().find(|item| item.id == set)?;
+        let Layout::Path(recipe) = &set.layout else {
+            return None;
+        };
+        (self.tube_set_id(recipe.path) == Some(set.id)).then_some(recipe.path)
+    }
+
     pub(crate) fn tube_radius(&self, id: u64) -> Option<f32> {
         self.tube_set_for_path(id)
             .map(|(_, recipe, _)| recipe.scale)

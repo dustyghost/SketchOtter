@@ -887,6 +887,13 @@ impl<'a> EditorPolicy<'a> {
             | Command::ChooseTubeAlpha(..)
             | Command::BrowseAsset(crate::command::AssetKind::TubeSilhouette(_)) => Intent::Path,
             Command::OpenRetopology if self.ui.path_brush_active => Intent::Path,
+            // Only conversion of the selected saved Tube may hand off from the
+            // path editor. The command still verifies its stable set and draft.
+            Command::Instances(crate::command::InstanceCommand::MakeTubeSculptable(_))
+                if self.ui.paths_active =>
+            {
+                Intent::Path
+            }
             Command::Instances(_) => Intent::Instances,
             Command::Camera(_)
             | Command::ResetView

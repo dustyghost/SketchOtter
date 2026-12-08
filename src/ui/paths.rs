@@ -242,6 +242,14 @@ fn show_paths(
                     } else {
                         ui.strong(format!("Editing tube: {name}"));
                     }
+                    if let Some(set) = document.tube_set_id(id)
+                        && ui
+                            .add_enabled(ready, egui::Button::new("Make sculptable…"))
+                            .on_hover_text("Convert this Tube to a separately sculptable submodel")
+                            .clicked()
+                    {
+                        state.make_tube_sculptable = Some(set);
+                    }
                     if editor.tube.is_some() && editor.brush.is_some() {
                         ui.add_enabled_ui(ready, |ui| {
                             editor.tube_dimensions_settings(ui, document)
@@ -595,6 +603,12 @@ fn show_paths(
         if delete || cancel || modal.should_close() {
             editor.confirm_delete = None;
         }
+    }
+    if !sidebar
+        && let Some(set) = state.make_tube_sculptable
+        && super::instances::make_tube_sculptable_confirmation(ctx, document, set, &mut commands)
+    {
+        state.make_tube_sculptable = None;
     }
     commands
 }
