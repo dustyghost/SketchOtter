@@ -1709,6 +1709,11 @@ impl UiState {
         self.search_saved_paths(ui, document, commands);
         if document.primitive().is_some() {
             ui.label("This submodel is parametric. Edit its controls or convert it in Submodels → Primitive.");
+            self.modeling_boundary_controls(
+                ui,
+                Some("Convert the parametric submodel in Submodels → Primitive before selecting a rim."),
+                commands,
+            );
             return;
         }
         self.modeling_controls(ui, document, commands);

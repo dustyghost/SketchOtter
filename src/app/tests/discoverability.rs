@@ -656,6 +656,132 @@ fn zen_click(app: &mut App, ctx: &egui::Context, size: Vec2, position: Pos2) {
     );
     zen_frame(app, ctx, size, vec![primary_event(position, false)]);
 }
+#[test]
+fn boundary_preview_search_reveals_compact_panel_without_editing_then_caps_selected_rim() {
+    use crate::{
+        preferences::Dock,
+        sculpt::{CapStrategy, Geometry, Mesh, Vec3},
+        viewport::{ComponentMode, ModelTool, SelectionSpan},
+    };
+    let size = Vec2::new(760., 720.);
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    let mut app = App::default();
+    // A square opening in front of a single open shell. The fractionally
+    // wider rear rim makes the front rim an actual visible hit target.
+    let quads: Vec<_> = (0..4)
+        .map(|i| {
+            let j = (i + 1) % 4;
+            [j, i, i + 4, j + 4]
+        })
+        .collect();
+    let triangles = quads
+        .iter()
+        .flat_map(|&[a, b, c, d]| [[a, b, c], [a, c, d]])
+        .collect();
+    let vertices = [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]]
+        .into_iter()
+        .map(|[x, y]| Vec3(x * 0.6, y * 0.6, 0.5))
+        .chain(
+            [[-1., -1.], [1., -1.], [1., 1.], [-1., 1.]]
+                .into_iter()
+                .map(|[x, y]| Vec3(x * 0.9, y * 0.9, -0.5)),
+        )
+        .collect();
+    app.document
+        .replace_geometry(Geometry::new(Mesh {
+            vertices,
+            quads,
+            triangles,
+            mask: vec![0.; 8],
+            ..Default::default()
+        }))
+        .unwrap();
+    app.camera = Default::default();
+    let before = app.document.geometry_snapshot();
+    let history = app.document.history_counts();
+
+    app.execute_action(Action::Search, &ctx);
+    zen_settle(&mut app, &ctx, size);
+    zen_frame(
+        &mut app,
+        &ctx,
+        size,
+        vec![egui::Event::Text("preview boundary fill".into())],
+    );
+    let found = zen_settle(&mut app, &ctx, size);
+    assert!(found.shapes.iter().any(|shape| matches!(
+        &shape.shape, egui::Shape::Text(text) if text.galley.text() == "Preview boundary fill"
+    )));
+    assert!(!found.shapes.iter().any(|shape| matches!(
+        &shape.shape, egui::Shape::Text(text) if text.galley.text() == "Run"
+    )));
+    zen_click(&mut app, &ctx, size, text_center(&found, "Show in UI"));
+
+    let shown = zen_settle(&mut app, &ctx, size);
+    assert_eq!(app.ui.narrow_panel, Some(Dock::Right));
+    assert!(!app.ui.modeling.active);
+    assert_eq!(app.document.geometry_snapshot(), before);
+    assert_eq!(app.document.history_counts(), history);
+    zen_click(
+        &mut app,
+        &ctx,
+        size,
+        text_center(&shown, "Set up rim selection"),
+    );
+    assert!(app.ui.modeling.active);
+    assert_eq!(app.ui.modeling.mode, ComponentMode::Edge);
+    assert_eq!(app.ui.modeling.tool, ModelTool::Select);
+    assert_eq!(app.ui.modeling.span, SelectionSpan::Border);
+    assert_eq!(app.document.geometry_snapshot(), before);
+    assert_eq!(app.document.history_counts(), history);
+
+    zen_settle(&mut app, &ctx, size);
+    let viewport = app.ui.viewport_menu.viewport_rect.unwrap();
+    let rim = Vec3(0., -0.6, 0.5);
+    let (right, up, _) = app.camera.basis();
+    let px = app.camera.scale_at(viewport.size(), rim);
+    let hit = viewport.center() + app.camera.pan + Vec2::new(rim.dot(right), -rim.dot(up)) * px;
+    zen_click(&mut app, &ctx, size, hit);
+    let picked = zen_settle(&mut app, &ctx, size);
+    assert_eq!(app.viewport.modeling.selected.len(), 4, "{}", app.ui.status);
+    assert_eq!(app.document.geometry_snapshot(), before);
+    assert_eq!(app.document.history_counts(), history);
+
+    zen_click(&mut app, &ctx, size, text_center(&picked, "Basic"));
+    let choices = zen_settle(&mut app, &ctx, size);
+    zen_click(&mut app, &ctx, size, text_center(&choices, "Quad-oriented"));
+    assert_eq!(app.ui.modeling.cap_options.strategy, CapStrategy::Quads);
+    let controls = zen_settle(&mut app, &ctx, size);
+    zen_click(
+        &mut app,
+        &ctx,
+        size,
+        text_center(&controls, "Preview boundary fill"),
+    );
+    let preview = app
+        .viewport
+        .modeling
+        .preview()
+        .unwrap_or_else(|| panic!("{}", app.ui.status))
+        .clone();
+    assert_eq!(preview.quads.len(), before.mesh.quads.len() + 1);
+    assert_eq!(app.document.geometry_snapshot(), before);
+    assert_eq!(app.document.history_counts(), history);
+
+    let shown = zen_settle(&mut app, &ctx, size);
+    zen_click(
+        &mut app,
+        &ctx,
+        size,
+        text_center(&shown, "Apply boundary fill"),
+    );
+    assert_eq!(app.document.mesh(), &preview);
+    assert_eq!(app.document.history_counts().0, history.0 + 1);
+    app.execute_action(Action::Undo, &ctx);
+    assert_eq!(app.document.geometry_snapshot(), before);
+}
+
 fn zen_controls(ctx: &egui::Context) -> Vec<egui::Rect> {
     (0..2)
         .map(|index| {

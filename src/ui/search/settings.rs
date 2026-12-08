@@ -441,6 +441,12 @@ pub(super) const SETTINGS: &[(&str, &str, Destination, &str)] = &[
         "Edit linear RGB values when painting a 32-bit float colour image.",
     ),
     (
+        "Preview boundary fill",
+        "fill boundary modeling modelling seal cap rim hole open edge quads adaptive",
+        Destination::Panel(Tool::Mesh),
+        "Find the non-destructive boundary preview. Set up rim selection, click an open rim, then preview and apply a cap.",
+    ),
+    (
         "Island angle",
         "modeling modelling flat connected faces angle",
         Destination::Panel(Tool::Mesh),
@@ -1032,6 +1038,7 @@ pub(super) fn setting_section(name: &str) -> Option<&'static str> {
         "Layer blending" => Some("material_layers"),
         "Save material to personal library" => Some("material_shared"),
         "HDR colour values" => Some("paint_hdr"),
+        "Preview boundary fill" => Some("modeling_options"),
         "Island angle" => Some("modeling_options"),
         "Eraser radius" => Some("modeling_options"),
         "Paint away selection" => Some("modeling_options"),

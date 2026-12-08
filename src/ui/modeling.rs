@@ -1012,6 +1012,150 @@ impl UiState {
             });
     }
 
+    pub(super) fn modeling_boundary_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        unavailable: Option<&str>,
+        commands: &mut Vec<Command>,
+    ) {
+        use crate::viewport::SelectionSpan;
+        ui.separator();
+        search::setting_response(ui.strong("Fill boundary"), "Preview boundary fill");
+        let ready = self.modeling.active
+            && self.modeling.mode == ComponentMode::Edge
+            && self.modeling.tool == ModelTool::Select
+            && self.modeling.count > 0;
+        if let Some(reason) = unavailable {
+            ui.weak(reason);
+            ui.add_enabled(false, egui::Button::new("Preview boundary fill"));
+            return;
+        }
+        if !ready {
+            ui.weak(if !self.modeling.active {
+                "Enable Modeling and choose Edge → Select."
+            } else if self.modeling.mode != ComponentMode::Edge {
+                "Switch to Edge mode to select the rim."
+            } else if self.modeling.tool != ModelTool::Select {
+                "Switch to the Select tool to select the rim."
+            } else {
+                "Select a complete open rim. A closed mesh has no rim to fill."
+            });
+            if !self.modeling.active
+                || self.modeling.mode != ComponentMode::Edge
+                || self.modeling.tool != ModelTool::Select
+                || self.modeling.span != SelectionSpan::Border
+            {
+                if ui.button("Set up rim selection").clicked() {
+                    commands.extend([
+                        Command::Action(Action::ModelEdges),
+                        Command::Action(Action::ModelReplace),
+                        Command::Action(Action::ModelTarget(SelectionSpan::Border)),
+                    ]);
+                }
+                ui.weak("Uses Edge → Select → Open boundary. Then click one edge of the hole.");
+            } else {
+                ui.weak("Click one edge of the hole to select the whole rim.");
+            }
+            ui.add_enabled(false, egui::Button::new("Preview boundary fill"));
+            return;
+        }
+        ui.weak("Select a complete open rim; preview checks it before anything is changed.");
+        use crate::sculpt::CapStrategy;
+        let options = &mut self.modeling.cap_options;
+        let before = *options;
+        ui.horizontal(|ui| {
+            ui.label("Cap strategy");
+            let choices = [
+                (CapStrategy::Basic, "Basic"),
+                (CapStrategy::Quads, "Quad-oriented"),
+                (CapStrategy::Grid, "Grid Fill"),
+                (CapStrategy::Adaptive, "Adaptive"),
+            ];
+            let label = choices
+                .iter()
+                .find(|(strategy, _)| *strategy == options.strategy)
+                .unwrap()
+                .1;
+            egui::ComboBox::from_id_salt("boundary_cap_strategy")
+                .selected_text(label)
+                .show_ui(ui, |ui| {
+                    for (strategy, label) in choices {
+                        ui.selectable_value(&mut options.strategy, strategy, label);
+                    }
+                });
+        });
+        if options.strategy == CapStrategy::Adaptive {
+            ui.add(
+                egui::Slider::new(&mut options.spacing, 25..=200)
+                    .suffix("%")
+                    .text("Target spacing"),
+            )
+            .on_hover_text(
+                "Percentage of the median rim edge length. Lower values refine the cap.",
+            );
+            ui.add(
+                egui::Slider::new(&mut options.fairing, 0..=100)
+                    .suffix("%")
+                    .text("Interior fairing"),
+            )
+            .on_hover_text("Smooth the added interior vertices. The rim stays fixed.");
+            ui.add(
+                egui::Slider::new(&mut options.fairing_limit, 0..=100)
+                    .suffix("%")
+                    .text("Fairing movement limit"),
+            )
+            .on_hover_text("Maximum movement from the unfared cap, as a percentage of target spacing. Zero disables fairing; the original rim never moves.");
+        }
+        if options.strategy == CapStrategy::Grid {
+            ui.add(
+                egui::DragValue::new(&mut options.grid_span)
+                    .range(0..=511)
+                    .prefix("First side: "),
+            )
+            .on_hover_text("Edges along the first side. Use 0 to fit four corners automatically.");
+            ui.add(
+                egui::DragValue::new(&mut options.grid_offset)
+                    .range(0..=1023)
+                    .prefix("Corner offset: "),
+            )
+            .on_hover_text("Shift the grid corners around the rim by this many edges.");
+        }
+        let changed = before != *options;
+        if changed && (self.modeling.boundary_preview_ready || self.modeling.boundary_preview_busy)
+        {
+            commands.push(Command::ModelCancelBoundary);
+        }
+        if !changed && let Some(summary) = &self.modeling.boundary_preview_summary {
+            ui.label(summary);
+        }
+        ui.horizontal_wrapped(|ui| {
+            if !changed && self.modeling.boundary_preview_busy {
+                ui.spinner();
+                ui.label("Building boundary preview…");
+                if ui.button("Cancel boundary preview").clicked() {
+                    commands.push(Command::ModelCancelBoundary);
+                }
+            } else if !changed && self.modeling.boundary_preview_ready {
+                let comparison = if self.modeling.boundary_show_opening {
+                    "Show cap"
+                } else {
+                    "Show opening"
+                };
+                if ui.button(comparison).clicked() {
+                    commands.push(Command::ModelCompareBoundary);
+                }
+                if ui.button("Apply boundary fill").clicked() {
+                    commands.push(Command::ModelApplyBoundary);
+                }
+                if ui.button("Cancel boundary preview").clicked() {
+                    commands.push(Command::ModelCancelBoundary);
+                }
+            } else if ui.button("Preview boundary fill").clicked() {
+                commands.push(Command::ModelPreviewBoundary);
+            }
+        });
+    }
+
     pub(super) fn modeling_controls(
         &mut self,
         ui: &mut egui::Ui,
@@ -1064,6 +1208,7 @@ impl UiState {
         if search::requested_section(ui.ctx(), "modeling_options").is_some() {
             ui.label("Tool options follow the active Modeling tool and selection target. Enable Modeling, then choose the relevant tool to adjust its settings.");
         }
+        self.modeling_boundary_controls(ui, unavailable, commands);
         if !self.modeling.active {
             ui.weak("Enable Modeling to select faces, edges or vertices. Your component selection is kept when switching tools.");
             return;
@@ -1089,108 +1234,6 @@ impl UiState {
             ui.weak("Symmetry on · matching geometry and topology required");
         }
         ui.add_enabled_ui(unavailable.is_none(), |ui| {
-            if self.modeling.mode == ComponentMode::Edge
-                && self.modeling.tool == ModelTool::Select
-                && self.modeling.count > 0
-            {
-                use crate::sculpt::CapStrategy;
-                let options = &mut self.modeling.cap_options;
-                let before = *options;
-                ui.horizontal(|ui| {
-                    ui.label("Cap strategy");
-                    let choices = [
-                        (CapStrategy::Basic, "Basic"),
-                        (CapStrategy::Quads, "Quad-oriented"),
-                        (CapStrategy::Grid, "Grid Fill"),
-                        (CapStrategy::Adaptive, "Adaptive"),
-                    ];
-                    let label = choices
-                        .iter()
-                        .find(|(strategy, _)| *strategy == options.strategy)
-                        .unwrap()
-                        .1;
-                    egui::ComboBox::from_id_salt("boundary_cap_strategy")
-                        .selected_text(label)
-                        .show_ui(ui, |ui| {
-                            for (strategy, label) in choices {
-                                ui.selectable_value(&mut options.strategy, strategy, label);
-                            }
-                        });
-                });
-                if options.strategy == CapStrategy::Adaptive {
-                    ui.add(
-                        egui::Slider::new(&mut options.spacing, 25..=200)
-                            .suffix("%")
-                            .text("Target spacing"),
-                    )
-                    .on_hover_text(
-                        "Percentage of the median rim edge length. Lower values refine the cap.",
-                    );
-                    ui.add(
-                        egui::Slider::new(&mut options.fairing, 0..=100)
-                            .suffix("%")
-                            .text("Interior fairing"),
-                    )
-                    .on_hover_text("Smooth the added interior vertices. The rim stays fixed.");
-                    ui.add(
-                        egui::Slider::new(&mut options.fairing_limit, 0..=100)
-                            .suffix("%")
-                            .text("Fairing movement limit"),
-                    )
-                    .on_hover_text("Maximum movement from the unfared cap, as a percentage of target spacing. Zero disables fairing; the original rim never moves.");
-                }
-                if options.strategy == CapStrategy::Grid {
-                    ui.add(
-                        egui::DragValue::new(&mut options.grid_span)
-                            .range(0..=511)
-                            .prefix("First side: "),
-                    )
-                    .on_hover_text(
-                        "Edges along the first side. Use 0 to fit four corners automatically.",
-                    );
-                    ui.add(
-                        egui::DragValue::new(&mut options.grid_offset)
-                            .range(0..=1023)
-                            .prefix("Corner offset: "),
-                    )
-                    .on_hover_text("Shift the grid corners around the rim by this many edges.");
-                }
-                let changed = before != *options;
-                if changed
-                    && (self.modeling.boundary_preview_ready || self.modeling.boundary_preview_busy)
-                {
-                    commands.push(Command::ModelCancelBoundary);
-                }
-                if !changed && let Some(summary) = &self.modeling.boundary_preview_summary {
-                    ui.label(summary);
-                }
-                ui.horizontal_wrapped(|ui| {
-                    if !changed && self.modeling.boundary_preview_busy {
-                        ui.spinner();
-                        ui.label("Building boundary preview…");
-                        if ui.button("Cancel boundary preview").clicked() {
-                            commands.push(Command::ModelCancelBoundary);
-                        }
-                    } else if !changed && self.modeling.boundary_preview_ready {
-                        let comparison = if self.modeling.boundary_show_opening {
-                            "Show cap"
-                        } else {
-                            "Show opening"
-                        };
-                        if ui.button(comparison).clicked() {
-                            commands.push(Command::ModelCompareBoundary);
-                        }
-                        if ui.button("Apply boundary fill").clicked() {
-                            commands.push(Command::ModelApplyBoundary);
-                        }
-                        if ui.button("Cancel boundary preview").clicked() {
-                            commands.push(Command::ModelCancelBoundary);
-                        }
-                    } else if ui.button("Preview boundary fill").clicked() {
-                        commands.push(Command::ModelPreviewBoundary);
-                    }
-                });
-            }
             let entries = self.viewport_menu_entries(
                 crate::ui::context_menu::ViewportMenuContext::Modeling,
                 document,
