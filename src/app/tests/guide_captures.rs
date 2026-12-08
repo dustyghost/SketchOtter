@@ -5363,8 +5363,8 @@ fn paint_target_scope_inspection_offscreen_review() {
     g.frame(vec![]);
     assert_eq!(
         g.app.ui.preferences.paint_inspection,
-        InspectionMode::Lit,
-        "Old scalar inspection preferences return to normal material shading"
+        InspectionMode::Roughness,
+        "Scalar inspection remains selected"
     );
     assert!(
         !g.text_positions
@@ -5386,20 +5386,81 @@ fn paint_target_scope_inspection_offscreen_review() {
     click_paint_control(&mut g, "Focus Paint workspace");
     g.frame(vec![]);
     assert!(g.app.ui.preferences.paint_workspace_backup.is_some());
-    click_paint_control(&mut g, "Lit material");
-    assert!(
-        !g.text_positions
-            .iter()
-            .any(|(text, _)| matches!(text.as_str(), "Roughness" | "Metallic"))
+    click_paint_control(&mut g, "Roughness (grayscale)");
+    click_guide_label(&mut g, "Metallic (grayscale)");
+    assert_eq!(
+        g.app.ui.preferences.paint_inspection,
+        InspectionMode::Metallic
     );
+    click_paint_control(&mut g, "Metallic (grayscale)");
     click_guide_label(&mut g, "Unlit colour");
     assert_eq!(g.app.ui.preferences.paint_inspection, InspectionMode::Color);
     g.save("paint-inspection-unlit");
     click_paint_control(&mut g, "Image: Base colour");
-    assert!(!g.text_positions.iter().any(|(text, _)| matches!(
-        text.as_str(),
-        "Roughness (linear) image" | "Metallic (linear) image"
-    )));
+    click_guide_label(&mut g, "Roughness image · Roughness");
+    assert_eq!(g.app.document.texture_paint, Some(Channel::Roughness));
+    assert_eq!(g.app.ui.preferences.paint_inspection, InspectionMode::Lit);
+    click_paint_control(&mut g, "Sample roughness");
+    let point = g.frame(vec![]).0.center();
+    g.frame(vec![
+        egui::Event::PointerMoved(point),
+        primary_event(point, true),
+    ]);
+    g.frame(vec![primary_event(point, false)]);
+    assert!(
+        (g.app.document.brushes()[g.app.ui.selected]
+            .material
+            .roughness
+            - colour.roughness)
+            .abs()
+            < 3e-5
+    );
+    let brush_index = g.app.ui.selected;
+    let mut brush = g.app.document.brushes()[brush_index].clone();
+    brush.material = brush.material.unlinked();
+    brush.material.roughness = 0.12;
+    brush.strength = 1.;
+    g.app
+        .dispatch(Command::UpdateBrush(brush_index, brush), &g.ctx);
+    let before_stroke = g.app.document.geometry_snapshot();
+    let history = g.app.document.history_counts().0;
+    let point = g.frame(vec![]).0.center();
+    g.frame(vec![
+        egui::Event::PointerMoved(point),
+        primary_event(point, true),
+    ]);
+    let end = point + egui::vec2(24., 0.);
+    g.frame(vec![egui::Event::PointerMoved(end)]);
+    g.frame(vec![primary_event(end, false)]);
+    let after_stroke = g.app.document.geometry_snapshot();
+    assert_ne!(after_stroke, before_stroke);
+    assert_eq!(g.app.document.history_counts().0, history + 1);
+    for channel in [Channel::Color, Channel::Metallic] {
+        assert_eq!(
+            before_stroke
+                .mesh
+                .uv
+                .textures
+                .iter()
+                .find(|image| image.channel == channel),
+            after_stroke
+                .mesh
+                .uv
+                .textures
+                .iter()
+                .find(|image| image.channel == channel),
+            "Roughness strokes must not edit {channel:?}"
+        );
+    }
+    g.app.dispatch(Command::Undo, &g.ctx);
+    assert_eq!(g.app.document.geometry_snapshot(), before_stroke);
+    g.app.dispatch(Command::Redo, &g.ctx);
+    assert_eq!(g.app.document.geometry_snapshot(), after_stroke);
+    g.app.dispatch(Command::Undo, &g.ctx);
+    click_paint_control(&mut g, "Roughness image · Roughness");
+    click_guide_label(&mut g, "Metallic image · Metallic");
+    assert_eq!(g.app.document.texture_paint, Some(Channel::Metallic));
+    click_paint_control(&mut g, "Metallic image · Metallic");
     click_guide_label(&mut g, "Vertices");
     click_paint_control(&mut g, "Whole material");
     click_guide_label(&mut g, "Roughness only");
