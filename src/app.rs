@@ -1355,7 +1355,12 @@ impl App {
         for command in status_commands {
             self.dispatch(command, ctx);
         }
-        if !self.ui.zen_mode {
+        if self.ui.zen_mode {
+            // Zen hides fixed shelves, not an explicitly requested transient menu.
+            for command in self.ui.custom_shortcut_surface(ctx, &self.document) {
+                self.dispatch(command, ctx);
+            }
+        } else {
             for command in self.ui.custom_surfaces(ctx, &self.document) {
                 self.dispatch(command, ctx);
             }

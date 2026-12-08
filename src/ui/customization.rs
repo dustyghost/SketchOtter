@@ -638,19 +638,13 @@ impl UiState {
         }
     }
     pub fn custom_surfaces(&mut self, ctx: &egui::Context, document: &Document) -> Vec<Command> {
+        let mut commands = self.custom_fixed_surfaces(ctx, document);
+        commands.extend(self.custom_shortcut_surface(ctx, document));
+        commands
+    }
+
+    fn custom_fixed_surfaces(&mut self, ctx: &egui::Context, document: &Document) -> Vec<Command> {
         let mut commands = Vec::new();
-        self.customization.popup_blocks_viewport = self.customization.popup_menu.is_some();
-        // Dismiss only the topmost popup. Consume Escape before the editor sees
-        // it: otherwise closing a shelf also cancels the tool behind it.
-        if self.customization.popup_blocks_viewport
-            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
-        {
-            if egui::Popup::is_any_open(ctx) {
-                egui::Popup::close_all(ctx);
-            } else {
-                self.customization.popup_menu = None;
-            }
-        }
         // Edge shelves are laid out before built-in side panels and the central viewport.
         for (dock_index, placement) in [
             Placement::Top,
@@ -760,6 +754,27 @@ impl UiState {
                 if !open {
                     current.placement = Placement::Hidden;
                 }
+            }
+        }
+        commands
+    }
+
+    pub(crate) fn custom_shortcut_surface(
+        &mut self,
+        ctx: &egui::Context,
+        document: &Document,
+    ) -> Vec<Command> {
+        let mut commands = Vec::new();
+        self.customization.popup_blocks_viewport = self.customization.popup_menu.is_some();
+        // Dismiss only the topmost popup. Consume Escape before the editor sees
+        // it: otherwise closing a shelf also cancels the tool behind it.
+        if self.customization.popup_blocks_viewport
+            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            if egui::Popup::is_any_open(ctx) {
+                egui::Popup::close_all(ctx);
+            } else {
+                self.customization.popup_menu = None;
             }
         }
         if let Some(menu) = self
