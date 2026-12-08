@@ -40,7 +40,11 @@ geometry implementation is copied between targets.
 
 The desktop and headless paths share Document validation, mutation, history
 and display revision. The desktop keeps its own confirmation dialogs and
-gestures. The Boolean worker snapshot and solver are shared with desktop
+gestures. Modeling primitive confirmation and Boolean Bake use the same typed
+editing methods as a Rust caller; a Boolean result keeps the target captured at
+worker launch even if ending a desktop gesture changes the current revision.
+Interactive transforms share the document mutator but retain their desktop
+drag lifetime so a drag is still one Undo. The Boolean worker snapshot and solver are shared with desktop
 preview, but the headless caller controls results without egui polling.
 Poll a job until it yields one terminal result. Its state also reports
 evaluating, cancelling, or finished. Dropping or explicitly

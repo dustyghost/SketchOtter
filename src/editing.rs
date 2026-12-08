@@ -64,6 +64,14 @@ pub struct BooleanResult {
     mesh: Mesh,
 }
 impl BooleanResult {
+    pub(crate) fn from_worker(target: ModelHandle, mesh: Mesh) -> Result<Self, EditError> {
+        if mesh.triangles.is_empty() {
+            Err(EditError::EmptyResult)
+        } else {
+            Ok(Self { target, mesh })
+        }
+    }
+
     pub fn mesh(&self) -> &Mesh {
         &self.mesh
     }
@@ -107,16 +115,9 @@ impl BooleanJob {
         Some(if cancelled {
             Err(EditError::Cancelled)
         } else {
-            result.map_err(EditError::Rejected).and_then(|mesh| {
-                if mesh.triangles.is_empty() {
-                    Err(EditError::EmptyResult)
-                } else {
-                    Ok(BooleanResult {
-                        target: self.target,
-                        mesh,
-                    })
-                }
-            })
+            result
+                .map_err(EditError::Rejected)
+                .and_then(|mesh| BooleanResult::from_worker(self.target, mesh))
         })
     }
 }

@@ -2,6 +2,7 @@
 use super::*;
 use crate::{
     background_job::BackgroundJob,
+    editing::{BooleanResult, ModelHandle},
     sculpt::{BooleanMethod, Mesh},
 };
 
@@ -11,7 +12,8 @@ pub(super) struct State {
     group: Option<String>,
     method: BooleanMethod,
     job: Option<BackgroundJob<Mesh>>,
-    mesh: Option<Mesh>,
+    target: Option<ModelHandle>,
+    result: Option<BooleanResult>,
 }
 impl State {
     pub(super) fn has_worker(&self) -> bool {
@@ -21,7 +23,7 @@ impl State {
 #[cfg(test)]
 impl State {
     pub(super) fn result(&self) -> Option<&Mesh> {
-        self.mesh.as_ref()
+        self.result.as_ref().map(BooleanResult::mesh)
     }
 }
 
@@ -41,8 +43,9 @@ impl App {
         if let Some(job) = &self.boolean.job {
             job.cancel();
         }
-        self.boolean.mesh = None;
+        self.boolean.result = None;
         self.boolean.revision = None;
+        self.boolean.target = None;
         self.ui.boolean_ready = false;
         self.viewport.boolean_current = false;
         self.viewport.boolean_display = None;
@@ -71,7 +74,7 @@ impl App {
             {
                 job.cancel();
             }
-            self.boolean.mesh = None;
+            self.boolean.result = None;
             self.ui.boolean_ready = false;
             self.viewport.boolean_current = false;
             self.ui.boolean_notice = "Updating Boolean result…".into();
@@ -99,7 +102,13 @@ impl App {
                         } else {
                             "Boolean result · Empty".into()
                         };
-                        self.boolean.mesh = current.then_some(mesh);
+                        self.boolean.result = if current {
+                            self.boolean
+                                .target
+                                .and_then(|target| BooleanResult::from_worker(target, mesh).ok())
+                        } else {
+                            None
+                        };
                     }
                     Err(e) => {
                         self.viewport
@@ -114,6 +123,7 @@ impl App {
             && self.boolean.job.is_none()
         {
             self.boolean.revision = Some(rev);
+            self.boolean.target = Some(self.document.editing().active());
             match crate::editing::start_boolean(&self.document) {
                 Ok(job) => self.boolean.job = Some(job),
                 Err(e) => {
@@ -134,15 +144,18 @@ impl App {
         {
             return Err("Wait for a non-empty, current Boolean result".into());
         }
-        let mesh = self.boolean.mesh.take().ok_or("Preview the stack first")?;
+        let result = self
+            .boolean
+            .result
+            .take()
+            .ok_or("Preview the stack first")?;
         self.viewport.cancel(&mut self.document);
-        if let Err(reason) = self
-            .document
-            .bake_boolean(mesh, self.document.display_revision())
-        {
+        // Cancelling a gesture can restore different geometry. Keep the job's
+        // original typed target; never re-stamp a preview after cancellation.
+        if let Err(reason) = self.document.editing().bake_boolean(result) {
             self.boolean.revision = None;
             self.ui.boolean_ready = false;
-            return Err(reason);
+            return Err(reason.to_string());
         }
         self.ui.boolean_enabled = false;
         self.clear_boolean_preview();

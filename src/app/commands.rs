@@ -593,7 +593,7 @@ impl App {
                 let mut primitive =
                     crate::sculpt::Primitive::for_kind(crate::sculpt::PrimitiveKind::Cube);
                 primitive.divisions = [3; 3];
-                self.ui.modeling_primitive = Some((primitive, self.document.display_revision()));
+                self.ui.modeling_primitive = Some((primitive, self.document.editing().active()));
                 self.ui.primitive_warning = Some((
                     self.document.active_model_index(),
                     self.document
@@ -631,17 +631,12 @@ impl App {
             Command::ConfirmPrimitive => {
                 let modeling = self.ui.modeling_primitive.take();
                 if let Some((index, name)) = self.ui.primitive_warning.take() {
-                    if modeling
-                        .as_ref()
-                        .is_some_and(|(_, revision)| *revision != self.document.display_revision())
-                        || self.document.active_model_index() != index
-                        || self.document.model(index).is_none_or(|m| m.name != name)
-                    {
-                        Err("Submodel changed; request primitive replacement again".into())
-                    } else if let Some((primitive, _)) = modeling {
+                    if let Some((primitive, target)) = modeling {
                         self.document
-                            .initialize_modeling_primitive(primitive)
-                            .map(|()| {
+                            .editing()
+                            .replace_with_primitive(target, primitive)
+                            .map_err(|error| error.to_string())
+                            .map(|_| {
                                 self.ui.primitive_controls_requested = false;
                                 self.dispatch(Command::ModelingMode(true), ctx);
                                 self.dispatch(
@@ -653,6 +648,10 @@ impl App {
                                 self.ui.status =
                                     "Modeling cube ready · Undo restores the previous model".into();
                             })
+                    } else if self.document.active_model_index() != index
+                        || self.document.model(index).is_none_or(|m| m.name != name)
+                    {
+                        Err("Submodel changed; request primitive replacement again".into())
                     } else {
                         self.document.initialize_primitive().map(|()| {self.ui.primitive_controls_requested=true;self.ui.transform_mode=crate::viewport::TransformMode::Sculpt;self.ui.status="Parametric primitive: drag shape handles or edit parameters; convert when ready to sculpt".into();})
                     }
