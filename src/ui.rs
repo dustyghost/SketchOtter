@@ -15,6 +15,7 @@ mod design;
 pub(crate) mod detail_bake;
 mod material;
 mod operation_status;
+mod sculpt_layers;
 pub(crate) mod search;
 mod startup;
 mod uv;
@@ -1488,6 +1489,7 @@ impl UiState {
         ui.add_enabled_ui(!self.mesh_busy, |ui| {
             Self::submodel_rows(ui, document, commands)
         });
+        self.sculpt_layer_panel(ui, document, commands);
         ui.separator();
         if ui
             .selectable_label(

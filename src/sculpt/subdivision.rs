@@ -29,37 +29,8 @@ pub struct MeshSettings {
     pub quad_remesh_algorithm: super::QuadRemeshAlgorithm,
     #[serde(default, skip_serializing_if = "AdaptiveSettings::is_default")]
     pub adaptive: AdaptiveSettings,
-    /// Provisional in-memory data. Neither project saves nor recovery JSON
-    /// may silently turn editable layers into a baked mesh.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        serialize_with = "serialize_sculpt_layers",
-        deserialize_with = "deserialize_sculpt_layers"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sculpt_layers: Option<super::sculpt_layers::SculptLayerStack>,
-}
-fn serialize_sculpt_layers<S: serde::Serializer>(
-    layers: &Option<super::sculpt_layers::SculptLayerStack>,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    if layers.is_some() {
-        return Err(serde::ser::Error::custom(
-            "Editable sculpt layers are not supported in .clay yet. Export a baked copy explicitly.",
-        ));
-    }
-    serializer.serialize_none()
-}
-
-fn deserialize_sculpt_layers<'de, D: serde::Deserializer<'de>>(
-    deserializer: D,
-) -> Result<Option<super::sculpt_layers::SculptLayerStack>, D::Error> {
-    if Option::<serde::de::IgnoredAny>::deserialize(deserializer)?.is_some() {
-        return Err(serde::de::Error::custom(
-            "This .clay format does not support editable sculpt layers.",
-        ));
-    }
-    Ok(None)
 }
 
 // Removed head recipes load as ordinary sculpt meshes. The project already

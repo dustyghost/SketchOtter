@@ -4,7 +4,9 @@ use crate::command::AssetKind;
 
 impl App {
     pub(super) fn execute_action(&mut self, action: Action, ctx: &egui::Context) {
-        if self.sculpt_layers.block_ordinary() {
+        if self.document.has_native_layers() && !super::sculpt_layers::layer_action_allowed(&action)
+        {
+            self.ui.status = "This tool is unavailable while editable sculpt layers exist. Bake Visible in the Layers panel first.".into();
             return;
         }
         self.viewport.cancel_duplicate_drag(&mut self.document);

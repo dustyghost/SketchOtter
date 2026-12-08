@@ -132,7 +132,7 @@ impl App {
         .into();
     }
     pub(crate) fn dispatch(&mut self, command: Command, ctx: &egui::Context) {
-        if self.sculpt_layers.block_ordinary() {
+        if self.route_native_layers(&command) {
             return;
         }
         self.viewport.cancel_duplicate_drag(&mut self.document);
@@ -281,6 +281,7 @@ impl App {
                 | Command::UvSeams(_)
         );
         let result: Result<(), String> = match command {
+            Command::SculptLayers(_) => unreachable!("routed before ordinary commands"),
             Command::Camera(_) => unreachable!("camera commands handled above"),
             Command::Texture(command) => self.texture_command(command),
             Command::DetailBake(command) => self.detail_bake_command(command),

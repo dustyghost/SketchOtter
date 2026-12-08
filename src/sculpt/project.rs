@@ -213,7 +213,8 @@ pub struct Project {
     pub mesh_settings: MeshSettings,
 }
 impl Project {
-    pub const VERSION: u32 = 7;
+    pub const VERSION: u32 = 8;
+    pub(crate) const UNLAYERED_VERSION: u32 = 7;
     fn layer_stacks(&self) -> impl Iterator<Item = &super::sculpt_layers::SculptLayerStack> {
         std::iter::once(&self.mesh_settings)
             .chain(self.submodels.iter().map(|model| &model.mesh_settings))
@@ -275,6 +276,9 @@ impl Project {
         crate::saved_camera::validate(&self.saved_cameras)?;
         if !(1..=Self::VERSION).contains(&self.version) {
             return Err("Unsupported project version".into());
+        }
+        if self.has_sculpt_layers() && self.version < Self::VERSION {
+            return Err("Editable sculpt layers require project format 8".into());
         }
         self.validate_sculpt_layer_budget()?;
         if self.scene.active_index > self.submodels.len() || self.scene.groups.len() > 64 {

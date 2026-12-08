@@ -35,12 +35,14 @@ mod cage;
 mod cameras;
 mod instances;
 mod materials;
+mod native_layers;
 mod paint;
 mod references;
 pub(crate) mod regions;
 mod relax;
 mod scene;
 mod sculpt_layers;
+pub(crate) use native_layers::LayerCommand;
 pub use sculpt_layers::SculptLayerSession;
 mod sculpt_layer_workspace;
 pub use sculpt_layer_workspace::{
@@ -108,6 +110,8 @@ pub struct Document {
     dirty: bool,
     edit: Option<EditSession>,
     stroke_active: bool,
+    layer_record_target: Option<(u64, usize)>,
+    layer_stroke_dirty_before: Option<bool>,
     relax_surface: Option<(u64, crate::sculpt::RelaxationSurface)>,
     relax_stroke: Option<(bool, crate::diagnostics::EditSettings)>,
     pub(crate) texture_paint: Option<crate::sculpt::texture::Channel>,
@@ -155,6 +159,8 @@ impl Default for Document {
             dirty: false,
             edit: None,
             stroke_active: false,
+            layer_record_target: None,
+            layer_stroke_dirty_before: None,
             relax_surface: None,
             relax_stroke: None,
             texture_paint: None,
@@ -257,16 +263,30 @@ impl Document {
     }
     pub fn project(&self) -> Project {
         let geometry = self
-            .duplicate_transform
-            .as_ref()
-            .map_or_else(|| self.geometry_snapshot(), |drag| drag.before.clone());
+            .layer_stroke_dirty_before
+            .and(self.stroke_before.as_ref())
+            .cloned()
+            .unwrap_or_else(|| {
+                self.duplicate_transform
+                    .as_ref()
+                    .map_or_else(|| self.geometry_snapshot(), |drag| drag.before.clone())
+            });
         Project {
             paths: geometry.paths,
             alphas: self.alphas.clone(),
             stencil: self.stencil.clone(),
             references: self.references.clone(),
             saved_cameras: self.saved_cameras.clone(),
-            version: Project::VERSION,
+            version: if geometry.settings.sculpt_layers.is_some()
+                || geometry
+                    .submodels
+                    .iter()
+                    .any(|model| model.mesh_settings.sculpt_layers.is_some())
+            {
+                Project::VERSION
+            } else {
+                Project::UNLAYERED_VERSION
+            },
             scene: geometry.scene,
             model_name: geometry.name,
             submodels: geometry.submodels,
@@ -288,6 +308,8 @@ impl Document {
         self.array_source_edit = None;
         self.cancel_instance_preview();
         self.selected_instance = None;
+        self.cancel_native_layer_stroke();
+        self.layer_record_target = None;
         self.end_edit();
         self.texture_paint = None;
         self.references.clear();
@@ -303,14 +325,13 @@ impl Document {
     }
     /// Validate before changing anything, so an invalid open leaves the current document intact.
     pub fn replace_project(&mut self, project: Project, path: &str) -> Result<(), String> {
-        if project.has_sculpt_layers() {
-            return Err("Editable sculpt layers are not available in the ordinary desktop editor. Export an explicitly baked copy first.".into());
-        }
         self.install_project(project, path)
     }
 
     fn install_project(&mut self, project: Project, path: &str) -> Result<(), String> {
         project.validate()?;
+        self.cancel_native_layer_stroke();
+        self.layer_record_target = None;
         self.array_source_edit = None;
         self.cancel_instance_preview();
         self.selected_instance = None;
@@ -337,6 +358,8 @@ impl Document {
         Ok(())
     }
     pub fn undo(&mut self) {
+        self.cancel_native_layer_stroke();
+        self.layer_record_target = None;
         self.cancel_instance_preview();
         self.selected_instance = None;
         self.end_edit();
@@ -350,6 +373,8 @@ impl Document {
         }
     }
     pub fn redo(&mut self) {
+        self.cancel_native_layer_stroke();
+        self.layer_record_target = None;
         self.cancel_instance_preview();
         self.selected_instance = None;
         self.end_edit();

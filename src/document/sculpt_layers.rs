@@ -48,7 +48,7 @@ impl SculptLayerSession {
         for model in &mut project.submodels {
             model.mesh_settings.sculpt_layers = None;
         }
-        project.version = Project::VERSION;
+        project.version = Project::UNLAYERED_VERSION;
         project
     }
 
@@ -211,16 +211,6 @@ impl SculptLayerSession {
         let settings = self.document.stroke_edit_settings(brush, first);
         self.commit(next, "Sculpt layer stroke", Some(settings))?;
         Ok(true)
-    }
-
-    /// Uses the same scratch brush engine as commit. Never touches the
-    /// workspace's visible document, edit history or recovery revision.
-    pub(crate) fn preview_stroke(
-        &self,
-        brush: &Brush,
-        dabs: &[Dab],
-    ) -> Result<Option<Mesh>, String> {
-        self.sculpted_mesh(brush, dabs)
     }
 
     fn sculpted_mesh(&self, brush: &Brush, dabs: &[Dab]) -> Result<Option<Mesh>, String> {
@@ -435,27 +425,23 @@ mod tests {
         let project = session.project();
         assert_eq!(project.version, Project::VERSION);
         assert!(project.has_sculpt_layers());
-        assert!(
-            serde_json::to_vec(&project)
-                .unwrap_err()
-                .to_string()
-                .contains("Editable sculpt layers")
-        );
-        assert!(crate::persistence::save_project(path, &project).is_err());
-        assert!(
-            !file.exists(),
-            "failed save must leave no baked-looking project"
-        );
+        crate::persistence::save_project(path, &project).unwrap();
         let mut desktop = Document::default();
+        desktop
+            .replace_project(crate::persistence::load_project(path).unwrap(), path)
+            .unwrap();
+        assert!(desktop.project() == project);
+        let mut older = project.clone();
+        older.version = Project::UNLAYERED_VERSION;
         let before = desktop.geometry_snapshot();
-        assert!(desktop.replace_project(project.clone(), path).is_err());
+        assert!(desktop.replace_project(older, path).is_err());
         assert_eq!(desktop.geometry_snapshot(), before);
 
         let mut reopened = SculptLayerSession::open(project, path).unwrap();
         assert!(reopened.project() == session.project());
         let baked = reopened.baked_project();
         assert!(!baked.has_sculpt_layers());
-        assert_eq!(baked.version, Project::VERSION);
+        assert_eq!(baked.version, Project::UNLAYERED_VERSION);
         assert_eq!(baked.mesh, reopened.project().mesh);
         crate::persistence::save_project(path, &baked).unwrap();
         let loaded = crate::persistence::load_project(path).unwrap();

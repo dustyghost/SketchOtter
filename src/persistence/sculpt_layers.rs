@@ -88,6 +88,9 @@ pub(crate) fn load(path: &str, purpose: Purpose) -> Result<Project, String> {
     {
         settings.sculpt_layers = layers;
     }
+    if project.has_sculpt_layers() {
+        project.version = Project::VERSION;
+    }
     project.validate()?;
     Ok(project)
 }

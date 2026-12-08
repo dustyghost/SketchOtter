@@ -38,7 +38,6 @@ mod primitive;
 mod references;
 mod region_selection;
 mod scene;
-pub(crate) mod sculpt_layers;
 mod slice;
 mod stabilizer;
 mod stencil;
@@ -241,6 +240,7 @@ impl Viewport {
         self.session = Default::default();
         self.completed_slice = None;
         self.status = None;
+        document.cancel_native_layer_stroke();
         document.cancel_relax_stroke();
         document.cancel_paint_stroke();
         document.end_stroke();
@@ -1380,6 +1380,29 @@ impl Viewport {
             self.session
                 .primitive
                 .paint(document, &scene, &painter, pointer);
+            draw_gizmo(camera, &painter, gizmo_rect, pointer);
+            return;
+        }
+        if document.native_layer_stroke_active()
+            && ui.input(|input| {
+                !input.focused
+                    || input.key_pressed(egui::Key::Escape)
+                    || (input
+                        .events
+                        .iter()
+                        .any(|e| matches!(e, egui::Event::PointerGone))
+                        && !input.pointer.button_released(egui::PointerButton::Primary))
+            })
+        {
+            self.cancel(document);
+            self.wait_for_release();
+            return;
+        }
+        if document.native_layers().is_some() && !Document::native_layer_brush_supported(&brush) {
+            if primary {
+                self.status =
+                    Some("Choose a fixed-topology freehand brush to sculpt this layer.".into());
+            }
             draw_gizmo(camera, &painter, gizmo_rect, pointer);
             return;
         }
