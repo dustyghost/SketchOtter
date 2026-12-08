@@ -275,7 +275,8 @@ fn reference_drop_embeds_the_file_and_focus_loss_discards_a_drag() {
         },
     );
     assert_eq!(app.document.references().len(), 2);
-    assert!(app.ui.arrange_references);
+    assert!(!app.ui.arrange_references);
+    app.dispatch(Command::ArrangeReferences(true), &ctx);
     let saved = directory.0.join("with-references.clay");
     assert!(app.save_to(&saved.to_string_lossy()));
     std::fs::remove_file(path).unwrap();
@@ -360,7 +361,7 @@ fn reference_native_drop_without_pointer_or_with_stale_position_imports_png_and_
             count + 1,
             "{name} drop must not depend on normal pointer events"
         );
-        assert!(app.ui.arrange_references && app.ui.references_visible);
+        assert!(!app.ui.arrange_references && app.ui.references_visible);
         assert_eq!(app.ui.selected_reference, count);
         assert!(app.document.references()[count].placement.visible);
         assert!(path.exists());

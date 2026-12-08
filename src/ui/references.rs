@@ -23,11 +23,6 @@ impl UiState {
             });
             ui.separator();
         }
-        ui.label("Choose a PNG/JPEG image, or enter its path:");
-        ui.add(
-            egui::TextEdit::singleline(&mut self.reference_path)
-                .hint_text("/path/to/reference.png"),
-        );
         if ui
             .add_enabled(
                 self.action_enabled(&Action::AddReference, document),
@@ -39,6 +34,7 @@ impl UiState {
             commands.push(Command::Action(Action::AddReference));
             ui.close_kind(egui::UiKind::Menu);
         }
+        ui.small("PNG or JPEG · images are saved in this project.");
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(
