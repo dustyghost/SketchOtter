@@ -124,7 +124,8 @@ fn gpu_dense_wire_stays_enabled_as_sphere_levels_change() {
     draw(&doc, false);
     let refined =
         crate::sculpt::ValidatedGeometry::subdivided(doc.geometry_snapshot(), &|| false).unwrap();
-    doc.commit_validated_geometry(refined, "Subdivide", None);
+    doc.commit_validated_geometry(refined, "Subdivide", None)
+        .unwrap();
     draw(&doc, true);
     doc.set_mesh_level(1).unwrap();
     draw(&doc, false);

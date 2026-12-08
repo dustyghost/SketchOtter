@@ -112,6 +112,7 @@ pub struct Document {
     stroke_active: bool,
     layer_record_target: Option<(u64, usize)>,
     layer_stroke_dirty_before: Option<bool>,
+    layer_strength_before: Option<native_layers::StrengthDraft>,
     relax_surface: Option<(u64, crate::sculpt::RelaxationSurface)>,
     relax_stroke: Option<(bool, crate::diagnostics::EditSettings)>,
     pub(crate) texture_paint: Option<crate::sculpt::texture::Channel>,
@@ -161,6 +162,7 @@ impl Default for Document {
             stroke_active: false,
             layer_record_target: None,
             layer_stroke_dirty_before: None,
+            layer_strength_before: None,
             relax_surface: None,
             relax_stroke: None,
             texture_paint: None,
@@ -236,7 +238,10 @@ impl Document {
         self.dirty
     }
     pub(crate) fn edit_in_progress(&self) -> bool {
-        self.edit.is_some() || self.stroke_active || self.duplicate_transform.is_some()
+        self.edit.is_some()
+            || self.stroke_active
+            || self.duplicate_transform.is_some()
+            || self.layer_strength_before.is_some()
     }
     pub(crate) fn recover_project(&mut self, project: Project) -> Result<(), String> {
         self.replace_project(project, "recovered.clay")?;
@@ -265,6 +270,11 @@ impl Document {
         let geometry = self
             .layer_stroke_dirty_before
             .and(self.stroke_before.as_ref())
+            .or_else(|| {
+                self.layer_strength_before
+                    .as_ref()
+                    .map(|draft| &draft.before)
+            })
             .cloned()
             .unwrap_or_else(|| {
                 self.duplicate_transform
@@ -305,6 +315,7 @@ impl Document {
         self.dirty = false;
     }
     pub fn new_sphere(&mut self) {
+        self.cancel_native_layer_strength();
         self.array_source_edit = None;
         self.cancel_instance_preview();
         self.selected_instance = None;
@@ -330,6 +341,7 @@ impl Document {
 
     fn install_project(&mut self, project: Project, path: &str) -> Result<(), String> {
         project.validate()?;
+        self.cancel_native_layer_strength();
         self.cancel_native_layer_stroke();
         self.layer_record_target = None;
         self.array_source_edit = None;
@@ -358,6 +370,7 @@ impl Document {
         Ok(())
     }
     pub fn undo(&mut self) {
+        self.cancel_native_layer_strength();
         self.cancel_native_layer_stroke();
         self.layer_record_target = None;
         self.cancel_instance_preview();
@@ -373,6 +386,7 @@ impl Document {
         }
     }
     pub fn redo(&mut self) {
+        self.cancel_native_layer_strength();
         self.cancel_native_layer_stroke();
         self.layer_record_target = None;
         self.cancel_instance_preview();

@@ -59,10 +59,15 @@ impl UiState {
                         ui.add(egui::Slider::new(&mut strength, 0. ..=1.).text("Strength"));
                     if slider.dragged() {
                         ui.ctx().data_mut(|data| data.insert_temp(key, strength));
+                        commands.push(Command::SculptLayers(LayerCommand::PreviewStrength(
+                            row, strength,
+                        )));
                     }
                     if slider.drag_stopped() || (slider.changed() && !slider.dragged()) {
                         ui.ctx().data_mut(|data| data.remove::<f32>(key));
-                        commands.push(Command::SculptLayers(LayerCommand::Strength(row, strength)));
+                        commands.push(Command::SculptLayers(LayerCommand::FinishStrength(
+                            row, strength,
+                        )));
                     }
                 });
             }

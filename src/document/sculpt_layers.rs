@@ -305,18 +305,8 @@ impl SculptLayerSession {
         if self.document.geometry == geometry {
             return Ok(());
         }
-        // Submodels are never mutated here. Apply the budget to the whole
-        // project before replacing the validated active mesh.
-        let count = std::iter::once(&geometry.settings)
-            .chain(geometry.submodels.iter().map(|model| &model.mesh_settings))
-            .filter_map(|settings| settings.sculpt_layers.as_ref())
-            .map(SculptLayerStack::position_count)
-            .sum::<usize>();
-        if count > crate::sculpt::sculpt_layers::MAX_LAYER_POSITIONS {
-            return Err("Sculpt layers exceed the project position budget".into());
-        }
         self.document
-            .replace_geometry_recorded(geometry, label, settings)
+            .replace_native_layer_geometry(geometry, label, settings)
     }
 }
 

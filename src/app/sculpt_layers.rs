@@ -13,6 +13,9 @@ pub(super) fn layer_action_allowed(action: &Action) -> bool {
             | Action::Search
             | Action::ToggleZen
             | Action::SavedCameras
+            | Action::ShowPanel(_)
+            | Action::Wireframe
+            | Action::Export
             | Action::Symmetry
             | Action::ZoomIn
             | Action::ZoomOut
@@ -30,8 +33,56 @@ pub(super) fn layer_action_allowed(action: &Action) -> bool {
 }
 
 impl App {
+    pub(super) fn warn_incompatible_layer_operation(&mut self) {
+        if self.document.native_layers().is_some() && !self.document.edit_in_progress() {
+            self.pending_native_layer_bake = Some(self.document.active_model_id());
+        } else {
+            self.ui.status = "This operation may change a layered model. Select the affected model and use Bake Visible, or keep the layers and cancel.".into();
+        }
+    }
+
+    pub(super) fn show_native_layer_bake(&mut self, ctx: &egui::Context) {
+        let Some(model) = self.pending_native_layer_bake else {
+            return;
+        };
+        if model != self.document.active_model_id() || self.document.native_layers().is_none() {
+            self.pending_native_layer_bake = None;
+            return;
+        }
+        let mut bake = false;
+        let mut cancel = false;
+        let response = egui::Modal::new(egui::Id::new("native_layer_topology_bake")).show(ctx, |ui| {
+            ui.heading("Keep or bake sculpt layers?");
+            ui.label("This operation cannot edit an active layer stack. Bake Visible flattens only the visible result. It is undoable; run the operation again when ready.");
+            ui.horizontal(|ui| {
+                cancel = ui.button("Cancel").clicked();
+                bake = ui.button("Bake Visible").clicked();
+            });
+        });
+        if cancel || response.should_close() {
+            self.pending_native_layer_bake = None;
+            self.viewport.wait_for_release();
+        } else if bake {
+            self.pending_native_layer_bake = None;
+            self.dispatch(
+                Command::SculptLayers(crate::document::LayerCommand::BakeVisible),
+                ctx,
+            );
+            self.viewport.wait_for_release();
+        }
+    }
+
     pub(super) fn route_native_layers(&mut self, command: &Command) -> bool {
         if let Command::SculptLayers(edit) = command {
+            if self.layer_ignore_strength_release
+                && matches!(
+                    edit,
+                    crate::document::LayerCommand::PreviewStrength(..)
+                        | crate::document::LayerCommand::FinishStrength(..)
+                )
+            {
+                return true;
+            }
             if self.mesh_job.is_some()
                 || self.detail_bake.busy()
                 || self.ui.projection.open
@@ -52,6 +103,7 @@ impl App {
             }
             return true;
         }
+        self.document.cancel_native_layer_strength();
         if !self.document.has_native_layers() {
             return false;
         }
@@ -82,11 +134,12 @@ impl App {
                 | Command::ZoomOut
                 | Command::CancelMeshJob
                 | Command::CancelExport
+                | Command::Export
+                | Command::BrowseExport(_)
         ) {
             return false;
         }
-        self.ui.status =
-            "This operation may change a layered model. Bake Visible in the Layers panel, or keep the layers and cancel.".into();
+        self.warn_incompatible_layer_operation();
         true
     }
 }
@@ -166,5 +219,126 @@ mod tests {
         app.dispatch(Command::Undo, &ctx);
         assert_eq!(app.document.mesh().vertices, original);
         assert!(app.document.native_layers().is_some());
+    }
+    #[test]
+    fn native_sculpt_layers_prompt_cancel_keeps_document_and_ordinary_open_flushes_gate() {
+        let mut app = App::default();
+        let ctx = egui::Context::default();
+        app.dispatch(
+            Command::SculptLayers(LayerCommand::Create("Detail".into())),
+            &ctx,
+        );
+        let before = app.document.project();
+        app.dispatch(Command::Remesh, &ctx);
+        assert_eq!(
+            app.pending_native_layer_bake,
+            Some(app.document.active_model_id())
+        );
+        assert!(app.mesh_job.is_none());
+        // Escape cancels the modal without submitting the previously blocked operation.
+        let _ = ctx.run(
+            egui::RawInput {
+                events: vec![egui::Event::Key {
+                    key: egui::Key::Escape,
+                    physical_key: None,
+                    pressed: true,
+                    repeat: false,
+                    modifiers: egui::Modifiers::NONE,
+                }],
+                ..Default::default()
+            },
+            |ctx| app.show_native_layer_bake(ctx),
+        );
+        assert!(app.pending_native_layer_bake.is_none());
+        assert!(app.document.project() == before);
+        assert!(app.mesh_job.is_none());
+
+        let directory =
+            std::env::temp_dir().join(format!("native-layer-ordinary-open-{}", std::process::id()));
+        std::fs::create_dir(&directory).unwrap();
+        let file = directory.join("ordinary.clay");
+        let path = file.to_str().unwrap();
+        crate::persistence::save_project(path, &Document::default().project()).unwrap();
+        app.request(PendingAction::Open(path.into()), &ctx);
+        assert!(
+            app.ui.pending.is_some(),
+            "ordinary Open still prompts about a dirty layered project"
+        );
+        app.dispatch(Command::DiscardAndContinue, &ctx);
+        assert!(!app.document.has_native_layers());
+        assert_eq!(
+            app.document.project().version,
+            crate::sculpt::Project::UNLAYERED_VERSION
+        );
+        assert_eq!(app.document.current_path(), path);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+    #[test]
+    fn native_sculpt_layers_titlebar_close_can_cancel_discard_or_save() {
+        let ctx = egui::Context::default();
+        let dir = std::env::temp_dir().join(format!(
+            "native-layers-titlebar-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&dir).unwrap();
+        let file = dir.join("saved.clay");
+        let path = file.to_str().unwrap();
+        let mut app = App::default();
+        assert!(app.save_to(path));
+        let saved_bytes = std::fs::read(&file).unwrap();
+        let close = |app: &mut App| {
+            let mut input = egui::RawInput::default();
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .events
+                .push(egui::ViewportEvent::Close);
+            let output = ctx.run(input, |ctx| app.handle_native_close_request(ctx));
+            assert!(
+                output.viewport_output[&egui::ViewportId::ROOT]
+                    .commands
+                    .contains(&egui::ViewportCommand::CancelClose)
+            );
+            assert!(matches!(app.ui.pending, Some(PendingAction::Quit)));
+        };
+        app.dispatch(
+            Command::SculptLayers(LayerCommand::Create("Detail".into())),
+            &ctx,
+        );
+        let layered = app.document.project();
+        let undo = app.document.undo_label();
+        close(&mut app);
+        app.dispatch(Command::CancelPending, &ctx);
+        assert!(!app.closing);
+        assert!(app.ui.pending.is_none());
+        assert!(app.document.project() == layered);
+        assert_eq!(app.document.undo_label(), undo);
+
+        close(&mut app);
+        app.dispatch(Command::DiscardAndContinue, &ctx);
+        assert!(app.closing);
+        assert_eq!(std::fs::read(&file).unwrap(), saved_bytes);
+
+        let mut app = App::default();
+        app.document
+            .replace_project(crate::persistence::load_project(path).unwrap(), path)
+            .unwrap();
+        app.dispatch(
+            Command::SculptLayers(LayerCommand::Create("Saved detail".into())),
+            &ctx,
+        );
+        let layered = app.document.project();
+        close(&mut app);
+        app.dispatch(Command::SaveAndContinue, &ctx);
+        assert!(app.closing);
+        assert!(!app.document.is_dirty());
+        let saved = crate::persistence::load_project(path).unwrap();
+        assert!(saved == layered);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
