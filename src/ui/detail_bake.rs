@@ -127,6 +127,18 @@ impl UiState {
             return commands;
         }
         let state = &mut self.detail_bake;
+        // Comparison is a child view, not a second way to discard the bake.
+        // Handle its Escape before the review or viewport can use the key.
+        if state.comparison_open
+            && state.review.is_some()
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            if egui::Popup::is_any_open(ctx) {
+                egui::Popup::close_all(ctx);
+            } else {
+                state.comparison_open = false;
+            }
+        }
         let mut open = true;
         egui::Window::new("Bake details — map review").open(&mut open)
             .default_width(570.).default_height(700.).resizable(true).show(ctx, |ui| {
