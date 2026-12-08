@@ -1044,7 +1044,11 @@ mod tests {
         app.texture_command(TextureCommand::Bake(false, 32, Precision::U16))
             .unwrap();
         finish_exchange(&mut app);
-        assert!(app.ui.status.contains("Captured vertex colour"));
+        assert!(
+            app.ui.status.starts_with("Texture capture complete."),
+            "{}",
+            app.ui.status
+        );
         assert_eq!(app.document.history_counts().0, history.0 + 1);
         assert_eq!(
             app.document
