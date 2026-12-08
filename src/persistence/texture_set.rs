@@ -1,5 +1,9 @@
 //! Reusable, explicit single-tile exports of assigned paint images.
-use crate::sculpt::texture::{Channel, Precision, Texture};
+use crate::sculpt::{
+    Mesh,
+    detail_bake::{displacement, normals::NormalMap},
+    texture::{Channel, Precision, Texture},
+};
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, fs, path::Path};
 
@@ -186,7 +190,7 @@ fn export(
     images: &[Texture],
     cancel: &impl Fn() -> bool,
 ) -> Result<(), String> {
-    prepare(directory, model, preset, images, cancel)?.finish()
+    prepare(directory, model, preset, images, None, cancel)?.finish()
 }
 
 pub(crate) struct Prepared {
@@ -194,6 +198,7 @@ pub(crate) struct Prepared {
     files: Vec<String>,
     manifest: serde_json::Value,
     complete: bool,
+    includes_detail: bool,
 }
 
 impl Prepared {
@@ -211,9 +216,23 @@ impl Drop for Prepared {
                 let _ = fs::remove_file(self.directory.join(file));
             }
             let _ = fs::remove_file(self.directory.join("textures.json"));
+            if self.includes_detail {
+                let detail = self.directory.join("detail");
+                for file in super::detail_bake::EXPORT_FILES {
+                    let _ = fs::remove_file(detail.join(file));
+                }
+                let _ = fs::remove_dir(detail);
+            }
             let _ = fs::remove_dir(&self.directory);
         }
     }
+}
+
+pub(crate) struct DetailBundle {
+    pub target: Mesh,
+    pub map: std::sync::Arc<NormalMap>,
+    pub settings: displacement::Settings,
+    pub source_description: String,
 }
 
 pub(crate) fn prepare(
@@ -221,6 +240,7 @@ pub(crate) fn prepare(
     model: &str,
     preset: &Preset,
     images: &[Texture],
+    detail: Option<&DetailBundle>,
     cancel: &dyn Fn() -> bool,
 ) -> Result<Prepared, String> {
     let outputs = preset.plan(model, images)?;
@@ -233,7 +253,7 @@ pub(crate) fn prepare(
     };
     cancelled()?;
     fs::create_dir(directory).map_err(|e| format!("Choose a new export directory: {e}"))?;
-    let prepared = Prepared {
+    let mut prepared = Prepared {
         directory: directory.to_path_buf(),
         files: outputs.iter().map(|output| output.file.clone()).collect(),
         manifest: serde_json::json!({
@@ -242,9 +262,11 @@ pub(crate) fn prepare(
             "model": model,
             "tile": 1001,
             "outputs": outputs,
+            "detail_manifest": detail.map(|_| "detail/bake.json"),
             "packing": "Uses source scalar red values directly; source alpha is ignored. RGB and A in a packed output are independent data. Import as Non-Color and ignore alpha association."
         }),
         complete: false,
+        includes_detail: false,
     };
     for output in &outputs {
         cancelled()?;
@@ -253,6 +275,18 @@ pub(crate) fn prepare(
             Source::Image { channel } => super::texture::save(&file, image(images, channel)?)?,
             Source::Packed { rgba } => packed(&file, output, images, rgba, &cancelled)?,
         }
+    }
+    if let Some(detail) = detail {
+        cancelled()?;
+        super::detail_bake::export_candidate(
+            &directory.join("detail"),
+            &detail.target,
+            &detail.map,
+            detail.settings,
+            &detail.source_description,
+            &cancel,
+        )?;
+        prepared.includes_detail = true;
     }
     cancelled()?;
     Ok(prepared)

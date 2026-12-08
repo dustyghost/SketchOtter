@@ -10,6 +10,18 @@ use std::{
     path::Path,
 };
 
+pub(crate) const EXPORT_FILES: [&str; 9] = [
+    "normal.png",
+    "validity.png",
+    "target.obj",
+    "bake.json",
+    "height.png",
+    "displacement.exr",
+    "reference.obj",
+    "displaced-preview.obj",
+    "cage.obj",
+];
+
 pub fn export_normal_candidate(
     directory: &Path,
     target: &Mesh,
@@ -165,17 +177,7 @@ pub fn export_candidate(
         Ok(())
     })();
     if result.is_err() {
-        for file in [
-            "normal.png",
-            "validity.png",
-            "target.obj",
-            "bake.json",
-            "height.png",
-            "displacement.exr",
-            "reference.obj",
-            "displaced-preview.obj",
-            "cage.obj",
-        ] {
+        for file in EXPORT_FILES {
             let _ = fs::remove_file(directory.join(file));
         }
         let _ = fs::remove_dir(directory);

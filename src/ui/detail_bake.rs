@@ -18,6 +18,7 @@ pub(crate) enum BakeCommand {
     Preview,
     Cancel,
     Export,
+    ExportWithTextureSet,
     OpenFolder,
 }
 #[derive(Default)]
@@ -193,6 +194,16 @@ impl UiState {
                         ui.text_edit_singleline(&mut state.export_directory);
                         if ui.add_enabled(!state.busy && !state.exporting && !state.export_directory.trim().is_empty(), egui::Button::new("Export bake candidate…")).clicked() { commands.push(Command::DetailBake(BakeCommand::Export)); }
                         ui.weak("Normal PNG + signed height/displacement + validity + exact reference + manifest. Inputs and authored textures are preserved.");
+                        let model = document.model(document.active_model_index()).unwrap();
+                        let recipe = self.preferences.texture_set_preset.plan(model.name, &model.mesh.uv.textures);
+                        if ui.add_enabled(!state.busy && !state.exporting && !state.export_directory.trim().is_empty() && recipe.is_ok(), egui::Button::new("Export bake + texture set…"))
+                            .on_hover_text("Use the current recipe from Texture library → Export texture set; preserve detail conventions in detail/bake.json.")
+                            .on_disabled_hover_text(recipe.err().unwrap_or_else(|| "Wait for the current operation and enter a new output directory".into()))
+                            .clicked()
+                        {
+                            commands.push(Command::DetailBake(BakeCommand::ExportWithTextureSet));
+                        }
+
                         let mut changed = false;
                         ui.horizontal_wrapped(|ui| {
                             for (view, label) in ["Normal image", "Coverage", "Target lighting", "Baked lighting", "Signed height"].iter().enumerate() { changed |= ui.selectable_value(&mut state.view, view, *label).changed(); }

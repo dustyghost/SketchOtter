@@ -77,6 +77,7 @@ impl App {
                 Ok(())
             }
             BakeCommand::Cancel => {
+                self.cancel_combined_texture_set_export();
                 if let Some(worker) = &self.detail_bake.worker {
                     worker.cancel();
                 }
@@ -165,8 +166,8 @@ impl App {
                 }
                 Ok(())
             }
-            BakeCommand::Export => {
-                if self.detail_bake.busy() {
+            BakeCommand::Export | BakeCommand::ExportWithTextureSet => {
+                if self.detail_bake.busy() || self.ui.detail_bake.exporting {
                     return Err("Wait for the current bake operation".into());
                 }
                 if self.detail_bake.key.is_none() || self.detail_bake.key != self.normal_bake_key()
@@ -188,6 +189,17 @@ impl App {
                 );
                 let directory = std::path::absolute(self.ui.detail_bake.export_directory.trim())
                     .map_err(|e| format!("Cannot resolve export folder: {e}"))?;
+                if matches!(command, BakeCommand::ExportWithTextureSet) {
+                    return self.start_texture_set_export(
+                        directory.to_string_lossy().into_owned(),
+                        Some(crate::persistence::texture_set::DetailBundle {
+                            target,
+                            map,
+                            settings,
+                            source_description: source,
+                        }),
+                    );
+                }
                 self.detail_bake.export = Some(BackgroundJob::start(
                     "sketchotter-normal-export",
                     move |cancel| {
@@ -309,6 +321,61 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
     }
+    #[test]
+    fn texture_set_with_detail_uses_the_same_candidate_and_keeps_scene() {
+        use crate::sculpt::texture::{Channel, Texture};
+        let mut app = setup();
+        app.document
+            .assign_texture(Texture::new(Channel::Color, 16, &Default::default()).unwrap())
+            .unwrap();
+        app.detail_bake_command(BakeCommand::Preview).unwrap();
+        finish(&mut app);
+        let before = app.document.geometry_snapshot();
+        let history = app.document.history_counts();
+        let directory =
+            std::env::temp_dir().join(format!("sketchotter-combined-export-{}", Texture::new_id()));
+        app.ui.detail_bake.export_directory = directory.to_string_lossy().into_owned();
+        app.detail_bake_command(BakeCommand::ExportWithTextureSet)
+            .unwrap();
+        assert!(app.ui.detail_bake.exporting);
+        let ctx = egui::Context::default();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while app.ui.detail_bake.exporting {
+            assert!(std::time::Instant::now() < deadline);
+            app.poll_texture_set_export(&ctx);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(
+            app.ui.detail_bake.notice.contains("complete"),
+            "{}",
+            app.ui.detail_bake.notice
+        );
+        assert_eq!(
+            app.ui.detail_bake.last_export_directory.as_deref(),
+            Some(directory.canonicalize().unwrap().as_path())
+        );
+        let read = |name: &str| -> serde_json::Value {
+            serde_json::from_slice(&std::fs::read(directory.join(name)).unwrap()).unwrap()
+        };
+        let set = read("textures.json");
+        assert_eq!(set["detail_manifest"], "detail/bake.json");
+        let detail = read(set["detail_manifest"].as_str().unwrap());
+        assert_eq!(detail["complete"], true);
+        assert_eq!(detail["size"], 16);
+        assert_eq!(detail["displacement"]["units"], "model units");
+        assert!(directory.join("detail/normal.png").is_file());
+        assert!(directory.join("detail/displacement.exr").is_file());
+        assert!(directory.join("detail/target.obj").is_file());
+        assert!(
+            directory
+                .join(set["outputs"][0]["file"].as_str().unwrap())
+                .is_file()
+        );
+        assert_eq!(app.document.geometry_snapshot(), before);
+        assert_eq!(app.document.history_counts(), history);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
     #[test]
     fn detail_bake_completed_export_path_survives_preview_errors_and_cancel() {
         let mut app = setup();

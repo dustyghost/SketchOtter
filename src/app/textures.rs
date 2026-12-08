@@ -55,6 +55,7 @@ pub(super) struct ExchangeJob {
 pub(super) struct SetExportJob {
     worker: crate::background_job::BackgroundJob<crate::persistence::texture_set::Prepared>,
     path: std::path::PathBuf,
+    pub(super) includes_detail: bool,
 }
 
 impl App {
@@ -67,17 +68,31 @@ impl App {
             return;
         };
         let path = job.path.clone();
+        let includes_detail = job.includes_detail;
         self.texture_set_export = None;
         self.ui.uv.texture_set_busy = false;
-        let notice = match result.and_then(|prepared| prepared.finish()) {
+        let result = result.and_then(|prepared| prepared.finish());
+        let notice = match &result {
             Ok(()) => format!("Texture set complete: {}", path.display()),
-            Err(error) => error,
+            Err(error) => error.clone(),
         };
+        if includes_detail {
+            self.ui.detail_bake.exporting = false;
+            if result.is_ok() {
+                self.ui.detail_bake.last_export_directory =
+                    Some(path.canonicalize().unwrap_or(path));
+            }
+            self.ui.detail_bake.notice = notice.clone();
+        }
         self.ui.uv.texture_set_notice = notice.clone();
         self.ui.status = notice;
     }
 
-    fn start_texture_set_export(&mut self, path: String) -> Result<(), String> {
+    pub(super) fn start_texture_set_export(
+        &mut self,
+        path: String,
+        detail: Option<crate::persistence::texture_set::DetailBundle>,
+    ) -> Result<(), String> {
         if self.texture_set_export.is_some() {
             return Err("Wait for or cancel the current texture-set export.".into());
         }
@@ -94,6 +109,7 @@ impl App {
             return Err("Enter a new output folder.".into());
         }
         let destination = path.clone();
+        let includes_detail = detail.is_some();
         let worker = crate::background_job::BackgroundJob::start(
             "sketchotter-texture-set",
             move |cancel| {
@@ -102,14 +118,32 @@ impl App {
                     &model_name,
                     &preset,
                     &images,
+                    detail.as_ref(),
                     cancel,
                 )
             },
         )?;
-        self.texture_set_export = Some(SetExportJob { worker, path });
+        self.texture_set_export = Some(SetExportJob {
+            worker,
+            path,
+            includes_detail,
+        });
         self.ui.uv.texture_set_busy = true;
         self.ui.uv.texture_set_notice = "Exporting the active model’s assigned images…".into();
+        if includes_detail {
+            self.ui.detail_bake.exporting = true;
+            self.ui.detail_bake.notice =
+                "Exporting the frozen detail candidate and texture recipe…".into();
+        }
         Ok(())
+    }
+
+    pub(super) fn cancel_combined_texture_set_export(&mut self) {
+        if let Some(job) = &self.texture_set_export
+            && job.includes_detail
+        {
+            job.worker.cancel();
+        }
     }
 
     fn select_assigned_colour_texture(&mut self) {
@@ -415,7 +449,7 @@ impl App {
         // Export only snapshots images; it must not cancel a live edit or
         // replace data in the current document.
         match &command {
-            ExportSet(path) => return self.start_texture_set_export(path.clone()),
+            ExportSet(path) => return self.start_texture_set_export(path.clone(), None),
             CancelExportSet => {
                 if let Some(job) = &self.texture_set_export {
                     job.worker.cancel();

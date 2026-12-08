@@ -210,5 +210,10 @@ An existing folder is never overwritten. A successful set contains
 `textures.json`, which records the encoding and source for each output.
 Cancellation removes the incomplete output; the editable project is untouched.
 
-This recipe currently exports assigned paint images for a single 0–1 tile.
-Export geometric normal and displacement data with [Bake details](detail-baking.md).
+This recipe exports assigned paint images for a single 0–1 tile. To include
+normal and displacement from the same target, complete and inspect a
+[Bake details](detail-baking.md) candidate, then choose **Export bake + texture
+set…** there. The set retains the complete detail package in `detail/`;
+`detail/bake.json` records normal orientation, validity, reference geometry
+and displacement units. The top-level `textures.json` is the completion
+marker for the full set.
