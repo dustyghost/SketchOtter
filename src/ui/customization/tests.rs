@@ -1061,6 +1061,7 @@ fn long_floating_custom_menu_keeps_placement_actions_outside_its_scroll_body() {
     menu.items = (0..90)
         .map(|_| CustomItem::action(Action::InvertMask))
         .collect();
+    menu.items[0].label = "First custom action".into();
 
     let pin_rect = |ctx: &egui::Context| {
         ctx.data(|d| d.get_temp::<egui::Rect>(egui::Id::new(("icon_button", "Unpin menu"))))
@@ -1068,7 +1069,7 @@ fn long_floating_custom_menu_keeps_placement_actions_outside_its_scroll_body() {
     };
     let _ = frame(&mut state, &ctx, &doc, vec![]);
     let (output, _) = frame(&mut state, &ctx, &doc, vec![]);
-    let first = text_center(&output, "Invert mask");
+    let first = text_center(&output, "First custom action");
     let before = pin_rect(&ctx);
     let cursor = egui::pos2(first.x, first.y + 110.);
     frame(
@@ -1087,6 +1088,18 @@ fn long_floating_custom_menu_keeps_placement_actions_outside_its_scroll_body() {
     for _ in 0..30 {
         frame(&mut state, &ctx, &doc, vec![]);
     }
+    let (output, _) = frame(&mut state, &ctx, &doc, vec![]);
+    assert!(
+        !output.shapes.iter().any(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.text() == "First custom action" => {
+                shape
+                    .clip_rect
+                    .contains(text.pos + text.galley.size() * 0.5)
+            }
+            _ => false,
+        }),
+        "the scroll must move the first item out of the visible body"
+    );
     assert_eq!(pin_rect(&ctx), before, "the placement row must not scroll");
 
     click(
