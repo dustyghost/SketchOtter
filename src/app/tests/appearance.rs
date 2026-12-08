@@ -853,7 +853,8 @@ fn bake_maps_visible_entries_open_setup_in_full_and_compact_workspaces() {
     compact.app.ui.uv.open = false;
     compact.open(Action::Search);
     compact.frame(vec![egui::Event::Text("bake maps".into())]);
-    compact.click("Bake maps…");
+    assert!(compact.point("Bake maps…").is_some());
+    compact.click("Run");
     assert!(compact.app.ui.detail_bake.open);
     assert!(!compact.app.ui.search_open());
 }
