@@ -14,14 +14,15 @@ const MIN_RECORDING_STRENGTH: f32 = 0.001;
 
 /// An explicit, fixed-topology editing session for named sculpt deformation
 /// layers. Provides the real geometric brush engine without access to
-/// topology-changing commands. This is not wired into the desktop yet.
+/// topology-changing commands. This is not wired into the desktop or the
+/// project format yet. Only an explicitly baked copy can be saved to disk.
 pub struct SculptLayerSession {
     document: Document,
 }
 
 impl SculptLayerSession {
-    /// Start a layer session from a validated project, including older projects
-    /// without saved layers. This does not change the input project on disk.
+    /// Start a layer session from an in-memory snapshot or an ordinary project.
+    /// This does not change the input on disk.
     pub fn open(project: Project, path: &str) -> Result<Self, String> {
         let mut document = Document::default();
         document.install_project(project, path)?;
@@ -33,6 +34,8 @@ impl SculptLayerSession {
         &self.document
     }
 
+    /// In-memory snapshot. The ordinary project serializer refuses editable
+    /// layer data, so use baked_project for an explicit saveable copy.
     pub fn project(&self) -> Project {
         self.document.project()
     }
@@ -134,7 +137,7 @@ impl SculptLayerSession {
 
     pub fn delete_layer(&mut self, index: usize) -> Result<(), String> {
         let mut next = self.document.geometry.clone();
-        let stack = stack_mut(&mut next)?;
+        let stack = stack_mut(&mut next.settings)?;
         layer_mut(stack, index)?;
         stack.layers.remove(index);
         stack.active = stack.active.and_then(|selected| {
@@ -242,7 +245,7 @@ impl SculptLayerSession {
             return Ok(false);
         }
         let mut next = source.clone();
-        let stack = stack_mut(&mut next)?;
+        let stack = stack_mut(&mut next.settings)?;
         if let Some(index) = stack.active {
             let layer = &mut stack.layers[index];
             let offsets = Arc::make_mut(&mut layer.offsets);
@@ -278,7 +281,7 @@ impl SculptLayerSession {
         edit: impl FnOnce(&mut SculptLayerStack) -> Result<(), String>,
     ) -> Result<(), String> {
         let mut next = self.document.geometry.clone();
-        let stack = stack_mut(&mut next)?;
+        let stack = stack_mut(&mut next.settings)?;
         edit(stack)?;
         stack.compose(&mut next.mesh.vertices);
         self.commit(next, label, None)
@@ -308,9 +311,8 @@ impl SculptLayerSession {
     }
 }
 
-fn stack_mut(geometry: &mut Geometry) -> Result<&mut SculptLayerStack, String> {
-    geometry
-        .settings
+fn stack_mut(settings: &mut MeshSettings) -> Result<&mut SculptLayerStack, String> {
+    settings
         .sculpt_layers
         .as_mut()
         .ok_or("Create a sculpt layer first".into())
@@ -387,7 +389,7 @@ mod tests {
     }
 
     #[test]
-    fn sculpt_layers_follow_models_save_reopen_and_bake_explicitly() {
+    fn sculpt_layers_follow_models_and_only_an_explicit_bake_can_be_saved() {
         let mut document = Document::default();
         document.duplicate_model(false).unwrap();
         let mut session = SculptLayerSession::open(document.project(), "start.clay").unwrap();
@@ -411,10 +413,20 @@ mod tests {
                 .as_nanos(),
         ));
         let path = file.to_str().unwrap();
-        crate::persistence::save_project(path, &session.project()).unwrap();
-        let project = crate::persistence::load_project(path).unwrap();
-        std::fs::remove_file(&file).unwrap();
-        assert_eq!(project.version, Project::SCULPT_LAYER_VERSION);
+        let project = session.project();
+        assert_eq!(project.version, Project::VERSION);
+        assert!(project.has_sculpt_layers());
+        assert!(
+            serde_json::to_vec(&project)
+                .unwrap_err()
+                .to_string()
+                .contains("Editable sculpt layers")
+        );
+        assert!(crate::persistence::save_project(path, &project).is_err());
+        assert!(
+            !file.exists(),
+            "failed save must leave no baked-looking project"
+        );
         let mut desktop = Document::default();
         let before = desktop.geometry_snapshot();
         assert!(desktop.replace_project(project.clone(), path).is_err());
@@ -426,7 +438,11 @@ mod tests {
         assert!(!baked.has_sculpt_layers());
         assert_eq!(baked.version, Project::VERSION);
         assert_eq!(baked.mesh, reopened.project().mesh);
-        desktop.replace_project(baked, "baked.clay").unwrap();
+        crate::persistence::save_project(path, &baked).unwrap();
+        let loaded = crate::persistence::load_project(path).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        assert!(loaded == baked);
+        desktop.replace_project(loaded, "baked.clay").unwrap();
         reopened.bake_active_model().unwrap();
         assert!(reopened.layers().is_none());
         reopened.undo();
@@ -466,8 +482,11 @@ mod tests {
         tampered.mesh.vertices[0].0 += 0.1;
         assert!(tampered.validate().unwrap_err().contains("composition"));
         let mut tampered = session.project();
-        tampered.version = Project::VERSION;
+        tampered.version = Project::VERSION + 1;
         assert!(tampered.validate().is_err());
+        let mut wire = serde_json::to_value(Document::default().project()).unwrap();
+        wire["mesh_settings"]["sculpt_layers"] = serde_json::json!({"layers": []});
+        assert!(serde_json::from_value::<Project>(wire).is_err());
         assert!(session.document().geometry_snapshot().subdivide().is_err());
     }
 }
