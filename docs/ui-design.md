@@ -1,6 +1,6 @@
 # UI design rules
 
-[Documentation home](../README.md#documentation)
+[Documentation home](../README.md#documentation) · [Design renewal and acceptance walkthroughs](design-renewal.md)
 
 Make sculpting comfortable and the next action clear. Use other sculpting apps as workflow references; choose gestures and terminology that work for SketchOtter.
 

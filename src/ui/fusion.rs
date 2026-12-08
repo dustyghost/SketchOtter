@@ -180,24 +180,26 @@ impl UiState {
                         ui.weak("Apply creates a joined model and hides both originals, retaining their subdivision levels. New connector faces are unmapped in UVs. Escape cancels.");
                     });
                 ui.separator();
+                let unchanged = old == s.key();
+                let can_preview = !s.busy && unchanged && (s.intersections || s.selected.iter().all(Option::is_some));
+                let can_apply = !s.busy && unchanged && s.ready;
+                let feedback = if s.busy {
+                    design::Feedback::Working
+                } else if s.notice_is_error {
+                    design::Feedback::Error
+                } else if can_apply {
+                    design::Feedback::Ready
+                } else {
+                    design::Feedback::Guidance
+                };
+                if !s.notice.is_empty() {
+                    design::workflow_feedback(ui, feedback, &s.notice);
+                }
                 ui.horizontal_wrapped(|ui| {
-                    if s.busy {
-                        ui.spinner();
-                    }
-                    let message = if s.notice_is_error {
-                        egui::RichText::new(format!("Join failed: {}", s.notice)).color(ui.visuals().error_fg_color)
-                    } else {
-                        egui::RichText::new(&s.notice)
-                    };
-                    ui.add(egui::Label::new(message).wrap());
-                });
-                ui.horizontal_wrapped(|ui| {
-                    let unchanged = old == s.key();
-                    let can_preview = !s.busy && unchanged && (s.intersections || s.selected.iter().all(Option::is_some));
-                    if ui.add_enabled(can_preview, design::button(ui, Glyph::Mesh, "Preview join")).clicked() {
+                    if design::workflow_action(ui, Glyph::Mesh, "Preview join", can_preview, !can_apply).clicked() {
                         commands.push(Command::PreviewFusion);
                     }
-                    if ui.add_enabled(!s.busy && unchanged && s.ready, design::button(ui, Glyph::Mesh, "Apply join")).clicked() {
+                    if design::workflow_action(ui, Glyph::Mesh, "Apply join", can_apply, true).clicked() {
                         commands.push(Command::ApplyFusion);
                     }
                     if ui.add(design::button(ui, Glyph::Delete, "Cancel join")).clicked() {
