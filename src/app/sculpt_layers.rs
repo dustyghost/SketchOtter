@@ -379,7 +379,10 @@ impl App {
                 sculptable,
             ) {
                 match session.record_stroke(brush, &dabs) {
-                    Ok(true) => state.dirty = true,
+                    Ok(true) => {
+                        state.dirty = true;
+                        ctx.request_repaint();
+                    }
                     Ok(false) => {}
                     Err(error) => state.status = error,
                 }

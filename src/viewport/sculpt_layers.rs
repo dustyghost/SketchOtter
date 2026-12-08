@@ -112,6 +112,7 @@ impl LayerCanvas {
             self.display = Some((revision, Arc::new(gpu::DisplayMesh::new(document))));
         }
         let display = &self.display.as_ref().expect("display prepared above").1;
+        let triangle_count = display.mesh.triangles.len();
         let scene = self.source_cache.get(rect, camera, display.clone(), true);
         if !focused || cancelled || !enabled {
             scene.paint_layer_surface(&painter);
@@ -169,9 +170,7 @@ impl LayerCanvas {
         // pick surface stable and never open history or checkpoint a preview.
         let mut paint_preview = false;
         if let Some(dabs) = &self.pending {
-            if !dabs.is_empty()
-                && dabs.len() <= PREVIEW_DABS
-                && display.mesh.triangles.len() <= PREVIEW_TRIANGLES
+            if !dabs.is_empty() && dabs.len() <= PREVIEW_DABS && triangle_count <= PREVIEW_TRIANGLES
             {
                 let now = Instant::now();
                 if self.preview.as_ref().is_none_or(|(at, count, _)| {
@@ -184,7 +183,12 @@ impl LayerCanvas {
                         Arc::new(gpu::DisplayMesh::with_active_mesh(document, &mesh)),
                     ));
                 }
-                if let Some((_, _, geometry)) = &self.preview {
+                if let Some((at, count, geometry)) = &self.preview {
+                    if *count != dabs.len() {
+                        painter.ctx().request_repaint_after(
+                            PREVIEW_INTERVAL.saturating_sub(now.duration_since(*at)),
+                        );
+                    }
                     self.preview_cache
                         .get(rect, camera, geometry.clone(), true)
                         .paint_layer_surface(&painter);
