@@ -4,6 +4,9 @@ use crate::command::AssetKind;
 
 impl App {
     pub(super) fn execute_action(&mut self, action: Action, ctx: &egui::Context) {
+        if self.sculpt_layers.block_ordinary() {
+            return;
+        }
         self.viewport.cancel_duplicate_drag(&mut self.document);
         if action == Action::Search {
             egui::Popup::close_all(ctx);

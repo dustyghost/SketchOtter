@@ -34,10 +34,12 @@ mod projection;
 mod recovery;
 mod references;
 mod repair;
+mod sculpt_layers;
 pub(crate) mod textures;
 mod tool_change;
 
 pub struct App {
+    sculpt_layers: sculpt_layers::State,
     tube_junction_weld: path_branch_weld::TubeJunctionWeld,
     pub(crate) document: Document,
     pub(crate) camera: Camera,
@@ -145,6 +147,7 @@ impl Default for App {
     fn default() -> Self {
         Self {
             document: Document::default(),
+            sculpt_layers: Default::default(),
             tube_junction_weld: Default::default(),
             camera: Camera::default(),
             viewport: Viewport::default(),
@@ -183,6 +186,9 @@ impl App {
     }
 
     fn reset_touch_for_pen(&mut self, events: &[egui::Event]) {
+        if self.sculpt_layers.active() {
+            return;
+        }
         // Discard a finger gesture already in progress when the pen takes over.
         self.touch = Default::default();
         if events.iter().any(|event| {
@@ -220,6 +226,7 @@ impl App {
             use_native_project_dialogs: std::env::var_os("CLAY_IN_APP_PROJECT_DIALOG").is_none(),
             ..Self::default()
         };
+        app.sculpt_layers.enabled = std::env::var_os("CLAY_EXPERIMENTAL_SCULPT_LAYERS").is_some();
         let path = preferences::path();
         if path.exists() {
             match preferences::load(&path) {
@@ -1564,6 +1571,18 @@ impl eframe::App for App {
         if self.show_startup_notice(ctx) {
             return;
         }
+        if self.sculpt_layers.active() {
+            let native_pressure = ctx.input(|i| self.tablet.update_native(&i.events));
+            self.pressure = native_pressure
+                .or_else(|| self.tablet.pressure())
+                .unwrap_or(1.);
+            self.layer_workspace_frame(ctx);
+            return;
+        }
+        if self.layer_workspace_frame(ctx) {
+            return;
+        }
+
         self.poll_native_project_dialog(ctx);
         self.poll_mesh_job();
         self.poll_export(ctx);

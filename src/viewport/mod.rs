@@ -38,6 +38,7 @@ mod primitive;
 mod references;
 mod region_selection;
 mod scene;
+pub(crate) mod sculpt_layers;
 mod slice;
 mod stabilizer;
 mod stencil;

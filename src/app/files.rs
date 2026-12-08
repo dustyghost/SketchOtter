@@ -418,6 +418,9 @@ impl App {
         }
     }
     pub(super) fn request(&mut self, action: PendingAction, ctx: &egui::Context) {
+        if self.sculpt_layers.block_ordinary() {
+            return;
+        }
         if self.ui.fusion.open {
             self.cancel_fusion();
         }
