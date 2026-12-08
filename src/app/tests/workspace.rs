@@ -169,6 +169,77 @@ fn compact_workspace_keeps_a_search_button_when_the_header_field_would_not_fit()
 }
 
 #[test]
+fn compact_workspaces_identify_actual_panels_and_keep_the_open_tube_inspector() {
+    use crate::{
+        command::PathCommand,
+        preferences::{Dock, Tool},
+    };
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let size = Vec2::new(800., 720.);
+    let settle = |app: &mut App| {
+        for _ in 0..3 {
+            frame(app, &ctx, size, vec![]);
+        }
+        frame(app, &ctx, size, vec![])
+    };
+    let click = |app: &mut App, position| {
+        for pressed in [true, false] {
+            frame(app, &ctx, size, pointer(position, pressed));
+        }
+    };
+    let move_brush = |app: &mut App, dock: Dock| {
+        app.ui
+            .preferences
+            .panels
+            .iter_mut()
+            .find(|panel| panel.tool == Tool::Brush)
+            .unwrap()
+            .dock = dock;
+    };
+    for panel in &mut app.ui.preferences.panels {
+        panel.dock = match panel.tool {
+            Tool::Brush => Dock::Left,
+            Tool::Submodels => Dock::Right,
+            _ => Dock::Hidden,
+        };
+    }
+
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let output = settle(&mut app);
+    assert_eq!(app.ui.narrow_panel, Some(Dock::Left));
+    let viewport = app.ui.viewport_menu.viewport_rect.unwrap();
+    assert!(text_point(&output, "Tube settings").x < viewport.left());
+
+    // A deliberate workspace re-dock preserves visibility without reactivating Tube.
+    move_brush(&mut app, Dock::Right);
+    let output = settle(&mut app);
+    assert_eq!(app.ui.narrow_panel, Some(Dock::Right));
+    let viewport = app.ui.viewport_menu.viewport_rect.unwrap();
+    assert!(text_point(&output, "Tube settings").x > viewport.right());
+
+    click(&mut app, text_point(&output, "Panels"));
+    let menu = settle(&mut app);
+    let right = text_point(&menu, "Right sidebar");
+    let contents = text_point(&menu, "Brush settings · Submodels");
+    assert!(contents.y > right.y);
+    click(&mut app, text_point(&menu, "Hide panels"));
+    assert_eq!(app.ui.narrow_panel, None);
+
+    // Explicitly hiding the side wins over a later change in placement.
+    move_brush(&mut app, Dock::Left);
+    let output = settle(&mut app);
+    assert_eq!(app.ui.narrow_panel, None);
+    click(&mut app, text_point(&output, "Panels"));
+    let menu = settle(&mut app);
+    click(&mut app, text_point(&menu, "Left sidebar"));
+    let output = settle(&mut app);
+    assert_eq!(app.ui.narrow_panel, Some(Dock::Left));
+    let viewport = app.ui.viewport_menu.viewport_rect.unwrap();
+    assert!(text_point(&output, "Tube settings").x < viewport.left());
+}
+
+#[test]
 #[cfg(target_os = "linux")]
 #[ignore = "interactive workspace captures; requires Vulkan and CLAY_GUIDE_PREVIEW"]
 fn discoverable_workspace_offscreen_review() {
