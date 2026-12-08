@@ -18,6 +18,11 @@ struct FaceGeometry {
     origin: Vec3,
 }
 
+struct GeometryPaint {
+    render_geometry: Option<Arc<DisplayMesh>>,
+    external_background: bool,
+}
+
 #[derive(Clone)]
 pub(super) struct Scene {
     pub scale: f32,
@@ -110,8 +115,10 @@ impl Scene {
             wire,
             mode,
             show_triangles,
-            None,
-            external_background,
+            GeometryPaint {
+                render_geometry: None,
+                external_background,
+            },
         );
         scene
     }
@@ -140,8 +147,10 @@ impl Scene {
                 wire,
                 mode,
                 show_triangles,
-                Some(display),
-                external_background,
+                GeometryPaint {
+                    render_geometry: Some(display),
+                    external_background,
+                },
             );
             return preview;
         }
@@ -163,8 +172,10 @@ impl Scene {
                 wire,
                 mode,
                 show_triangles,
-                Some(display),
-                external_background,
+                GeometryPaint {
+                    render_geometry: Some(display),
+                    external_background,
+                },
             );
             return scene;
         }
@@ -198,8 +209,10 @@ impl Scene {
             wire,
             mode,
             show_triangles,
-            Some(display),
-            external_background,
+            GeometryPaint {
+                render_geometry: Some(display),
+                external_background,
+            },
         );
         scene
     }
@@ -222,8 +235,10 @@ impl Scene {
             wire,
             mode,
             triangles,
-            Some(display),
-            external_background,
+            GeometryPaint {
+                render_geometry: Some(display),
+                external_background,
+            },
         );
         scene
     }
@@ -425,8 +440,10 @@ impl Scene {
         wire: bool,
         mode: super::WireMode,
         show_triangles: bool,
-        render_geometry: Option<Arc<DisplayMesh>>,
-        external_background: bool,
+        GeometryPaint {
+            render_geometry,
+            external_background,
+        }: GeometryPaint,
     ) {
         let rect = self.rect;
         let scale = self.scale;
