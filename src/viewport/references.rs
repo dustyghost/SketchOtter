@@ -200,10 +200,10 @@ impl ReferenceOverlay {
                 Color32::from_rgb(80, 205, 210)
             };
             for segment in [[tl, tr], [tr, br], [br, bl], [bl, tl]] {
-                painter.line_segment(segment, egui::Stroke::new(1., color));
+                painter.line_segment(segment, egui::Stroke::new(1_f32, color));
             }
             if let Some(origin) = projection.alignment_origin(layout) {
-                let stroke = egui::Stroke::new(1., color);
+                let stroke = egui::Stroke::new(1_f32, color);
                 painter.line_segment([origin - Vec2::X * 6., origin + Vec2::X * 6.], stroke);
                 painter.line_segment([origin - Vec2::Y * 6., origin + Vec2::Y * 6.], stroke);
             }
@@ -211,7 +211,7 @@ impl ReferenceOverlay {
                 continue;
             }
             painter.circle_filled(br, 5., color);
-            painter.circle_stroke(tr, 5., egui::Stroke::new(2., color));
+            painter.circle_stroke(tr, 5., egui::Stroke::new(2_f32, color));
             if let Some(pos) = pointer
                 && self.plane_drag.is_none()
                 && response.hovered()
