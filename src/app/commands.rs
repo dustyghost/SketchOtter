@@ -635,7 +635,13 @@ impl App {
                         self.document
                             .editing()
                             .replace_with_primitive(target, primitive)
-                            .map_err(|error| error.to_string())
+                            .map_err(|error| match error {
+                                crate::editing::EditError::StaleTarget
+                                | crate::editing::EditError::TargetNotSelected => {
+                                    "Submodel changed; request primitive replacement again".into()
+                                }
+                                error => error.to_string(),
+                            })
                             .map(|_| {
                                 self.ui.primitive_controls_requested = false;
                                 self.dispatch(Command::ModelingMode(true), ctx);

@@ -155,7 +155,13 @@ impl App {
         if let Err(reason) = self.document.editing().bake_boolean(result) {
             self.boolean.revision = None;
             self.ui.boolean_ready = false;
-            return Err(reason.to_string());
+            return Err(match reason {
+                crate::editing::EditError::StaleTarget
+                | crate::editing::EditError::TargetNotSelected => {
+                    "Wait for the updated Boolean preview".into()
+                }
+                reason => reason.to_string(),
+            });
         }
         self.ui.boolean_enabled = false;
         self.clear_boolean_preview();
