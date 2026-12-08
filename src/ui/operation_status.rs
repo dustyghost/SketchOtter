@@ -350,18 +350,14 @@ impl UiState {
                 });
             }
         });
-        if short {
-            // A real result or failure must remain visible without opening Help.
-            if !self.ui_idle_status() {
-                ui.label(&self.status);
-            }
-        } else {
+        if !short {
             ui.label(&summary.hint);
         }
     }
 
-    fn ui_idle_status(&self) -> bool {
-        self.status.is_empty() || self.status == "Ready" || self.status.starts_with("Ready •")
+    // Keep results/errors on a visible status line even while idle tips are hidden.
+    pub(crate) fn has_operation_notice(&self) -> bool {
+        !self.status.is_empty() && self.status != "Ready" && !self.status.starts_with("Ready •")
     }
 }
 

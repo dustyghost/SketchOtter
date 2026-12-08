@@ -1344,7 +1344,7 @@ impl App {
             self.zen_toolbar(ctx);
         }
         let short = UiState::short_workspace(ctx);
-        if !self.ui.zen_mode && !short {
+        if (!self.ui.zen_mode && !short) || (short && self.ui.has_operation_notice()) {
             self.ui.status_bar(ctx);
         }
         let mut status_commands = Vec::new();
