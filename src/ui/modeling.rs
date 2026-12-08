@@ -23,6 +23,7 @@ pub(crate) struct ModelingControls {
     pub amount: f32,
     pub preview_amount: Option<f32>,
     pub boundary_preview_ready: bool,
+    pub boundary_preview_busy: bool,
     pub boundary_preview_summary: Option<String>,
     pub boundary_show_opening: bool,
     pub cap_options: crate::sculpt::CapOptions,
@@ -1149,14 +1150,22 @@ impl UiState {
                     .on_hover_text("Shift the grid corners around the rim by this many edges.");
                 }
                 let changed = before != *options;
-                if changed && self.modeling.boundary_preview_ready {
+                if changed
+                    && (self.modeling.boundary_preview_ready || self.modeling.boundary_preview_busy)
+                {
                     commands.push(Command::ModelCancelBoundary);
                 }
                 if !changed && let Some(summary) = &self.modeling.boundary_preview_summary {
                     ui.label(summary);
                 }
                 ui.horizontal_wrapped(|ui| {
-                    if !changed && self.modeling.boundary_preview_ready {
+                    if !changed && self.modeling.boundary_preview_busy {
+                        ui.spinner();
+                        ui.label("Building boundary preview…");
+                        if ui.button("Cancel boundary preview").clicked() {
+                            commands.push(Command::ModelCancelBoundary);
+                        }
+                    } else if !changed && self.modeling.boundary_preview_ready {
                         let comparison = if self.modeling.boundary_show_opening {
                             "Show cap"
                         } else {

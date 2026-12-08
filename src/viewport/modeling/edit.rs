@@ -1048,11 +1048,97 @@ impl ModelingState {
         options: crate::sculpt::CapOptions,
     ) -> Result<(), String> {
         self.sync(document);
+        self.cancel_boundary();
+        use crate::sculpt::CapStrategy;
+        let request = BoundaryRequest {
+            options,
+            selected: self.selected.clone(),
+            symmetry: document.symmetry().clone(),
+            protect,
+            new_group,
+            revision: document.display_revision(),
+        };
         let edit = crate::sculpt::TopologyEdit::Fill;
-        let mut mesh = self.build_topology_edit(document, edit, protect, 1, Some(options))?;
-        if new_group {
-            document.prepare_modeling_group(&mut mesh, edit.label())?;
+        let edges: Vec<_> = self
+            .selected
+            .iter()
+            .filter_map(|component| match component {
+                Component::Edge(edge) => Some(*edge),
+                _ => None,
+            })
+            .collect();
+        if matches!(options.strategy, CapStrategy::Quads | CapStrategy::Adaptive)
+            && edges.len() > 128
+        {
+            document.require_modeling()?;
+            let source = document.mesh().clone();
+            let symmetry = request.symmetry.clone();
+            let worker = crate::background_job::BackgroundJob::start(
+                "preview-dense-boundary-fill",
+                move |cancel| {
+                    let symmetry = ModelingSymmetry::new(&source, &symmetry)?;
+                    let touched: Vec<_> = edges
+                        .iter()
+                        .flatten()
+                        .copied()
+                        .flat_map(|v| symmetry.vertex_copies(v))
+                        .collect();
+                    source.protect_model_vertices(&touched, protect)?;
+                    let candidate = source
+                        .fill_model_boundary_cancellable(&edges, &symmetry, options, cancel)?;
+                    source.check_model_protection(&candidate, protect)?;
+                    Ok(candidate)
+                },
+            )?;
+            self.boundary_job = Some(BoundaryJob { worker, request });
+            return Ok(());
         }
+
+        let mesh = self.build_topology_edit(document, edit, protect, 1, Some(options))?;
+        self.install_boundary_preview(document, mesh, request)
+    }
+
+    pub fn boundary_preview_busy(&self) -> bool {
+        self.boundary_job.is_some()
+    }
+
+    pub fn poll_boundary_preview(
+        &mut self,
+        document: &Document,
+        protect: bool,
+        new_group: bool,
+        options: crate::sculpt::CapOptions,
+    ) -> Result<(), String> {
+        let Some(job) = self.boundary_job.as_mut() else {
+            return Ok(());
+        };
+        if !job
+            .request
+            .matches(document, &self.selected, protect, new_group)
+            || job.request.options != options
+            || document.require_modeling().is_err()
+        {
+            self.cancel_boundary();
+            return Ok(());
+        }
+        let Some(result) = job.worker.poll() else {
+            return Ok(());
+        };
+        let job = self.boundary_job.take().unwrap();
+        self.install_boundary_preview(document, result?, job.request)
+    }
+
+    fn install_boundary_preview(
+        &mut self,
+        document: &Document,
+        mut mesh: Mesh,
+        request: BoundaryRequest,
+    ) -> Result<(), String> {
+        if request.new_group {
+            document
+                .prepare_modeling_group(&mut mesh, crate::sculpt::TopologyEdit::Fill.label())?;
+        }
+        let options = request.options;
         let source = document.mesh();
         let quads = mesh.quads.len() - source.quads.len();
         let added_faces = &mesh.triangles[source.triangles.len()..];
@@ -1085,12 +1171,7 @@ impl ModelingState {
             mesh,
             show_opening: false,
             summary,
-            options,
-            selected: self.selected.clone(),
-            symmetry: document.symmetry().clone(),
-            protect,
-            new_group,
-            revision: document.display_revision(),
+            request,
         });
         Ok(())
     }
@@ -1102,11 +1183,9 @@ impl ModelingState {
         new_group: bool,
     ) -> bool {
         self.boundary_preview.as_ref().is_some_and(|preview| {
-            preview.revision == document.display_revision()
-                && preview.selected == self.selected
-                && &preview.symmetry == document.symmetry()
-                && preview.protect == protect
-                && preview.new_group == new_group
+            preview
+                .request
+                .matches(document, &self.selected, protect, new_group)
         })
     }
 
@@ -1130,6 +1209,7 @@ impl ModelingState {
 
     pub fn cancel_boundary(&mut self) {
         self.boundary_preview = None;
+        self.boundary_job = None;
     }
 
     pub fn apply_boundary(
@@ -1143,7 +1223,7 @@ impl ModelingState {
             || self
                 .boundary_preview
                 .as_ref()
-                .is_some_and(|preview| preview.options != options)
+                .is_some_and(|preview| preview.request.options != options)
         {
             self.cancel_boundary();
             return Err("Preview the selected boundary again before applying".into());
@@ -1152,7 +1232,7 @@ impl ModelingState {
         document.commit_modeling(
             preview.mesh,
             crate::sculpt::TopologyEdit::Fill.label(),
-            preview.revision,
+            preview.request.revision,
             false,
         )?;
         self.sync(document);
@@ -1217,6 +1297,22 @@ impl ModelingState {
         };
         document.mesh().check_model_protection(&result, protect)?;
         Ok(result)
+    }
+}
+
+impl BoundaryRequest {
+    fn matches(
+        &self,
+        document: &Document,
+        selection: &std::collections::BTreeSet<Component>,
+        protect: bool,
+        new_group: bool,
+    ) -> bool {
+        self.revision == document.display_revision()
+            && &self.selected == selection
+            && &self.symmetry == document.symmetry()
+            && self.protect == protect
+            && self.new_group == new_group
     }
 }
 

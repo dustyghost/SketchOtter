@@ -638,6 +638,19 @@ impl App {
             .modeling
             .can_restore_selection(&self.document, true);
         self.ui.modeling.preview_amount = self.viewport.modeling.preview_amount();
+        if let Err(error) = self.viewport.modeling.poll_boundary_preview(
+            &self.document,
+            self.ui.modeling.protect_mask,
+            self.ui.modeling.new_group,
+            self.ui.modeling.cap_options,
+        ) {
+            self.ui.status = error;
+        }
+        self.ui.modeling.boundary_preview_busy = self.viewport.modeling.boundary_preview_busy();
+        if self.ui.modeling.boundary_preview_busy {
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(33));
+        }
         self.ui.modeling.boundary_preview_ready = self.viewport.modeling.boundary_preview_ready(
             &self.document,
             self.ui.modeling.protect_mask,
@@ -668,6 +681,7 @@ impl App {
                 && self.viewport.modeling.fuse_contact_preview().is_none()
                 && !self.viewport.modeling.snap_active()
                 && !self.ui.modeling.boundary_preview_ready
+                && !self.ui.modeling.boundary_preview_busy
             {
                 self.ui.modeling.active = false;
             }

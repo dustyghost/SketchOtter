@@ -25,7 +25,7 @@ impl Mesh {
         self.manual_topology_checked(TopologyEdit::Fill, edges, &[], &symmetry, options, cancel)
     }
 
-    fn manual_topology_checked(
+    pub(super) fn manual_topology_checked(
         &self,
         edit: TopologyEdit,
         edges: &[[usize; 2]],
@@ -258,12 +258,19 @@ impl Mesh {
                 super::grid::fill(self, &mut out, &cycle, normal, scale, options)?;
                 continue;
             }
-            if options.strategy == CapStrategy::Quads && options.sculpt && cycle.len() > 128 {
-                super::dense_quads::fill(self, &mut out, &cycle, cancel)?;
-                continue;
-            }
-            if options.strategy == CapStrategy::Adaptive && options.sculpt && cycle.len() > 128 {
-                super::dense_quads::fill_triangles(self, &mut out, &cycle, options, cancel)?;
+            if cycle.len() > 128
+                && matches!(options.strategy, CapStrategy::Quads | CapStrategy::Adaptive)
+            {
+                // Share the dense fixed-rim solver without widening Modeling's
+                // documented depth and resource limits or changing Basic/Grid.
+                if !options.sculpt {
+                    checked_boundary_projection(self, &cycle, false)?;
+                }
+                if options.strategy == CapStrategy::Quads {
+                    super::dense_quads::fill(self, &mut out, &cycle, cancel)?;
+                } else {
+                    super::dense_quads::fill_triangles(self, &mut out, &cycle, options, cancel)?;
+                }
                 continue;
             }
             if options.strategy == CapStrategy::Quads && options.sculpt {
