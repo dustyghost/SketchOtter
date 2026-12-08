@@ -568,6 +568,32 @@ impl UiState {
             }
             egui::CollapsingHeader::new("External painting").open(search::requested_section(ui.ctx(), "external_paint")).show(ui, |ui| {
             ui.label(format!("Assigned image: {}", texture.name));
+            if channel != Channel::Color {
+                ui.weak("Export this map as PNG or EXR. Edit it as Non-Color data, then link the file and reload its saved pixels. Layered colour documents are not used for scalar maps.");
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add_enabled(!self.uv.exchange_busy, egui::Button::new("Choose PNG / EXR working file…")).clicked() {
+                        commands.push(Command::BrowseAsset(crate::command::AssetKind::PaintWorking));
+                    }
+                    if ui.add_enabled(texture.exchange.is_some() && !self.uv.exchange_busy, egui::Button::new("Reload external image")).clicked() {
+                        commands.push(Command::Texture(T::Reload(channel, false)));
+                    }
+                });
+                if let Some(exchange) = &texture.exchange {
+                    ui.label(format!("Working file: {}", exchange.path));
+                }
+                if self.uv.reload_conflict {
+                    ui.colored_label(Color32::YELLOW, "Local paint changed after linking.");
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("Replace local paint").clicked() {
+                            commands.push(Command::Texture(T::Reload(channel, true)));
+                        }
+                        if ui.button("Keep local paint").clicked() {
+                            self.uv.reload_conflict = false;
+                        }
+                    });
+                }
+                return;
+            }
             let users = document.texture_users(texture.id);
             ui.weak(format!("Reload updates {} shared model uses: {}", users.len(), users.join(", ")));
             egui::ComboBox::from_id_salt("paint_working_format")

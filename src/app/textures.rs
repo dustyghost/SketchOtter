@@ -714,6 +714,12 @@ impl App {
                 if !["psd", "xcf", "png", "exr"].contains(&extension.as_str()) {
                     return Err("Choose a PSD, XCF, PNG or EXR working file".into());
                 }
+                if channel != Channel::Color && !["png", "exr"].contains(&extension.as_str()) {
+                    return Err(
+                        "Choose PNG or EXR for a scalar working image to preserve linear data."
+                            .into(),
+                    );
+                }
                 let path = file
                     .canonicalize()
                     .map_err(|e| e.to_string())?
