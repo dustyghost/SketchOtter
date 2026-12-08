@@ -523,7 +523,7 @@ impl UiState {
             Channel::Roughness => "Replace roughness image",
             Channel::Metallic => "Replace metallic image",
         };
-        egui::CollapsingHeader::new(capture_title).default_open(!has_image).show(ui, |ui| {
+        egui::CollapsingHeader::new(capture_title).id_salt(("vertex_capture", channel.index(), has_image)).default_open(!has_image).show(ui, |ui| {
             ui.checkbox(&mut self.uv.bake_override, "Override image size and precision");
             ui.weak(if self.uv.bake_override {
                 "Capture uses the size and precision in Create from model surface."

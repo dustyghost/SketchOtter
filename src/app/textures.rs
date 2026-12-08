@@ -1423,7 +1423,7 @@ mod tests {
         let out = frame(&mut app, vec![]);
         capture.render(&ctx, out);
         let out = frame(&mut app, vec![]);
-        let p = point(&out, "UVs");
+        let p = point(&out, "UV layout");
         capture.render(&ctx, out);
         for events in [
             vec![egui::Event::PointerMoved(p), button(p, true)],
@@ -1442,15 +1442,6 @@ mod tests {
             capture.render(&ctx, frame(&mut app, events));
         }
         capture.render(&ctx, frame(&mut app, vec![]));
-        let out = frame(&mut app, vec![]);
-        let p = point(&out, "Project image library");
-        capture.render(&ctx, out);
-        for events in [
-            vec![egui::Event::PointerMoved(p), button(p, true)],
-            vec![button(p, false)],
-        ] {
-            capture.render(&ctx, frame(&mut app, events));
-        }
         let out = frame(&mut app, vec![]);
         let p = point(&out, "Create & paint on model");
         capture.render(&ctx, out);
