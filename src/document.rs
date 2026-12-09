@@ -87,6 +87,7 @@ pub struct Document {
     saved_cameras: Vec<crate::saved_camera::SavedCamera>,
     layer_snapshots: Vec<crate::sculpt::layer_snapshots::LayerSnapshot>,
     layer_identity_high_water: u64,
+    project_session: u64,
     geometry: Geometry,
     // Effective visibility of the active source mesh. UI readers share one
     // scan until the document's existing display invalidation boundary.
@@ -139,6 +140,7 @@ impl Default for Document {
             saved_cameras: Vec::new(),
             layer_snapshots: Vec::new(),
             layer_identity_high_water: 0,
+            project_session: 0,
             geometry: Geometry::new(Mesh::starting_sphere()),
             hidden_face_count: Default::default(),
             masked_face_count: Default::default(),
@@ -324,6 +326,7 @@ impl Document {
         self.saved_cameras.clear();
         self.layer_snapshots.clear();
         self.layer_identity_high_water = 0;
+        self.project_session = self.project_session.wrapping_add(1);
         self.stencil = None;
         self.geometry = Geometry::new(Mesh::starting_sphere());
         self.display_changed();
@@ -364,6 +367,7 @@ impl Document {
         self.saved_cameras = project.saved_cameras;
         self.layer_snapshots = project.layer_snapshots;
         self.layer_identity_high_water = identity_high_water;
+        self.project_session = self.project_session.wrapping_add(1);
         self.brushes = project.brushes;
         self.symmetry = project.symmetry;
         self.history.reset();

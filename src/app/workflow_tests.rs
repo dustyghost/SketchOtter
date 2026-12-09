@@ -2465,27 +2465,18 @@ fn workflow_layer_snapshots_capture_recall_rename_and_delete_in_submodels() {
         Command::SculptLayers(LayerCommand::Create("Forms".into())),
         &ctx,
     );
-    for panel in &mut app.ui.preferences.panels {
-        panel.open = panel.tool == preferences::Tool::Submodels;
-        panel.dock = if panel.open {
-            preferences::Dock::Left
-        } else {
-            preferences::Dock::Hidden
-        };
-    }
+    app.ui.preferences.compact_toolbar = true;
     let frame = |app: &mut App, events| {
         let mut commands = Vec::new();
         let output = ctx.run(
             egui::RawInput {
-                screen_rect: Some(egui::Rect::from_min_size(
-                    Pos2::ZERO,
-                    Vec2::new(1200., 1000.),
-                )),
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(800., 720.))),
                 events,
                 ..Default::default()
             },
             |ctx| {
-                commands = app.ui.brush_panel(ctx, &app.document, "", 1., &app.camera);
+                commands = app.ui.toolbar(ctx, &app.document, &app.camera);
+                commands.extend(app.ui.brush_panel(ctx, &app.document, "", 1., &app.camera));
             },
         );
         for command in commands {
@@ -2508,8 +2499,9 @@ fn workflow_layer_snapshots_capture_recall_rename_and_delete_in_submodels() {
             );
         }
     };
-    click(&mut app, "Sculpt Layers");
-    click(&mut app, "Layer Snapshots · whole project");
+    click(&mut app, "Panels");
+    click(&mut app, "Scene panels");
+    click(&mut app, "Layer Snapshots");
     click(&mut app, "Snapshot name");
     frame(&mut app, vec![egui::Event::Text("Pose A".into())]);
     click(&mut app, "Capture");
@@ -2542,6 +2534,17 @@ fn workflow_layer_snapshots_capture_recall_rename_and_delete_in_submodels() {
     frame(&mut app, vec![egui::Event::Text("Hero pose".into())]);
     click(&mut app, "Save name");
     assert_eq!(app.document.layer_snapshots()[0].name, "Hero pose");
+    click(&mut app, "Delete…");
+    let path = app.document.current_path().to_string();
+    let reopened = app.document.project();
+    app.document.replace_project(reopened, &path).unwrap();
+    let output = frame(&mut app, vec![]);
+    assert!(
+        !output.shapes.iter().any(|shape| matches!(
+            &shape.shape, egui::Shape::Text(text) if text.galley.text() == "Delete snapshot"
+        )),
+        "Opening the same file must cancel the previous definition's confirmation"
+    );
     click(&mut app, "Delete…");
     click(&mut app, "Delete snapshot");
     assert!(app.document.layer_snapshots().is_empty());

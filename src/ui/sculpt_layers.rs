@@ -9,6 +9,8 @@ impl UiState {
         document: &Document,
         commands: &mut Vec<Command>,
     ) {
+        Self::show_layer_snapshots(ui, document, commands);
+        ui.separator();
         ui.collapsing("Sculpt Layers", |ui| {
             let model = document.active_model_id();
             let key = ui.id().with(("new_sculpt_layer", model));
@@ -33,7 +35,6 @@ impl UiState {
             ui.ctx().data_mut(|data| data.insert_temp(key, name));
             let Some(stack) = document.native_layers() else {
                 ui.weak("Requires a fixed-topology, single-level sculpt mesh.");
-                Self::show_layer_snapshots(ui, document, commands);
                 return;
             };
             let armed = document.native_layer_armed();
@@ -99,27 +100,28 @@ impl UiState {
                     }
                 });
             }
-            Self::show_layer_snapshots(ui, document, commands);
         });
     }
 
     fn show_layer_snapshots(ui: &mut egui::Ui, document: &Document, commands: &mut Vec<Command>) {
-        ui.separator();
-        ui.collapsing("Layer Snapshots · whole project", |ui| {
-            ui.weak("Save strength and visibility across all submodels, not sculpt strokes.");
-            let key = ui
-                .id()
-                .with(("layer_snapshot_form", document.current_path()));
+        ui.collapsing("Layer Snapshots", |ui| {
+            ui.weak("Whole project: saves strength and visibility, not sculpt strokes.");
+            let key = ui.id().with("layer_snapshot_form");
+            let session = document.layer_snapshot_form_session();
             let mut state = ui
                 .ctx()
                 .data_mut(|data| data.get_temp::<SnapshotForm>(key))
-                .unwrap_or_default();
-            ui.horizontal(|ui| {
-                ui.add(
-                    egui::TextEdit::singleline(&mut state.new_name)
-                        .desired_width(108.)
-                        .hint_text("Snapshot name"),
-                );
+                .filter(|state| state.session == session)
+                .unwrap_or(SnapshotForm {
+                    session,
+                    ..Default::default()
+                });
+            ui.add(
+                egui::TextEdit::singleline(&mut state.new_name)
+                    .desired_width(ui.available_width())
+                    .hint_text("Snapshot name"),
+            );
+            ui.horizontal_wrapped(|ui| {
                 let clean_name = state.new_name.trim();
                 let can_capture = document.has_native_layers()
                     && crate::sculpt::layer_snapshots::validate_name(clean_name).is_ok()
@@ -165,11 +167,28 @@ impl UiState {
                     .map_or("Choose a snapshot", |preset| preset.name.as_str());
                 egui::ComboBox::from_id_salt("layer_snapshot_choice")
                     .selected_text(selected_name)
+                    .width(ui.available_width())
+                    .truncate()
                     .show_ui(ui, |ui| {
                         for preset in snapshots {
-                            ui.selectable_value(&mut state.selected, Some(preset.id), &preset.name);
+                            if ui
+                                .add(
+                                    egui::Button::selectable(
+                                        state.selected == Some(preset.id),
+                                        &preset.name,
+                                    )
+                                    .truncate(),
+                                )
+                                .on_hover_text(&preset.name)
+                                .clicked()
+                            {
+                                state.selected = Some(preset.id);
+                                ui.close();
+                            }
                         }
-                    });
+                    })
+                    .response
+                    .on_hover_text(selected_name);
                 if previous != state.selected {
                     state.detail = None;
                 }
@@ -201,7 +220,7 @@ impl UiState {
                         Some(SnapshotDetail::Rename(name)) => {
                             let editor = ui.add(
                                 egui::TextEdit::singleline(name)
-                                    .desired_width(125.)
+                                    .desired_width(ui.available_width())
                                     .hint_text("New snapshot name"),
                             );
                             if focus_rename {
@@ -230,7 +249,10 @@ impl UiState {
                             });
                         }
                         Some(SnapshotDetail::Delete) => {
-                            ui.label("Delete this snapshot? The current sculpt stays as it is.");
+                            ui.label(format!(
+                                "Delete “{}”? The current sculpt stays as it is.",
+                                preset.name
+                            ));
                             ui.horizontal(|ui| {
                                 if ui.button("Cancel").clicked() {
                                     close = true;
@@ -257,6 +279,7 @@ impl UiState {
 
 #[derive(Clone, Default)]
 struct SnapshotForm {
+    session: u64,
     new_name: String,
     pending_capture: Option<String>,
     selected: Option<u64>,

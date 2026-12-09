@@ -75,6 +75,10 @@ impl Document {
         Ok(high)
     }
 
+    pub(crate) fn layer_snapshot_form_session(&self) -> u64 {
+        self.project_session
+    }
+
     pub(crate) fn layer_snapshots(&self) -> &[LayerSnapshot] {
         &self.layer_snapshots
     }

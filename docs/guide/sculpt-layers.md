@@ -29,7 +29,7 @@ longer shown.
 
 ## Layer Snapshots
 
-Under **Sculpt Layers → Layer Snapshots · whole project**, enter a name and
+In **Submodels → Layer Snapshots**, enter a name and
 choose **Capture**. Set your layer sliders and visibility differently and
 capture a second look. Pick either snapshot and choose **Recall** to flip
 between the looks across all submodels, including ones you aren't editing.
