@@ -513,45 +513,62 @@ mod tests {
 
     #[test]
     fn sculpt_seal_final_closure_supports_brushing_smoothing_and_explicit_remesh() {
-        let (mut app, ctx) = setup();
-        app.dispatch(Command::SealHoles, &ctx);
-        finish(&mut app, &ctx);
-        app.repair.options.strategy = RepairStrategy::Adaptive;
-        app.preview_repair().unwrap();
-        finish(&mut app, &ctx);
-        assert_eq!(
-            app.repair.draft.as_ref().unwrap().remaining,
-            0,
-            "{}",
-            app.repair.notice
-        );
-        app.apply_repair().unwrap();
-        app.document.mesh().validate_closed().unwrap();
-        let dab = crate::sculpt::Dab {
-            center: crate::sculpt::Vec3(0., -1., 0.35),
-            normal: crate::sculpt::Vec3(0., 0., 1.),
-            right: crate::sculpt::Vec3(1., 0., 0.),
-            up: crate::sculpt::Vec3(0., 1., 0.),
-            radius: 0.8,
-            pressure: 1.,
-            delta: Default::default(),
-            invert: false,
-        };
-        for kind in [crate::sculpt::Kind::Inflate, crate::sculpt::Kind::Smooth] {
-            app.document.begin_stroke();
-            assert!(
-                app.document
-                    .apply_dab(&crate::sculpt::Brush::new(kind), dab)
+        for (strategy, mesh, rim_height) in [
+            (
+                RepairStrategy::Adaptive,
+                crate::sculpt::repair::tests::curved(),
+                0.35,
+            ),
+            (
+                RepairStrategy::Quads,
+                crate::sculpt::repair::tests::even_curved(),
+                0.65,
+            ),
+        ] {
+            let (mut app, ctx) = setup();
+            app.document
+                .replace_geometry(crate::sculpt::Geometry::new(mesh))
+                .unwrap();
+            app.dispatch(Command::SealHoles, &ctx);
+            finish(&mut app, &ctx);
+            app.repair.options.strategy = strategy;
+            app.preview_repair().unwrap();
+            finish(&mut app, &ctx);
+            assert_eq!(
+                app.repair.draft.as_ref().unwrap().remaining,
+                0,
+                "{strategy:?}: {}",
+                app.repair.notice
             );
-            app.document.end_stroke();
+            app.apply_repair().unwrap();
+            app.document.mesh().validate_closed().unwrap();
+            let dab = crate::sculpt::Dab {
+                center: crate::sculpt::Vec3(0., -1., rim_height),
+                normal: crate::sculpt::Vec3(0., 0., 1.),
+                right: crate::sculpt::Vec3(1., 0., 0.),
+                up: crate::sculpt::Vec3(0., 1., 0.),
+                radius: 0.8,
+                pressure: 1.,
+                delta: Default::default(),
+                invert: false,
+            };
+            for kind in [crate::sculpt::Kind::Inflate, crate::sculpt::Kind::Smooth] {
+                app.document.begin_stroke();
+                assert!(
+                    app.document
+                        .apply_dab(&crate::sculpt::Brush::new(kind), dab),
+                    "{strategy:?} {kind:?} must affect the repaired seam"
+                );
+                app.document.end_stroke();
+                app.document.mesh().validate_closed().unwrap();
+            }
+            app.dispatch(Command::SetDynamicMesh(true), &ctx);
+            app.dispatch(Command::SetRemeshResolution(16), &ctx);
+            app.dispatch(Command::Remesh, &ctx);
+            assert!(app.mesh_job.is_some(), "{}", app.ui.status);
+            crate::app::test_support::finish_mesh_job(&mut app);
             app.document.mesh().validate_closed().unwrap();
         }
-        app.dispatch(Command::SetDynamicMesh(true), &ctx);
-        app.dispatch(Command::SetRemeshResolution(16), &ctx);
-        app.dispatch(Command::Remesh, &ctx);
-        assert!(app.mesh_job.is_some(), "{}", app.ui.status);
-        crate::app::test_support::finish_mesh_job(&mut app);
-        app.document.mesh().validate_closed().unwrap();
     }
     #[test]
     fn sculpt_seal_requires_editable_single_level_and_discards_changed_symmetry() {

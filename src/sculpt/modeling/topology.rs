@@ -80,6 +80,16 @@ impl Mesh {
         self.manual_topology(TopologyEdit::Fill, edges, &[], symmetry, options)
     }
 
+    pub(crate) fn fill_model_boundary_cancellable(
+        &self,
+        edges: &[[usize; 2]],
+        symmetry: &ModelingSymmetry,
+        options: CapOptions,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<Mesh, String> {
+        self.manual_topology_checked(TopologyEdit::Fill, edges, &[], symmetry, options, cancel)
+    }
+
     fn push_model_polygon(
         &mut self,
         vertices: &[usize],

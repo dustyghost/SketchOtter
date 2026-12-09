@@ -406,9 +406,11 @@ Quad-oriented fits structured rows where possible and otherwise pairs boundary
 triangles into quality-checked quads. The preview reports actual quads and
 standalone triangles. Odd fixed rims need an explicitly labelled mixed patch;
 a triangle-only or poor quad result is rejected. Select Adaptive yourself if
-wanted: the tool never switches to it silently. Quad-oriented supports up to 128
-rim edges, including supported curved rims beyond Modeling's 5% tolerance. Its
-layout density follows the fixed rim. [Quad solver details and limits](../validation/sculpt-seal-holes/quad-solver.md).
+wanted: the tool never switches to it silently. Beyond 128 rim edges, Adaptive
+and Quad-oriented use a bounded dense solver on compatible rims (up to 8,192
+edges). Sculpt supports projected rims beyond Modeling's 5% depth tolerance.
+Quad layout density follows the fixed rim.
+[Quad solver details and limits](../validation/sculpt-seal-holes/quad-solver.md).
 **Show original openings** compares the draft with the original. In Adaptive, lower **Spacing**
 adds triangles; **Interior smoothing** affects only new vertices. Every hole shows
 whether it is ready, excluded or rejected and why. Changing choices requires a
