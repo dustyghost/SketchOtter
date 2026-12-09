@@ -5,6 +5,7 @@ use crate::{background_job::BackgroundJob, sculpt::ValidatedGeometry};
 #[derive(Clone)]
 pub(crate) enum Operation {
     BakeInstances(crate::sculpt::instances::BakeRequest),
+    MakeTubeSculptable(crate::sculpt::instances::BakeRequest),
     UvUnwrap(bool, f32),
     ImportObj(String),
     Edges(crate::sculpt::EdgeEdit),
@@ -18,6 +19,7 @@ impl Operation {
     pub fn history_label(&self) -> &'static str {
         match self {
             Self::BakeInstances(..) => "Bake instances",
+            Self::MakeTubeSculptable(..) => "Make Tube sculptable",
             Self::UvUnwrap(..) => "Unwrap UVs",
             Self::Edges(edit) => edit.label(),
             Self::ImportObj(_) => "Import OBJ",
@@ -30,6 +32,7 @@ impl Operation {
     pub fn label(&self) -> &'static str {
         match self {
             Self::BakeInstances(..) => "Baking instances",
+            Self::MakeTubeSculptable(..) => "Making Tube sculptable",
             Self::UvUnwrap(..) => "Unwrapping UVs",
             Self::Edges(_) => "Editing edges",
             Self::ImportObj(_) => "Importing OBJ",
@@ -49,7 +52,9 @@ impl MeshJob {
         let worker_operation = operation.clone();
         let worker = BackgroundJob::start("clay-mesh-operation", move |cancel| {
             match worker_operation {
-                Operation::BakeInstances(request) => geometry.bake_instances(request, cancel)?,
+                Operation::BakeInstances(request) | Operation::MakeTubeSculptable(request) => {
+                    geometry.bake_instances(request, cancel)?;
+                }
                 Operation::UvUnwrap(automatic, padding) => {
                     geometry.mesh.uv = geometry.mesh.unwrap_uv(automatic, padding, &cancel)?;
                 }

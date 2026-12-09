@@ -39,6 +39,7 @@ pub(crate) enum InstanceCommand {
     ExportBrush(u64, String),
     ImportBrush(String),
     Bake(BakeRequest),
+    MakeTubeSculptable(u64),
     ExportAsset(u64, String),
     ImportAsset(String),
     RemoveAsset(u64),

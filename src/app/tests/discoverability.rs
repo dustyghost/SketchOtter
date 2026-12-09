@@ -1154,6 +1154,7 @@ fn tube_settings_charts_apply_once_and_hide_generic_sculpt_path_controls() {
     };
     let mut app = App::default();
     let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.scroll_animation = egui::style::ScrollAnimation::none());
     let mut path = PathEditor::new_draft(&app.document, PathMode::Free);
     path.points = [-0.7, 0.7]
         .map(|x| PathPoint {
@@ -1176,7 +1177,18 @@ fn tube_settings_charts_apply_once_and_hide_generic_sculpt_path_controls() {
     }));
     click(&mut app, &ctx, text_center(&output, "Rotation (°)"));
     let output = settle(&mut app, &ctx);
-    text_center(&output, "Add key");
+    assert_eq!(app.document.geometry_snapshot(), before);
+    // The tab must reveal a clickable control in the sidebar, not just
+    // render a label behind the scroll clip. Switching tabs is read-only.
+    click(&mut app, &ctx, text_center(&output, "Add key"));
+    assert_eq!(
+        app.document.tube_curves(id).unwrap().1.points.len(),
+        3,
+        "{}",
+        app.ui.status
+    );
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.geometry_snapshot(), before);
 
     let thickness = Thickness {
@@ -1257,11 +1269,45 @@ fn tube_settings_profile_and_thickness_widgets_apply_to_the_selected_tube() {
     click(&mut app, &ctx, text_center(&output, "Add key"));
     assert_eq!(app.document.history_counts(), (before.0 + 2, 0));
     settle(&mut app, &ctx);
-    let (plot, max) = ctx
-        .data(|d| d.get_temp::<(egui::Rect, f32)>(egui::Id::new("path_thickness_plot")))
-        .unwrap();
+    let plot_state = || {
+        ctx.data(|d| {
+            let (plot, max) = d
+                .get_temp::<(egui::Rect, f32)>(egui::Id::new("path_thickness_plot"))
+                .unwrap();
+            let clip = d
+                .get_temp::<egui::Rect>(egui::Id::new("path_thickness_plot_clip"))
+                .unwrap();
+            (plot, max, clip)
+        })
+    };
+    let (plot, _, clip) = plot_state();
+    // Inline point controls can push the chart below the visible sidebar.
+    // Scroll it into view before driving the real chart drag.
+    if plot.bottom() > clip.bottom() {
+        let cursor = egui::pos2(plot.center().x, clip.center().y);
+        frame(
+            &mut app,
+            &ctx,
+            vec![
+                egui::Event::PointerMoved(cursor),
+                egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0., clip.bottom() - plot.bottom() - 32.),
+                    modifiers: egui::Modifiers::NONE,
+                },
+            ],
+        );
+        for _ in 0..40 {
+            frame(&mut app, &ctx, vec![]);
+        }
+    }
+    let (plot, max, clip) = plot_state();
     let start = egui::pos2(plot.center().x, plot.bottom() - plot.height() / max);
     let end = egui::pos2(start.x, plot.bottom() - 1.5 * plot.height() / max);
+    assert!(
+        clip.contains(start) && clip.contains(end),
+        "thickness chart must scroll into reach: {plot:?}, {clip:?}"
+    );
     frame(
         &mut app,
         &ctx,
@@ -1375,5 +1421,274 @@ fn tube_draw_and_settings_use_the_existing_sidebar_section() {
     }
 }
 
+#[test]
+fn tube_symmetry_toggle_and_surface_guide_keep_the_current_draft() {
+    use crate::{
+        action::Action,
+        command::PathCommand,
+        sculpt::{
+            Vec3,
+            paths::{PathMode, PathPoint},
+        },
+        viewport::paths::{PathBrush, PathEditor},
+    };
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    app.ui.guide_opacity = 1.;
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    app.viewport.paths.brush = Some(PathBrush::Free);
+    let mut draft = PathEditor::new_draft(&app.document, PathMode::Free);
+    draft.points = [Vec3(-0.4, 0.6, 0.), Vec3(0.4, 0.6, 0.)]
+        .map(|position| PathPoint {
+            position,
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    app.viewport.paths.select(draft.clone());
+    let guide = |output: &egui::FullOutput| {
+        let pieces: Vec<_> = output
+            .shapes
+            .iter()
+            .filter_map(|shape| match &shape.shape {
+                egui::Shape::LineSegment { points, stroke }
+                    if stroke.color == egui::Color32::from_rgb(255, 120, 140) =>
+                {
+                    Some(points)
+                }
+                _ => None,
+            })
+            .collect();
+        assert!(
+            pieces
+                .iter()
+                .all(|points| points[0].distance(points[1]) < 250.),
+            "Tube must keep the ordinary segmented model guide, not a screen-wide line"
+        );
+        pieces.len() > 1
+    };
+
+    let initial = settle(&mut app, &ctx);
+    assert!(!guide(&initial));
+    click(&mut app, &ctx, text_center(&initial, "Enable symmetry"));
+    assert!(app.document.symmetry().enabled, "{}", app.ui.status);
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&draft));
+    assert!(guide(&settle(&mut app, &ctx)));
+    app.execute_action(Action::Guides, &ctx);
+    assert!(!guide(&settle(&mut app, &ctx)));
+    app.execute_action(Action::Guides, &ctx);
+    assert!(guide(&settle(&mut app, &ctx)));
+    app.execute_action(Action::Symmetry, &ctx);
+    assert!(!app.document.symmetry().enabled);
+    assert!(!guide(&settle(&mut app, &ctx)));
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&draft));
+
+    // The new allowance cannot turn an unrelated Editable Paths session
+    // into a way around the existing edit policy.
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::Open), &ctx);
+    app.execute_action(Action::Symmetry, &ctx);
+    assert!(!app.document.symmetry().enabled);
+}
+
+#[test]
+fn selected_tube_curve_controls_are_inline_once_before_the_charts() {
+    use crate::{
+        command::PathCommand,
+        sculpt::{
+            Vec3,
+            instances::{Thickness, tube::Profile},
+            paths::{PathMode, PathPoint},
+        },
+        viewport::paths::PathEditor,
+    };
+
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let mut path = PathEditor::new_draft(&app.document, PathMode::Free);
+    path.points = [-0.7, 0., 0.7]
+        .map(|x| PathPoint {
+            position: Vec3(x, 0., 0.),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    let id = app
+        .document
+        .apply_tube(path, 0.04, Thickness::default(), Profile::Round)
+        .unwrap()
+        .0;
+    app.dispatch(Command::Path(PathCommand::Open), &ctx);
+    app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+
+    let output = settle(&mut app, &ctx);
+    let chart = text_center(&output, "Along the tube");
+    let canvas = app.ui.viewport_menu.viewport_rect.unwrap();
+    for label in [
+        "Curve points",
+        "Smooth",
+        "Close loop",
+        "Sharpen corner",
+        "Insert point",
+        "Extend end",
+        "Remove point",
+        "Add branch",
+    ] {
+        let count = output
+            .shapes
+            .iter()
+            .filter(|shape| matches!(&shape.shape, egui::Shape::Text(text) if text.galley.text() == label))
+            .count();
+        assert_eq!(count, 1, "{label}");
+        let point = text_center(&output, label);
+        assert!(point.y < chart.y, "{label} should be above the charts");
+        assert!(!canvas.contains(point), "{label} should be in the sidebar");
+    }
+}
+
 #[path = "tube_end_controls.rs"]
 mod tube_end_controls;
+
+#[test]
+fn viewport_symmetry_and_make_tube_sculptable_use_real_buttons_and_pointer_strokes() {
+    use crate::{command::PathCommand, preferences::ViewportControlKind, sculpt::Vec3};
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    settle(&mut app, &ctx);
+
+    let button = |app: &mut App, label: &str| {
+        let output = settle(app, &ctx);
+        click(app, &ctx, text_center(&output, label));
+        settle(app, &ctx);
+    };
+    let toggle = |app: &mut App| {
+        settle(app, &ctx);
+        let pos = ctx
+            .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("viewport_stock_symmetry_response")))
+            .expect("the viewport needs a direct symmetry toggle")
+            .center();
+        click(app, &ctx, pos);
+        settle(app, &ctx);
+    };
+    let controls = app.ui.preferences.viewport_controls.clone();
+    assert!(!app.document.symmetry().enabled);
+    let initial_path = app.viewport.paths.draft.clone();
+    let initial_history = app.document.history_counts();
+    toggle(&mut app);
+    assert!(app.document.symmetry().enabled, "{}", app.ui.status);
+    assert_eq!(app.viewport.paths.draft, initial_path);
+    assert_eq!(app.document.history_counts(), initial_history);
+    assert_eq!(app.ui.preferences.viewport_controls, controls);
+    assert!(
+        controls
+            .iter()
+            .all(|c| c.kind != ViewportControlKind::Action(Action::Symmetry))
+    );
+
+    // Draw far enough above the model to pick the finished tube unambiguously.
+    let viewport = app.ui.viewport_menu.viewport_rect.unwrap();
+    let start = viewport.center() + Vec2::new(40., -viewport.height() * 0.40);
+    let end = start + Vec2::new(155., 0.);
+    let stroke = |app: &mut App, start: Pos2, end: Pos2| {
+        frame(
+            app,
+            &ctx,
+            vec![egui::Event::PointerMoved(start), primary_event(start, true)],
+        );
+        for i in 1..=7 {
+            frame(
+                app,
+                &ctx,
+                vec![egui::Event::PointerMoved(start.lerp(end, i as f32 / 7.))],
+            );
+        }
+        frame(app, &ctx, vec![primary_event(end, false)]);
+        settle(app, &ctx);
+    };
+    stroke(&mut app, start, end);
+    let tube_path = app.viewport.paths.draft.as_ref().unwrap().id;
+    let original_set = app
+        .document
+        .tube_set_id(tube_path)
+        .expect("draw-on-lift creates tube");
+    let live_before = app.document.project();
+    assert_eq!(app.document.instances().sets.len(), 2, "{}", app.ui.status);
+    let live_mirror = app
+        .document
+        .instances()
+        .sets
+        .iter()
+        .find(|set| set.id != original_set)
+        .unwrap()
+        .clone();
+    let source = app.document.mesh().clone();
+
+    button(&mut app, "Make sculptable…");
+    button(&mut app, "Cancel");
+    assert!(app.mesh_job.is_none());
+    assert!(app.document.project() == live_before);
+    assert!(app.viewport.paths.active);
+
+    button(&mut app, "Make sculptable…");
+    button(&mut app, "Make sculptable");
+    finish_slice_job(&mut app);
+    let converted = app.document.mesh().clone();
+    assert_eq!(app.document.model_count(), 2, "{}", app.ui.status);
+    assert_eq!(app.document.active_model_index(), 1);
+    assert_eq!(app.document.model(0).unwrap().mesh, &source);
+    assert_eq!(app.document.paths(), live_before.paths.as_slice());
+    assert_eq!(app.document.instances().sets.as_slice(), &[live_mirror]);
+    assert!(!app.viewport.paths.active);
+    assert_eq!(app.document.history_counts(), (initial_history.0 + 2, 0));
+
+    // Project a portion of the guide after the panel shifts back to the
+    // ordinary sculpt UI, and then send real canvas press/moves/release.
+    toggle(&mut app);
+    assert!(!app.document.symmetry().enabled);
+    assert_eq!(app.document.mesh(), &converted);
+    let viewport = app.ui.viewport_menu.viewport_rect.unwrap();
+    let points = &app.document.path(tube_path).unwrap().points;
+    let p = points[points.len() / 2].position;
+    let q = p + (points.last().unwrap().position - p) * 0.45;
+    let (right, up, _) = app.camera.basis();
+    let project = |p: Vec3| {
+        viewport.center()
+            + app.camera.pan
+            + Vec2::new(p.dot(right), -p.dot(up)) * app.camera.scale_at(viewport.size(), p)
+    };
+    let (p, q) = (project(p), project(q));
+    stroke(&mut app, p, q);
+    assert_ne!(
+        app.document.mesh().vertices,
+        converted.vertices,
+        "{}",
+        app.ui.status
+    );
+    assert_eq!(app.document.model(0).unwrap().mesh, &source);
+    assert_eq!(app.document.history_counts(), (initial_history.0 + 3, 0));
+
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.mesh(), &converted);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.model_count(), 1);
+    assert_eq!(app.document.mesh(), &source);
+    assert_eq!(app.document.paths(), live_before.paths.as_slice());
+    assert_eq!(
+        app.document.instances().sets.as_slice(),
+        live_before.scene.instances.sets.as_slice()
+    );
+
+    // The same explicit action is available after clicking a live Tube
+    // from normal sculpt mode, without re-entering the Tube tool.
+    settle(&mut app, &ctx);
+    click(&mut app, &ctx, p);
+    assert_eq!(app.document.selected_instance, Some((original_set, 0)));
+    button(&mut app, "Make sculptable…");
+    button(&mut app, "Make sculptable");
+    finish_slice_job(&mut app);
+    assert_eq!(app.document.model_count(), 2);
+    assert_eq!(app.document.mesh(), &converted);
+    assert!(app.document.tube_set_id(tube_path).is_none());
+    assert_eq!(app.document.model(0).unwrap().mesh, &source);
+}

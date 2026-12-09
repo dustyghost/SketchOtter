@@ -2,7 +2,7 @@
 use super::*;
 use crate::sculpt::{
     instances::{self, Layout, Set, Source, Thickness, TubeEnds, tube},
-    paths::{PathBranchAnchor, SurfacePath},
+    paths::{PathBranchAnchor, PathMode, SurfacePath},
 };
 
 // Built-in profiles are shared like captured assets; switching a shape does
@@ -60,7 +60,7 @@ fn validate_tube(
 }
 
 impl Document {
-    fn tube_set_for_path(
+    pub(super) fn tube_set_for_path(
         &self,
         id: u64,
     ) -> Option<(usize, &instances::PathAssembly, &instances::Asset)> {
@@ -78,6 +78,19 @@ impl Document {
             let source = library.assets.iter().find(|a| a.id == asset)?;
             tube::is_source_name(&source.name).then_some((index, recipe, source))
         })
+    }
+
+    pub(crate) fn tube_set_id(&self, path: u64) -> Option<u64> {
+        let (index, _, _) = self.tube_set_for_path(path)?;
+        Some(self.instances().sets[index].id)
+    }
+
+    pub(crate) fn tube_path_id(&self, set: u64) -> Option<u64> {
+        let set = self.instances().sets.iter().find(|item| item.id == set)?;
+        let Layout::Path(recipe) = &set.layout else {
+            return None;
+        };
+        (self.tube_set_id(recipe.path) == Some(set.id)).then_some(recipe.path)
     }
 
     pub(crate) fn tube_radius(&self, id: u64) -> Option<f32> {
@@ -228,6 +241,74 @@ impl Document {
         Ok((path_id, set))
     }
 
+    /// Create independent live tubes reflected across the document's active
+    /// Cartesian symmetry planes. This does not weld or link their later edits.
+    pub(crate) fn apply_tube_with_symmetry(
+        &mut self,
+        path: SurfacePath,
+        radius: f32,
+        thickness: Thickness,
+        profile: tube::ProfileSource,
+    ) -> Result<(u64, u64, usize), String> {
+        let symmetry = self.symmetry();
+        if !symmetry.enabled || (!symmetry.radial && !symmetry.mirror.iter().any(|&on| on)) {
+            let (id, set) = self.apply_tube(path, radius, thickness, profile)?;
+            return Ok((id, set, 0));
+        }
+        if symmetry.radial {
+            return Err(
+                "Tube symmetry currently supports mirror planes, not radial symmetry".into(),
+            );
+        }
+        if path.id != 0
+            || path.mode != PathMode::Free
+            || path.closed
+            || path.ring_orientation.is_some()
+        {
+            return Err("Tube symmetry requires a new open path in Free space".into());
+        }
+        if profile != tube::Profile::Round.into() {
+            return Err("Tube symmetry currently requires the Round profile".into());
+        }
+        if self.instance_preview_active() {
+            return Err(
+                "Apply or cancel the current instance preview before creating a tube".into(),
+            );
+        }
+        if !(tube::MIN_RADIUS..=tube::MAX_RADIUS).contains(&radius) {
+            return Err("Tube radius is out of range".into());
+        }
+        let mut next = self.geometry_snapshot();
+        let mut original = path;
+        original.name = "Tube path".into();
+        original.attached_route = None;
+        let id = self.append_path_draft(&mut next, original.clone())?;
+        let paths = tube::mirrored_drafts(original, symmetry, &thickness);
+        let copies = paths.len() - 1;
+        let set =
+            self.append_tube_set(&mut next, id, radius, thickness.clone(), profile.clone())?;
+        for (i, mut copy) in paths.into_iter().skip(1).enumerate() {
+            copy.name = format!("Tube path · Mirror {}", i + 1);
+            let copy_id = self.append_path_draft(&mut next, copy)?;
+            self.append_tube_set(
+                &mut next,
+                copy_id,
+                radius,
+                thickness.clone(),
+                profile.clone(),
+            )?;
+        }
+        self.replace_geometry_named(
+            next,
+            if copies == 0 {
+                "Create tube"
+            } else {
+                "Create mirrored tubes"
+            },
+        )?;
+        Ok((id, set, copies))
+    }
+
     pub(crate) fn apply_tube_branch(
         &mut self,
         trunk: u64,
@@ -272,7 +353,16 @@ impl Document {
     ) -> Result<u64, String> {
         let library = &mut next.scene.instances;
         let asset = profile_asset(library, profile.asset()?)?;
-        let set_id = self.next_instance_set_id()?;
+        // All IDs must come from the staged library: symmetry appends
+        // several tubes before anything is visible in the active document.
+        let set_id = library
+            .sets
+            .iter()
+            .map(|s| s.id)
+            .max()
+            .unwrap_or(0)
+            .checked_add(1)
+            .ok_or("Instance identity limit reached")?;
         let recipe = tube::recipe(path, asset, radius, thickness);
         let saved = next
             .paths
@@ -299,7 +389,7 @@ mod tests {
     use crate::sculpt::{
         Vec3,
         instances::{BakeDestination, BakeRequest, BakeScope, ThicknessMode},
-        paths::{PathMode, PathPoint},
+        paths::PathPoint,
     };
     use std::collections::HashMap;
 
@@ -325,6 +415,170 @@ mod tests {
             offset: 0.,
             ring_orientation: None,
         }
+    }
+
+    #[test]
+    fn tube_symmetry_respects_offset_planes_and_is_one_undo() {
+        let mut document = Document::default();
+        document
+            .set_symmetry(Symmetry {
+                enabled: true,
+                mirror: [true, true, false],
+                center: Vec3(0.25, -0.5, 0.),
+                ..Default::default()
+            })
+            .unwrap();
+        let before = document.project();
+        let thickness = Thickness {
+            mode: ThicknessMode::Taper,
+            start: 1.,
+            end: 0.6,
+            ..Default::default()
+        };
+        let (original, set, copies) = document
+            .apply_tube_with_symmetry(
+                draft(&[(1., 0.), (1.5, 0.4)], false),
+                0.035,
+                thickness.clone(),
+                tube::Profile::Round.into(),
+            )
+            .unwrap();
+        assert_eq!(copies, 3);
+        let positions = [
+            (Vec3(1., 0., 0.), Vec3(1.5, 0.4, 0.)),
+            (Vec3(-0.5, 0., 0.), Vec3(-1., 0.4, 0.)),
+            (Vec3(1., -1., 0.), Vec3(1.5, -1.4, 0.)),
+            (Vec3(-0.5, -1., 0.), Vec3(-1., -1.4, 0.)),
+        ];
+        assert_eq!(document.instances().assets.len(), 1);
+        assert_eq!(document.instances().sets.len(), positions.len());
+        let placement = document.instance_placements().unwrap();
+        for (i, (start, end)) in positions.into_iter().enumerate() {
+            let path = document.path(original + i as u64).unwrap();
+            assert!((path.points[0].position - start).len() < 1e-6);
+            assert!((path.points[1].position - end).len() < 1e-6);
+            let (_, recipe, _) = document.tube_set_for_path(path.id).unwrap();
+            assert_eq!(recipe.thickness, thickness);
+            closed_shell(&placement.meshes[&(set + i as u64, 0)]);
+        }
+        assert_eq!(document.history_counts(), (1, 0));
+        let saved = document.project();
+        document.undo();
+        assert!(document.project() == before);
+        document.redo();
+        assert!(document.project() == saved);
+        let original_path = document.path(original).unwrap().clone();
+        let mut copy = document.path(original + 1).unwrap().clone();
+        copy.points[1].position.1 += 0.1;
+        document.update_path(copy.clone()).unwrap();
+        assert_eq!(document.path(original + 1), Some(&copy));
+        assert_eq!(document.path(original), Some(&original_path));
+    }
+
+    #[test]
+    fn tube_symmetry_does_not_duplicate_coplanar_paths_or_commit_invalid_requests() {
+        let mut document = Document::default();
+        let planar = Symmetry {
+            enabled: true,
+            center: Vec3(0.25, 0., 0.),
+            ..Default::default()
+        };
+        document.set_symmetry(planar.clone()).unwrap();
+        let coplanar = draft(&[(0.25, 0.), (0.25, 1.)], false);
+        let (_, _, copies) = document
+            .apply_tube_with_symmetry(
+                coplanar,
+                0.035,
+                Thickness::default(),
+                tube::Profile::Round.into(),
+            )
+            .unwrap();
+        assert_eq!(copies, 0);
+        let before = document.project();
+        for (path, profile, message) in [
+            (
+                draft(&[(1., 0.), (2., 0.)], false),
+                tube::Profile::Triangle,
+                "Round profile",
+            ),
+            (
+                draft(&[(1., 0.), (2., 0.), (2., 1.)], true),
+                tube::Profile::Round,
+                "new open path",
+            ),
+        ] {
+            let result = document.apply_tube_with_symmetry(
+                path,
+                0.035,
+                Thickness::default(),
+                profile.into(),
+            );
+            assert!(result.unwrap_err().contains(message));
+            assert!(document.project() == before);
+        }
+        document
+            .set_symmetry(Symmetry {
+                radial: true,
+                ..planar
+            })
+            .unwrap();
+        let before = document.project();
+        let result = document.apply_tube_with_symmetry(
+            draft(&[(1., 0.), (2., 0.)], false),
+            0.035,
+            Thickness::default(),
+            tube::Profile::Round.into(),
+        );
+        assert!(result.unwrap_err().contains("not radial"));
+        assert!(document.project() == before);
+        assert_eq!(document.history_counts(), (1, 0));
+    }
+
+    #[test]
+    fn tube_symmetry_crossing_preserves_the_whole_curve_and_mirrors_once() {
+        let mut document = Document::default();
+        document
+            .set_symmetry(Symmetry {
+                enabled: true,
+                center: Vec3(0.25, 0., 0.),
+                ..Default::default()
+            })
+            .unwrap();
+        let (id, _, copies) = document
+            .apply_tube_with_symmetry(
+                draft(&[(-0.75, -0.3), (0.6, 0.1), (1.35, 0.65)], false),
+                0.035,
+                Thickness::default(),
+                tube::Profile::Round.into(),
+            )
+            .unwrap();
+        assert_eq!(copies, 1);
+        let source = document.path(id).unwrap();
+        let reflected = document.paths().iter().find(|path| path.id != id).unwrap();
+        assert_eq!(source.points.len(), 3);
+        assert_eq!(source.points.len(), reflected.points.len());
+        for (a, b) in source.points.iter().zip(&reflected.points) {
+            assert!((a.position.0 + b.position.0 - 0.5).abs() < 1e-6);
+            assert_eq!(a.position.1, b.position.1);
+        }
+        assert_eq!(document.instances().sets.len(), 2);
+        assert_eq!(document.history_counts(), (1, 0));
+        document.undo();
+        assert!(document.paths().is_empty());
+        assert!(document.instances().sets.is_empty());
+
+        let (_, _, copies) = document
+            .apply_tube_with_symmetry(
+                draft(&[(-0.75, 0.), (1.25, 0.)], false),
+                0.035,
+                Thickness::default(),
+                tube::Profile::Round.into(),
+            )
+            .unwrap();
+        assert_eq!(
+            copies, 0,
+            "the reflected straight tube exactly overlaps the original"
+        );
     }
 
     fn closed_shell(mesh: &Mesh) {
@@ -928,6 +1182,32 @@ mod tests {
         );
         assert!(d.project() == before);
         assert_eq!(d.history_counts(), history);
+    }
+
+    #[test]
+    fn tube_radius_fit_preserves_draft_and_taper_and_still_checks_bends() {
+        let path = draft(&[(-1., 0.), (0., 0.), (-0.9, 0.1)], false);
+        let original = path.clone();
+        let thickness = Thickness {
+            mode: instances::ThicknessMode::Taper,
+            start: 0.8,
+            end: 1.4,
+            ..Default::default()
+        };
+        let recipe = tube::recipe(1, 1, 0.3, thickness.clone());
+        assert!(tube::check_bends(&path, &recipe).is_err());
+        let fitted = tube::radius_fitted_to_bends(&path, recipe)
+            .unwrap()
+            .unwrap();
+        assert!((tube::MIN_RADIUS..0.3).contains(&fitted));
+        assert_eq!(path, original);
+        let mut d = Document::default();
+        let (id, _) = d
+            .apply_tube(path, fitted, thickness.clone(), tube::Profile::Round)
+            .unwrap();
+        assert_eq!(d.tube_curves(id).unwrap().0, &thickness);
+        assert_eq!(d.tube_radius(id), Some(fitted));
+        assert_eq!(d.history_counts(), (1, 0));
     }
 
     #[test]

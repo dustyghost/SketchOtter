@@ -1298,10 +1298,25 @@ fn path_hud_button(app: &mut App, ctx: &egui::Context, label: &str) -> Pos2 {
     if app.viewport.paths.tube.is_some()
         && matches!(label, "Insert point" | "Extend end" | "Remove point")
     {
-        let header = path_hud_button(app, ctx, "Curve points");
-        click(app, ctx, header);
+        // After a canvas edit, the inline actions may be above the
+        // current scroll position. Reveal them in the real sidebar.
+        let viewport = app.ui.viewport_menu.viewport_rect.unwrap();
+        let cursor = Pos2::new(viewport.left() * 0.5, viewport.center().y);
+        navigation_frame(app, ctx, vec![egui::Event::PointerMoved(cursor)]);
+        navigation_frame(
+            app,
+            ctx,
+            vec![egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Page,
+                delta: Vec2::Y,
+                modifiers: egui::Modifiers::NONE,
+            }],
+        );
+        for _ in 0..30 {
+            navigation_frame(app, ctx, vec![]);
+        }
         return path_hud_button_once(app, ctx, label)
-            .unwrap_or_else(|| panic!("Missing Tube curve action {label}"));
+            .unwrap_or_else(|| panic!("Missing inline Tube action {label} after scrolling"));
     }
     panic!("Missing viewport action {label}");
 }
@@ -1567,6 +1582,323 @@ fn tube_brush_stroke_lift_creates_a_live_editable_tube() {
 }
 
 #[test]
+fn tube_symmetry_preview_and_apply_share_the_same_reflected_paths() {
+    use crate::{
+        sculpt::{
+            Symmetry, Vec3,
+            paths::{PathMode, PathPoint},
+        },
+        viewport::paths::{PathBrush, PathEditor},
+    };
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    app.viewport.paths.brush = Some(PathBrush::Free);
+    let mut draft = PathEditor::new_draft(&app.document, PathMode::Free);
+    draft.points = [Vec3(0.9, 0.6, 0.), Vec3(1.7, 1.2, 0.)]
+        .map(|position| PathPoint {
+            position,
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    app.viewport.paths.select(draft.clone());
+    navigation_frame(&mut app, &ctx, vec![]);
+    assert_eq!(
+        app.viewport
+            .paths
+            .tube
+            .as_ref()
+            .unwrap()
+            .preview_meshes()
+            .len(),
+        1
+    );
+    app.dispatch(
+        Command::SetSymmetry(Symmetry {
+            enabled: true,
+            center: Vec3(0.25, 0., 0.),
+            ..Default::default()
+        }),
+        &ctx,
+    );
+    navigation_frame(&mut app, &ctx, vec![]);
+    let preview = app
+        .viewport
+        .paths
+        .tube
+        .as_ref()
+        .unwrap()
+        .preview_meshes()
+        .to_vec();
+    assert_eq!(preview.len(), 2);
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&draft));
+    assert!(
+        app.document.paths().is_empty(),
+        "previews cannot author a tube"
+    );
+
+    let history = app.document.history_counts();
+    app.dispatch(Command::Path(PathCommand::ApplyTube), &ctx);
+    let resolved = app.document.instance_placements().unwrap();
+    assert_eq!(resolved.meshes.len(), 2);
+    for expected in preview {
+        assert!(
+            resolved
+                .meshes
+                .values()
+                .any(|mesh| expected.vertices == mesh.vertices),
+            "the preview should match one of the meshes created by Apply"
+        );
+    }
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    app.dispatch(Command::Undo, &ctx);
+    assert!(app.document.paths().is_empty());
+}
+
+#[test]
+fn tube_symmetry_freehand_shows_both_sides_before_lift_and_saves_one_undo() {
+    use crate::{sculpt::Symmetry, viewport::paths::PathBrush};
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    app.viewport.paths.brush = Some(PathBrush::Free);
+    app.camera.yaw = 0.;
+    app.camera.pitch = 0.;
+    app.camera.roll = 0.;
+    app.dispatch(
+        Command::SetSymmetry(Symmetry {
+            enabled: true,
+            ..Default::default()
+        }),
+        &ctx,
+    );
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let start = guide_screen(rect, 0.3, -0.6);
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(start), primary_event(start, true)],
+    );
+    let mut end = start;
+    for i in 1..=16 {
+        let t = i as f32 / 16.;
+        end = guide_screen(rect, 0.3 + 0.65 * t, -0.6 + 0.25 * t);
+        navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+    }
+    let tube = app.viewport.paths.tube.as_ref().unwrap();
+    assert_eq!(tube.preview_meshes().len(), 2, "{:?}", tube.error);
+    assert!(app.document.paths().is_empty());
+    let history = app.document.history_counts();
+    navigation_frame(&mut app, &ctx, vec![primary_event(end, false)]);
+    assert_eq!(app.document.paths().len(), 2, "{}", app.ui.status);
+    assert_eq!(app.document.instances().sets.len(), 2);
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    app.dispatch(Command::Undo, &ctx);
+    assert!(app.document.paths().is_empty());
+    assert!(app.document.instances().sets.is_empty());
+}
+
+#[test]
+fn tube_freehand_recovers_small_bends_at_the_previewed_radius() {
+    check_tube_bend_recovery(false);
+}
+
+#[test]
+fn tube_freehand_recovers_small_bends_with_x_symmetry() {
+    check_tube_bend_recovery(true);
+}
+
+fn check_tube_bend_recovery(mirror: bool) {
+    use crate::sculpt::{Symmetry, Vec3, instances::tube};
+    use crate::viewport::paths::PathBrush;
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    app.viewport.paths.brush = Some(PathBrush::Free);
+    if mirror {
+        app.dispatch(
+            Command::SetSymmetry(Symmetry {
+                enabled: true,
+                ..Default::default()
+            }),
+            &ctx,
+        );
+    }
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let end = live_drag(&mut app, &ctx, rect, -0.5, -0.15);
+    let radius = 0.09;
+    app.viewport.paths.tube.as_mut().unwrap().radius = radius;
+    // Trace the reported stroke, including the short turn near pen lift.
+    let recorded = [
+        (160., 199.),
+        (175., 200.),
+        (191., 199.),
+        (203., 195.),
+        (231., 187.),
+        (247., 180.),
+        (258., 171.),
+        (268., 165.),
+        (281., 161.),
+        (294., 156.),
+        (308., 154.),
+        (351., 147.),
+        (364., 147.),
+        (377., 149.),
+        (394., 155.),
+        (406., 160.),
+        (418., 163.),
+        (430., 164.),
+        (443., 165.),
+        (458., 145.),
+    ]
+    .map(|(x, y)| PathPoint {
+        position: Vec3((x - 308.) * 0.01, (170. - y) * 0.01, 0.),
+        normal: Vec3(0., 0., 1.),
+    });
+    let draft = app.viewport.paths.draft.as_mut().unwrap();
+    draft.points = recorded.to_vec();
+    let mut raw = draft.clone();
+    raw.id = 1;
+    let recipe = tube::recipe(1, 1, radius, Default::default());
+    assert!(tube::check_bends(&raw, &recipe).is_err());
+
+    navigation_frame(&mut app, &ctx, vec![]);
+    let tube = app.viewport.paths.tube.as_ref().unwrap();
+    assert!(tube.has_preview(), "{:?}", tube.error);
+    let preview = tube.preview_meshes().to_vec();
+    let expected_count = if mirror { 2 } else { 1 };
+    assert_eq!(preview.len(), expected_count);
+    let history = app.document.history_counts().0;
+    navigation_frame(&mut app, &ctx, vec![primary_event(end, false)]);
+    let paths = app.document.paths();
+    assert_eq!(paths.len(), expected_count, "{}", app.ui.status);
+    for path in paths {
+        assert_eq!(app.document.tube_radius(path.id), Some(radius));
+    }
+    let path = &paths[0];
+    assert_eq!(path.points.first(), recorded.first());
+    assert_eq!(path.points.last(), recorded.last());
+    assert!(
+        path.points
+            .iter()
+            .zip(&recorded)
+            .all(|(p, r)| { (p.position - r.position).len() <= radius / 4. + 1e-6 })
+    );
+    let resolved = app.document.instance_placements().unwrap();
+    assert_eq!(resolved.meshes.len(), expected_count);
+    for expected in preview {
+        assert!(
+            resolved.meshes.values().any(|mesh| {
+                mesh.vertices == expected.vertices && mesh.triangles == expected.triangles
+            }),
+            "every recovered preview mesh must match a committed tube"
+        );
+    }
+    assert_eq!(app.document.history_counts().0, history + 1);
+    app.dispatch(Command::Undo, &ctx);
+    assert!(app.document.paths().is_empty());
+    assert!(app.document.instances().sets.is_empty());
+}
+
+#[test]
+fn tube_brush_rejected_lift_does_not_continue_on_next_pen_contact() {
+    use crate::{
+        sculpt::{Vec3, paths::PathPoint},
+        viewport::paths::{PathBrush, PathTool},
+    };
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    app.viewport.paths.brush = Some(PathBrush::Free);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let history = app.document.history_counts();
+    let end = live_drag(&mut app, &ctx, rect, -0.5, -0.15);
+    // Replace the sampled points with a reproducible hairpin while the
+    // pointer is still down. Lift goes through the real bend rejection.
+    app.viewport.paths.draft.as_mut().unwrap().points = [(-1., 0.), (0., 0.), (-0.9, 0.1)]
+        .map(|(x, y)| PathPoint {
+            position: Vec3(x, y, 0.),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    app.viewport.paths.tube.as_mut().unwrap().radius = 0.3;
+    let draft = app.viewport.paths.draft.clone().unwrap();
+    navigation_frame(&mut app, &ctx, vec![primary_event(end, false)]);
+    assert!(
+        app.ui.status.contains("The stroke ended"),
+        "{}",
+        app.ui.status
+    );
+    assert!(
+        !app.viewport.paths.tube.as_ref().unwrap().has_preview(),
+        "do not leave a shorter ghost tube from before the rejection"
+    );
+    assert!(app.viewport.paths.tool == PathTool::Move);
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&draft));
+
+    let next = guide_screen(rect, 0.7, 0.65);
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(next), primary_event(next, true)],
+    );
+    let moved = next + Vec2::new(25., 15.);
+    navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(moved)]);
+    navigation_frame(&mut app, &ctx, vec![primary_event(moved, false)]);
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&draft));
+    assert_eq!(app.document.history_counts(), history);
+    assert!(app.document.paths().is_empty());
+}
+
+#[test]
+fn tube_draft_fit_radius_button_previews_before_creating() {
+    use crate::{
+        sculpt::{
+            Vec3,
+            paths::{PathMode, PathPoint},
+        },
+        viewport::paths::{PathBrush, PathEditor},
+    };
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    app.viewport.paths.brush = Some(PathBrush::Free);
+    app.viewport.paths.tube.as_mut().unwrap().radius = 0.3;
+    let mut draft = PathEditor::new_draft(&app.document, PathMode::Free);
+    draft.points = [(-1., 0.), (0., 0.), (-0.9, 0.1)]
+        .map(|(x, y)| PathPoint {
+            position: Vec3(x, y, 0.),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    app.viewport.paths.select(draft.clone());
+    let before = app.document.history_counts();
+    let fit = path_hud_button(&mut app, &ctx, "Fit radius to bends");
+    click(&mut app, &ctx, fit);
+    navigation_frame(&mut app, &ctx, vec![]);
+    let tube = app.viewport.paths.tube.as_ref().unwrap();
+    let fitted = tube.radius;
+    assert!(
+        fitted < 0.3 && tube.error.is_none() && tube.has_preview(),
+        "radius={fitted}, error={:?}, preview={}",
+        tube.error,
+        tube.has_preview()
+    );
+    assert_eq!(app.viewport.paths.draft.as_ref(), Some(&draft));
+    assert!(app.document.paths().is_empty());
+    assert_eq!(app.document.history_counts(), before);
+
+    let apply = path_hud_button(&mut app, &ctx, "Apply tube");
+    click(&mut app, &ctx, apply);
+    assert_eq!(app.document.paths().len(), 1, "{}", app.ui.status);
+    assert_eq!(
+        app.document.tube_radius(app.document.paths()[0].id),
+        Some(fitted)
+    );
+    assert_eq!(app.document.history_counts(), (before.0 + 1, 0));
+}
+
+#[test]
 fn tube_brush_curve_tools_insert_extend_and_remove_saved_points() {
     let (mut app, ctx, _) = ring_setup();
     ctx.style_mut(|style| style.animation_time = 0.);
@@ -1714,6 +2046,86 @@ fn tube_corner_handle_snaps_to_a_real_sharp_bend_and_undo_restores_the_fillet() 
     assert_eq!(app.document.instances().sets.len(), 1);
     app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.path(id), Some(&original));
+}
+
+#[test]
+fn tube_corner_sharpen_stops_at_a_fit_without_changing_radius_or_other_corners() {
+    use crate::sculpt::{
+        Vec3,
+        instances::tube::Profile,
+        paths::{PathMode, PathPoint},
+    };
+    let (mut app, ctx, _) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let mut draft = crate::viewport::paths::PathEditor::new_draft(&app.document, PathMode::Free);
+    draft.points = [(-1., 0.), (0., 0.), (0., 1.), (1., 1.)]
+        .map(|(x, y)| PathPoint {
+            position: Vec3(x, y, 0.),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    draft.set_corner_rounding(1, 0.4).unwrap();
+    draft.set_corner_rounding(2, 0.4).unwrap();
+    let (id, _) = app
+        .document
+        .apply_tube(draft, 0.08, Default::default(), Profile::Round)
+        .unwrap();
+    app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
+    let before = app.document.path(id).unwrap().clone();
+    let history = app.document.history_counts();
+    app.viewport.paths.selected = Some(1);
+    app.viewport
+        .paths
+        .draft
+        .as_mut()
+        .unwrap()
+        .set_sharp_corner(1)
+        .unwrap();
+    app.dispatch(Command::Path(PathCommand::Save), &ctx);
+    let after = app.document.path(id).unwrap();
+    assert!(after.corner_rounding(1) < before.corner_rounding(1));
+    assert!(after.corner_rounding(1) > 0.);
+    assert_eq!(after.corner_rounding(2), before.corner_rounding(2));
+    assert_eq!(after.points, before.points);
+    assert_eq!(app.document.tube_radius(id), Some(0.08));
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    assert!(app.ui.status.starts_with("Corner sharpened to fit"));
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.path(id), Some(&before));
+}
+
+#[test]
+fn tube_symmetry_from_app_uses_active_x_and_undoes_in_one_step() {
+    use crate::sculpt::{
+        Symmetry, Vec3,
+        paths::{PathMode, PathPoint},
+    };
+    let (mut app, ctx, _) = ring_setup();
+    app.document
+        .set_symmetry(Symmetry {
+            enabled: true,
+            ..Default::default()
+        })
+        .unwrap();
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let mut draft = crate::viewport::paths::PathEditor::new_draft(&app.document, PathMode::Free);
+    draft.points = [1., 1.7]
+        .map(|x| PathPoint {
+            position: Vec3(x, 0., 0.),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    app.viewport.paths.select(draft);
+    let history = app.document.history_counts();
+    app.dispatch(Command::Path(PathCommand::ApplyTube), &ctx);
+    assert_eq!(app.document.paths().len(), 2, "{}", app.ui.status);
+    assert_eq!(app.document.paths()[1].points[0].position.0, -1.);
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    assert!(app.ui.status.contains("1 mirrored copy"));
+    app.dispatch(Command::Undo, &ctx);
+    assert!(app.document.paths().is_empty());
 }
 
 #[test]

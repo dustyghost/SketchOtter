@@ -1,6 +1,7 @@
 //! The Tube brush is an ordinary welded path assembly with a built-in source.
 use super::*;
-use crate::sculpt::paths::PathSample;
+use crate::sculpt::Symmetry;
+use crate::sculpt::paths::{PathMode, PathPoint, PathSample};
 use crate::sculpt::{Alpha, Primitive, PrimitiveKind};
 mod silhouette;
 pub(crate) use silhouette::ContourMode;
@@ -233,6 +234,68 @@ pub(crate) fn recipe(path: u64, asset: u64, radius: f32, thickness: Thickness) -
     }
 }
 
+pub(crate) fn mirror_eligible(
+    path: &SurfacePath,
+    profile: &ProfileSource,
+    symmetry: &Symmetry,
+) -> bool {
+    symmetry.enabled
+        && !symmetry.radial
+        && symmetry.mirror.iter().any(|&axis| axis)
+        && path.id == 0
+        && path.mode == PathMode::Free
+        && !path.closed
+        && path.ring_orientation.is_none()
+        && *profile == Profile::Round.into()
+}
+
+/// Shared reflection and coincidence rules for the preview and saved tubes.
+pub(crate) fn mirrored_drafts(
+    original: SurfacePath,
+    symmetry: &Symmetry,
+    thickness: &Thickness,
+) -> Vec<SurfacePath> {
+    let curve = original.dense_curve();
+    let mut paths = vec![original];
+    let mut curves = vec![curve];
+    let uniform = thickness.mode == ThicknessMode::Uniform;
+    for (i, axis) in crate::sculpt::Axis::ALL.into_iter().enumerate() {
+        if !symmetry.mirror[i] {
+            continue;
+        }
+        let axis = axis.vector();
+        let reflect = |p: Vec3| p - axis * (2. * (p - symmetry.center).dot(axis));
+        let count = paths.len();
+        for j in 0..count {
+            let centreline: Vec<_> = curves[j]
+                .iter()
+                .map(|point: &PathPoint| PathPoint {
+                    position: reflect(point.position),
+                    normal: point.normal - axis * (2. * point.normal.dot(axis)),
+                })
+                .collect();
+            let same = |(a, b): (&PathPoint, &PathPoint)| (a.position - b.position).len() <= 1e-6;
+            // A round tube on the plane needs no copy. A uniform round
+            // tube can also coincide with its reflection end-for-end.
+            if curves.iter().any(|other| {
+                other.len() == centreline.len()
+                    && (centreline.iter().zip(other).all(same)
+                        || (uniform && centreline.iter().zip(other.iter().rev()).all(same)))
+            }) {
+                continue;
+            }
+            let mut reflected = paths[j].clone();
+            for point in &mut reflected.points {
+                point.position = reflect(point.position);
+                point.normal = point.normal - axis * (2. * point.normal.dot(axis));
+            }
+            paths.push(reflected);
+            curves.push(centreline);
+        }
+    }
+    paths
+}
+
 pub(crate) fn check_bends(path: &SurfacePath, recipe: &PathAssembly) -> Result<(), String> {
     let (load, _) = bend_load(path, recipe)?;
     if load > 1. {
@@ -241,6 +304,84 @@ pub(crate) fn check_bends(path: &SurfacePath, recipe: &PathAssembly) -> Result<(
         );
     }
     Ok(())
+}
+
+/// Recover a new freehand stroke at its requested thickness by moving only
+/// interior control points a small distance from the recorded stroke.
+pub(crate) fn fit_freehand_bends(
+    path: &SurfacePath,
+    radius: f32,
+    thickness: &Thickness,
+) -> Option<SurfacePath> {
+    if path.id != 0
+        || path.mode != PathMode::Free
+        || path.closed
+        || path.smoothing != 1.
+        || !path.corner_rounding.is_empty()
+        || path.points.len() < 3
+    {
+        return None;
+    }
+    let recipe = recipe(1, 1, radius, thickness.clone());
+    let mut fitted = path.clone();
+    fitted.id = 1;
+    fitted.target = path.target.max(1);
+    if bend_load(&fitted, &recipe).ok()?.0 <= 1. {
+        return None;
+    }
+
+    let limits: Vec<_> = path
+        .points
+        .windows(3)
+        .map(|w| {
+            let left = (w[1].position - w[0].position).len();
+            let right = (w[2].position - w[1].position).len();
+            (left.min(right) / 3.).min(radius / 4.)
+        })
+        .collect();
+    let mut previous = fitted.points.clone();
+    for _ in 0..4 {
+        for (i, (w, &limit)) in previous.windows(3).zip(&limits).enumerate() {
+            let [a, p, b] = [w[0].position, w[1].position, w[2].position];
+            let left = (p - a).len();
+            let right = (b - p).len();
+            if left + right <= 1e-6 {
+                continue;
+            }
+            // Distance weighting leaves straight runs with uneven pen samples alone.
+            let chord = a + (b - a) * (left / (left + right));
+            let original = path.points[i + 1].position;
+            let delta = p + (chord - p) * 0.5 - original;
+            fitted.points[i + 1].position = original + delta.norm() * delta.len().min(limit);
+        }
+        if check_bends(&fitted, &recipe).is_ok() {
+            fitted.id = path.id;
+            fitted.target = path.target;
+            return Some(fitted);
+        }
+        previous.clone_from(&fitted.points);
+    }
+    None
+}
+
+/// Choose a smaller legal radius for the existing centreline and thickness
+/// profile. The caller decides whether to use it; nothing is saved here.
+pub(crate) fn radius_fitted_to_bends(
+    path: &SurfacePath,
+    mut recipe: PathAssembly,
+) -> Result<Option<f32>, String> {
+    // Unsaved guides need a temporary identity for path sampling, just as
+    // they do for preview. Leave the actual draft unchanged.
+    let mut sampling_path = path.clone();
+    sampling_path.id = sampling_path.id.max(1);
+    sampling_path.target = sampling_path.target.max(1);
+    let (load, _) = bend_load(&sampling_path, &recipe)?;
+    if load <= 1. {
+        return Ok(None);
+    }
+    recipe.scale = (recipe.scale * (0.98 / load)).max(MIN_RADIUS);
+    check_bends(&sampling_path, &recipe)?;
+    Ok(Some(recipe.scale))
 }
 
 /// Keep path edits saveable, including edits propagated to other junction members.
