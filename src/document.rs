@@ -160,7 +160,7 @@ impl Default for Document {
             brushes: Kind::ALL
                 .into_iter()
                 .map(Brush::new)
-                .chain([Brush::alpha_drag(), Brush::new(Kind::RestoreShape)])
+                .chain(std::iter::once(Brush::alpha_drag()))
                 .collect(),
             history: History::default(),
             diagnostic_context: None,
@@ -387,8 +387,9 @@ impl Document {
         self.layer_identity_high_water = identity_high_water;
         self.project_session = self.project_session.wrapping_add(1);
         self.brushes = project.brushes;
-        self.brushes.retain(|b| b.kind != Kind::RestoreShape);
-        self.brushes.push(Brush::new(Kind::RestoreShape));
+        if !self.shape_snapshots.is_empty() {
+            self.ensure_restore_shape_brush();
+        }
         self.symmetry = project.symmetry;
         self.history.reset();
         self.end_stroke();

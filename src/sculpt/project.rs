@@ -371,6 +371,9 @@ impl Project {
         }
         let mut identities = std::collections::HashSet::new();
         for brush in &self.brushes {
+            if brush.kind == super::Kind::RestoreShape {
+                return Err("Restore Shape is an editing tool, not a saved project preset".into());
+            }
             validate_brush(brush)?;
             if let Some(id) = &brush.id
                 && !identities.insert(id.to_ascii_lowercase())

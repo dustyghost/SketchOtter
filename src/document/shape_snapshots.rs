@@ -12,6 +12,16 @@ pub(crate) enum ShapeCommand {
 }
 
 impl Document {
+    pub(super) fn ensure_restore_shape_brush(&mut self) {
+        if !self
+            .brushes
+            .iter()
+            .any(|brush| brush.kind == Kind::RestoreShape)
+        {
+            self.brushes.push(Brush::new(Kind::RestoreShape));
+        }
+    }
+
     pub(crate) fn shape_snapshots(&self) -> impl Iterator<Item = &ShapeSnapshot> {
         let model = self.active_model_id();
         self.shape_snapshots
