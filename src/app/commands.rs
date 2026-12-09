@@ -500,10 +500,7 @@ impl App {
             Command::ChooseTubeAlpha(id, profile) => {
                 self.apply_tube_silhouette_profile(id, profile)
             }
-            Command::BrowseAsset(asset) => {
-                self.browse_asset(asset);
-                Ok(())
-            }
+            Command::BrowseAsset(asset) => self.browse_asset(asset, ctx),
             Command::NavigateProjectFiles(path) => {
                 self.navigate_project_files(&path);
                 Ok(())

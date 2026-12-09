@@ -1,4 +1,4 @@
-//! Project-owned screen references. Image bytes are shared and embedded, never linked.
+//! Project-owned screen and scene-plane references. Image bytes are shared and embedded, never linked.
 use serde::{Deserialize, Serialize};
 use std::{io::Read, sync::Arc};
 
@@ -76,6 +76,116 @@ impl ReferencePixels {
     }
 }
 
+/// Signed direction from the fixed scene origin toward the viewing eye.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum PlaneView {
+    Front,
+    Back,
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+impl PlaneView {
+    pub const ALL: [Self; 6] = [
+        Self::Front,
+        Self::Back,
+        Self::Left,
+        Self::Right,
+        Self::Top,
+        Self::Bottom,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Front => "Front (+Z)",
+            Self::Back => "Back (−Z)",
+            Self::Left => "Left (−X)",
+            Self::Right => "Right (+X)",
+            Self::Top => "Top (+Y)",
+            Self::Bottom => "Bottom (−Y)",
+        }
+    }
+
+    // (right, up, toward canonical eye) agrees with the viewport axis snaps.
+    pub(crate) fn basis(
+        self,
+    ) -> (
+        crate::sculpt::Vec3,
+        crate::sculpt::Vec3,
+        crate::sculpt::Vec3,
+    ) {
+        use crate::sculpt::Vec3;
+        let (x, y, z) = (Vec3(1., 0., 0.), Vec3(0., 1., 0.), Vec3(0., 0., 1.));
+        match self {
+            Self::Front => (x, y, z),
+            Self::Back => (x * -1., y, z * -1.),
+            Self::Left => (z, y, x * -1.),
+            Self::Right => (z * -1., y, x),
+            Self::Top => (x, z * -1., y),
+            Self::Bottom => (x, z, y * -1.),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct PlanePlacement {
+    pub view: PlaneView,
+    /// Note: height is derived from the source aspect when locked.
+    pub size: [f32; 2],
+    pub offset: [f32; 2],
+    pub depth: f32,
+    pub degrees: f32,
+    pub lock_aspect: bool,
+    pub flip_x: bool,
+    pub flip_y: bool,
+    pub perspective: bool,
+    /// Extend the visible range on the named side, never display its back.
+    pub extend_visibility: bool,
+}
+impl PlanePlacement {
+    pub(crate) fn new(view: PlaneView, image_size: [usize; 2]) -> Self {
+        Self {
+            view,
+            size: [2., 2. * image_size[1] as f32 / image_size[0] as f32],
+            offset: [0., 0.],
+            depth: 0.,
+            degrees: 0.,
+            lock_aspect: true,
+            flip_x: false,
+            flip_y: false,
+            perspective: false,
+            extend_visibility: false,
+        }
+    }
+
+    pub(crate) fn size(self, pixels: [usize; 2]) -> [f32; 2] {
+        if self.lock_aspect {
+            [
+                self.size[0],
+                self.size[0] * pixels[1] as f32 / pixels[0] as f32,
+            ]
+        } else {
+            self.size
+        }
+    }
+
+    fn validate(self) -> Result<(), String> {
+        if self
+            .size
+            .iter()
+            .any(|v| !v.is_finite() || !(0.000001..=1e8).contains(v))
+            || self
+                .offset
+                .iter()
+                .chain([&self.depth, &self.degrees])
+                .any(|v| !v.is_finite() || v.abs() > 1e8)
+        {
+            return Err("Invalid reference plane size or transform".into());
+        }
+        Ok(())
+    }
+}
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Placement {
     /// Fractions of the viewport, independent of camera zoom and pan.
@@ -84,6 +194,8 @@ pub struct Placement {
     pub opacity: f32,
     pub visible: bool,
     pub locked: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plane: Option<PlanePlacement>,
 }
 impl Default for Placement {
     fn default() -> Self {
@@ -93,6 +205,7 @@ impl Default for Placement {
             opacity: 1.,
             visible: true,
             locked: false,
+            plane: None,
         }
     }
 }
@@ -108,6 +221,9 @@ impl Placement {
             || !(0.05..=1.).contains(&self.opacity)
         {
             return Err("Invalid reference image placement or opacity".into());
+        }
+        if let Some(plane) = self.plane {
+            plane.validate()?;
         }
         Ok(())
     }

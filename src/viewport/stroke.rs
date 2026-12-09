@@ -202,6 +202,7 @@ mod tests {
                         None,
                         None,
                         None,
+                        false,
                     );
                     assert!(
                         scene.geometry.mesh.mask.iter().all(|&m| m == 0.),

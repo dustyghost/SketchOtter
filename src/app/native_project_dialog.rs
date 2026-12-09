@@ -1,4 +1,4 @@
-//! Native project pickers. Only the dialog runs off-thread; the UI thread owns
+//! Native file pickers. Only the dialog runs off-thread; the UI thread owns
 //! the selected path, unsaved-change flow and all document reads/writes.
 use eframe::egui;
 use std::{
@@ -8,16 +8,36 @@ use std::{
 
 pub(super) type Selection = Result<Option<PathBuf>, String>;
 
+#[derive(Clone, Copy)]
+pub(super) enum Purpose {
+    Project { save: bool },
+    Reference,
+}
+
+impl Purpose {
+    fn save(self) -> bool {
+        matches!(self, Self::Project { save: true })
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            Self::Project { save: true } => "Save SketchOtter project as",
+            Self::Project { save: false } => "Open SketchOtter project",
+            Self::Reference => "Add reference image",
+        }
+    }
+}
+
 pub(super) fn spawn(
     initial: PathBuf,
-    save: bool,
+    purpose: Purpose,
     ctx: egui::Context,
 ) -> Result<mpsc::Receiver<Selection>, String> {
     let (send, receive) = mpsc::channel();
     std::thread::Builder::new()
-        .name("project-file-dialog".into())
+        .name("native-file-dialog".into())
         .spawn(move || {
-            if send.send(choose(&initial, save)).is_ok() {
+            if send.send(choose(&initial, purpose)).is_ok() {
                 ctx.request_repaint();
             }
         })
@@ -25,20 +45,15 @@ pub(super) fn spawn(
     Ok(receive)
 }
 
-fn title(save: bool) -> &'static str {
-    if save {
-        "Save SketchOtter project as"
-    } else {
-        "Open SketchOtter project"
-    }
-}
-
 #[cfg(any(target_os = "windows", target_os = "macos"))]
-fn choose(initial: &Path, save: bool) -> Selection {
-    let mut dialog = rfd::FileDialog::new()
-        .set_title(title(save))
-        .add_filter("SketchOtter projects", &["clay"])
-        .add_filter("All files", &["*"]);
+fn choose(initial: &Path, purpose: Purpose) -> Selection {
+    let save = purpose.save();
+    let dialog = rfd::FileDialog::new().set_title(purpose.title());
+    let mut dialog = match purpose {
+        Purpose::Project { .. } => dialog.add_filter("SketchOtter projects", &["clay"]),
+        Purpose::Reference => dialog.add_filter("PNG / JPEG images", &["png", "jpg", "jpeg"]),
+    }
+    .add_filter("All files", &["*"]);
     if initial.is_dir() {
         dialog = dialog.set_directory(initial);
     } else {
@@ -57,8 +72,17 @@ fn choose(initial: &Path, save: bool) -> Selection {
 }
 
 #[cfg(target_os = "linux")]
-fn choose(initial: &Path, save: bool) -> Selection {
+fn choose(initial: &Path, purpose: Purpose) -> Selection {
     use std::process::Command;
+
+    let save = purpose.save();
+    let (label, pattern) = match purpose {
+        Purpose::Project { .. } => ("SketchOtter projects", "*.clay *.CLAY"),
+        Purpose::Reference => (
+            "PNG / JPEG images",
+            "*.[pP][nN][gG] *.[jJ][pP][gG] *.[jJ][pP][eE][gG]",
+        ),
+    };
 
     // These helpers use the system's GTK or KDE chooser and require no GTK or
     // Qt build dependencies. Prefer the desktop's usual chooser when known.
@@ -80,8 +104,8 @@ fn choose(initial: &Path, save: bool) -> Selection {
         let mut command = Command::new(helper);
         if helper == "zenity" {
             command
-                .args(["--file-selection", "--title", title(save)])
-                .arg("--file-filter=SketchOtter projects | *.clay *.CLAY")
+                .args(["--file-selection", "--title", purpose.title()])
+                .arg(format!("--file-filter={label} | {pattern}"))
                 .arg("--file-filter=All files | *")
                 .arg("--filename")
                 .arg(chooser_start(initial, save));
@@ -91,14 +115,14 @@ fn choose(initial: &Path, save: bool) -> Selection {
             }
         } else {
             command
-                .args(["--title", title(save)])
+                .args(["--title", purpose.title()])
                 .arg(if save {
                     "--getsavefilename"
                 } else {
                     "--getopenfilename"
                 })
                 .arg(chooser_start(initial, save))
-                .arg("*.clay *.CLAY|SketchOtter projects\n*|All files");
+                .arg(format!("{pattern}|{label}\n*|All files"));
         }
         match command.output() {
             Ok(output) => match linux_selection(helper, output) {
@@ -166,7 +190,7 @@ fn linux_selection(helper: &str, output: std::process::Output) -> Selection {
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
-fn choose(_initial: &Path, _save: bool) -> Selection {
+fn choose(_initial: &Path, _purpose: Purpose) -> Selection {
     Err("A system file chooser is not available on this platform.".into())
 }
 

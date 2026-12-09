@@ -2486,8 +2486,20 @@ fn asset_file_dialog_offscreen_review() {
         g.frame(vec![primary_event(point, false), egui::Event::PointerGone]);
         assert!(g.app.ui.file_picker.is_none());
         assert_eq!(g.app.document.references().len(), 1);
-        assert!(g.app.ui.arrange_references);
+        assert!(
+            !g.app.ui.arrange_references,
+            "import must not enter Arrange"
+        );
+        let imported = g.app.document.project();
         g.save(&format!("reference-imported-{}", size[0]));
+
+        click_guide_label(&mut g, "Arrange images");
+        assert!(g.app.ui.arrange_references);
+        assert!(g.app.document.project() == imported);
+        g.save(&format!("reference-arranging-{}", size[0]));
+        click_guide_label(&mut g, "Done arranging");
+        assert!(!g.app.ui.arrange_references);
+        assert!(g.app.document.project() == imported);
     }
     let mut g = Guide::new(&directory, [1200, 900]);
     g.interactive = true;
