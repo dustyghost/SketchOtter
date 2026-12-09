@@ -17,6 +17,7 @@ mod material;
 mod operation_status;
 mod sculpt_layers;
 pub(crate) mod search;
+mod shape_snapshots;
 mod startup;
 mod uv;
 use design::Glyph;

@@ -90,6 +90,7 @@ impl Document {
                         references: Vec::new(),
                         saved_cameras: Vec::new(),
                         layer_snapshots: Vec::new(),
+                        shape_snapshots: Vec::new(),
                         scene: geometry.scene.clone(),
                         model_name: geometry.name.clone(),
                         submodels: geometry.submodels.clone(),
@@ -150,10 +151,12 @@ impl Document {
             })
             .max()
             .unwrap_or(Project::UNLAYERED_VERSION)
-            .max(if self.layer_snapshots.is_empty() {
-                Project::UNLAYERED_VERSION
-            } else {
+            .max(if !self.shape_snapshots.is_empty() {
                 Project::VERSION
+            } else if !self.layer_snapshots.is_empty() {
+                Project::LAYER_SNAPSHOT_VERSION
+            } else {
+                Project::UNLAYERED_VERSION
             });
         Manifest {
             schema_version: crate::diagnostics::SCHEMA_VERSION, project_version,

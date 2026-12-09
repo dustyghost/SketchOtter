@@ -22,6 +22,7 @@ mod polish;
 mod project;
 mod remesh;
 pub mod sculpt_layers;
+pub mod shape_snapshots;
 mod topology;
 #[cfg(test)]
 mod topology_benchmarks;

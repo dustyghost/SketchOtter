@@ -27,6 +27,12 @@ impl Document {
             .flat_map(|snapshot| {
                 std::iter::once(snapshot.id).chain(snapshot.states.iter().map(|state| state.layer))
             })
+            .chain(
+                project
+                    .shape_snapshots
+                    .iter()
+                    .flat_map(|snapshot| [snapshot.id, snapshot.stack_anchor]),
+            )
             .max()
             .unwrap_or(0);
 

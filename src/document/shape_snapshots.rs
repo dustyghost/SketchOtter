@@ -1,0 +1,205 @@
+//! Per-submodel frozen shapes and the native-layer restore stroke.
+use super::*;
+use crate::sculpt::shape_snapshots::{self, ShapeSnapshot};
+use std::sync::Arc;
+
+#[derive(Clone)]
+pub(crate) enum ShapeCommand {
+    Capture(String),
+    SelectTarget(u64),
+    Rename(u64, String),
+    Delete(u64),
+}
+
+impl Document {
+    pub(crate) fn shape_snapshots(&self) -> impl Iterator<Item = &ShapeSnapshot> {
+        let model = self.active_model_id();
+        self.shape_snapshots
+            .iter()
+            .filter(move |shape| shape.model == model)
+    }
+
+    pub(crate) fn shape_target(&self) -> Option<u64> {
+        self.shape_snapshots()
+            .any(|shape| Some(shape.id) == self.restore_shape_target)
+            .then_some(self.restore_shape_target)
+            .flatten()
+    }
+
+    pub(crate) fn shape_snapshot_compatible(&self, shape: &ShapeSnapshot) -> bool {
+        self.native_layers().is_some_and(|stack| {
+            shape.same_stack(self.active_model_id(), stack, self.mesh().vertices.len())
+        })
+    }
+
+    pub(crate) fn restore_shape_readiness(&self) -> Result<(), &'static str> {
+        let snapshot = self
+            .shape_snapshots()
+            .find(|shape| Some(shape.id) == self.restore_shape_target)
+            .ok_or("Choose a Shape Snapshot for this submodel first.")?;
+        if !self.shape_snapshot_compatible(snapshot) {
+            return Err("This shape belongs to a different topology or layer stack.");
+        }
+        let row = self
+            .native_layer_armed()
+            .ok_or("Arm a visible Sculpt Layer before using Restore Shape.")?;
+        if !self.active_visible()
+            || !self
+                .native_layers()
+                .and_then(|s| s.layers.get(row))
+                .is_some_and(|layer| layer.visible && layer.strength >= 0.001)
+        {
+            return Err("Show the submodel and arm a visible Sculpt Layer with nonzero strength.");
+        }
+        Ok(())
+    }
+
+    pub(crate) fn edit_shape_snapshots(&mut self, command: ShapeCommand) -> Result<String, String> {
+        if self.edit_in_progress() {
+            return Err("Finish the current edit before changing Shape Snapshots".into());
+        }
+        let model = self.active_model_id();
+        match command {
+            ShapeCommand::Capture(name) => {
+                let name = self.check_shape_name(&name, None)?;
+                let stack = self
+                    .native_layers()
+                    .ok_or("Add a Sculpt Layer to this submodel before capturing a shape")?;
+                if !self.active_visible() {
+                    return Err("Show the submodel before capturing its visible shape".into());
+                }
+                let count = self.mesh().vertices.len();
+                if count > shape_snapshots::MAX_SHAPE_VERTICES {
+                    return Err("Shape capture supports up to 250,000 vertices per submodel".into());
+                }
+                if self.shape_snapshots.len() >= shape_snapshots::MAX_SHAPES {
+                    return Err("Keep up to 32 shape snapshots per project".into());
+                }
+                if self
+                    .shape_snapshots
+                    .iter()
+                    .map(|s| s.positions.len())
+                    .sum::<usize>()
+                    + count
+                    > shape_snapshots::MAX_TOTAL_VERTICES
+                {
+                    return Err("Shape snapshots exceed the 1,000,000 saved vertex budget".into());
+                }
+                let snapshot = ShapeSnapshot {
+                    id: 0,
+                    name,
+                    model,
+                    stack_anchor: stack
+                        .layers
+                        .first()
+                        .ok_or("Add a Sculpt Layer before capturing a shape")?
+                        .id,
+                    topology: stack.topology,
+                    positions: self.mesh().vertices.clone().into(),
+                };
+                let id = self.next_layer_identity()?;
+                self.shape_snapshots.push(ShapeSnapshot { id, ..snapshot });
+                self.dirty = true;
+                Ok("Captured the composed shape of this submodel".into())
+            }
+            ShapeCommand::SelectTarget(id) => {
+                let shape = self
+                    .shape_snapshots()
+                    .find(|shape| shape.id == id)
+                    .ok_or("Shape snapshot no longer exists on this submodel")?;
+                if !self.shape_snapshot_compatible(shape) {
+                    return Err("Cannot target this shape: the original topology or layer stack has changed".into());
+                }
+                self.restore_shape_target = Some(id);
+                Ok(self
+                    .restore_shape_readiness()
+                    .err()
+                    .unwrap_or(
+                        "Restore Shape is ready. Brush over the area you want to bring back.",
+                    )
+                    .into())
+            }
+            ShapeCommand::Rename(id, name) => {
+                let name = self.check_shape_name(&name, Some(id))?;
+                let shape = self
+                    .shape_snapshots
+                    .iter_mut()
+                    .find(|shape| shape.model == model && shape.id == id)
+                    .ok_or("Shape snapshot no longer exists on this submodel")?;
+                if shape.name != name {
+                    shape.name = name;
+                    self.dirty = true;
+                }
+                Ok("Shape renamed".into())
+            }
+            ShapeCommand::Delete(id) => {
+                let index = self
+                    .shape_snapshots
+                    .iter()
+                    .position(|shape| shape.model == model && shape.id == id)
+                    .ok_or("Shape snapshot no longer exists on this submodel")?;
+                self.shape_snapshots.remove(index);
+                if self.restore_shape_target == Some(id) {
+                    self.restore_shape_target = None;
+                }
+                self.dirty = true;
+                Ok("Shape deleted; the current sculpt is unchanged".into())
+            }
+        }
+    }
+
+    fn check_shape_name(&self, name: &str, except: Option<u64>) -> Result<String, String> {
+        let name = name.trim();
+        crate::sculpt::layer_snapshots::validate_name(name)?;
+        if self
+            .shape_snapshots()
+            .any(|shape| Some(shape.id) != except && shape.name == name)
+        {
+            return Err("This submodel already has a shape with that name".into());
+        }
+        Ok(name.into())
+    }
+
+    pub(super) fn apply_restore_shape(
+        &mut self,
+        brush: &Brush,
+        dab: Dab,
+        stencil: Option<&crate::sculpt::alpha::Projection>,
+    ) -> bool {
+        if self.restore_shape_readiness().is_err() {
+            return false;
+        }
+        let Some(snapshot) = self
+            .shape_snapshots()
+            .find(|shape| Some(shape.id) == self.restore_shape_target)
+        else {
+            return false;
+        };
+        // Validate actual connectivity once at the first painted dab. A
+        // native layer stroke cannot change connectivity, and each later
+        // sample still checks the live model, stack, layer and point count.
+        if !self.native_layer_stroke_active()
+            && crate::sculpt::sculpt_layers::topology_key(self.mesh()) != snapshot.topology
+        {
+            return false;
+        }
+        let target = Arc::clone(&snapshot.positions);
+        if !self.start_native_layer_dab(brush) {
+            return false;
+        }
+        let dabs = self.symmetry.dabs(dab);
+        let stencils = stencil.map_or_else(Vec::new, |stencil| stencil.copies(&self.symmetry));
+        let changed = self
+            .geometry
+            .mesh
+            .restore_shape_dabs(&target, brush, &dabs, &stencils);
+        self.stroke_deformed |= changed;
+        if changed {
+            self.display_changed();
+        }
+        changed
+    }
+}
+
+#[cfg(test)]
+mod tests;

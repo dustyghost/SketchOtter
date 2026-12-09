@@ -75,6 +75,9 @@ impl Document {
         if !self.active_visible() || self.primitive().is_some() {
             return false;
         }
+        if brush.kind == Kind::RestoreShape {
+            return self.apply_restore_shape(brush, dab, stencil);
+        }
         if self.native_layers().is_some() && !self.start_native_layer_dab(brush) {
             return false;
         }

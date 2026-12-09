@@ -10,6 +10,7 @@ impl UiState {
         commands: &mut Vec<Command>,
     ) {
         Self::show_layer_snapshots(ui, document, commands);
+        Self::shape_snapshot_panel(ui, document, commands);
         ui.separator();
         ui.collapsing("Sculpt Layers", |ui| {
             let model = document.active_model_id();

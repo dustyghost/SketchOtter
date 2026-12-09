@@ -194,6 +194,8 @@ pub struct Project {
     pub saved_cameras: Vec<crate::saved_camera::SavedCamera>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub layer_snapshots: Vec<super::layer_snapshots::LayerSnapshot>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shape_snapshots: Vec<super::shape_snapshots::ShapeSnapshot>,
     pub version: u32,
     #[serde(default, skip_serializing_if = "SceneSettings::is_default")]
     pub scene: SceneSettings,
@@ -215,7 +217,8 @@ pub struct Project {
     pub mesh_settings: MeshSettings,
 }
 impl Project {
-    pub const VERSION: u32 = 9;
+    pub const VERSION: u32 = 10;
+    pub(crate) const LAYER_SNAPSHOT_VERSION: u32 = 9;
     const LAYER_VERSION: u32 = 8;
     pub(crate) const UNLAYERED_VERSION: u32 = 7;
 
@@ -226,7 +229,7 @@ impl Project {
             .filter_map(|settings| settings.sculpt_layers.as_ref())
         {
             if stack.layers.iter().any(|layer| layer.id != 0) {
-                return Self::VERSION;
+                return Self::LAYER_SNAPSHOT_VERSION;
             }
             version = Self::LAYER_VERSION;
         }
@@ -295,7 +298,7 @@ impl Project {
             return Err("Unsupported project version".into());
         }
         let expected = Self::version_for_models(&self.mesh_settings, &self.submodels);
-        if !self.layer_snapshots.is_empty() && self.version < Self::VERSION {
+        if !self.layer_snapshots.is_empty() && self.version < Self::LAYER_SNAPSHOT_VERSION {
             return Err("Sculpt Layer Snapshots require project format 9".into());
         }
         if expected > Self::UNLAYERED_VERSION && self.version < expected {
@@ -303,7 +306,7 @@ impl Project {
                 "Editable sculpt layers require project format {expected}"
             ));
         }
-        if self.version == Self::VERSION {
+        if self.version >= Self::LAYER_SNAPSHOT_VERSION {
             let mut ids = std::collections::HashSet::new();
             for (metadata, settings) in
                 std::iter::once((&self.scene.active_metadata, &self.mesh_settings)).chain(
@@ -324,6 +327,10 @@ impl Project {
             }
         }
         super::layer_snapshots::validate(&self.layer_snapshots)?;
+        if !self.shape_snapshots.is_empty() && self.version < Self::VERSION {
+            return Err("Shape snapshots require project format 10".into());
+        }
+        super::shape_snapshots::validate(&self.shape_snapshots)?;
         self.validate_sculpt_layer_budget()?;
         if self.scene.active_index > self.submodels.len() || self.scene.groups.len() > 64 {
             return Err("Invalid scene organization".into());

@@ -42,8 +42,10 @@ mod references;
 pub(crate) mod regions;
 mod relax;
 mod scene;
+mod shape_snapshots;
 pub(crate) use layer_snapshots::SnapshotCommand;
 pub(crate) use native_layers::LayerCommand;
+pub(crate) use shape_snapshots::ShapeCommand;
 mod stroke;
 #[cfg(all(test, not(feature = "focused-retopology")))]
 pub(crate) mod stroke_capture;
@@ -88,6 +90,8 @@ pub struct Document {
     layer_snapshots: Vec<crate::sculpt::layer_snapshots::LayerSnapshot>,
     layer_identity_high_water: u64,
     project_session: u64,
+    shape_snapshots: Vec<crate::sculpt::shape_snapshots::ShapeSnapshot>,
+    restore_shape_target: Option<u64>,
     geometry: Geometry,
     // Effective visibility of the active source mesh. UI readers share one
     // scan until the document's existing display invalidation boundary.
@@ -141,6 +145,8 @@ impl Default for Document {
             layer_snapshots: Vec::new(),
             layer_identity_high_water: 0,
             project_session: 0,
+            shape_snapshots: Vec::new(),
+            restore_shape_target: None,
             geometry: Geometry::new(Mesh::starting_sphere()),
             hidden_face_count: Default::default(),
             masked_face_count: Default::default(),
@@ -154,7 +160,7 @@ impl Default for Document {
             brushes: Kind::ALL
                 .into_iter()
                 .map(Brush::new)
-                .chain(std::iter::once(Brush::alpha_drag()))
+                .chain([Brush::alpha_drag(), Brush::new(Kind::RestoreShape)])
                 .collect(),
             history: History::default(),
             diagnostic_context: None,
@@ -283,10 +289,12 @@ impl Document {
                     .as_ref()
                     .map_or_else(|| self.geometry_snapshot(), |drag| drag.before.clone())
             });
-        let version = if self.layer_snapshots.is_empty() {
-            Project::version_for_models(&geometry.settings, &geometry.submodels)
-        } else {
+        let version = if !self.shape_snapshots.is_empty() {
             Project::VERSION
+        } else if !self.layer_snapshots.is_empty() {
+            Project::LAYER_SNAPSHOT_VERSION
+        } else {
+            Project::version_for_models(&geometry.settings, &geometry.submodels)
         };
         Project {
             paths: geometry.paths,
@@ -295,12 +303,18 @@ impl Document {
             references: self.references.clone(),
             saved_cameras: self.saved_cameras.clone(),
             layer_snapshots: self.layer_snapshots.clone(),
+            shape_snapshots: self.shape_snapshots.clone(),
             version,
             scene: geometry.scene,
             model_name: geometry.name,
             submodels: geometry.submodels,
             mesh: geometry.mesh,
-            brushes: self.brushes.clone(),
+            brushes: self
+                .brushes
+                .iter()
+                .filter(|b| b.kind != Kind::RestoreShape)
+                .cloned()
+                .collect(),
             symmetry: self.symmetry.clone(),
             mesh_settings: geometry.settings,
         }
@@ -325,6 +339,8 @@ impl Document {
         self.references.clear();
         self.saved_cameras.clear();
         self.layer_snapshots.clear();
+        self.shape_snapshots.clear();
+        self.restore_shape_target = None;
         self.layer_identity_high_water = 0;
         self.project_session = self.project_session.wrapping_add(1);
         self.stencil = None;
@@ -366,9 +382,13 @@ impl Document {
         self.references = project.references;
         self.saved_cameras = project.saved_cameras;
         self.layer_snapshots = project.layer_snapshots;
+        self.shape_snapshots = project.shape_snapshots;
+        self.restore_shape_target = None;
         self.layer_identity_high_water = identity_high_water;
         self.project_session = self.project_session.wrapping_add(1);
         self.brushes = project.brushes;
+        self.brushes.retain(|b| b.kind != Kind::RestoreShape);
+        self.brushes.push(Brush::new(Kind::RestoreShape));
         self.symmetry = project.symmetry;
         self.history.reset();
         self.end_stroke();

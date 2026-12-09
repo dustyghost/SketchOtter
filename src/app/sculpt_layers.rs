@@ -89,7 +89,7 @@ impl App {
     pub(super) fn route_native_layers(&mut self, command: &Command) -> bool {
         if matches!(
             command,
-            Command::SculptLayers(_) | Command::LayerSnapshot(_)
+            Command::SculptLayers(_) | Command::LayerSnapshot(_) | Command::ShapeSnapshot(_)
         ) {
             if self.layer_ignore_strength_release
                 && matches!(
@@ -128,6 +128,20 @@ impl App {
                         .document
                         .edit_layer_snapshot(edit.clone())
                         .unwrap_or_else(|error| error);
+                }
+                Command::ShapeSnapshot(edit) => {
+                    let result = self.document.edit_shape_snapshots(edit.clone());
+                    if result.is_ok()
+                        && matches!(edit, crate::document::ShapeCommand::SelectTarget(_))
+                        && let Some(index) = self
+                            .document
+                            .brushes()
+                            .iter()
+                            .position(|brush| brush.kind == crate::sculpt::Kind::RestoreShape)
+                    {
+                        self.ui.select_brush(index, &self.document);
+                    }
+                    self.ui.status = result.unwrap_or_else(|error| error);
                 }
                 _ => unreachable!(),
             }
@@ -376,5 +390,91 @@ mod tests {
         let saved = crate::persistence::load_project(path).unwrap();
         assert!(saved == layered);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod shape_tests {
+    use super::*;
+    use crate::document::{LayerCommand, ShapeCommand};
+    use crate::sculpt::{Brush, Dab, Kind, Vec3};
+
+    #[test]
+    fn restore_shape_snapshots_work_with_the_ordinary_viewport_stroke() {
+        let mut app = App::default();
+        let ctx = egui::Context::default();
+        let layer = |app: &mut App, cmd| app.dispatch(Command::SculptLayers(cmd), &ctx);
+        layer(&mut app, LayerCommand::Create("Detail".into()));
+        let dab = Dab {
+            center: Vec3(0., 0., 1.),
+            normal: Vec3(0., 0., 1.),
+            right: Vec3(1., 0., 0.),
+            up: Vec3(0., 1., 0.),
+            radius: 0.55,
+            pressure: 1.,
+            delta: Vec3::default(),
+            invert: false,
+        };
+        for _ in 0..4 {
+            assert!(app.document.apply_dab(&Brush::new(Kind::Inflate), dab));
+        }
+        app.document.end_stroke();
+        app.dispatch(
+            Command::ShapeSnapshot(ShapeCommand::Capture("Details".into())),
+            &ctx,
+        );
+        let shape = app.document.shape_snapshots().next().unwrap().id;
+        layer(&mut app, LayerCommand::Visible(0, false));
+        layer(&mut app, LayerCommand::Create("Restore paint".into()));
+        app.dispatch(
+            Command::ShapeSnapshot(ShapeCommand::SelectTarget(shape)),
+            &ctx,
+        );
+        assert_eq!(
+            app.document.brushes()[app.ui.selected].kind,
+            Kind::RestoreShape
+        );
+        let before = app.document.mesh().vertices.clone();
+        let history = app.document.history_counts().0;
+        let frame = |app: &mut App, time, events| {
+            let _ = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(1000., 800.),
+                    )),
+                    time: Some(time),
+                    events,
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| app.show_viewport(ui));
+                },
+            );
+        };
+        let pointer = |pos, pressed| egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let start = egui::pos2(475., 400.);
+        let end = egui::pos2(525., 405.);
+        frame(&mut app, 0., vec![]);
+        frame(
+            &mut app,
+            0.1,
+            vec![egui::Event::PointerMoved(start), pointer(start, true)],
+        );
+        frame(&mut app, 0.2, vec![egui::Event::PointerMoved(end)]);
+        frame(
+            &mut app,
+            0.3,
+            vec![pointer(end, false), egui::Event::PointerGone],
+        );
+        assert!(app.document.mesh().vertices != before, "{}", app.ui.status);
+        assert_eq!(app.document.history_counts().0, history + 1);
+        app.dispatch(Command::Undo, &ctx);
+        assert_eq!(app.document.mesh().vertices, before);
     }
 }

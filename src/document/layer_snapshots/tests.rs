@@ -62,7 +62,7 @@ fn layer_snapshots_roundtrip_preview_two_submodels_with_single_undo() {
     let file = directory.join("snapshots.clay");
     let saved_path = file.to_str().unwrap();
     let project = doc.project();
-    assert_eq!(project.version, Project::VERSION);
+    assert_eq!(project.version, Project::LAYER_SNAPSHOT_VERSION);
     crate::persistence::save_project(saved_path, &project).unwrap();
     let opened = crate::persistence::load_project(saved_path).unwrap();
     assert_eq!(opened.layer_snapshots, project.layer_snapshots);

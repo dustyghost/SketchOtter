@@ -987,6 +987,11 @@ impl App {
                         return;
                     }
                     self.ui.select_brush(index, &self.document);
+                    if self.document.brushes()[index].kind == crate::sculpt::Kind::RestoreShape
+                        && let Err(hint) = self.document.restore_shape_readiness()
+                    {
+                        self.ui.status = hint.into();
+                    }
                 }
                 None
             }

@@ -41,3 +41,21 @@ saved layers rather than applying their settings to a replacement. Recall
 undoes as one sculpt edit. Capturing, renaming or deleting a snapshot is
 saved with the project and is not part of sculpt Undo. Recall never arms
 recording; it disarms the current layer if you recalled it hidden or at zero.
+
+## Shape Snapshots and Restore Shape
+
+**Submodels → Shape Snapshots** saves the visible, composed shape of the
+selected submodel, unlike **Layer Snapshots**, which saves sliders across the
+project. Add a Sculpt Layer, enter a name and choose **Capture Shape**.
+After changing the sculpt, choose the saved shape and **Use Restore Shape**.
+Arm a visible layer at nonzero strength, ideally a new layer so the repair
+stays editable. Paint over just the areas you want to bring back. Brush size,
+strength, falloff, pressure, masks and hidden faces behave as with ordinary
+sculpting. Each finished stroke is one Undo.
+
+Shape snapshots can be renamed or deleted without changing the sculpt. They
+only work on their original fixed-topology layer stack, not on a copy, a
+remesh, or a newly baked stack. Files with frozen shapes use format 10;
+projects with only layers and slider snapshots still save as format 9. A
+single shape can store up to 250,000 vertices, with up to 1,000,000 vertices
+and 32 shapes in a project.

@@ -359,7 +359,7 @@ impl Mesh {
         if b.kind == Kind::Smooth {
             return self.smooth_surface(b, dabs, stencils);
         }
-        if matches!(b.kind, Kind::Decimate | Kind::Relax) {
+        if matches!(b.kind, Kind::Decimate | Kind::Relax | Kind::RestoreShape) {
             return false; // Decimate uses adapt_stenciled; Relax requires the document's retained surface.
         }
         let stable_dabs = (b.kind == Kind::Detail).then(|| self.detail_dabs(dabs));
@@ -474,7 +474,11 @@ impl Mesh {
                         plane_normal * (depth * (w * gain).min(1.) * sign)
                     }
                     Kind::Inflate => normals[i] * (radius * 0.15 * w * sign),
-                    Kind::Smooth | Kind::Decimate | Kind::Relax | Kind::Paint => unreachable!(),
+                    Kind::Smooth
+                    | Kind::Decimate
+                    | Kind::Relax
+                    | Kind::Paint
+                    | Kind::RestoreShape => unreachable!(),
                     Kind::Flatten => {
                         let (center, normal) = flatten_planes[dab_index];
                         normal * (-(old[i] - center).dot(normal) * w.min(1.) * sign)

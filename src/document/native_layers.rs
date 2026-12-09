@@ -169,6 +169,12 @@ impl Document {
                 .iter()
                 .map(|model| model.metadata.model_id)
                 .chain(next.paths.iter().map(|path| path.target))
+                .chain(self.shape_snapshots.iter().map(|snapshot| snapshot.model))
+                .chain(
+                    self.layer_snapshots
+                        .iter()
+                        .flat_map(|snapshot| snapshot.states.iter().map(|state| state.model)),
+                )
                 .max()
                 .unwrap_or(0)
                 .checked_add(1)
@@ -262,6 +268,7 @@ impl Document {
                 | Kind::Polish
                 | Kind::Pinch
                 | Kind::Crease
+                | Kind::RestoreShape
         ) && brush.effective_stroke_mode() == crate::sculpt::StrokeMode::Freehand
     }
 
@@ -395,7 +402,7 @@ mod tests {
             .unwrap();
         assert_eq!(doc.mesh().vertices, half);
         let layered = doc.project();
-        assert_eq!(layered.version, Project::VERSION);
+        assert_eq!(layered.version, Project::LAYER_SNAPSHOT_VERSION);
         let file = std::env::temp_dir().join(format!(
             "native-layer-roundtrip-{}-{}.clay",
             std::process::id(),

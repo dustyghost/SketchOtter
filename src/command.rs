@@ -36,6 +36,7 @@ pub(crate) enum CameraCommand {
 pub(crate) enum Command {
     SculptLayers(crate::document::LayerCommand),
     LayerSnapshot(crate::document::SnapshotCommand),
+    ShapeSnapshot(crate::document::ShapeCommand),
     SealHoles,
     DetailBake(crate::ui::detail_bake::BakeCommand),
     Camera(CameraCommand),
