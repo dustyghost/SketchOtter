@@ -16,18 +16,7 @@ impl UiState {
             },
             viewport::InspectionMode,
         };
-        let paint_target = document
-            .texture_paint
-            .filter(|channel| *channel == Channel::Color);
-        if paint_target != document.texture_paint {
-            commands.push(Command::Texture(T::Paint(None)));
-        }
-        if matches!(
-            self.preferences.paint_inspection,
-            InspectionMode::Roughness | InspectionMode::Metallic
-        ) {
-            self.preferences.paint_inspection = InspectionMode::Lit;
-        }
+        let paint_target = document.texture_paint;
         let mesh = document.mesh();
         let texture = paint_target.and_then(|channel| {
             mesh.uv
@@ -36,7 +25,11 @@ impl UiState {
                 .find(|texture| texture.channel == channel)
         });
         self.appearance_brush = Some(brush.identity());
-        ui.weak("Material and colour changes affect future strokes. Use Fill or Assign to change an existing surface.");
+        ui.weak(if paint_target.is_some() {
+            "Brush values affect future strokes. Paint or Fill edits the selected image, not the model’s material settings."
+        } else {
+            "Paint or Fill edits vertex values. Assign in Materials changes the model’s material."
+        });
         ui.horizontal_wrapped(|ui| {
             for (label, action) in [
                 ("Materials…", Action::OpenMaterials),
@@ -70,8 +63,15 @@ impl UiState {
                     }
                 }
             });
+        let image_label = |t: &crate::sculpt::texture::Texture| {
+            if t.channel == Channel::Color {
+                format!("Image: {}", t.name)
+            } else {
+                format!("{} image · {}", t.channel.label(), t.name)
+            }
+        };
         let response = egui::ComboBox::from_label("Target")
-            .selected_text(texture.map_or("Vertices".into(), |t| format!("Image: {}", t.name)))
+            .selected_text(texture.map_or("Vertices".into(), image_label))
             .show_ui(ui, |ui| {
                 if ui
                     .selectable_label(paint_target.is_none(), "Vertices")
@@ -79,16 +79,11 @@ impl UiState {
                 {
                     commands.push(Command::Texture(T::Paint(None)));
                 }
-                for texture in mesh
-                    .uv
-                    .textures
-                    .iter()
-                    .filter(|texture| texture.channel == Channel::Color)
-                {
+                for texture in &mesh.uv.textures {
                     if ui
                         .add_enabled(
                             mesh.uv.current(mesh),
-                            egui::Button::new(format!("Image: {}", texture.name))
+                            egui::Button::new(image_label(texture))
                                 .selected(paint_target == Some(texture.channel)),
                         )
                         .on_disabled_hover_text(
@@ -135,6 +130,7 @@ impl UiState {
             if ui.button("Set up texture painting…").clicked() {
                 self.uv.open = true;
                 self.uv.texture_tab = true;
+                self.uv.set_channel(paint_target.unwrap_or_default());
             }
             if ui
                 .button("UV / image view")
@@ -143,13 +139,14 @@ impl UiState {
             {
                 self.uv.open = true;
                 self.uv.texture_tab = !mesh.uv.textures.is_empty();
+                self.uv.set_channel(paint_target.unwrap_or_default());
             }
         });
         let inspection_label = |mode| match mode {
             InspectionMode::Lit => "Lit material",
             InspectionMode::Color => "Unlit colour",
-            InspectionMode::Roughness => "Roughness",
-            InspectionMode::Metallic => "Metallic",
+            InspectionMode::Roughness => "Roughness (grayscale)",
+            InspectionMode::Metallic => "Metallic (grayscale)",
             InspectionMode::UvChecker => "UV checker",
         };
         let response = egui::ComboBox::from_label("Inspect")
@@ -158,6 +155,8 @@ impl UiState {
                 for mode in [
                     InspectionMode::Lit,
                     InspectionMode::Color,
+                    InspectionMode::Roughness,
+                    InspectionMode::Metallic,
                     InspectionMode::UvChecker,
                 ] {
                     ui.selectable_value(
@@ -168,6 +167,9 @@ impl UiState {
                 }
             });
         search::setting_response(response.response, "Paint inspection");
+        if matches!(paint_target, Some(Channel::Roughness | Channel::Metallic)) {
+            ui.weak("Use Lit material and orbit under the studio lights to compare highlights. Unlit colour does not show roughness or metalness.");
+        }
         if paint_target.is_none() {
             let response = egui::ComboBox::from_label("Paint channels")
                 .selected_text(brush.paint_channels.label())
@@ -208,6 +210,7 @@ impl UiState {
                 ),
                 "Brush roughness",
             )
+            .on_hover_text("0 = smooth, tight highlight; 1 = rough, broad highlight")
             .changed();
         }
         if metallic {
@@ -215,6 +218,7 @@ impl UiState {
                 ui.add(egui::Slider::new(&mut material.metallic, 0. ..=1.).text("Brush metallic")),
                 "Brush metallic",
             )
+            .on_hover_text("0 = non-metal; 1 = metal")
             .changed();
         }
         if changed {
@@ -284,7 +288,10 @@ impl UiState {
             ui.label("Choose Airbrush for continuous flow, or Spray dots for dot density and size. Use Freehand for continuous painting.");
         }
         if search::is_requested(ui.ctx(), "setting:HDR colour values")
-            && !texture.is_some_and(|texture| texture.pixels.precision() == Precision::Float32)
+            && !texture.is_some_and(|texture| {
+                texture.channel == Channel::Color
+                    && texture.pixels.precision() == Precision::Float32
+            })
         {
             ui.label("HDR colour values are available when the target is a 32-bit float colour image. Set up texture painting to choose one.");
         }

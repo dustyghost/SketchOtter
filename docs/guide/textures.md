@@ -72,7 +72,11 @@ The companion `clay_metadata.json` retains original UV corners, painted UV masks
 
 ## Paint an image
 
-The **Texture library** workflow currently authors **Base colour** only. Roughness and metallic remain material settings; separate image-authoring controls are deferred until their preview and workflow are complete. Existing scalar images are still saved, rendered and included in model exports.
+The **Texture library** can author **Base colour**, **Roughness**, or **Metallic** independently. An image varies that one property across UVs; **Materials** changes the model's underlying material. **Paint → Target → Vertices** edits vertex values instead.
+
+For roughness or metallic, start in **Texture library → Active model image workflow** and choose the property. **Create from model surface** can start from existing vertex values, a transparent image, or a solid brush value. **Create & paint on model** makes that image the current Paint target. **Capture vertex roughness** or **Capture vertex metallic** copies only that property into its image; an assigned image is replaced only after confirmation. Undo restores the prior image. Shared-image edits affect every model using that image; **Make independent** first to paint only one model.
+
+Use **Paint → Inspect → Lit material** and **View → Lighting → Reset studio lighting** for a controlled comparison. Start with a curved model, paint roughness near **0** on one side and **1** on the other, then orbit or drag the Key light until its highlight crosses both regions. For metalness, use a coloured material and compare values **0** and **1** under that light. **Roughness (grayscale)** and **Metallic (grayscale)** inspect the scalar value directly; **Unlit colour** intentionally shows neither effect. Lighting and inspection do not change images. Export scalar PNG or EXR as **Non-Color** data in other renderers.
 
 To start painting:
 
