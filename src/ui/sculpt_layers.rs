@@ -140,9 +140,10 @@ impl UiState {
                 }
             });
             let snapshots = document.layer_snapshots();
-            if let Some(name) = state.pending_capture.take()
-                && let Some(preset) = snapshots.iter().find(|preset| preset.name == name)
+            if let Some(name) = &state.pending_capture
+                && let Some(preset) = snapshots.iter().find(|preset| &preset.name == name)
             {
+                state.pending_capture = None;
                 state.new_name.clear();
                 state.selected = Some(preset.id);
                 state.detail = None;
