@@ -1899,6 +1899,10 @@ impl UiState {
             ui.spinner();
             ui.label("Working in the background…");
         }
+        // Keep select/operate shortcuts in place when the repair controls
+        // expand. Search can scroll the whole preview section into view.
+        let unavailable = self.edge_unavailable(&Action::SelectEdges, document);
+        self.modeling_boundary_controls(ui, unavailable, commands);
     }
 }
 

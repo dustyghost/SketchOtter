@@ -1218,7 +1218,6 @@ impl UiState {
         if search::requested_section(ui.ctx(), "modeling_options").is_some() {
             ui.label("Tool options follow the active Modeling tool and selection target. Enable Modeling, then choose the relevant tool to adjust its settings.");
         }
-        self.modeling_boundary_controls(ui, unavailable, commands);
         if !self.modeling.active {
             ui.weak("Enable Modeling to select faces, edges or vertices. Your component selection is kept when switching tools.");
             return;
