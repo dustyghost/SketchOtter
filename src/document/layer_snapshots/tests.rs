@@ -38,6 +38,16 @@ fn layer_snapshots_roundtrip_preview_two_submodels_with_single_undo() {
     layer(&mut doc, "Details", Vec3(0., 1., 0.));
     let full = doc.geometry_snapshot();
     let full_id = capture(&mut doc, "Both full");
+    let before_duplicate = doc.project();
+    let undo_before_duplicate = doc.history_counts();
+    assert!(
+        doc.duplicate_model(false)
+            .unwrap_err()
+            .contains("Bake Visible")
+    );
+    assert!(doc.project() == before_duplicate);
+    assert_eq!(doc.history_counts(), undo_before_duplicate);
+    assert_eq!(doc.native_layer_armed(), Some(0));
     doc.edit_native_layers(LayerCommand::Strength(0, 0.2))
         .unwrap();
     doc.select_submodel(0).unwrap();

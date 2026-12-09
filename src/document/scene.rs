@@ -191,6 +191,12 @@ impl Document {
         extract: bool,
         record: bool,
     ) -> Result<(), String> {
+        // Copying an editable stack would copy its snapshot identities onto
+        // an unrelated object. Keep the source intact until duplication has
+        // an explicit policy for new layer IDs and cross-model snapshots.
+        if !extract && self.native_layers().is_some() {
+            return Err("Cannot duplicate a model with editable sculpt layers. Bake Visible first, or cancel.".into());
+        }
         if self.model_count() >= 64 {
             return Err("Submodels are limited to 64".into());
         }
