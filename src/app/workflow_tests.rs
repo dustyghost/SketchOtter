@@ -2466,6 +2466,7 @@ fn workflow_layer_snapshots_capture_recall_rename_and_delete_in_submodels() {
         &ctx,
     );
     app.ui.preferences.compact_toolbar = true;
+    app.ui.preferences.right_width = 180.;
     let frame = |app: &mut App, events| {
         let mut commands = Vec::new();
         let output = ctx.run(
@@ -2488,7 +2489,33 @@ fn workflow_layer_snapshots_capture_recall_rename_and_delete_in_submodels() {
         for _ in 0..10 {
             frame(app, vec![]);
         }
-        let p = text_point(&frame(app, vec![]), label);
+        let output = frame(app, vec![]);
+        fn visit(shape: &egui::Shape, clip: egui::Rect, label: &str) -> Option<Pos2> {
+            match shape {
+                egui::Shape::Text(t) if t.galley.text() == label => {
+                    let point = t.pos + t.galley.size() * 0.5;
+                    clip.contains(point).then_some(point)
+                }
+                egui::Shape::Vec(shapes) => shapes.iter().rev().find_map(|s| visit(s, clip, label)),
+                _ => None,
+            }
+        }
+        let p = output
+            .shapes
+            .iter()
+            .rev()
+            .find_map(|s| visit(&s.shape, s.clip_rect, label))
+            .unwrap_or_else(|| {
+                let visible: Vec<_> = output
+                    .shapes
+                    .iter()
+                    .filter_map(|s| match &s.shape {
+                        egui::Shape::Text(t) => Some((t.galley.text(), t.pos)),
+                        _ => None,
+                    })
+                    .collect();
+                panic!("Missing visible control {label:?}; text: {visible:?}");
+            });
         for pressed in [true, false] {
             frame(
                 app,

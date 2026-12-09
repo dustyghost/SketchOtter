@@ -142,11 +142,13 @@ impl UiState {
                 }
             });
             let snapshots = document.layer_snapshots();
+            let mut captured = false;
             if let Some(name) = &state.pending_capture
                 && let Some(preset) = snapshots.iter().find(|preset| &preset.name == name)
             {
                 state.pending_capture = None;
                 state.new_name.clear();
+                captured = true;
                 state.selected = Some(preset.id);
                 state.detail = None;
             }
@@ -167,7 +169,7 @@ impl UiState {
                     .map_or("Choose a snapshot", |preset| preset.name.as_str());
                 egui::ComboBox::from_id_salt("layer_snapshot_choice")
                     .selected_text(selected_name)
-                    .width(ui.available_width())
+                    .width(ui.available_width().clamp(96., 152.))
                     .truncate()
                     .show_ui(ui, |ui| {
                         for preset in snapshots {
@@ -197,7 +199,7 @@ impl UiState {
                     .find(|preset| Some(preset.id) == state.selected)
                 {
                     let mut focus_rename = false;
-                    ui.horizontal_wrapped(|ui| {
+                    let actions = ui.horizontal_wrapped(|ui| {
                         if ui
                             .button("Recall")
                             .on_hover_text("Apply to all matching layers in one Undo step")
@@ -215,6 +217,9 @@ impl UiState {
                             state.detail = Some(SnapshotDetail::Delete);
                         }
                     });
+                    if captured {
+                        actions.response.scroll_to_me(Some(egui::Align::Center));
+                    }
                     let mut close = false;
                     match &mut state.detail {
                         Some(SnapshotDetail::Rename(name)) => {
