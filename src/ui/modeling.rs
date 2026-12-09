@@ -1024,20 +1024,29 @@ impl UiState {
             && self.modeling.tool == ModelTool::Select
             && self.modeling.count > 0;
         let state_key = ui.id().with("boundary_fill_layout");
-        let section =
-            ui.group(|ui| self.modeling_boundary_contents(ui, unavailable, ready, commands));
+        let mut setup_clicked = false;
+        let section = ui.group(|ui| {
+            self.modeling_boundary_contents(ui, unavailable, ready, &mut setup_clicked, commands)
+        });
         let response = search::setting_response(section.response, "Preview boundary fill");
         let state = (self.modeling.active, ready);
         let visible = ui.clip_rect().intersects(response.rect);
+        let revealed = search::requested_section(ui.ctx(), "boundary_fill").is_some();
         let previous = ui.ctx().data_mut(|data| {
-            let previous = data.get_temp::<((bool, bool), bool)>(state_key);
-            data.insert_temp(state_key, (state, visible));
+            let previous = data.get_temp::<((bool, bool), bool, bool)>(state_key);
+            let following_setup = setup_clicked
+                || (!ready
+                    && previous
+                        .is_some_and(|(_, was_visible, following)| was_visible && following));
+            data.insert_temp(state_key, (state, visible, following_setup));
             previous
         });
         // Activating Modeling adds controls above the section, and selecting
         // a rim replaces its short instructions with the preview controls.
         // Keep a section the artist is already looking at on screen.
-        if previous.is_some_and(|(previous_state, visible)| previous_state != state && visible) {
+        if previous.is_some_and(|(previous_state, visible, following)| {
+            previous_state != state && visible && (revealed || following)
+        }) {
             response.scroll_to_me(Some(egui::Align::Center));
         }
     }
@@ -1047,6 +1056,7 @@ impl UiState {
         ui: &mut egui::Ui,
         unavailable: Option<&str>,
         ready: bool,
+        setup_clicked: &mut bool,
         commands: &mut Vec<Command>,
     ) {
         use crate::viewport::SelectionSpan;
@@ -1072,6 +1082,7 @@ impl UiState {
                 || self.modeling.span != SelectionSpan::Border
             {
                 if ui.button("Set up rim selection").clicked() {
+                    *setup_clicked = true;
                     commands.extend([
                         Command::Action(Action::ModelEdges),
                         Command::Action(Action::ModelReplace),

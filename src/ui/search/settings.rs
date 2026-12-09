@@ -1038,6 +1038,7 @@ pub(super) fn setting_section(name: &str) -> Option<&'static str> {
         "Layer blending" => Some("material_layers"),
         "Save material to personal library" => Some("material_shared"),
         "HDR colour values" => Some("paint_hdr"),
+        "Preview boundary fill" => Some("boundary_fill"),
         "Island angle" => Some("modeling_options"),
         "Eraser radius" => Some("modeling_options"),
         "Paint away selection" => Some("modeling_options"),
