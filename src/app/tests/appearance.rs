@@ -233,7 +233,7 @@ fn texture_workflow(size: [i32; 2], capture: bool) {
         "clay-library-export-{}.png",
         crate::sculpt::texture::Texture::new_id()
     ));
-    h.click("texture.png");
+    h.click("selected-image.png");
     h.frame(vec![
         egui::Event::Key {
             key: egui::Key::A,

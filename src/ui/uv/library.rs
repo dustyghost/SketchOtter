@@ -262,9 +262,9 @@ impl UiState {
             self.uv.asset_name = texture.name.clone();
             self.uv.asset_name_source = texture.name.clone();
             self.uv.asset_export_path = if texture.pixels.precision() == Precision::Float32 {
-                "texture.exr"
+                "selected-image.exr"
             } else {
-                "texture.png"
+                "selected-image.png"
             }
             .into();
         }

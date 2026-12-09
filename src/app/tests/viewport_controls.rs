@@ -133,7 +133,7 @@ fn viewport_controls_stay_below_dialogues_and_restore_after_close() {
                 "uv_editor"
             });
             let point = if bake {
-                center(&output, "Discard and close")
+                center(&output, "Discard bake and close")
             } else {
                 ctx.memory(|m| m.area_rect(window_id)).unwrap().center()
             };
@@ -198,7 +198,7 @@ fn viewport_controls_stay_below_dialogues_and_restore_after_close() {
             if bake {
                 assert!(
                     !app.ui.detail_bake.open,
-                    "Discard and close must receive the click"
+                    "Discard bake and close must receive the click"
                 );
             } else {
                 app.ui.uv.open = false;
