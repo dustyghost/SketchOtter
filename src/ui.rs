@@ -1489,7 +1489,6 @@ impl UiState {
         ui.add_enabled_ui(!self.mesh_busy, |ui| {
             Self::submodel_rows(ui, document, commands)
         });
-        self.sculpt_layer_panel(ui, document, commands);
         ui.separator();
         if ui
             .selectable_label(
@@ -1559,6 +1558,7 @@ impl UiState {
             search::setting_response(ui.label("Select an array's source model, then choose Edit array to inspect its layers. Search keeps your current model and tool."), "Array layer options");
         }
         self.instance_controls(ui, document, commands);
+        self.sculpt_layer_panel(ui, document, commands);
         ui.separator();
         ui.label("Click a model row to select it. The eye toggles visibility.");
         ui.add_enabled_ui(!self.mesh_busy, |ui| {

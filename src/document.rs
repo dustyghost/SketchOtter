@@ -275,22 +275,14 @@ impl Document {
                     .as_ref()
                     .map_or_else(|| self.geometry_snapshot(), |drag| drag.before.clone())
             });
+        let version = Project::version_for_models(&geometry.settings, &geometry.submodels);
         Project {
             paths: geometry.paths,
             alphas: self.alphas.clone(),
             stencil: self.stencil.clone(),
             references: self.references.clone(),
             saved_cameras: self.saved_cameras.clone(),
-            version: if geometry.settings.sculpt_layers.is_some()
-                || geometry
-                    .submodels
-                    .iter()
-                    .any(|model| model.mesh_settings.sculpt_layers.is_some())
-            {
-                Project::VERSION
-            } else {
-                Project::UNLAYERED_VERSION
-            },
+            version,
             scene: geometry.scene,
             model_name: geometry.name,
             submodels: geometry.submodels,

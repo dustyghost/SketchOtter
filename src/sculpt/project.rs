@@ -215,6 +215,18 @@ pub struct Project {
 impl Project {
     pub const VERSION: u32 = 8;
     pub(crate) const UNLAYERED_VERSION: u32 = 7;
+
+    pub(crate) fn version_for_models(active: &MeshSettings, submodels: &[Submodel]) -> u32 {
+        if active.sculpt_layers.is_some()
+            || submodels
+                .iter()
+                .any(|model| model.mesh_settings.sculpt_layers.is_some())
+        {
+            Self::VERSION
+        } else {
+            Self::UNLAYERED_VERSION
+        }
+    }
     fn layer_stacks(&self) -> impl Iterator<Item = &super::sculpt_layers::SculptLayerStack> {
         std::iter::once(&self.mesh_settings)
             .chain(self.submodels.iter().map(|model| &model.mesh_settings))
