@@ -1154,6 +1154,7 @@ fn tube_settings_charts_apply_once_and_hide_generic_sculpt_path_controls() {
     };
     let mut app = App::default();
     let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.scroll_animation = egui::style::ScrollAnimation::none());
     let mut path = PathEditor::new_draft(&app.document, PathMode::Free);
     path.points = [-0.7, 0.7]
         .map(|x| PathPoint {
@@ -1176,7 +1177,18 @@ fn tube_settings_charts_apply_once_and_hide_generic_sculpt_path_controls() {
     }));
     click(&mut app, &ctx, text_center(&output, "Rotation (°)"));
     let output = settle(&mut app, &ctx);
-    text_center(&output, "Add key");
+    assert_eq!(app.document.geometry_snapshot(), before);
+    // The tab must reveal a clickable control in the sidebar, not just
+    // render a label behind the scroll clip. Switching tabs is read-only.
+    click(&mut app, &ctx, text_center(&output, "Add key"));
+    assert_eq!(
+        app.document.tube_curves(id).unwrap().1.points.len(),
+        3,
+        "{}",
+        app.ui.status
+    );
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.geometry_snapshot(), before);
 
     let thickness = Thickness {
