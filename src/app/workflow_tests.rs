@@ -2454,3 +2454,129 @@ fn workflow_optional_transform_visual_review() {
         }
     }
 }
+
+#[test]
+fn workflow_layer_snapshots_capture_recall_rename_and_delete_in_submodels() {
+    use crate::document::LayerCommand;
+    let mut app = fixture();
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    app.dispatch(
+        Command::SculptLayers(LayerCommand::Create("Forms".into())),
+        &ctx,
+    );
+    app.ui.preferences.compact_toolbar = true;
+    app.ui.preferences.right_width = 180.;
+    let frame = |app: &mut App, events| {
+        let mut commands = Vec::new();
+        let output = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(800., 720.))),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                commands = app.ui.toolbar(ctx, &app.document, &app.camera);
+                commands.extend(app.ui.brush_panel(ctx, &app.document, "", 1., &app.camera));
+            },
+        );
+        for command in commands {
+            app.dispatch(command, &ctx);
+        }
+        output
+    };
+    let click = |app: &mut App, label| {
+        for _ in 0..10 {
+            frame(app, vec![]);
+        }
+        let output = frame(app, vec![]);
+        fn visit(shape: &egui::Shape, clip: egui::Rect, label: &str) -> Option<Pos2> {
+            match shape {
+                egui::Shape::Text(t) if t.galley.text() == label => {
+                    let point = t.pos + t.galley.size() * 0.5;
+                    clip.contains(point).then_some(point)
+                }
+                egui::Shape::Vec(shapes) => shapes.iter().rev().find_map(|s| visit(s, clip, label)),
+                _ => None,
+            }
+        }
+        let p = output
+            .shapes
+            .iter()
+            .rev()
+            .find_map(|s| visit(&s.shape, s.clip_rect, label))
+            .unwrap_or_else(|| {
+                let visible: Vec<_> = output
+                    .shapes
+                    .iter()
+                    .filter_map(|s| match &s.shape {
+                        egui::Shape::Text(t) => Some((t.galley.text(), t.pos)),
+                        _ => None,
+                    })
+                    .collect();
+                panic!("Missing visible control {label:?}; text: {visible:?}");
+            });
+        for pressed in [true, false] {
+            frame(
+                app,
+                vec![
+                    egui::Event::PointerMoved(p),
+                    button(p, pressed, egui::Modifiers::NONE),
+                ],
+            );
+        }
+    };
+    click(&mut app, "Panels");
+    click(&mut app, "Scene panels");
+    click(&mut app, "Layer Snapshots");
+    click(&mut app, "Snapshot name");
+    frame(&mut app, vec![egui::Event::Text("Pose A".into())]);
+    click(&mut app, "Capture");
+    assert_eq!(app.document.layer_snapshots()[0].name, "Pose A");
+    app.dispatch(Command::SculptLayers(LayerCommand::Strength(0, 0.25)), &ctx);
+    click(&mut app, "Recall");
+    assert_eq!(
+        app.document.native_layers().unwrap().layers()[0].strength(),
+        1.
+    );
+    assert_eq!(
+        app.document.undo_label(),
+        Some("Apply sculpt layer snapshot")
+    );
+    click(&mut app, "Rename…");
+    frame(
+        &mut app,
+        vec![egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers {
+                ctrl: true,
+                command: true,
+                ..Default::default()
+            },
+        }],
+    );
+    frame(&mut app, vec![egui::Event::Text("Hero pose".into())]);
+    click(&mut app, "Save name");
+    assert_eq!(app.document.layer_snapshots()[0].name, "Hero pose");
+    click(&mut app, "Delete…");
+    let path = app.document.current_path().to_string();
+    let reopened = app.document.project();
+    app.document.replace_project(reopened, &path).unwrap();
+    let output = frame(&mut app, vec![]);
+    assert!(
+        !output.shapes.iter().any(|shape| matches!(
+            &shape.shape, egui::Shape::Text(text) if text.galley.text() == "Delete snapshot"
+        )),
+        "Opening the same file must cancel the previous definition's confirmation"
+    );
+    click(&mut app, "Delete…");
+    click(&mut app, "Delete snapshot");
+    assert!(app.document.layer_snapshots().is_empty());
+    assert_eq!(
+        app.document.native_layers().unwrap().layers()[0].strength(),
+        1.
+    );
+}

@@ -92,7 +92,7 @@ impl App {
             .take()
             .ok_or("Build a successful Tube junction preview first")?;
         self.document
-            .commit_validated_geometry(prepared.geometry, "Weld Tube junction", None);
+            .commit_validated_geometry(prepared.geometry, "Weld Tube junction", None)?;
         // Leave tube authoring so the new active submodel is directly sculptable.
         let _ = self.dispatch_path(crate::command::PathCommand::Close);
         self.cancel_tube_junction_weld();

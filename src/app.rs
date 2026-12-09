@@ -34,6 +34,7 @@ mod projection;
 mod recovery;
 mod references;
 mod repair;
+mod sculpt_layers;
 pub(crate) mod textures;
 mod tool_change;
 
@@ -54,6 +55,8 @@ pub struct App {
     boolean: boolean::State,
     paths: paths::PathState,
     closing: bool,
+    pending_native_layer_bake: Option<u64>,
+    layer_ignore_strength_release: bool,
     use_native_project_dialogs: bool,
     native_project_dialog: Option<std::sync::mpsc::Receiver<native_project_dialog::Selection>>,
     mesh_job: Option<MeshJob>,
@@ -145,6 +148,7 @@ impl Default for App {
     fn default() -> Self {
         Self {
             document: Document::default(),
+
             tube_junction_weld: Default::default(),
             camera: Camera::default(),
             viewport: Viewport::default(),
@@ -160,6 +164,8 @@ impl Default for App {
             boolean: Default::default(),
             paths: Default::default(),
             closing: false,
+            pending_native_layer_bake: None,
+            layer_ignore_strength_release: false,
             use_native_project_dialogs: false,
             native_project_dialog: None,
             mesh_job: None,
@@ -242,6 +248,26 @@ impl App {
         app.preferences_path = Some(path);
         app.ui.initialize_startup_notice();
         app
+    }
+    fn handle_native_close_request(&mut self, ctx: &egui::Context) {
+        if ctx.input(|i| i.viewport().close_requested()) && self.ui.projection.open {
+            self.cancel_projection();
+        }
+        if ctx.input(|i| i.viewport().close_requested()) && self.ui.fusion.open {
+            self.cancel_fusion();
+        }
+        if ctx.input(|i| i.viewport().close_requested()) && self.viewport.paths.active {
+            let _ = self.dispatch_path(crate::command::PathCommand::Close);
+        }
+        if ctx.input(|i| i.viewport().close_requested())
+            && (self.document.is_dirty() || self.native_project_dialog.is_some())
+            && !self.closing
+        {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            if self.native_project_dialog.is_none() {
+                self.request(PendingAction::Quit, ctx);
+            }
+        }
     }
     fn show_startup_notice(&mut self, ctx: &egui::Context) -> bool {
         if !self.ui.startup_notice_open {
@@ -1323,7 +1349,10 @@ impl App {
 impl App {
     /// Workspace rendering is shared by the desktop update and interaction regressions.
     fn workspace_ui(&mut self, ctx: &egui::Context) {
-        self.workspace_shortcuts(ctx);
+        if self.pending_native_layer_bake.is_none() {
+            self.workspace_shortcuts(ctx);
+        }
+        self.show_native_layer_bake(ctx);
         self.ui.search_blocks_frame = self.ui.search_open();
         let mut search_commands = Vec::new();
         self.ui
@@ -1596,25 +1625,17 @@ impl eframe::App for App {
         self.pressure = native_pressure
             .or_else(|| self.tablet.pressure())
             .unwrap_or(1.);
-        if ctx.input(|i| i.viewport().close_requested()) && self.ui.projection.open {
-            self.cancel_projection();
-        }
-        if ctx.input(|i| i.viewport().close_requested()) && self.ui.fusion.open {
-            self.cancel_fusion();
-        }
-        if ctx.input(|i| i.viewport().close_requested()) && self.viewport.paths.active {
-            let _ = self.dispatch_path(crate::command::PathCommand::Close);
-        }
-        if ctx.input(|i| i.viewport().close_requested())
-            && (self.document.is_dirty() || self.native_project_dialog.is_some())
-            && !self.closing
-        {
-            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
-            if self.native_project_dialog.is_none() {
-                self.request(PendingAction::Quit, ctx);
-            }
+        self.handle_native_close_request(ctx);
+        if ctx.input(|input| !input.focused || input.key_pressed(egui::Key::Escape)) {
+            self.document.cancel_native_layer_strength();
+            self.layer_ignore_strength_release = true;
         }
         self.workspace_ui(ctx);
+        if !ctx.input(|input| input.pointer.primary_down()) {
+            self.layer_ignore_strength_release = false;
+            // A collapsed/hidden sidebar may not report drag_stopped.
+            self.document.cancel_native_layer_strength();
+        }
         if !self.ui.search_has_reveal() {
             self.ui.preferences.sync_active_workspace();
         }

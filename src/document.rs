@@ -34,12 +34,18 @@ mod boolean_tests;
 mod cage;
 mod cameras;
 mod instances;
+mod layer_snapshots;
 mod materials;
+mod native_layers;
 mod paint;
 mod references;
 pub(crate) mod regions;
 mod relax;
 mod scene;
+mod shape_snapshots;
+pub(crate) use layer_snapshots::SnapshotCommand;
+pub(crate) use native_layers::LayerCommand;
+pub(crate) use shape_snapshots::ShapeCommand;
 mod stroke;
 #[cfg(all(test, not(feature = "focused-retopology")))]
 pub(crate) mod stroke_capture;
@@ -81,6 +87,11 @@ pub struct Document {
     stencil: Option<crate::sculpt::alpha::Stencil>,
     references: Vec<crate::reference::ReferenceImage>,
     saved_cameras: Vec<crate::saved_camera::SavedCamera>,
+    layer_snapshots: Vec<crate::sculpt::layer_snapshots::LayerSnapshot>,
+    layer_identity_high_water: u64,
+    project_session: u64,
+    shape_snapshots: Vec<crate::sculpt::shape_snapshots::ShapeSnapshot>,
+    restore_shape_target: Option<u64>,
     geometry: Geometry,
     // Effective visibility of the active source mesh. UI readers share one
     // scan until the document's existing display invalidation boundary.
@@ -102,6 +113,9 @@ pub struct Document {
     dirty: bool,
     edit: Option<EditSession>,
     stroke_active: bool,
+    layer_record_target: Option<(u64, usize)>,
+    layer_stroke_dirty_before: Option<bool>,
+    layer_strength_before: Option<native_layers::StrengthDraft>,
     relax_surface: Option<(u64, crate::sculpt::RelaxationSurface)>,
     relax_stroke: Option<(bool, crate::diagnostics::EditSettings)>,
     pub(crate) texture_paint: Option<crate::sculpt::texture::Channel>,
@@ -128,6 +142,11 @@ impl Default for Document {
             stencil: None,
             references: Vec::new(),
             saved_cameras: Vec::new(),
+            layer_snapshots: Vec::new(),
+            layer_identity_high_water: 0,
+            project_session: 0,
+            shape_snapshots: Vec::new(),
+            restore_shape_target: None,
             geometry: Geometry::new(Mesh::starting_sphere()),
             hidden_face_count: Default::default(),
             masked_face_count: Default::default(),
@@ -149,6 +168,9 @@ impl Default for Document {
             dirty: false,
             edit: None,
             stroke_active: false,
+            layer_record_target: None,
+            layer_stroke_dirty_before: None,
+            layer_strength_before: None,
             relax_surface: None,
             relax_stroke: None,
             texture_paint: None,
@@ -224,7 +246,10 @@ impl Document {
         self.dirty
     }
     pub(crate) fn edit_in_progress(&self) -> bool {
-        self.edit.is_some() || self.stroke_active || self.duplicate_transform.is_some()
+        self.edit.is_some()
+            || self.stroke_active
+            || self.duplicate_transform.is_some()
+            || self.layer_strength_before.is_some()
     }
     pub(crate) fn recover_project(&mut self, project: Project) -> Result<(), String> {
         self.replace_project(project, "recovered.clay")?;
@@ -251,21 +276,45 @@ impl Document {
     }
     pub fn project(&self) -> Project {
         let geometry = self
-            .duplicate_transform
-            .as_ref()
-            .map_or_else(|| self.geometry_snapshot(), |drag| drag.before.clone());
+            .layer_stroke_dirty_before
+            .and(self.stroke_before.as_ref())
+            .or_else(|| {
+                self.layer_strength_before
+                    .as_ref()
+                    .map(|draft| &draft.before)
+            })
+            .cloned()
+            .unwrap_or_else(|| {
+                self.duplicate_transform
+                    .as_ref()
+                    .map_or_else(|| self.geometry_snapshot(), |drag| drag.before.clone())
+            });
+        let version = if !self.shape_snapshots.is_empty() {
+            Project::VERSION
+        } else if !self.layer_snapshots.is_empty() {
+            Project::LAYER_SNAPSHOT_VERSION
+        } else {
+            Project::version_for_models(&geometry.settings, &geometry.submodels)
+        };
         Project {
             paths: geometry.paths,
             alphas: self.alphas.clone(),
             stencil: self.stencil.clone(),
             references: self.references.clone(),
             saved_cameras: self.saved_cameras.clone(),
-            version: Project::VERSION,
+            layer_snapshots: self.layer_snapshots.clone(),
+            shape_snapshots: self.shape_snapshots.clone(),
+            version,
             scene: geometry.scene,
             model_name: geometry.name,
             submodels: geometry.submodels,
             mesh: geometry.mesh,
-            brushes: self.brushes.clone(),
+            brushes: self
+                .brushes
+                .iter()
+                .filter(|b| b.kind != Kind::RestoreShape)
+                .cloned()
+                .collect(),
             symmetry: self.symmetry.clone(),
             mesh_settings: geometry.settings,
         }
@@ -279,13 +328,21 @@ impl Document {
         self.dirty = false;
     }
     pub fn new_sphere(&mut self) {
+        self.cancel_native_layer_strength();
         self.array_source_edit = None;
         self.cancel_instance_preview();
         self.selected_instance = None;
+        self.cancel_native_layer_stroke();
+        self.layer_record_target = None;
         self.end_edit();
         self.texture_paint = None;
         self.references.clear();
         self.saved_cameras.clear();
+        self.layer_snapshots.clear();
+        self.shape_snapshots.clear();
+        self.restore_shape_target = None;
+        self.layer_identity_high_water = 0;
+        self.project_session = self.project_session.wrapping_add(1);
         self.stencil = None;
         self.geometry = Geometry::new(Mesh::starting_sphere());
         self.display_changed();
@@ -297,7 +354,15 @@ impl Document {
     }
     /// Validate before changing anything, so an invalid open leaves the current document intact.
     pub fn replace_project(&mut self, project: Project, path: &str) -> Result<(), String> {
+        self.install_project(project, path)
+    }
+
+    fn install_project(&mut self, mut project: Project, path: &str) -> Result<(), String> {
         project.validate()?;
+        let identity_high_water = Self::initialize_layer_identities(&mut project)?;
+        self.cancel_native_layer_strength();
+        self.cancel_native_layer_stroke();
+        self.layer_record_target = None;
         self.array_source_edit = None;
         self.cancel_instance_preview();
         self.selected_instance = None;
@@ -316,7 +381,15 @@ impl Document {
         self.stencil = project.stencil;
         self.references = project.references;
         self.saved_cameras = project.saved_cameras;
+        self.layer_snapshots = project.layer_snapshots;
+        self.shape_snapshots = project.shape_snapshots;
+        self.restore_shape_target = None;
+        self.layer_identity_high_water = identity_high_water;
+        self.project_session = self.project_session.wrapping_add(1);
         self.brushes = project.brushes;
+        if !self.shape_snapshots.is_empty() {
+            self.ensure_restore_shape_brush();
+        }
         self.symmetry = project.symmetry;
         self.history.reset();
         self.end_stroke();
@@ -324,6 +397,9 @@ impl Document {
         Ok(())
     }
     pub fn undo(&mut self) {
+        self.cancel_native_layer_strength();
+        self.cancel_native_layer_stroke();
+        self.layer_record_target = None;
         self.cancel_instance_preview();
         self.selected_instance = None;
         self.end_edit();
@@ -337,6 +413,9 @@ impl Document {
         }
     }
     pub fn redo(&mut self) {
+        self.cancel_native_layer_strength();
+        self.cancel_native_layer_stroke();
+        self.layer_record_target = None;
         self.cancel_instance_preview();
         self.selected_instance = None;
         self.end_edit();

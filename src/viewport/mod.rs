@@ -240,6 +240,7 @@ impl Viewport {
         self.session = Default::default();
         self.completed_slice = None;
         self.status = None;
+        document.cancel_native_layer_stroke();
         document.cancel_relax_stroke();
         document.cancel_paint_stroke();
         document.end_stroke();
@@ -286,6 +287,20 @@ impl Viewport {
         self.completed_slice = None;
         #[cfg(test)]
         frame_trace::frame(ui, document.display_revision());
+        if document.native_layer_stroke_active()
+            && ui.input(|input| {
+                !input.focused
+                    || input.key_pressed(egui::Key::Escape)
+                    || (input
+                        .events
+                        .iter()
+                        .any(|e| matches!(e, egui::Event::PointerGone))
+                        && !input.pointer.button_released(egui::PointerButton::Primary))
+            })
+        {
+            self.cancel(document);
+            self.wait_for_release();
+        }
         document.begin_sculpt_frame();
         if (!options.enabled || !ui.input(|i| i.focused)) && ui.input(|i| i.pointer.primary_down())
         {
@@ -299,6 +314,19 @@ impl Viewport {
             enabled: options.enabled && !blocked_this_frame && ui.input(|i| i.focused),
             ..options
         };
+        if document.native_layers().is_some() {
+            // Workspace mode loaded from an older project or temporary tools
+            // must not bypass the normal command gate and mutate a layer.
+            options.edge_select = false;
+            options.modeling = None;
+            options.slice = None;
+            options.slice_path_mode = false;
+            options.select = None;
+            options.instance_editor = None;
+            options.transform_mode = TransformMode::Sculpt;
+            options.clear_context = None;
+            options.invert_context = None;
+        }
         if !options.enabled && self.session.gesture == Some(Gesture::Edges) {
             self.session.gesture = None;
         }
@@ -1379,6 +1407,14 @@ impl Viewport {
             self.session
                 .primitive
                 .paint(document, &scene, &painter, pointer);
+            draw_gizmo(camera, &painter, gizmo_rect, pointer);
+            return;
+        }
+        if document.native_layers().is_some() && !Document::native_layer_brush_supported(&brush) {
+            if primary {
+                self.status =
+                    Some("Choose a fixed-topology freehand brush to sculpt this layer.".into());
+            }
             draw_gizmo(camera, &painter, gizmo_rect, pointer);
             return;
         }

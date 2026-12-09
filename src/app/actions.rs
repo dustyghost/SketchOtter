@@ -4,6 +4,22 @@ use crate::command::AssetKind;
 
 impl App {
     pub(super) fn execute_action(&mut self, action: Action, ctx: &egui::Context) {
+        if self.document.has_native_layers() && !super::sculpt_layers::layer_action_allowed(&action)
+        {
+            if matches!(
+                action,
+                Action::Subdivide
+                    | Action::Remesh
+                    | Action::DynamicMode
+                    | Action::AdaptiveMode
+                    | Action::GuidedRetopology
+            ) {
+                self.warn_incompatible_layer_operation();
+                return;
+            }
+            self.ui.status = "This tool is unavailable while editable sculpt layers exist. Bake Visible in the Layers panel first.".into();
+            return;
+        }
         self.viewport.cancel_duplicate_drag(&mut self.document);
         if action == Action::Search {
             egui::Popup::close_all(ctx);
@@ -963,7 +979,19 @@ impl App {
                     .iter()
                     .position(|b| b.identity() == id)
                 {
+                    if self.document.native_layers().is_some()
+                        && !Document::native_layer_brush_supported(&self.document.brushes()[index])
+                    {
+                        self.ui.status =
+                            "Choose a fixed-topology freehand brush to sculpt on layers.".into();
+                        return;
+                    }
                     self.ui.select_brush(index, &self.document);
+                    if self.document.brushes()[index].kind == crate::sculpt::Kind::RestoreShape
+                        && let Err(hint) = self.document.restore_shape_readiness()
+                    {
+                        self.ui.status = hint.into();
+                    }
                 }
                 None
             }

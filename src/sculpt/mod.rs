@@ -16,10 +16,13 @@ mod mesh;
 pub(crate) mod object_stamp;
 mod wire;
 pub use material::{Material, PaintChannels};
+pub mod layer_snapshots;
 mod overlap;
 mod polish;
 mod project;
 mod remesh;
+pub mod sculpt_layers;
+pub mod shape_snapshots;
 mod topology;
 #[cfg(test)]
 mod topology_benchmarks;

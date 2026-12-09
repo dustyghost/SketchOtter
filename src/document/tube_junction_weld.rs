@@ -208,7 +208,8 @@ mod tests {
         assert_eq!(input.source_count(), 2);
         let prepared = input.weld(&|| false).unwrap();
         assert_eq!(doc.geometry_snapshot(), before);
-        doc.commit_validated_geometry(prepared, "Weld Tube junction", None);
+        doc.commit_validated_geometry(prepared, "Weld Tube junction", None)
+            .unwrap();
         assert_eq!(doc.history_counts(), (history.0 + 1, 0));
         assert_eq!(doc.path_junctions(), before.scene.path_junctions);
         assert_eq!(doc.paths(), before.paths);

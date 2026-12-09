@@ -81,11 +81,16 @@ impl Document {
                 } else {
                     Project {
                         paths: geometry.paths.clone(),
-                        version: Project::VERSION,
+                        version: Project::version_for_models(
+                            &geometry.settings,
+                            &geometry.submodels,
+                        ),
                         alphas: Vec::new(),
                         stencil: None,
                         references: Vec::new(),
                         saved_cameras: Vec::new(),
+                        layer_snapshots: Vec::new(),
+                        shape_snapshots: Vec::new(),
                         scene: geometry.scene.clone(),
                         model_name: geometry.name.clone(),
                         submodels: geometry.submodels.clone(),
@@ -138,12 +143,27 @@ impl Document {
     }
     pub fn diagnostic_manifest(&self, environment: Environment) -> Manifest {
         let current_stage = self.history.undo.len();
+        let stages = self.diagnostic_stages();
+        let project_version = stages
+            .iter()
+            .map(|(geometry, _)| {
+                Project::version_for_models(&geometry.settings, &geometry.submodels)
+            })
+            .max()
+            .unwrap_or(Project::UNLAYERED_VERSION)
+            .max(if !self.shape_snapshots.is_empty() {
+                Project::VERSION
+            } else if !self.layer_snapshots.is_empty() {
+                Project::LAYER_SNAPSHOT_VERSION
+            } else {
+                Project::UNLAYERED_VERSION
+            });
         Manifest {
-            schema_version: crate::diagnostics::SCHEMA_VERSION, project_version: Project::VERSION,
+            schema_version: crate::diagnostics::SCHEMA_VERSION, project_version,
             environment, current_stage, current_settings: self.capture_edit_settings(),
             retention: self.history.retention, retained_estimated_bytes: self.history.retained_bytes(),
             evicted_edits: self.history.evicted, discarded_redo_edits: self.history.discarded_redo,
-            stages: self.diagnostic_stages().iter().enumerate().map(|(i, (g, s))| Stage {
+            stages: stages.iter().enumerate().map(|(i, (g, s))| Stage {
                 index: i, file: format!("stage-{i:03}.clay"),
                 position: if i < current_stage { "undo" } else if i == current_stage { "current" } else { "redo" }.into(),
                 vertices: g.mesh.vertices.len() + g.submodels.iter().map(|m| m.mesh.vertices.len()).sum::<usize>(),
@@ -175,5 +195,6 @@ fn topology_settings(geometry: &Geometry) -> MeshSettings {
         remesh_topology: geometry.settings.remesh_topology,
         quad_remesh_algorithm: geometry.settings.quad_remesh_algorithm,
         adaptive: geometry.settings.adaptive.clone(),
+        sculpt_layers: None,
     }
 }

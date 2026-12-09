@@ -8,6 +8,9 @@ impl Document {
             .brushes
             .get_mut(index)
             .ok_or("Brush no longer exists")?;
+        if (target.kind == Kind::RestoreShape) != (brush.kind == Kind::RestoreShape) {
+            return Err("Restore Shape cannot replace an ordinary brush preset".into());
+        }
         if (brush.material.base_color != target.material.base_color
             || brush.material.primary_asset() != target.material.primary_asset())
             && brush.texture_colour == target.texture_colour
@@ -19,7 +22,7 @@ impl Document {
         brush.id = Some(target.identity());
         if *target != brush {
             *target = brush;
-            self.dirty = true;
+            self.dirty |= target.kind != Kind::RestoreShape;
         }
         Ok(())
     }
@@ -34,7 +37,16 @@ impl Document {
     }
     pub fn append_brush(&mut self, mut brush: Brush) -> Result<usize, String> {
         validate_brush(&brush)?;
-        if self.brushes.len() >= 256 {
+        if brush.kind == Kind::RestoreShape {
+            return Err("Restore Shape is an editing tool, not a brush preset".into());
+        }
+        if self
+            .brushes
+            .iter()
+            .filter(|b| b.kind != Kind::RestoreShape)
+            .count()
+            >= 256
+        {
             return Err("Brush library is limited to 256 presets".into());
         }
         brush.ensure_identity();
@@ -61,6 +73,9 @@ impl Document {
         let mut seen = std::collections::HashSet::new();
         for mut brush in incoming {
             validate_brush(&brush)?;
+            if brush.kind == Kind::RestoreShape {
+                return Err("Restore Shape is an editing tool, not a brush preset".into());
+            }
             brush.ensure_identity();
             let id = brush.identity();
             if let Some(index) = brushes.iter().position(|b| b.identity() == id) {
@@ -72,7 +87,12 @@ impl Document {
                 }
                 last = Some(index);
             } else {
-                if brushes.len() >= 256 {
+                if brushes
+                    .iter()
+                    .filter(|b| b.kind != Kind::RestoreShape)
+                    .count()
+                    >= 256
+                {
                     return Err("Brush library is limited to 256 presets".into());
                 }
                 last = Some(brushes.len());

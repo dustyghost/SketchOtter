@@ -15,7 +15,9 @@ mod design;
 pub(crate) mod detail_bake;
 mod material;
 mod operation_status;
+mod sculpt_layers;
 pub(crate) mod search;
+mod shape_snapshots;
 mod startup;
 mod uv;
 use design::Glyph;
@@ -1072,10 +1074,11 @@ impl UiState {
                         {
                             commands.push(Command::CaptureBrushIcon(selected));
                         }
-                        if ui
-                            .add(design::button(ui, Glyph::Copy, "Duplicate brush"))
-                            .customize(Action::DuplicateBrush)
-                            .clicked()
+                        if b.kind != Kind::RestoreShape
+                            && ui
+                                .add(design::button(ui, Glyph::Copy, "Duplicate brush"))
+                                .customize(Action::DuplicateBrush)
+                                .clicked()
                         {
                             commands.push(Command::DuplicateBrush(selected));
                         }
@@ -1083,6 +1086,9 @@ impl UiState {
             }
             Tool::Brush => {
                 ui.strong(format!("Active brush: {}", b.name));
+                if b.kind == Kind::RestoreShape {
+                    ui.weak("Restore Shape settings apply for this session.");
+                }
                 if b.kind == Kind::Paint {
                     self.paint_controls(ui, b, document, commands);
                     ui.horizontal_wrapped(|ui| {
@@ -1247,10 +1253,11 @@ impl UiState {
                 ui.label("Preset path");
                 ui.text_edit_singleline(&mut self.preset_path);
                 ui.horizontal(|ui| {
-                    if ui
-                        .add(design::button(ui, Glyph::Export, "Export brush"))
-                        .customize(Action::SavePreset)
-                        .clicked()
+                    if b.kind != Kind::RestoreShape
+                        && ui
+                            .add(design::button(ui, Glyph::Export, "Export brush"))
+                            .customize(Action::SavePreset)
+                            .clicked()
                     {
                         commands.push(Command::SavePreset(selected));
                     }
@@ -1557,6 +1564,7 @@ impl UiState {
             search::setting_response(ui.label("Select an array's source model, then choose Edit array to inspect its layers. Search keeps your current model and tool."), "Array layer options");
         }
         self.instance_controls(ui, document, commands);
+        self.sculpt_layer_panel(ui, document, commands);
         ui.separator();
         ui.label("Click a model row to select it. The eye toggles visibility.");
         ui.add_enabled_ui(!self.mesh_busy, |ui| {

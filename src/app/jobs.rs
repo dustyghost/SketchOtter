@@ -51,10 +51,12 @@ impl App {
             let label = operation.history_label();
             self.ui.mesh_busy = false;
             let settings = self.job_settings.take();
-            match result.map(|geometry| {
-                if !(matches!(operation, Operation::Edges(_))
-                    && self.document.geometry_matches(geometry.geometry()))
+            match result.and_then(|geometry| {
+                if matches!(operation, Operation::Edges(_))
+                    && self.document.geometry_matches(geometry.geometry())
                 {
+                    Ok(())
+                } else {
                     self.document
                         .commit_validated_geometry(geometry, label, settings)
                 }
