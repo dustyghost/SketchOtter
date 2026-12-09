@@ -109,6 +109,7 @@ impl Document {
                 };
                 let id = self.next_layer_identity()?;
                 self.shape_snapshots.push(ShapeSnapshot { id, ..snapshot });
+                self.ensure_restore_shape_brush();
                 self.dirty = true;
                 Ok("Captured the composed shape of this submodel".into())
             }

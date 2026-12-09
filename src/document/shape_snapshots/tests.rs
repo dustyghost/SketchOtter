@@ -90,7 +90,7 @@ fn restore_shape_snapshots_build_toward_the_target_on_only_the_armed_layer() {
     assert_eq!(doc.mesh().quads, before.mesh.quads);
     doc.undo();
     assert!(doc.geometry_snapshot() == before);
-    assert_eq!(doc.shape_snapshots().len(), 1);
+    assert_eq!(doc.shape_snapshots().count(), 1);
 }
 
 #[test]
@@ -201,7 +201,7 @@ fn restore_shape_snapshots_roundtrip_remain_scoped_and_reject_replacement() {
     assert!(!doc.apply_dab(&Brush::new(Kind::RestoreShape), projected_dab()));
     doc.edit_shape_snapshots(ShapeCommand::Delete(first))
         .unwrap();
-    assert_eq!(doc.shape_snapshots().len(), 0);
+    assert_eq!(doc.shape_snapshots().count(), 0);
     doc.select_submodel(1).unwrap();
     assert_eq!(doc.shape_snapshots().next().unwrap().id, second);
     std::fs::remove_dir_all(directory).unwrap();
