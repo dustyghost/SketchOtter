@@ -1074,10 +1074,11 @@ impl UiState {
                         {
                             commands.push(Command::CaptureBrushIcon(selected));
                         }
-                        if ui
-                            .add(design::button(ui, Glyph::Copy, "Duplicate brush"))
-                            .customize(Action::DuplicateBrush)
-                            .clicked()
+                        if b.kind != Kind::RestoreShape
+                            && ui
+                                .add(design::button(ui, Glyph::Copy, "Duplicate brush"))
+                                .customize(Action::DuplicateBrush)
+                                .clicked()
                         {
                             commands.push(Command::DuplicateBrush(selected));
                         }
@@ -1085,6 +1086,9 @@ impl UiState {
             }
             Tool::Brush => {
                 ui.strong(format!("Active brush: {}", b.name));
+                if b.kind == Kind::RestoreShape {
+                    ui.weak("Restore Shape settings apply for this session.");
+                }
                 if b.kind == Kind::Paint {
                     self.paint_controls(ui, b, document, commands);
                     ui.horizontal_wrapped(|ui| {
@@ -1249,10 +1253,11 @@ impl UiState {
                 ui.label("Preset path");
                 ui.text_edit_singleline(&mut self.preset_path);
                 ui.horizontal(|ui| {
-                    if ui
-                        .add(design::button(ui, Glyph::Export, "Export brush"))
-                        .customize(Action::SavePreset)
-                        .clicked()
+                    if b.kind != Kind::RestoreShape
+                        && ui
+                            .add(design::button(ui, Glyph::Export, "Export brush"))
+                            .customize(Action::SavePreset)
+                            .clicked()
                     {
                         commands.push(Command::SavePreset(selected));
                     }

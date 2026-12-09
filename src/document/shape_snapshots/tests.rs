@@ -206,3 +206,86 @@ fn restore_shape_snapshots_roundtrip_remain_scoped_and_reject_replacement() {
     assert_eq!(doc.shape_snapshots().next().unwrap().id, second);
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn restore_shape_snapshots_cleanup_reopened_missing_model_without_pruning_undo() {
+    let mut doc = Document::default();
+    doc.edit_native_layers(LayerCommand::Create("Original".into()))
+        .unwrap();
+    let orphan = capture(&mut doc, "Stored sculpt");
+    let vertices = doc.shape_snapshots().next().unwrap().positions.len();
+    let mut geometry = doc.geometry_snapshot();
+    geometry
+        .import_mesh(Mesh::starting_sphere(), "Keep this model")
+        .unwrap();
+    let checked = crate::sculpt::ValidatedGeometry::new(geometry, &|| false).unwrap();
+    doc.commit_validated_geometry(checked, "Add test model", None)
+        .unwrap();
+    doc.select_submodel(0).unwrap();
+    assert!(doc.delete_submodel());
+    assert_eq!(doc.orphaned_shapes().next().unwrap().id, orphan);
+    doc.undo();
+    assert!(doc.orphaned_shapes().next().is_none());
+    assert!(
+        doc.edit_shape_snapshots(ShapeCommand::DeleteOrphan(orphan))
+            .is_err()
+    );
+    assert_eq!(doc.shape_snapshots().next().unwrap().id, orphan);
+    doc.redo();
+    let stored = serde_json::to_vec(&doc.project()).unwrap();
+    doc.replace_project(serde_json::from_slice(&stored).unwrap(), "orphan.clay")
+        .unwrap();
+    assert_eq!(
+        doc.orphaned_shapes().next().unwrap().positions.len(),
+        vertices
+    );
+    doc.edit_shape_snapshots(ShapeCommand::DeleteOrphan(orphan))
+        .unwrap();
+    assert!(doc.is_dirty());
+    assert!(doc.orphaned_shapes().next().is_none());
+    assert!(
+        doc.project().shape_snapshots.is_empty(),
+        "explicit cleanup releases the entire saved payload"
+    );
+}
+
+#[test]
+fn restore_shape_snapshots_brush_settings_are_session_only_and_not_presets() {
+    let mut doc = Document::default();
+    assert!(
+        !doc.brushes()
+            .iter()
+            .any(|brush| brush.kind == Kind::RestoreShape)
+    );
+    doc.edit_native_layers(LayerCommand::Create("Layer".into()))
+        .unwrap();
+    capture(&mut doc, "A");
+    doc.mark_saved("shape.clay");
+    let index = doc
+        .brushes()
+        .iter()
+        .position(|brush| brush.kind == Kind::RestoreShape)
+        .unwrap();
+    let mut brush = doc.brushes()[index].clone();
+    brush.radius = 127.;
+    brush.strength = 0.73;
+    doc.update_brush(index, brush.clone()).unwrap();
+    assert_eq!(doc.brushes()[index].radius, 127.);
+    assert_eq!(doc.brushes()[index].strength, 0.73);
+    assert!(
+        !doc.is_dirty(),
+        "temporary tool settings are not saved project edits"
+    );
+    assert!(doc.duplicate_brush(index).is_err());
+    assert!(crate::persistence::save_brush("should-not-exist.brush", &brush).is_err());
+    let bytes = serde_json::to_vec(&doc.project()).unwrap();
+    doc.replace_project(serde_json::from_slice(&bytes).unwrap(), "shape.clay")
+        .unwrap();
+    let restored = doc
+        .brushes()
+        .iter()
+        .find(|brush| brush.kind == Kind::RestoreShape)
+        .unwrap();
+    assert_eq!(restored.radius, Brush::new(Kind::RestoreShape).radius);
+    assert_eq!(restored.strength, Brush::new(Kind::RestoreShape).strength);
+}

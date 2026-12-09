@@ -59,3 +59,8 @@ remesh, or a newly baked stack. Files with frozen shapes use format 10;
 projects with only layers and slider snapshots still save as format 9. A
 single shape can store up to 250,000 vertices, with up to 1,000,000 vertices
 and 32 shapes in a project.
+
+Restore Shape's brush settings are for the current session. They aren't
+exported with regular brush presets. If you delete a submodel, its frozen
+shapes stay available to Undo. After you no longer need them, remove each
+one explicitly from **Shape Snapshots → Unavailable shapes**.

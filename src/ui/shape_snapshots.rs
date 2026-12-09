@@ -9,6 +9,7 @@ struct Form {
     pending: Option<String>,
     selected: Option<u64>,
     detail: Option<Detail>,
+    orphan_confirm: Option<u64>,
 }
 
 #[derive(Clone)]
@@ -134,6 +135,34 @@ impl UiState {
                 if close { form.detail = None; }
             } else {
                 ui.weak("No frozen shapes for this submodel.");
+            }
+            let missing: Vec<_> = document.orphaned_shapes().collect();
+            if !missing.iter().any(|shape| Some(shape.id) == form.orphan_confirm) {
+                form.orphan_confirm = None;
+            }
+            if !missing.is_empty() {
+                ui.collapsing(format!("Unavailable shapes ({})", missing.len()), |ui| {
+                    ui.weak("These submodels are absent. Undo may bring them back.");
+                    for shape in missing {
+                        ui.push_id(shape.id, |ui| {
+                            ui.label(&shape.name);
+                            if form.orphan_confirm == Some(shape.id) {
+                                ui.label("Remove this saved shape permanently?");
+                                ui.horizontal_wrapped(|ui| {
+                                    if ui.button("Cancel").clicked() {
+                                        form.orphan_confirm = None;
+                                    }
+                                    if ui.button("Remove saved shape").clicked() {
+                                        commands.push(Command::ShapeSnapshot(ShapeCommand::DeleteOrphan(shape.id)));
+                                        form.orphan_confirm = None;
+                                    }
+                                });
+                            } else if ui.button("Remove…").clicked() {
+                                form.orphan_confirm = Some(shape.id);
+                            }
+                        });
+                    }
+                });
             }
             ui.ctx().data_mut(|data| data.insert_temp(key, form));
         });

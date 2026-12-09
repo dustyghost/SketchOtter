@@ -8,6 +8,9 @@ impl Document {
             .brushes
             .get_mut(index)
             .ok_or("Brush no longer exists")?;
+        if (target.kind == Kind::RestoreShape) != (brush.kind == Kind::RestoreShape) {
+            return Err("Restore Shape cannot replace an ordinary brush preset".into());
+        }
         if (brush.material.base_color != target.material.base_color
             || brush.material.primary_asset() != target.material.primary_asset())
             && brush.texture_colour == target.texture_colour

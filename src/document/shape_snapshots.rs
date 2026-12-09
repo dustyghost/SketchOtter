@@ -9,6 +9,7 @@ pub(crate) enum ShapeCommand {
     SelectTarget(u64),
     Rename(u64, String),
     Delete(u64),
+    DeleteOrphan(u64),
 }
 
 impl Document {
@@ -27,6 +28,18 @@ impl Document {
         self.shape_snapshots
             .iter()
             .filter(move |shape| shape.model == model)
+    }
+
+    pub(crate) fn orphaned_shapes(&self) -> impl Iterator<Item = &ShapeSnapshot> {
+        self.shape_snapshots
+            .iter()
+            .filter(|shape| !self.shape_model_exists(shape.model))
+    }
+
+    fn shape_model_exists(&self, model: u64) -> bool {
+        (0..self.model_count())
+            .filter_map(|index| self.model(index))
+            .any(|entry| entry.metadata.model_id == model)
     }
 
     pub(crate) fn shape_target(&self) -> Option<u64> {
@@ -143,12 +156,19 @@ impl Document {
                 }
                 Ok("Shape renamed".into())
             }
-            ShapeCommand::Delete(id) => {
+            ShapeCommand::Delete(id) | ShapeCommand::DeleteOrphan(id) => {
                 let index = self
                     .shape_snapshots
                     .iter()
-                    .position(|shape| shape.model == model && shape.id == id)
-                    .ok_or("Shape snapshot no longer exists on this submodel")?;
+                    .position(|shape| {
+                        shape.id == id
+                            && if matches!(command, ShapeCommand::DeleteOrphan(_)) {
+                                !self.shape_model_exists(shape.model)
+                            } else {
+                                shape.model == model
+                            }
+                    })
+                    .ok_or("Shape snapshot no longer exists or its submodel has returned")?;
                 self.shape_snapshots.remove(index);
                 if self.restore_shape_target == Some(id) {
                     self.restore_shape_target = None;
