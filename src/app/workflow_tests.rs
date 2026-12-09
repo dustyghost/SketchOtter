@@ -2454,3 +2454,99 @@ fn workflow_optional_transform_visual_review() {
         }
     }
 }
+
+#[test]
+fn workflow_layer_snapshots_capture_recall_rename_and_delete_in_submodels() {
+    use crate::document::LayerCommand;
+    let mut app = fixture();
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    app.dispatch(
+        Command::SculptLayers(LayerCommand::Create("Forms".into())),
+        &ctx,
+    );
+    for panel in &mut app.ui.preferences.panels {
+        panel.open = panel.tool == preferences::Tool::Submodels;
+        panel.dock = if panel.open {
+            preferences::Dock::Left
+        } else {
+            preferences::Dock::Hidden
+        };
+    }
+    let frame = |app: &mut App, events| {
+        let mut commands = Vec::new();
+        let output = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    Vec2::new(1200., 1000.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                commands = app.ui.brush_panel(ctx, &app.document, "", 1., &app.camera);
+            },
+        );
+        for command in commands {
+            app.dispatch(command, &ctx);
+        }
+        output
+    };
+    let click = |app: &mut App, label| {
+        for _ in 0..10 {
+            frame(app, vec![]);
+        }
+        let p = text_point(&frame(app, vec![]), label);
+        for pressed in [true, false] {
+            frame(
+                app,
+                vec![
+                    egui::Event::PointerMoved(p),
+                    button(p, pressed, egui::Modifiers::NONE),
+                ],
+            );
+        }
+    };
+    click(&mut app, "Sculpt Layers");
+    click(&mut app, "Layer Snapshots · whole project");
+    click(&mut app, "Snapshot name");
+    frame(&mut app, vec![egui::Event::Text("Pose A".into())]);
+    click(&mut app, "Capture");
+    assert_eq!(app.document.layer_snapshots()[0].name, "Pose A");
+    app.dispatch(Command::SculptLayers(LayerCommand::Strength(0, 0.25)), &ctx);
+    click(&mut app, "Recall");
+    assert_eq!(
+        app.document.native_layers().unwrap().layers()[0].strength(),
+        1.
+    );
+    assert_eq!(
+        app.document.undo_label(),
+        Some("Apply sculpt layer snapshot")
+    );
+    click(&mut app, "Rename…");
+    frame(
+        &mut app,
+        vec![egui::Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers {
+                ctrl: true,
+                command: true,
+                ..Default::default()
+            },
+        }],
+    );
+    frame(&mut app, vec![egui::Event::Text("Hero pose".into())]);
+    click(&mut app, "Save name");
+    assert_eq!(app.document.layer_snapshots()[0].name, "Hero pose");
+    click(&mut app, "Delete…");
+    click(&mut app, "Delete snapshot");
+    assert!(app.document.layer_snapshots().is_empty());
+    assert_eq!(
+        app.document.native_layers().unwrap().layers()[0].strength(),
+        1.
+    );
+}

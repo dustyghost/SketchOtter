@@ -1,6 +1,6 @@
 //! A per-submodel Layers section in the ordinary docked sidebar.
 use super::*;
-use crate::document::LayerCommand;
+use crate::document::{LayerCommand, SnapshotCommand};
 
 impl UiState {
     pub(super) fn sculpt_layer_panel(
@@ -33,6 +33,7 @@ impl UiState {
             ui.ctx().data_mut(|data| data.insert_temp(key, name));
             let Some(stack) = document.native_layers() else {
                 ui.weak("Requires a fixed-topology, single-level sculpt mesh.");
+                Self::show_layer_snapshots(ui, document, commands);
                 return;
             };
             let armed = document.native_layer_armed();
@@ -98,6 +99,171 @@ impl UiState {
                     }
                 });
             }
+            Self::show_layer_snapshots(ui, document, commands);
         });
     }
+
+    fn show_layer_snapshots(ui: &mut egui::Ui, document: &Document, commands: &mut Vec<Command>) {
+        ui.separator();
+        ui.collapsing("Layer Snapshots · whole project", |ui| {
+            ui.weak("Save strength and visibility across all submodels, not sculpt strokes.");
+            let key = ui
+                .id()
+                .with(("layer_snapshot_form", document.current_path()));
+            let mut state = ui
+                .ctx()
+                .data_mut(|data| data.get_temp::<SnapshotForm>(key))
+                .unwrap_or_default();
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::singleline(&mut state.new_name)
+                        .desired_width(108.)
+                        .hint_text("Snapshot name"),
+                );
+                let clean_name = state.new_name.trim();
+                let can_capture = document.has_native_layers()
+                    && crate::sculpt::layer_snapshots::validate_name(clean_name).is_ok()
+                    && !document
+                        .layer_snapshots()
+                        .iter()
+                        .any(|preset| preset.name == clean_name)
+                    && document.layer_snapshots().len()
+                        < crate::sculpt::layer_snapshots::MAX_SNAPSHOTS;
+                if ui
+                    .add_enabled(can_capture, egui::Button::new("Capture"))
+                    .clicked()
+                {
+                    state.pending_capture = Some(clean_name.to_owned());
+                    commands.push(Command::LayerSnapshot(SnapshotCommand::Capture(
+                        clean_name.into(),
+                    )));
+                }
+            });
+            let snapshots = document.layer_snapshots();
+            if let Some(name) = state.pending_capture.take()
+                && let Some(preset) = snapshots.iter().find(|preset| preset.name == name)
+            {
+                state.new_name.clear();
+                state.selected = Some(preset.id);
+                state.detail = None;
+            }
+            if snapshots.is_empty() {
+                ui.weak("No snapshots saved.");
+            } else {
+                if !snapshots
+                    .iter()
+                    .any(|preset| Some(preset.id) == state.selected)
+                {
+                    state.selected = snapshots.first().map(|preset| preset.id);
+                    state.detail = None;
+                }
+                let previous = state.selected;
+                let selected_name = snapshots
+                    .iter()
+                    .find(|preset| Some(preset.id) == state.selected)
+                    .map_or("Choose a snapshot", |preset| preset.name.as_str());
+                egui::ComboBox::from_id_salt("layer_snapshot_choice")
+                    .selected_text(selected_name)
+                    .show_ui(ui, |ui| {
+                        for preset in snapshots {
+                            ui.selectable_value(&mut state.selected, Some(preset.id), &preset.name);
+                        }
+                    });
+                if previous != state.selected {
+                    state.detail = None;
+                }
+                if let Some(preset) = snapshots
+                    .iter()
+                    .find(|preset| Some(preset.id) == state.selected)
+                {
+                    let mut focus_rename = false;
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .button("Recall")
+                            .on_hover_text("Apply to all matching layers in one Undo step")
+                            .clicked()
+                        {
+                            commands
+                                .push(Command::LayerSnapshot(SnapshotCommand::Apply(preset.id)));
+                            state.detail = None;
+                        }
+                        if ui.button("Rename…").clicked() {
+                            state.detail = Some(SnapshotDetail::Rename(preset.name.clone()));
+                            focus_rename = true;
+                        }
+                        if ui.button("Delete…").clicked() {
+                            state.detail = Some(SnapshotDetail::Delete);
+                        }
+                    });
+                    let mut close = false;
+                    match &mut state.detail {
+                        Some(SnapshotDetail::Rename(name)) => {
+                            let editor = ui.add(
+                                egui::TextEdit::singleline(name)
+                                    .desired_width(125.)
+                                    .hint_text("New snapshot name"),
+                            );
+                            if focus_rename {
+                                editor.request_focus();
+                            }
+                            ui.horizontal(|ui| {
+                                if ui.button("Cancel").clicked() {
+                                    close = true;
+                                }
+                                let valid =
+                                    crate::sculpt::layer_snapshots::validate_name(name.trim())
+                                        .is_ok()
+                                        && !snapshots.iter().any(|other| {
+                                            other.id != preset.id && other.name == name.trim()
+                                        });
+                                if ui
+                                    .add_enabled(valid, egui::Button::new("Save name"))
+                                    .clicked()
+                                {
+                                    close = true;
+                                    commands.push(Command::LayerSnapshot(SnapshotCommand::Rename(
+                                        preset.id,
+                                        name.clone(),
+                                    )));
+                                }
+                            });
+                        }
+                        Some(SnapshotDetail::Delete) => {
+                            ui.label("Delete this snapshot? The current sculpt stays as it is.");
+                            ui.horizontal(|ui| {
+                                if ui.button("Cancel").clicked() {
+                                    close = true;
+                                }
+                                if ui.button("Delete snapshot").clicked() {
+                                    close = true;
+                                    commands.push(Command::LayerSnapshot(SnapshotCommand::Delete(
+                                        preset.id,
+                                    )));
+                                }
+                            });
+                        }
+                        None => {}
+                    }
+                    if close {
+                        state.detail = None;
+                    }
+                }
+            }
+            ui.ctx().data_mut(|data| data.insert_temp(key, state));
+        });
+    }
+}
+
+#[derive(Clone, Default)]
+struct SnapshotForm {
+    new_name: String,
+    pending_capture: Option<String>,
+    selected: Option<u64>,
+    detail: Option<SnapshotDetail>,
+}
+
+#[derive(Clone)]
+enum SnapshotDetail {
+    Rename(String),
+    Delete,
 }

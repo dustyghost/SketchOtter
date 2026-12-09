@@ -86,6 +86,7 @@ impl Document {
                     return Err("Keep up to 16 sculpt layers per model".into());
                 }
                 stack.layers.push(SculptLayer {
+                    id: self.next_layer_identity()?,
                     name: name.trim().into(),
                     visible: true,
                     strength: 1.,

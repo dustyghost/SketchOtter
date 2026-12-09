@@ -87,12 +87,17 @@ impl App {
     }
 
     pub(super) fn route_native_layers(&mut self, command: &Command) -> bool {
-        if let Command::SculptLayers(edit) = command {
+        if matches!(
+            command,
+            Command::SculptLayers(_) | Command::LayerSnapshot(_)
+        ) {
             if self.layer_ignore_strength_release
                 && matches!(
-                    edit,
-                    crate::document::LayerCommand::PreviewStrength(..)
-                        | crate::document::LayerCommand::FinishStrength(..)
+                    command,
+                    Command::SculptLayers(
+                        crate::document::LayerCommand::PreviewStrength(..)
+                            | crate::document::LayerCommand::FinishStrength(..)
+                    )
                 )
             {
                 return true;
@@ -112,8 +117,19 @@ impl App {
                 self.ui.status = "Finish the active tool and return to Sculpt mode first.".into();
                 return true;
             }
-            if let Err(error) = self.document.edit_native_layers(edit.clone()) {
-                self.ui.status = error;
+            match command {
+                Command::SculptLayers(edit) => {
+                    if let Err(error) = self.document.edit_native_layers(edit.clone()) {
+                        self.ui.status = error;
+                    }
+                }
+                Command::LayerSnapshot(edit) => {
+                    self.ui.status = self
+                        .document
+                        .edit_layer_snapshot(edit.clone())
+                        .unwrap_or_else(|error| error);
+                }
+                _ => unreachable!(),
             }
             return true;
         }

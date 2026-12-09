@@ -192,6 +192,8 @@ pub struct Project {
     pub references: Vec<crate::reference::ReferenceImage>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub saved_cameras: Vec<crate::saved_camera::SavedCamera>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layer_snapshots: Vec<super::layer_snapshots::LayerSnapshot>,
     pub version: u32,
     #[serde(default, skip_serializing_if = "SceneSettings::is_default")]
     pub scene: SceneSettings,
@@ -213,19 +215,22 @@ pub struct Project {
     pub mesh_settings: MeshSettings,
 }
 impl Project {
-    pub const VERSION: u32 = 8;
+    pub const VERSION: u32 = 9;
+    const LAYER_VERSION: u32 = 8;
     pub(crate) const UNLAYERED_VERSION: u32 = 7;
 
     pub(crate) fn version_for_models(active: &MeshSettings, submodels: &[Submodel]) -> u32 {
-        if active.sculpt_layers.is_some()
-            || submodels
-                .iter()
-                .any(|model| model.mesh_settings.sculpt_layers.is_some())
+        let mut version = Self::UNLAYERED_VERSION;
+        for stack in std::iter::once(active)
+            .chain(submodels.iter().map(|model| &model.mesh_settings))
+            .filter_map(|settings| settings.sculpt_layers.as_ref())
         {
-            Self::VERSION
-        } else {
-            Self::UNLAYERED_VERSION
+            if stack.layers.iter().any(|layer| layer.id != 0) {
+                return Self::VERSION;
+            }
+            version = Self::LAYER_VERSION;
         }
+        version
     }
     fn layer_stacks(&self) -> impl Iterator<Item = &super::sculpt_layers::SculptLayerStack> {
         std::iter::once(&self.mesh_settings)
@@ -289,9 +294,36 @@ impl Project {
         if !(1..=Self::VERSION).contains(&self.version) {
             return Err("Unsupported project version".into());
         }
-        if self.has_sculpt_layers() && self.version < Self::VERSION {
-            return Err("Editable sculpt layers require project format 8".into());
+        let expected = Self::version_for_models(&self.mesh_settings, &self.submodels);
+        if !self.layer_snapshots.is_empty() && self.version < Self::VERSION {
+            return Err("Sculpt Layer Snapshots require project format 9".into());
         }
+        if expected > Self::UNLAYERED_VERSION && self.version < expected {
+            return Err(format!(
+                "Editable sculpt layers require project format {expected}"
+            ));
+        }
+        if self.version == Self::VERSION {
+            let mut ids = std::collections::HashSet::new();
+            for (metadata, settings) in
+                std::iter::once((&self.scene.active_metadata, &self.mesh_settings)).chain(
+                    self.submodels
+                        .iter()
+                        .map(|model| (&model.metadata, &model.mesh_settings)),
+                )
+            {
+                if let Some(stack) = &settings.sculpt_layers
+                    && (metadata.model_id == 0
+                        || !stack
+                            .layers
+                            .iter()
+                            .all(|layer| layer.id != 0 && ids.insert(layer.id)))
+                {
+                    return Err("Invalid or duplicate stable sculpt layer identity".into());
+                }
+            }
+        }
+        super::layer_snapshots::validate(&self.layer_snapshots)?;
         self.validate_sculpt_layer_budget()?;
         if self.scene.active_index > self.submodels.len() || self.scene.groups.len() > 64 {
             return Err("Invalid scene organization".into());

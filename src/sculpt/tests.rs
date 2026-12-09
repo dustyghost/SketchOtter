@@ -277,6 +277,7 @@ fn project_roundtrip() {
         stencil: None,
         references: Vec::new(),
         saved_cameras: Vec::new(),
+        layer_snapshots: Vec::new(),
         scene: Default::default(),
         model_name: "Model".into(),
         submodels: Vec::new(),

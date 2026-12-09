@@ -281,7 +281,9 @@ impl App {
                 | Command::UvSeams(_)
         );
         let result: Result<(), String> = match command {
-            Command::SculptLayers(_) => unreachable!("routed before ordinary commands"),
+            Command::SculptLayers(_) | Command::LayerSnapshot(_) => {
+                unreachable!("routed before ordinary commands")
+            }
             Command::Camera(_) => unreachable!("camera commands handled above"),
             Command::Texture(command) => self.texture_command(command),
             Command::DetailBake(command) => self.detail_bake_command(command),

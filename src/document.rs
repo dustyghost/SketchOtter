@@ -34,6 +34,7 @@ mod boolean_tests;
 mod cage;
 mod cameras;
 mod instances;
+mod layer_snapshots;
 mod materials;
 mod native_layers;
 mod paint;
@@ -41,6 +42,7 @@ mod references;
 pub(crate) mod regions;
 mod relax;
 mod scene;
+pub(crate) use layer_snapshots::SnapshotCommand;
 pub(crate) use native_layers::LayerCommand;
 mod stroke;
 #[cfg(all(test, not(feature = "focused-retopology")))]
@@ -83,6 +85,8 @@ pub struct Document {
     stencil: Option<crate::sculpt::alpha::Stencil>,
     references: Vec<crate::reference::ReferenceImage>,
     saved_cameras: Vec<crate::saved_camera::SavedCamera>,
+    layer_snapshots: Vec<crate::sculpt::layer_snapshots::LayerSnapshot>,
+    layer_identity_high_water: u64,
     geometry: Geometry,
     // Effective visibility of the active source mesh. UI readers share one
     // scan until the document's existing display invalidation boundary.
@@ -133,6 +137,8 @@ impl Default for Document {
             stencil: None,
             references: Vec::new(),
             saved_cameras: Vec::new(),
+            layer_snapshots: Vec::new(),
+            layer_identity_high_water: 0,
             geometry: Geometry::new(Mesh::starting_sphere()),
             hidden_face_count: Default::default(),
             masked_face_count: Default::default(),
@@ -275,13 +281,18 @@ impl Document {
                     .as_ref()
                     .map_or_else(|| self.geometry_snapshot(), |drag| drag.before.clone())
             });
-        let version = Project::version_for_models(&geometry.settings, &geometry.submodels);
+        let version = if self.layer_snapshots.is_empty() {
+            Project::version_for_models(&geometry.settings, &geometry.submodels)
+        } else {
+            Project::VERSION
+        };
         Project {
             paths: geometry.paths,
             alphas: self.alphas.clone(),
             stencil: self.stencil.clone(),
             references: self.references.clone(),
             saved_cameras: self.saved_cameras.clone(),
+            layer_snapshots: self.layer_snapshots.clone(),
             version,
             scene: geometry.scene,
             model_name: geometry.name,
@@ -311,6 +322,8 @@ impl Document {
         self.texture_paint = None;
         self.references.clear();
         self.saved_cameras.clear();
+        self.layer_snapshots.clear();
+        self.layer_identity_high_water = 0;
         self.stencil = None;
         self.geometry = Geometry::new(Mesh::starting_sphere());
         self.display_changed();
@@ -325,8 +338,9 @@ impl Document {
         self.install_project(project, path)
     }
 
-    fn install_project(&mut self, project: Project, path: &str) -> Result<(), String> {
+    fn install_project(&mut self, mut project: Project, path: &str) -> Result<(), String> {
         project.validate()?;
+        let identity_high_water = Self::initialize_layer_identities(&mut project)?;
         self.cancel_native_layer_strength();
         self.cancel_native_layer_stroke();
         self.layer_record_target = None;
@@ -348,6 +362,8 @@ impl Document {
         self.stencil = project.stencil;
         self.references = project.references;
         self.saved_cameras = project.saved_cameras;
+        self.layer_snapshots = project.layer_snapshots;
+        self.layer_identity_high_water = identity_high_water;
         self.brushes = project.brushes;
         self.symmetry = project.symmetry;
         self.history.reset();

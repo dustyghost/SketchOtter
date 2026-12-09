@@ -16,6 +16,7 @@ mod mesh;
 pub(crate) mod object_stamp;
 mod wire;
 pub use material::{Material, PaintChannels};
+pub mod layer_snapshots;
 mod overlap;
 mod polish;
 mod project;

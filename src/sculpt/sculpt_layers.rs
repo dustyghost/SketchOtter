@@ -10,11 +10,17 @@ pub(crate) const MAX_LAYER_POSITIONS: usize = 2_000_000;
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SculptLayer {
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(crate) id: u64,
     pub(crate) name: String,
     pub(crate) visible: bool,
     pub(crate) strength: f32,
     pub(crate) offsets: Arc<BTreeMap<usize, Vec3>>,
 }
+fn is_zero(id: &u64) -> bool {
+    *id == 0
+}
+
 impl SculptLayer {
     pub fn name(&self) -> &str {
         &self.name
