@@ -1433,7 +1433,7 @@ mod tests {
         }
         assert!(app.ui.uv.open);
         let out = frame(&mut app, vec![]);
-        let p = point(&out, "Texture library");
+        let p = point(&out, "Paint & images");
         capture.render(&ctx, out);
         for events in [
             vec![egui::Event::PointerMoved(p), button(p, true)],
@@ -1442,15 +1442,6 @@ mod tests {
             capture.render(&ctx, frame(&mut app, events));
         }
         capture.render(&ctx, frame(&mut app, vec![]));
-        let out = frame(&mut app, vec![]);
-        let p = point(&out, "Project image library");
-        capture.render(&ctx, out);
-        for events in [
-            vec![egui::Event::PointerMoved(p), button(p, true)],
-            vec![button(p, false)],
-        ] {
-            capture.render(&ctx, frame(&mut app, events));
-        }
         let out = frame(&mut app, vec![]);
         let p = point(&out, "Create & paint on model");
         capture.render(&ctx, out);
@@ -1534,7 +1525,7 @@ mod tests {
         app.ui.uv.open = true;
         capture.render(&ctx, frame(&mut app, vec![egui::Event::PointerGone]));
         let out = frame(&mut app, vec![]);
-        let p = point(&out, "Capture colour to texture");
+        let p = point(&out, "Copy vertex colour to image");
         capture.render(&ctx, out);
         for events in [
             vec![egui::Event::PointerMoved(p), button(p, true)],

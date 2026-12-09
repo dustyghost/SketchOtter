@@ -17,6 +17,7 @@ pub(crate) enum BakeCommand {
     Open,
     Preview,
     Cancel,
+    Stop,
     Export,
     ExportWithTextureSet,
     OpenFolder,
@@ -24,7 +25,11 @@ pub(crate) enum BakeCommand {
 #[derive(Default)]
 pub(crate) struct Controls {
     pub open: bool,
+    pub(crate) embedded: bool,
     pub source: Option<ProjectionSource>,
+    source_identity: Option<u64>,
+    selection_target: Option<(u64, usize)>,
+    selection_revision: Option<u64>,
     pub cage: Option<usize>,
     pub options: NormalBakeOptions,
     pub displacement: crate::sculpt::detail_bake::displacement::Settings,
@@ -50,6 +55,41 @@ pub(crate) struct Controls {
     pixel_notice: String,
 }
 impl Controls {
+    pub(crate) fn clear_source(&mut self) {
+        self.source = None;
+        self.source_identity = None;
+        self.selection_target = None;
+        self.selection_revision = None;
+    }
+    fn check_source_identity(&mut self, document: &Document) {
+        let target = (document.active_model_id(), document.active_model_index());
+        let new_identity = match self.source {
+            Some(ProjectionSource::Submodel(index)) => {
+                document.model(index).map(|m| m.metadata.model_id)
+            }
+            _ => None,
+        };
+        let changed_target = self.selection_target.is_some_and(|last| {
+            if last.0 != 0 && target.0 != 0 {
+                last.0 != target.0
+            } else {
+                last.1 != target.1
+            }
+        });
+        // Older and ordinary meshes can have unassigned IDs. Never reuse their
+        // positional source index after a scene edit: it might name another mesh.
+        let ambiguous_after_edit = (target.0 == 0 || self.source_identity == Some(0))
+            && self
+                .selection_revision
+                .is_some_and(|r| r != document.display_revision());
+        if changed_target
+            || ambiguous_after_edit
+            || self.source_identity.is_some() && new_identity != self.source_identity
+        {
+            self.clear_source();
+        }
+        self.selection_target = Some(target);
+    }
     pub fn clear_candidate(&mut self) {
         self.candidate = None;
         self.image = None;
@@ -142,7 +182,99 @@ impl Controls {
         }
     }
 }
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum BakeReadiness {
+    Target(String),
+    Uvs,
+    Source(String),
+}
+impl BakeReadiness {
+    pub(crate) fn message(&self) -> &str {
+        match self {
+            Self::Target(msg) | Self::Source(msg) => msg,
+            Self::Uvs => {
+                "The receiving model needs current UVs with at least one mapped visible face."
+            }
+        }
+    }
+}
+
+pub(crate) fn readiness(
+    document: &Document,
+    source: Option<ProjectionSource>,
+) -> Result<(), BakeReadiness> {
+    document
+        .require_projection_target()
+        .map_err(BakeReadiness::Target)?;
+    let mesh = document.mesh();
+    if !mesh.uv.current(mesh)
+        || !(0..mesh.triangles.len()).any(|f| mesh.face_visible(f) && mesh.uv.mapped(f))
+    {
+        return Err(BakeReadiness::Uvs);
+    }
+    let issue = match source {
+        None => Some("Choose a separate detailed model or another stored subdivision level."),
+        Some(ProjectionSource::Submodel(i)) if i == document.active_model_index() => {
+            Some("The detailed source must be different from the receiving model.")
+        }
+        Some(ProjectionSource::Submodel(i)) => match document.model(i) {
+            None => Some("That detailed source is no longer in the scene. Choose another source."),
+            Some(model) if model.metadata.temporary_thickness > 0. => {
+                Some("Apply or remove the detailed source’s Thickness modifier first.")
+            }
+            Some(model) if !(0..model.mesh.triangles.len()).any(|f| model.mesh.face_visible(f)) => {
+                Some("The detailed source has no visible surface faces.")
+            }
+            _ => None,
+        },
+        Some(ProjectionSource::Level(level))
+            if level == document.mesh_settings().level()
+                || level == 0
+                || level > document.mesh_settings().levels() =>
+        {
+            Some("Choose a stored subdivision level different from the receiving level.")
+        }
+        _ => None,
+    };
+    if let Some(message) = issue {
+        Err(BakeReadiness::Source(message.into()))
+    } else {
+        Ok(())
+    }
+}
+
 impl UiState {
+    pub(crate) fn open_bake_page(&mut self) {
+        self.uv.show_page(super::uv::TexturePage::Bake);
+        self.detail_bake.embedded = true;
+        self.detail_bake.open = true;
+    }
+
+    pub(crate) fn bake_maps_entry(
+        &self,
+        ui: &mut egui::Ui,
+        document: &Document,
+        commands: &mut Vec<Command>,
+    ) -> bool {
+        let action = Action::OpenBakeMaps;
+        let blocked = self.action_unavailable(&action, document);
+        let clicked = ui
+            .add_enabled(
+                blocked.is_none(),
+                design::button(ui, Glyph::Layers, action.label()),
+            )
+            .on_hover_text(
+                "Project detail between surfaces to make normal, displacement and AO maps.",
+            )
+            .on_disabled_hover_text(blocked.unwrap_or_default())
+            .customize(action.clone())
+            .clicked();
+        if clicked {
+            commands.push(Command::Action(action));
+        }
+        clicked
+    }
+
     pub(crate) fn detail_bake_window(
         &mut self,
         ctx: &egui::Context,
@@ -153,152 +285,49 @@ impl UiState {
             return commands;
         }
         let state = &mut self.detail_bake;
-        let mut open = true;
-        egui::Window::new("Bake details — map review").open(&mut open)
-            .default_width(570.).default_height(700.).resizable(true).show(ctx, |ui| {
-                egui::ScrollArea::vertical().max_height((ui.available_height() - 38.).max(120.)).show(ui, |ui| {
-                    let name = document.model(document.active_model_index()).unwrap().name;
-                    ui.label(format!("Target receiving the map: {name}"));
-                    ui.weak(format!("{} triangles · level {} · current triangulated surface", document.mesh().triangles.len(), document.mesh_settings().level()));
-                    ui.label("Normal and bump change shading. Displacement moves the explicit reference surface.");
-                    ui.label("Generate current UVs in UV layout first. Both source and target stay editable.");
-                    ui.add_enabled_ui(!state.busy && !state.exporting, |ui| {
-                        egui::ComboBox::from_label("Detailed source").selected_text(source_label(document, state.source)).show_ui(ui, |ui| {
-                            for (i, name) in document.submodel_names().enumerate() {
-                                if i != document.active_model_index() { ui.selectable_value(&mut state.source, Some(ProjectionSource::Submodel(i)), name); }
-                            }
-                            for level in 1..=document.mesh_settings().levels() {
-                                if level != document.mesh_settings().level() { ui.selectable_value(&mut state.source, Some(ProjectionSource::Level(level)), format!("Stored subdivision level {level}")); }
-                            }
-                        });
-                        egui::ComboBox::from_label("Projection cage").selected_text(state.cage.map_or("Uniform distances".to_owned(),|i|source_label(document,Some(ProjectionSource::Submodel(i))))).show_ui(ui,|ui| {
-                            ui.selectable_value(&mut state.cage,None,"Uniform distances");
-                            for (i,name) in document.submodel_names().enumerate() {if i!=document.active_model_index() {ui.selectable_value(&mut state.cage,Some(i),name);}}
-                        });
-                        ui.horizontal_wrapped(|ui| {
-                            ui.label("Projection distance (model units)");
-                            ui.add(egui::DragValue::new(&mut state.options.capture.inward).prefix("Inward ").speed(0.01).range(0. ..=1000.));
-                            ui.add_enabled(state.cage.is_none(),egui::DragValue::new(&mut state.options.capture.outward).prefix("Outward ").speed(0.01).range(0. ..=1000.));
-                        });
-                        egui::ComboBox::from_label("Resolution").selected_text(state.options.capture.size.to_string()).show_ui(ui, |ui| {
-                            for size in [64, 128, 256, 512, 1024, 2048, 4096] { ui.selectable_value(&mut state.options.capture.size, size, size.to_string()); }
-                        });
-                        egui::ComboBox::from_label("Normal orientation").selected_text(state.options.orientation.label()).show_ui(ui, |ui| {
-                            for orientation in [NormalOrientation::OpenGl, NormalOrientation::DirectX] { ui.selectable_value(&mut state.options.orientation, orientation, orientation.label()); }
-                        });
-                        ui.add(egui::DragValue::new(&mut state.options.padding).prefix("Padding pixels ").range(0..=32));
-                        ui.collapsing("Quality and displacement output",|ui| {
-                        egui::ComboBox::from_label("Source normals").selected_text(state.options.source_normals.label()).show_ui(ui,|ui| {use crate::sculpt::detail_bake::normals::SourceNormals;for mode in [SourceNormals::Smooth,SourceNormals::Geometric] {ui.selectable_value(&mut state.options.source_normals,mode,mode.label());}});
-                        egui::ComboBox::from_label("Antialiasing").selected_text(if state.options.antialiasing==1 {"1 sample"} else {"4 subpixel samples"}).show_ui(ui,|ui| {ui.selectable_value(&mut state.options.antialiasing,1,"1 sample");ui.selectable_value(&mut state.options.antialiasing,2,"4 subpixel samples");});
-                        if state.cage.is_some() {ui.weak("Cage vertices must match the target and lie outward. The cage bounds each ray; height stores its normal component, not sideways displacement.");}
-
-                        egui::ComboBox::from_label("Height / displacement output").selected_text(state.displacement.precision.label()).show_ui(ui,|ui| {
-                            use crate::sculpt::detail_bake::displacement::Precision;
-                            for precision in [Precision::Full,Precision::Half,Precision::Integer16] {ui.selectable_value(&mut state.displacement.precision,precision,precision.label());}
-                        });
-                        if state.displacement.precision==crate::sculpt::detail_bake::displacement::Precision::Integer16 {
-                            ui.horizontal_wrapped(|ui| {ui.add(egui::DragValue::new(&mut state.displacement.encoding.midlevel).prefix("Neutral ").speed(0.01).range(0. ..=1.));ui.add(egui::DragValue::new(&mut state.displacement.encoding.scale).prefix("Model-unit range ").speed(0.01).range(0.000001..=2000.));});
-                        } else {ui.weak("Float distances use model units: zero is the reference, scale is one.");}
-                        egui::ComboBox::from_label("Displacement refinement per edge").selected_text(state.displacement.refinement.to_string()).show_ui(ui,|ui| {for n in [1,2,4,8,16,32] {ui.selectable_value(&mut state.displacement.refinement,n,n.to_string());}});
-                        });
-                        let ambient = &mut state.options.ambient;
-                        ui.checkbox(&mut ambient.enabled, "Include ambient occlusion (AO)");
-                        if ambient.enabled {
-                            ui.weak("Soft darkening from nearby geometry blocking indirect light. Exported separately; it never changes base colour.");
-                            ui.horizontal_wrapped(|ui| {
-                                ui.label("AO distance (model units)");
-                                ui.add(egui::DragValue::new(&mut ambient.distance).speed(0.01).range(0.000001..=1000.));
-                                egui::ComboBox::from_label("AO samples").selected_text(format!("{} rays", ambient.samples)).show_ui(ui, |ui| {
-                                    for n in [8, 16, 32, 64] {
-                                        ui.selectable_value(&mut ambient.samples, n, format!("{n} rays"));
-                                    }
-                                });
-                            });
-                            ui.checkbox(&mut ambient.include_others, "Include other visible models");
-                            ui.weak("Unchecked: detailed source only. The low-resolution bake target and cage never act as occluders. AO supports up to 1024².");
-                        }
-                        let options = state.options.validate();
-                        if ui.add_enabled(state.source.is_some() && options.is_ok(), egui::Button::new("Bake detail preview"))
-                            .on_disabled_hover_text(options.err().unwrap_or_else(|| "Choose a detailed source".into()))
-                            .clicked() { commands.push(Command::DetailBake(BakeCommand::Preview)); }
-                    });
-                    if state.busy || state.exporting {
-                        ui.add(egui::ProgressBar::new(state.progress).show_percentage());
-                        if ui.button("Cancel operation").clicked() { commands.push(Command::DetailBake(BakeCommand::Cancel)); }
-                    }
-                    ui.label(&state.notice);
-                    if let Some(map) = &state.candidate {
-                        let r = &map.report;
-                        ui.label(format!("Valid {} · missed {} · opposed {} · ambiguous {} · UV overlap {} · invalid direction {} · uncovered {}", r.valid, r.missed, r.opposed, r.ambiguous, r.overlapping_uv, r.invalid_direction, r.uncovered));
-                        ui.weak(format!("{} padded pixels · max encoded normal vector error {:.6}", map.padded, map.max_normal_error));
-                        ui.label("Coverage: green valid · red missed · orange opposed · magenta ambiguous · yellow UV overlap · cyan invalid direction · dark uncovered.");
-                        if ui.add_enabled(state.review.is_some(), egui::Button::new("Compare in 3D…")).clicked() { state.comparison_open = true; }
-                        ui.separator();
-                        ui.label("Export to a new directory (existing directories are preserved)");
-                        ui.text_edit_singleline(&mut state.export_directory);
-                        if ui.add_enabled(!state.busy && !state.exporting && !state.export_directory.trim().is_empty(), egui::Button::new("Export bake candidate…")).clicked() { commands.push(Command::DetailBake(BakeCommand::Export)); }
-                        ui.weak("Normal PNG + signed height/displacement + validity + exact reference + manifest. Inputs and authored textures are preserved.");
-                        if map.ambient.is_some() {
-                            ui.weak("Also exports ambient-occlusion.png: 16-bit linear grayscale, white open and black occluded.");
-                        }
-                        let model = document.model(document.active_model_index()).unwrap();
-                        let recipe = self.preferences.texture_set_preset.plan(model.name, &model.mesh.uv.textures);
-                        if ui.add_enabled(!state.busy && !state.exporting && !state.export_directory.trim().is_empty() && recipe.is_ok(), egui::Button::new("Export bake + texture set…"))
-                            .on_hover_text("Use the current recipe from Texture library → Export texture set; preserve detail conventions in detail/bake.json.")
-                            .on_disabled_hover_text(recipe.err().unwrap_or_else(|| "Wait for the current operation and enter a new output directory".into()))
-                            .clicked()
-                        {
-                            commands.push(Command::DetailBake(BakeCommand::ExportWithTextureSet));
-                        }
-
-                        let mut changed = false;
-                        ui.horizontal_wrapped(|ui| {
-                            for (view, label) in ["Normal image", "Coverage", "Target lighting", "Baked lighting", "Signed height", "AO grayscale", "AO shaded"].iter().enumerate() {
-                                if view < 5 || map.ambient.is_some() { changed |= ui.selectable_value(&mut state.view, view, *label).changed(); }
-                            }
-                        });
-                        if (2..=3).contains(&state.view) || state.view == 6 { changed |= ui.add(egui::Slider::new(&mut state.light, 0. ..=std::f32::consts::TAU).text("Light angle")).changed(); }
-                        if state.view == 6 {
-                            changed |= ui.add(egui::Slider::new(state.ambient_preview_strength.get_or_insert(1.), 0. ..=1.).text("AO strength (preview only)")).changed();
-                            ui.weak("Only the indirect light is darkened; strength does not affect the exported map.");
-                        }
-                        ui.weak("UV lighting inspection uses the decoded map at valid sample centres. This is not a 3D or independent-renderer comparison.");
-                        if changed || state.image.is_none() { state.image(ctx); }
-                        if let Some(texture) = &state.image {
-                            let side = ui.available_width().min(440.);
-                            let response=ui.add(egui::Image::new((texture.id(), egui::vec2(side, side))).sense(egui::Sense::click()));
-                            #[cfg(test)]
-                            { state.image_visible_rect=Some(response.rect.intersect(ui.clip_rect())); }
-                            if response.clicked()&&let Some(p)=response.interact_pointer_pos() {
-                                let uv=[((p.x-response.rect.left())/response.rect.width()).clamp(0.,0.999999),1.-((p.y-response.rect.top())/response.rect.height()).clamp(0.,0.999999)];
-                                let size=state.candidate.as_ref().unwrap().options.capture.size as usize;
-                                let x=(uv[0]*size as f32) as usize;let y=(((1.-uv[1])*size as f32) as usize).min(size-1);
-                                let status=state.candidate.as_ref().unwrap().status[y*size+x];
-                                state.pixel_notice=format!("Pixel ({x}, {y}): {}",status.label());
-                                state.locations=state.review.as_ref().map_or_else(Vec::new,|scene|scene.locate_uv(uv));state.location=0;
-                                if let Some(&p)=state.locations.first() {state.camera.marker=Some(p);state.camera.focus=Some(p);state.camera.pan=[0.;2];state.camera.zoom=state.camera.zoom.max(1.5);state.comparison_open=true;}
-                            }
-                            ui.weak("Click a pixel to locate its target reference point in 3D.");
-                            ui.label(&state.pixel_notice);
-                            if state.locations.len()>1 {ui.horizontal_wrapped(|ui| {ui.label(format!("Up to {} overlapping target locations",state.locations.len()));if ui.button("Next target location").clicked() {state.location=(state.location+1)%state.locations.len();let p=state.locations[state.location];state.camera.marker=Some(p);state.camera.focus=Some(p);state.comparison_open=true;}});}
-
-                        }
-
-                    }
-                    if let Some(directory) = &state.last_export_directory {
-                        ui.separator();
-                        ui.label("Last completed export (this session)");
-                        ui.add(egui::Label::new(directory.display().to_string()).selectable(true));
-                        if ui.button("Open folder").clicked() { commands.push(Command::DetailBake(BakeCommand::OpenFolder)); }
-                    }
-                    ui.weak("Native export: up to 4096². Display previews sample at most 1024²; small failures may be missed on screen—inspect full-resolution validity.png. Targets: up to 100,000 triangles. Memory (768 MiB) and ray-search budgets can refuse heavy bakes, especially 2×2 antialiasing at 4K. Normal/tangent generation finishes its bounded stage before cancellation takes effect. Numeric settings are saved; source and cage choices stay session-specific.");
-                });
-                if ui.button("Discard and close").clicked() { commands.push(Command::DetailBake(BakeCommand::Cancel)); state.open = false; }
-            });
-        if !open || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            state.open = false;
-            commands.push(Command::DetailBake(BakeCommand::Cancel));
+        state.check_source_identity(document);
+        // Comparison is a child view, not a second way to discard the bake.
+        // Handle its Escape before the review or viewport can use the key.
+        if state.comparison_open
+            && state.review.is_some()
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            if egui::Popup::is_any_open(ctx) {
+                egui::Popup::close_all(ctx);
+            } else {
+                state.comparison_open = false;
+            }
         }
+        if self.detail_bake.embedded
+            && (!self.uv.open || self.uv.page != super::uv::TexturePage::Bake)
+        {
+            self.detail_bake.comparison_open = false;
+            return commands;
+        }
+        if !self.detail_bake.embedded {
+            let mut open = true;
+            egui::Window::new("Bake details — map review")
+                .open(&mut open)
+                .default_width(570.)
+                .default_height(700.)
+                .resizable(true)
+                .show(ctx, |ui| {
+                    egui::ScrollArea::vertical()
+                        .max_height((ui.available_height() - 38.).max(120.))
+                        .show(ui, |ui| {
+                            self.bake_map_contents(ui, document, &mut commands, true);
+                        });
+                    if ui.button("Discard bake and close").clicked() {
+                        commands.push(Command::DetailBake(BakeCommand::Cancel));
+                        self.detail_bake.open = false;
+                    }
+                });
+            if !open || ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
+                self.detail_bake.open = false;
+                self.detail_bake.comparison_open = false;
+            }
+        }
+        let state = &mut self.detail_bake;
         if state.comparison_open
             && let Some(scene) = &state.review
         {
@@ -321,6 +350,348 @@ impl UiState {
                 });
         }
         commands
+    }
+    pub(super) fn bake_map_contents(
+        &mut self,
+        ui: &mut egui::Ui,
+        document: &Document,
+        commands: &mut Vec<Command>,
+        inline_export: bool,
+    ) {
+        search::mark_destination(ui, "bake_maps");
+        let state = &mut self.detail_bake;
+        state.check_source_identity(document);
+        let page = &mut self.uv.page;
+        let mesh_busy = self.mesh_busy;
+        let preset = &self.preferences.texture_set_preset;
+        let ctx = ui.ctx().clone();
+        let name = document.model(document.active_model_index()).unwrap().name;
+        ui.label(format!("Target receiving the map: {name}"));
+        ui.weak(format!(
+            "{} triangles · level {} · current triangulated surface",
+            document.mesh().triangles.len(),
+            document.mesh_settings().level()
+        ));
+        ui.label(
+            "Normal and bump change shading. Displacement moves the explicit reference surface.",
+        );
+        ui.weak("This produces files from geometry. It does not copy vertex paint, alter the models or change the active paint image.");
+        let ready = readiness(document, state.source);
+        if let Err(problem) = &ready {
+            ui.colored_label(Color32::YELLOW, problem.message());
+            if *problem == BakeReadiness::Uvs && ui.button("Open UV layout…").clicked() {
+                commands.push(Command::Action(Action::OpenUv));
+                if inline_export {
+                    state.open = false;
+                }
+            }
+        }
+        if mesh_busy {
+            ui.weak("A mesh operation is running. Wait for it before baking.");
+        }
+        ui.add_enabled_ui(!mesh_busy && !state.busy && !state.exporting, |ui| {
+    let previous_source = state.source;
+    egui::ComboBox::from_label("Detailed source").selected_text(source_label(document, state.source)).show_ui(ui, |ui| {
+        ui.selectable_value(&mut state.source, None, "No source selected");
+        if document.model_count() > 1 {
+            ui.strong("Separate models");
+            for (i, name) in document.submodel_names().enumerate() {
+                if i != document.active_model_index() { ui.selectable_value(&mut state.source, Some(ProjectionSource::Submodel(i)), name); }
+            }
+        }
+        if document.mesh_settings().levels() > 1 {
+            ui.strong("Stored subdivision levels");
+            for level in 1..=document.mesh_settings().levels() {
+                if level != document.mesh_settings().level() { ui.selectable_value(&mut state.source, Some(ProjectionSource::Level(level)), format!("Level {level}")); }
+            }
+        }
+    });
+    if previous_source != state.source {
+        state.selection_revision = Some(document.display_revision());
+        state.source_identity = match state.source {
+            Some(ProjectionSource::Submodel(index)) => document.model(index).map(|m| m.metadata.model_id),
+            _ => None,
+        };
+    }
+    egui::ComboBox::from_label("Resolution").selected_text(state.options.capture.size.to_string()).show_ui(ui, |ui| {
+        for size in [64, 128, 256, 512, 1024, 2048, 4096] { ui.selectable_value(&mut state.options.capture.size, size, size.to_string()); }
+    });
+    let ambient = &mut state.options.ambient;
+    ui.checkbox(&mut ambient.enabled, "Include ambient occlusion (AO)");
+    if ambient.enabled {
+        ui.weak("Soft darkening from nearby geometry blocking indirect light. Exported separately; it never changes base colour.");
+        ui.horizontal_wrapped(|ui| {
+            ui.label("AO distance (model units)");
+            ui.add(egui::DragValue::new(&mut ambient.distance).speed(0.01).range(0.000001..=1000.));
+            egui::ComboBox::from_label("AO samples").selected_text(format!("{} rays", ambient.samples)).show_ui(ui, |ui| {
+                for n in [8, 16, 32, 64] {
+                    ui.selectable_value(&mut ambient.samples, n, format!("{n} rays"));
+                }
+            });
+        });
+        ui.checkbox(&mut ambient.include_others, "Include other visible models");
+        ui.weak("Unchecked: detailed source only. The low-resolution bake target and cage never act as occluders. AO supports up to 1024².");
+    }
+    let blocked = readiness(document, state.source).err().map(|r| r.message().to_owned())
+        .or_else(|| state.options.validate().err());
+    if ui.add_enabled(blocked.is_none(), egui::Button::new("Bake detail preview"))
+        .on_disabled_hover_text(blocked.unwrap_or_default())
+        .clicked() { commands.push(Command::DetailBake(BakeCommand::Preview)); }
+    ui.collapsing("Advanced bake settings", |ui| {
+    egui::ComboBox::from_label("Projection cage").selected_text(state.cage.map_or("Uniform distances".to_owned(),|i|source_label(document,Some(ProjectionSource::Submodel(i))))).show_ui(ui,|ui| {
+        ui.selectable_value(&mut state.cage,None,"Uniform distances");
+        for (i,name) in document.submodel_names().enumerate() {if i!=document.active_model_index() {ui.selectable_value(&mut state.cage,Some(i),name);}}
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Projection distance (model units)");
+        ui.add(egui::DragValue::new(&mut state.options.capture.inward).prefix("Inward ").speed(0.01).range(0. ..=1000.));
+        ui.add_enabled(state.cage.is_none(),egui::DragValue::new(&mut state.options.capture.outward).prefix("Outward ").speed(0.01).range(0. ..=1000.));
+    });
+    egui::ComboBox::from_label("Normal orientation").selected_text(state.options.orientation.label()).show_ui(ui, |ui| {
+        for orientation in [NormalOrientation::OpenGl, NormalOrientation::DirectX] { ui.selectable_value(&mut state.options.orientation, orientation, orientation.label()); }
+    });
+    ui.add(egui::DragValue::new(&mut state.options.padding).prefix("Padding pixels ").range(0..=32));
+    ui.collapsing("Quality and displacement output",|ui| {
+    egui::ComboBox::from_label("Source normals").selected_text(state.options.source_normals.label()).show_ui(ui,|ui| {use crate::sculpt::detail_bake::normals::SourceNormals;for mode in [SourceNormals::Smooth,SourceNormals::Geometric] {ui.selectable_value(&mut state.options.source_normals,mode,mode.label());}});
+    egui::ComboBox::from_label("Antialiasing").selected_text(if state.options.antialiasing==1 {"1 sample"} else {"4 subpixel samples"}).show_ui(ui,|ui| {ui.selectable_value(&mut state.options.antialiasing,1,"1 sample");ui.selectable_value(&mut state.options.antialiasing,2,"4 subpixel samples");});
+    if state.cage.is_some() {ui.weak("Cage vertices must match the target and lie outward. The cage bounds each ray; height stores its normal component, not sideways displacement.");}
+
+    egui::ComboBox::from_label("Height / displacement output").selected_text(state.displacement.precision.label()).show_ui(ui,|ui| {
+        use crate::sculpt::detail_bake::displacement::Precision;
+        for precision in [Precision::Full,Precision::Half,Precision::Integer16] {ui.selectable_value(&mut state.displacement.precision,precision,precision.label());}
+    });
+    if state.displacement.precision==crate::sculpt::detail_bake::displacement::Precision::Integer16 {
+        ui.horizontal_wrapped(|ui| {ui.add(egui::DragValue::new(&mut state.displacement.encoding.midlevel).prefix("Neutral ").speed(0.01).range(0. ..=1.));ui.add(egui::DragValue::new(&mut state.displacement.encoding.scale).prefix("Model-unit range ").speed(0.01).range(0.000001..=2000.));});
+    } else {ui.weak("Float distances use model units: zero is the reference, scale is one.");}
+    egui::ComboBox::from_label("Displacement refinement per edge").selected_text(state.displacement.refinement.to_string()).show_ui(ui,|ui| {for n in [1,2,4,8,16,32] {ui.selectable_value(&mut state.displacement.refinement,n,n.to_string());}});
+    });
+    });
+});
+        if state.busy || state.exporting {
+            ui.add(egui::ProgressBar::new(state.progress).show_percentage());
+            if ui.button("Cancel operation").clicked() {
+                commands.push(Command::DetailBake(BakeCommand::Stop));
+            }
+        }
+        ui.label(&state.notice);
+        if let Some(map) = state.candidate.clone() {
+            ui.strong(format!(
+                "Review: {} → {name}",
+                source_label(document, state.source)
+            ));
+            let r = &map.report;
+            ui.label(format!("Valid {} · missed {} · opposed {} · ambiguous {} · UV overlap {} · invalid direction {} · uncovered {}", r.valid, r.missed, r.opposed, r.ambiguous, r.overlapping_uv, r.invalid_direction, r.uncovered));
+            ui.weak(format!(
+                "{} padded pixels · max encoded normal vector error {:.6}",
+                map.padded, map.max_normal_error
+            ));
+            ui.label("Coverage: green valid · red missed · orange opposed · magenta ambiguous · yellow UV overlap · cyan invalid direction · dark uncovered.");
+            if ui
+                .add_enabled(state.review.is_some(), egui::Button::new("Compare in 3D…"))
+                .clicked()
+            {
+                state.comparison_open = true;
+            }
+            if inline_export {
+                baked_export_controls(state, ui, document, preset, commands);
+            } else if ui.button("Continue to Export…").clicked() {
+                *page = super::uv::TexturePage::Export;
+                state.comparison_open = false;
+            }
+
+            let mut changed = false;
+            ui.horizontal_wrapped(|ui| {
+                for (view, label) in [
+                    "Normal image",
+                    "Coverage",
+                    "Target lighting",
+                    "Baked lighting",
+                    "Signed height",
+                    "AO grayscale",
+                    "AO shaded",
+                ]
+                .iter()
+                .enumerate()
+                {
+                    if view < 5 || map.ambient.is_some() {
+                        changed |= ui.selectable_value(&mut state.view, view, *label).changed();
+                    }
+                }
+            });
+            if (2..=3).contains(&state.view) || state.view == 6 {
+                changed |= ui
+                    .add(
+                        egui::Slider::new(&mut state.light, 0. ..=std::f32::consts::TAU)
+                            .text("Light angle"),
+                    )
+                    .changed();
+            }
+            if state.view == 6 {
+                changed |= ui
+                    .add(
+                        egui::Slider::new(
+                            state.ambient_preview_strength.get_or_insert(1.),
+                            0. ..=1.,
+                        )
+                        .text("AO strength (preview only)"),
+                    )
+                    .changed();
+                ui.weak("Only the indirect light is darkened; strength does not affect the exported map.");
+            }
+            ui.weak("UV lighting inspection uses the decoded map at valid sample centres. This is not a 3D or independent-renderer comparison.");
+            if changed || state.image.is_none() {
+                state.image(&ctx);
+            }
+            if let Some(texture) = &state.image {
+                let side = ui.available_width().min(440.);
+                let response = ui.add(
+                    egui::Image::new((texture.id(), egui::vec2(side, side)))
+                        .sense(egui::Sense::click()),
+                );
+                #[cfg(test)]
+                {
+                    state.image_visible_rect = Some(response.rect.intersect(ui.clip_rect()));
+                }
+                if response.clicked()
+                    && let Some(p) = response.interact_pointer_pos()
+                {
+                    let uv = [
+                        ((p.x - response.rect.left()) / response.rect.width()).clamp(0., 0.999999),
+                        1. - ((p.y - response.rect.top()) / response.rect.height())
+                            .clamp(0., 0.999999),
+                    ];
+                    let size = state.candidate.as_ref().unwrap().options.capture.size as usize;
+                    let x = (uv[0] * size as f32) as usize;
+                    let y = (((1. - uv[1]) * size as f32) as usize).min(size - 1);
+                    let status = state.candidate.as_ref().unwrap().status[y * size + x];
+                    state.pixel_notice = format!("Pixel ({x}, {y}): {}", status.label());
+                    state.locations = state
+                        .review
+                        .as_ref()
+                        .map_or_else(Vec::new, |scene| scene.locate_uv(uv));
+                    state.location = 0;
+                    if let Some(&p) = state.locations.first() {
+                        state.camera.marker = Some(p);
+                        state.camera.focus = Some(p);
+                        state.camera.pan = [0.; 2];
+                        state.camera.zoom = state.camera.zoom.max(1.5);
+                        state.comparison_open = true;
+                    }
+                }
+                ui.weak("Click a pixel to locate its target reference point in 3D.");
+                ui.label(&state.pixel_notice);
+                if state.locations.len() > 1 {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(format!(
+                            "Up to {} overlapping target locations",
+                            state.locations.len()
+                        ));
+                        if ui.button("Next target location").clicked() {
+                            state.location = (state.location + 1) % state.locations.len();
+                            let p = state.locations[state.location];
+                            state.camera.marker = Some(p);
+                            state.camera.focus = Some(p);
+                            state.comparison_open = true;
+                        }
+                    });
+                }
+            }
+        }
+        if inline_export {
+            completed_bake_controls(state, ui, commands);
+        }
+        ui.weak("Native export: up to 4096². Display previews sample at most 1024²; small failures may be missed on screen—inspect full-resolution validity.png. Targets: up to 100,000 triangles. Memory (768 MiB) and ray-search budgets can refuse heavy bakes, especially 2×2 antialiasing at 4K. Normal/tangent generation finishes its bounded stage before cancellation takes effect. Numeric settings are saved; source and cage choices stay session-specific.");
+        if !inline_export
+            && state.candidate.is_some()
+            && !state.exporting
+            && ui.button("Discard bake").clicked()
+        {
+            commands.push(Command::DetailBake(BakeCommand::Cancel));
+        }
+    }
+
+    pub(super) fn bake_export_page(
+        &mut self,
+        ui: &mut egui::Ui,
+        document: &Document,
+        commands: &mut Vec<Command>,
+    ) {
+        ui.heading("Baked maps");
+        let state = &mut self.detail_bake;
+        if state.candidate.is_some() {
+            baked_export_controls(
+                state,
+                ui,
+                document,
+                &self.preferences.texture_set_preset,
+                commands,
+            );
+        } else {
+            ui.label("Nothing has been baked for this target yet.");
+            if ui.button("Go to Bake maps").clicked() {
+                commands.push(Command::Action(Action::OpenBakeMaps));
+            }
+        }
+        if state.exporting {
+            ui.spinner();
+            if ui.button("Cancel baked-map export").clicked() {
+                commands.push(Command::DetailBake(BakeCommand::Stop));
+            }
+        }
+        completed_bake_controls(state, ui, commands);
+    }
+}
+
+fn baked_export_controls(
+    state: &mut Controls,
+    ui: &mut egui::Ui,
+    document: &Document,
+    preset: &crate::persistence::texture_set::Preset,
+    commands: &mut Vec<Command>,
+) {
+    let Some(map) = &state.candidate else {
+        return;
+    };
+    ui.separator();
+    ui.label("Export to a new directory (existing directories are preserved)");
+    ui.text_edit_singleline(&mut state.export_directory);
+    if ui
+        .add_enabled(
+            !state.busy && !state.exporting && !state.export_directory.trim().is_empty(),
+            egui::Button::new("Export baked maps…"),
+        )
+        .clicked()
+    {
+        commands.push(Command::DetailBake(BakeCommand::Export));
+    }
+    ui.weak("Export baked maps works without a base-colour or other paint image. It includes the normal map, signed height, validity and exact reference.");
+    if map.ambient.is_some() {
+        ui.weak("Also exports ambient-occlusion.png: 16-bit linear grayscale, white open and black occluded.");
+    }
+    let model = document.model(document.active_model_index()).unwrap();
+    let recipe = preset.plan(model.name, &model.mesh.uv.textures);
+    if let Err(reason) = &recipe {
+        ui.weak(format!(
+            "Only required when adding the painted set: {reason}"
+        ));
+    }
+    if ui.add_enabled(!state.busy && !state.exporting && !state.export_directory.trim().is_empty() && recipe.is_ok(), egui::Button::new("Export bake + texture set…"))
+        .on_hover_text("Use the current recipe from Export → Export texture set; preserve detail conventions in detail/bake.json.")
+        .on_disabled_hover_text(recipe.err().unwrap_or_else(|| "Wait for the current operation and enter a new output directory".into()))
+        .clicked()
+    {
+        commands.push(Command::DetailBake(BakeCommand::ExportWithTextureSet));
+    }
+}
+
+fn completed_bake_controls(state: &mut Controls, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
+    if let Some(directory) = &state.last_export_directory {
+        ui.separator();
+        ui.label("Last completed export (this session)");
+        ui.add(egui::Label::new(directory.display().to_string()).selectable(true));
+        if ui.button("Open folder").clicked() {
+            commands.push(Command::DetailBake(BakeCommand::OpenFolder));
+        }
     }
 }
 pub(crate) fn source_label(document: &Document, source: Option<ProjectionSource>) -> String {

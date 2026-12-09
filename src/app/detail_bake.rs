@@ -42,7 +42,7 @@ impl App {
             worker.cancel();
         }
         self.detail_bake.key = None;
-        self.ui.detail_bake.source = None;
+        self.ui.detail_bake.clear_source();
         self.ui.detail_bake.cage = None;
         self.ui.detail_bake.clear_candidate();
         self.ui.detail_bake.notice = "Choose a detailed source for this project.".into();
@@ -120,16 +120,11 @@ impl App {
     fn execute_detail_bake_command(&mut self, command: BakeCommand) -> Result<(), String> {
         match command {
             BakeCommand::Open => {
-                self.document.require_projection_target()?;
                 self.ui.detail_bake.open = true;
-                if self.ui.detail_bake.source.is_none() {
-                    self.ui.detail_bake.source = (0..self.document.model_count())
-                        .find(|i| *i != self.document.active_model_index())
-                        .map(ProjectionSource::Submodel);
-                }
+                self.ui.uv.close_expanded();
                 Ok(())
             }
-            BakeCommand::Cancel => {
+            BakeCommand::Cancel | BakeCommand::Stop => {
                 self.cancel_combined_texture_set_export();
                 if let Some(worker) = &self.detail_bake.worker {
                     worker.cancel();
@@ -137,15 +132,22 @@ impl App {
                 if let Some(worker) = &self.detail_bake.export {
                     worker.cancel();
                 }
-                self.ui.detail_bake.clear_candidate();
-                self.ui.detail_bake.notice =
-                    "Candidate discarded; original scene and maps kept.".into();
+                if matches!(command, BakeCommand::Cancel) {
+                    self.ui.detail_bake.clear_candidate();
+                    self.ui.detail_bake.notice =
+                        "Candidate discarded; original scene and maps kept.".into();
+                } else {
+                    self.ui.detail_bake.notice =
+                        "Stopping the current job. Any completed bake is kept.".into();
+                }
                 Ok(())
             }
             BakeCommand::Preview => {
                 if self.detail_bake.busy() || self.ui.detail_bake.exporting {
                     return Err("Wait for or cancel the current bake operation".into());
                 }
+                crate::ui::detail_bake::readiness(&self.document, self.ui.detail_bake.source)
+                    .map_err(|blocked| blocked.message().to_owned())?;
                 self.ui.detail_bake.options.validate()?;
                 self.ui.detail_bake.displacement.validate()?;
                 let key = self.normal_bake_key().ok_or("Choose a detailed source")?;
@@ -290,7 +292,7 @@ impl App {
             self.detail_bake.worker = None;
             self.ui.detail_bake.busy = false;
             match result {
-                Ok(candidate) if self.detail_bake.key.is_some() && self.ui.detail_bake.open => {
+                Ok(candidate) if self.detail_bake.key.is_some() => {
                     self.ui
                         .detail_bake
                         .prepare_review(candidate.map.ambient.is_some());
@@ -371,6 +373,7 @@ mod tests {
             .unwrap();
         app.document.preserve_projection_reference().unwrap();
         app.detail_bake_command(BakeCommand::Open).unwrap();
+        app.ui.detail_bake.source = Some(ProjectionSource::Submodel(1));
         app.ui.detail_bake.options.capture.size = 16;
         app
     }
@@ -593,6 +596,46 @@ mod tests {
     }
 
     #[test]
+    fn detail_bake_never_guesses_a_source_in_a_three_model_scene() {
+        let mut app = App::default();
+        let mut geometry = Geometry::new(plane(0.));
+        for (name, height) in [
+            ("Unrelated neighbour", 0.02),
+            ("Intended detailed surface", 0.05),
+        ] {
+            geometry.submodels.push(crate::sculpt::Submodel {
+                name: name.into(),
+                mesh: plane(height),
+                mesh_settings: Default::default(),
+                metadata: Default::default(),
+            });
+        }
+        app.document.replace_geometry(geometry).unwrap();
+        let before = app.document.geometry_snapshot();
+        app.execute_action(Action::OpenBakeMaps, &egui::Context::default());
+        assert!(app.ui.detail_bake.open);
+        assert!(app.ui.detail_bake.source.is_none());
+        assert!(
+            app.detail_bake_command(BakeCommand::Preview)
+                .unwrap_err()
+                .contains("Choose a separate detailed model")
+        );
+        app.ui.detail_bake.source = Some(ProjectionSource::Submodel(2));
+        app.ui.detail_bake.options.capture.size = 16;
+        app.detail_bake_command(BakeCommand::Preview).unwrap();
+        finish(&mut app);
+        let map = app.ui.detail_bake.candidate.as_ref().unwrap();
+        assert!((map.heights[0] - 0.05).abs() < 1e-5);
+        app.ui.detail_bake.open = false;
+        app.detail_bake_command(BakeCommand::Open).unwrap();
+        assert_eq!(
+            app.ui.detail_bake.source,
+            Some(ProjectionSource::Submodel(2))
+        );
+        assert_eq!(app.document.geometry_snapshot(), before);
+    }
+
+    #[test]
     fn detail_bake_completed_export_path_survives_preview_errors_and_cancel() {
         let mut app = setup();
         assert!(app.ui.detail_bake.last_export_directory.is_none());
@@ -798,6 +841,64 @@ mod tests {
         finish(&mut app);
         assert!(app.ui.detail_bake.candidate.is_some());
     }
+    fn comparison_escape() -> egui::Event {
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }
+    }
+
+    #[test]
+    fn detail_bake_comparison_escape_keeps_candidate_and_running_export() {
+        let mut app = setup();
+        app.detail_bake_command(BakeCommand::Preview).unwrap();
+        finish(&mut app);
+        let candidate = app.ui.detail_bake.candidate.clone().unwrap();
+        let review = app.ui.detail_bake.review.clone().unwrap();
+        let directory = std::env::temp_dir().join(format!(
+            "sketchotter-comparison-export-{}-{}",
+            std::process::id(),
+            crate::sculpt::texture::Texture::new_id(),
+        ));
+        app.ui.detail_bake.export_directory = directory.display().to_string();
+        app.detail_bake_command(BakeCommand::Export).unwrap();
+        app.ui.detail_bake.comparison_open = true;
+        let ctx = egui::Context::default();
+        let _ = ctx.run(
+            egui::RawInput {
+                events: vec![comparison_escape()],
+                ..Default::default()
+            },
+            |ctx| {
+                for command in app.ui.detail_bake_window(ctx, &app.document) {
+                    app.dispatch(command, ctx);
+                }
+                assert!(!ctx.input(|i| i.key_pressed(egui::Key::Escape)));
+            },
+        );
+        assert!(app.ui.detail_bake.open);
+        assert!(!app.ui.detail_bake.comparison_open);
+        assert!(Arc::ptr_eq(
+            &candidate,
+            app.ui.detail_bake.candidate.as_ref().unwrap()
+        ));
+        assert!(Arc::ptr_eq(
+            &review,
+            app.ui.detail_bake.review.as_ref().unwrap()
+        ));
+        assert!(app.ui.detail_bake.exporting);
+        finish(&mut app);
+        assert_eq!(
+            app.ui.detail_bake.last_export_directory,
+            Some(directory.canonicalize().unwrap())
+        );
+        assert!(directory.join("bake.json").is_file());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     #[ignore = "requires Vulkan; clicks the bake, comparison and diagnostic controls without screenshot readback"]
@@ -899,7 +1000,9 @@ mod tests {
         assert!(
             app.ui.detail_bake.camera.effect == crate::viewport::bake_review::Effect::Displacement
         );
-        app.ui.detail_bake.comparison_open = false;
+        frame(&mut app, &ctx, &mut capture, vec![comparison_escape()]);
+        assert!(app.ui.detail_bake.open && app.ui.detail_bake.candidate.is_some());
+        assert!(!app.ui.detail_bake.comparison_open);
         for _ in 0..3 {
             frame(&mut app, &ctx, &mut capture, vec![]);
         }

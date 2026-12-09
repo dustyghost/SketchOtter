@@ -308,7 +308,8 @@ impl UiState {
             Destination::Capacity => "Settings > Mesh capacity".into(),
             Destination::Viewport => "Workspace > Viewport controls".into(),
             Destination::Recovery => "Settings > Recovery".into(),
-            Destination::Uv(true) => "Textures > Texture library".into(),
+            Destination::Uv(true) => "Textures > Paint & images".into(),
+            Destination::BakeMaps => "Textures > Bake maps".into(),
             Destination::Uv(false) => "Textures > UVs".into(),
         }
     }
@@ -336,6 +337,7 @@ fn action_destination(action: &Action) -> Destination {
         Primitive | ConvertPrimitive => Destination::Menu(BuiltinMenu::Primitive),
         OpenTextures => Destination::Uv(true),
         OpenUv => Destination::Uv(false),
+        OpenBakeMaps => Destination::BakeMaps,
         OpenMaterials | DefaultPaintMaterial => Destination::Menu(BuiltinMenu::Materials),
         OpenColours | SwapPaintColours | ResetPaintColours => {
             Destination::Menu(BuiltinMenu::Colours)
@@ -497,6 +499,9 @@ fn action_aliases(action: &Action) -> &'static str {
         Action::OpenColours => "color colors colour palette paint",
         Action::OpenMaterials => "materials surface paint shader",
         Action::OpenTextures | Action::OpenUv => "uv unwrap texture image maps painting",
+        Action::OpenBakeMaps => {
+            "bake details high low normal map height displacement ambient occlusion AO MikkTSpace projection export"
+        }
         Action::SelectBrush(_) => "brush preset sculpt",
         Action::ShowPanel(_) => "panel hidden restore show",
         _ => "",

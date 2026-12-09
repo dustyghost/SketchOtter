@@ -162,7 +162,8 @@ impl<'a> EditorPolicy<'a> {
             | Action::CreatePathAssembly
             | Action::CaptureObjectBrush => Intent::Instances,
             Action::CancelMeshOperation => Intent::CancelJob,
-            Action::SavedCameras
+            Action::OpenBakeMaps
+            | Action::SavedCameras
             | Action::ResetRoll
             | Action::ResetView
             | Action::ZoomIn
@@ -871,7 +872,11 @@ impl<'a> EditorPolicy<'a> {
     }
     pub fn command(&self, command: &Command) -> Result<(), &'static str> {
         let intent = match command {
-            Command::DetailBake(crate::ui::detail_bake::BakeCommand::Cancel) => Intent::CancelJob,
+            Command::DetailBake(
+                crate::ui::detail_bake::BakeCommand::Cancel
+                | crate::ui::detail_bake::BakeCommand::Stop,
+            ) => Intent::CancelJob,
+            Command::DetailBake(crate::ui::detail_bake::BakeCommand::Open) => Intent::Navigate,
             Command::Action(action) => return self.action(action),
             Command::Path(_)
             | Command::ChooseTubeAlpha(..)

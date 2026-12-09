@@ -129,7 +129,7 @@ impl UiState {
         ui.horizontal_wrapped(|ui| {
             if ui.button("Set up texture painting…").clicked() {
                 self.uv.open = true;
-                self.uv.texture_tab = true;
+                self.uv.show_images(true);
                 self.uv.set_channel(paint_target.unwrap_or_default());
             }
             if ui
@@ -138,7 +138,7 @@ impl UiState {
                 .clicked()
             {
                 self.uv.open = true;
-                self.uv.texture_tab = !mesh.uv.textures.is_empty();
+                self.uv.show_images(!mesh.uv.textures.is_empty());
                 self.uv.set_channel(paint_target.unwrap_or_default());
             }
         });

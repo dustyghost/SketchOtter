@@ -71,6 +71,9 @@ impl AppearanceHarness {
                     ));
                 }
                 commands.extend(self.app.ui.uv_window(ctx, &self.app.document, &[]));
+                self.app
+                    .ui
+                    .search_dialog(ctx, &self.app.document, &mut commands);
                 egui::CentralPanel::default().show(ctx, |_ui| {});
             },
         );
@@ -230,7 +233,7 @@ fn texture_workflow(size: [i32; 2], capture: bool) {
         "clay-library-export-{}.png",
         crate::sculpt::texture::Texture::new_id()
     ));
-    h.click("texture.png");
+    h.click("selected-image.png");
     h.frame(vec![
         egui::Event::Key {
             key: egui::Key::A,
@@ -831,4 +834,59 @@ fn colour_swap_preserves_selected_material_through_editor_history_and_reload() {
         h.app.document.brushes()[input].material.unlinked(),
         original.unlinked()
     );
+}
+
+#[test]
+fn bake_maps_visible_entries_open_setup_in_full_and_compact_workspaces() {
+    let mut full = AppearanceHarness::new([1400, 900], false);
+    full.click("Textures");
+    full.click("Bake maps…");
+    assert!(full.app.ui.detail_bake.open);
+    assert!(full.app.ui.detail_bake.source.is_none());
+
+    let mut compact = AppearanceHarness::new([700, 555], false);
+    compact.open(Action::OpenUv);
+    compact.click("Bake maps");
+    assert!(compact.app.ui.detail_bake.open);
+    assert!(compact.app.ui.detail_bake.source.is_none());
+    compact.app.ui.detail_bake.open = false;
+    compact.app.ui.uv.open = false;
+    compact.open(Action::Search);
+    compact.frame(vec![egui::Event::Text("bake maps".into())]);
+    assert!(compact.point("Bake maps…").is_some());
+    compact.click("Run");
+    assert!(compact.app.ui.detail_bake.open);
+    assert!(!compact.app.ui.search_open());
+}
+
+#[test]
+fn texture_workspace_tabs_keep_model_and_image_destinations_unchanged() {
+    use crate::ui::uv::TexturePage;
+    for size in [[1400, 900], [700, 555]] {
+        let mut h = AppearanceHarness::new(size, false);
+        let before = h.app.document.geometry_snapshot();
+        let history = h.app.document.history_counts();
+        h.open(Action::OpenUv);
+        assert_eq!(h.app.ui.uv.page, TexturePage::Uv);
+        h.click("Paint & images");
+        assert_eq!(h.app.ui.uv.page, TexturePage::Paint);
+        assert!(
+            h.point("Start texture painting: this model needs current UVs.")
+                .is_some()
+        );
+        h.click("Bake maps");
+        assert_eq!(h.app.ui.uv.page, TexturePage::Bake);
+        assert!(h.point("Open UV layout…").is_some());
+        h.click("Export");
+        assert_eq!(h.app.ui.uv.page, TexturePage::Export);
+        assert!(
+            h.point("Nothing has been baked for this target yet.")
+                .is_some()
+        );
+        h.click("Go to Bake maps");
+        assert_eq!(h.app.ui.uv.page, TexturePage::Bake);
+        assert_eq!(h.app.document.geometry_snapshot(), before);
+        assert_eq!(h.app.document.history_counts(), history);
+        assert!(h.app.document.texture_paint.is_none());
+    }
 }

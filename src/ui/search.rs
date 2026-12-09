@@ -51,6 +51,7 @@ enum Destination {
     Viewport,
     Recovery,
     Uv(bool),
+    BakeMaps,
 }
 #[derive(Clone)]
 struct Entry {
