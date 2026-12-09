@@ -528,4 +528,32 @@ mod tests {
         doc.undo();
         assert!(doc.project() == before);
     }
+    #[test]
+    fn native_sculpt_layers_reject_invalid_native_files_without_replacing_document() {
+        let mut source = Document::default();
+        source
+            .edit_native_layers(LayerCommand::Create("Keep".into()))
+            .unwrap();
+        let original = source.project();
+        let mut bad = original.clone();
+        bad.mesh.vertices[0].0 += 0.1;
+        assert!(
+            source
+                .replace_project(bad, "bad.clay")
+                .unwrap_err()
+                .contains("composition")
+        );
+        let mut bad = original.clone();
+        bad.mesh.triangles.swap(0, 1);
+        assert!(
+            source
+                .replace_project(bad, "bad.clay")
+                .unwrap_err()
+                .contains("layer stack")
+        );
+        let mut bad = original.clone();
+        bad.version = Project::UNLAYERED_VERSION;
+        assert!(source.replace_project(bad, "bad.clay").is_err());
+        assert!(source.project() == original);
+    }
 }

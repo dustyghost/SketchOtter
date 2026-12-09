@@ -4,7 +4,6 @@ pub(crate) mod gimp;
 pub mod material_export;
 mod obj;
 pub mod object_brushes;
-pub(crate) mod sculpt_layers;
 pub mod texture;
 pub use obj::load_obj;
 pub(crate) use obj::load_obj_cancellable;
