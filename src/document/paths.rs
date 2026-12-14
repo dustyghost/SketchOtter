@@ -159,6 +159,60 @@ impl Document {
         crate::sculpt::instances::tube::check_edited_bends(&self.geometry, &next)?;
         self.replace_geometry_named(next, "Edit path")
     }
+    /// Fall back to the tightest validated local fillet when a deliberate
+    /// sharpening edit is too tight for the existing free Tube's section.
+    /// This computes a draft only; the usual update commits it once.
+    pub(crate) fn fit_free_tube_corner_edit(&self, wanted: &SurfacePath) -> Option<SurfacePath> {
+        let stable = self.path(wanted.id)?;
+        if stable.mode != PathMode::Free || stable.has_attached_route() {
+            return None;
+        }
+        let (_, recipe, _) = self.tube_set_for_path(wanted.id)?;
+        let mut changed = (0..stable.points.len())
+            .filter(|&i| wanted.corner_rounding(i) < stable.corner_rounding(i));
+        let index = changed.next()?;
+        if changed.next().is_some() {
+            return None;
+        }
+        let mut rejected = wanted.corner_rounding(index);
+        let mut safe = stable.corner_rounding(index);
+        // A local rounding change must be the *only* difference. Do not
+        // mask rejections from moves, attachment changes or other edits.
+        let mut same_edit = stable.clone();
+        if rejected == 0. {
+            same_edit.set_sharp_corner(index).ok()?;
+        } else {
+            same_edit.set_corner_rounding(index, rejected).ok()?;
+        }
+        if &same_edit != wanted {
+            return None;
+        }
+        let check = |path: &SurfacePath| crate::sculpt::instances::tube::check_bends(path, recipe);
+        check(stable).ok()?;
+        if check(wanted).is_ok() {
+            return None;
+        }
+
+        let mut best = None;
+        // Maintain one known-safe sample; never assume the final trial passed
+        // (discrete path samples can make the bend check slightly nonmonotonic).
+        for _ in 0..12 {
+            let amount = (safe + rejected) * 0.5;
+            if amount == safe || amount == rejected {
+                break;
+            }
+            let mut candidate = stable.clone();
+            candidate.set_corner_rounding(index, amount).ok()?;
+            if check(&candidate).is_ok() {
+                safe = amount;
+                best = Some(candidate);
+            } else {
+                rejected = amount;
+            }
+        }
+        best
+    }
+
     pub fn detach_path(&mut self, id: u64) -> Result<(), String> {
         let path = self.path(id).ok_or("Path no longer exists")?;
         if path.mode == PathMode::Free {

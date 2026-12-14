@@ -106,24 +106,16 @@ pub(super) fn sidebar_options(ui: &mut egui::Ui, placement: Placement) {
 }
 fn custom_dock_options(ui: &mut egui::Ui, menu: &CustomMenu) {
     ui.horizontal(|ui| {
-        for (glyph, label, placement) in [
-            (
-                if menu.placement == Placement::Floating {
-                    super::Glyph::Unpin
-                } else {
-                    super::Glyph::Pin
-                },
-                if menu.placement == Placement::Floating {
-                    "Unpin menu"
-                } else {
-                    "Pin menu open"
-                },
-                if menu.placement == Placement::Floating {
-                    Placement::Menu
-                } else {
-                    Placement::Floating
-                },
-            ),
+        let pinned = menu.placement == Placement::Floating;
+        let pin_placement = if pinned {
+            Placement::Menu
+        } else {
+            Placement::Floating
+        };
+        let mut placement = super::menus::menu_pin(ui, pinned)
+            .clicked()
+            .then_some(pin_placement);
+        for (glyph, label, destination) in [
             (
                 super::Glyph::DockLeft,
                 "Make collapsible on left",
@@ -136,11 +128,13 @@ fn custom_dock_options(ui: &mut egui::Ui, menu: &CustomMenu) {
             ),
         ] {
             if super::design::icon_button(ui, glyph, label).clicked() {
-                ui.ctx().data_mut(|d| {
-                    d.insert_temp(request_id(), Request::DockMenu(menu.id, placement))
-                });
-                ui.close_kind(egui::UiKind::Menu);
+                placement = Some(destination);
             }
+        }
+        if let Some(placement) = placement {
+            ui.ctx()
+                .data_mut(|d| d.insert_temp(request_id(), Request::DockMenu(menu.id, placement)));
+            ui.close_kind(egui::UiKind::Menu);
         }
     });
 }
@@ -625,7 +619,15 @@ impl UiState {
                     let response = ui.menu_button(&menu.name, |ui| {
                         custom_dock_options(ui, &menu);
                         ui.separator();
-                        self.custom_items(ui, &menu, document, commands, true)
+                        super::menus::menu_body(
+                            ui,
+                            ("custom_dropdown", menu.id),
+                            180.,
+                            false,
+                            |ui| {
+                                self.custom_items(ui, &menu, document, commands, true);
+                            },
+                        );
                     });
                     // The context menu needs a different popup ID from the primary menu.
                     egui::Popup::context_menu(&response.response)
@@ -636,8 +638,13 @@ impl UiState {
         }
     }
     pub fn custom_surfaces(&mut self, ctx: &egui::Context, document: &Document) -> Vec<Command> {
+        let mut commands = self.custom_fixed_surfaces(ctx, document);
+        commands.extend(self.custom_shortcut_surface(ctx, document));
+        commands
+    }
+
+    fn custom_fixed_surfaces(&mut self, ctx: &egui::Context, document: &Document) -> Vec<Command> {
         let mut commands = Vec::new();
-        self.customization.popup_blocks_viewport = self.customization.popup_menu.is_some();
         // Edge shelves are laid out before built-in side panels and the central viewport.
         for (dock_index, placement) in [
             Placement::Top,
@@ -726,11 +733,13 @@ impl UiState {
                 .id(egui::Id::new(("custom_float", menu.id)))
                 .current_pos(menu.position)
                 .open(&mut open)
-                .vscroll(true)
+                .max_height((ctx.content_rect().height() - 80.).max(80.))
                 .show(ctx, |ui| {
                     custom_dock_options(ui, &menu);
                     ui.separator();
-                    self.custom_items(ui, &menu, document, &mut commands, false);
+                    super::menus::menu_body(ui, ("custom_pinned", menu.id), 160., false, |ui| {
+                        self.custom_items(ui, &menu, document, &mut commands, false);
+                    });
                 });
             if let Some(response) = &response {
                 self.search_placement_drag(
@@ -747,13 +756,34 @@ impl UiState {
                 }
             }
         }
+        commands
+    }
+
+    pub(crate) fn custom_shortcut_surface(
+        &mut self,
+        ctx: &egui::Context,
+        document: &Document,
+    ) -> Vec<Command> {
+        let mut commands = Vec::new();
+        self.customization.popup_blocks_viewport = self.customization.popup_menu.is_some();
+        // Dismiss only the topmost popup. Consume Escape before the editor sees
+        // it: otherwise closing a shelf also cancels the tool behind it.
+        if self.customization.popup_blocks_viewport
+            && ctx.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            if egui::Popup::is_any_open(ctx) {
+                egui::Popup::close_all(ctx);
+            } else {
+                self.customization.popup_menu = None;
+            }
+        }
         if let Some(menu) = self
             .customization
             .popup_menu
             .and_then(|id| self.preferences.menus.iter().find(|m| m.id == id))
             .cloned()
         {
-            let mut open = !ctx.input(|i| i.key_pressed(egui::Key::Escape));
+            let mut open = true;
             let before = commands.len();
             let response = egui::Window::new(&menu.name)
                 .id(egui::Id::new("custom_shortcut_popup"))
@@ -1460,12 +1490,33 @@ impl UiState {
                         ("Buttons", &mut appearance.buttons),
                         ("Accent", &mut appearance.accent),
                         ("Text", &mut appearance.text),
-                        ("Model view", &mut appearance.viewport),
                     ] {
                         ui.color_edit_button_srgb(colour);
                         ui.label(name);
                     }
                 });
+                ui.separator();
+                ui.horizontal_wrapped(|ui| {
+                    let label = ui.label("Viewport background");
+                    let picker = ui
+                        .color_edit_button_srgb(&mut appearance.viewport)
+                        .labelled_by(label.id);
+                    super::search::setting_response(picker, "Viewport background")
+                        .on_hover_text("Choose a solid background colour for this workspace");
+                    let default = Appearance::default().viewport;
+                    if ui
+                        .add_enabled(
+                            appearance.viewport != default,
+                            egui::Button::new("Reset background colour"),
+                        )
+                        .on_hover_text("Restore the default viewport colour without changing the rest of the workspace")
+                        .clicked()
+                    {
+                        appearance.viewport = default;
+                    }
+                });
+                ui.weak("Only changes the viewport backdrop, not model material or exports.");
+                ui.separator();
                 ui.add(egui::Slider::new(&mut appearance.spacing, 2..=16).text("Control spacing"));
                 ui.add(egui::Slider::new(&mut appearance.rounding, 0..=16).text("Corner rounding"));
             });
