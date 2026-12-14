@@ -9,17 +9,16 @@ impl UiState {
         document: &Document,
         commands: &mut Vec<Command>,
     ) {
-        Self::show_layer_snapshots(ui, document, commands);
-        Self::shape_snapshot_panel(ui, document, commands);
-        ui.separator();
-        ui.collapsing("Sculpt Layers", |ui| {
+        let selected_name = document.model(document.active_model_index()).unwrap().name;
+        ui.label(format!("Selected submodel: {selected_name}"));
+        let header = ui.collapsing("Sculpt Layers", |ui| {
             let model = document.active_model_id();
             let key = ui.id().with(("new_sculpt_layer", model));
             let mut name = ui
                 .ctx()
                 .data_mut(|data| data.get_temp::<String>(key))
                 .unwrap_or_default();
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut name)
                         .desired_width(115.)
@@ -38,17 +37,19 @@ impl UiState {
                 ui.weak("Requires a fixed-topology, single-level sculpt mesh.");
                 return;
             };
+            ui.weak("Record chooses the layer that receives brush strokes, including Restore Shape. Shape Snapshots provide the saved source.");
             let armed = document.native_layer_armed();
             for (row, layer) in stack.layers().iter().enumerate() {
                 ui.push_id(row, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(layer.name());
+                    ui.horizontal_wrapped(|ui| {
+                        ui.add(egui::Label::new(layer.name()).wrap());
                         let mut visible = layer.visible();
                         if ui.checkbox(&mut visible, "Show").changed() {
                             commands
                                 .push(Command::SculptLayers(LayerCommand::Visible(row, visible)));
                         }
-                        if ui.selectable_label(armed == Some(row), "Record").clicked() {
+                        if ui.selectable_label(armed == Some(row), "Record")
+                            .on_hover_text("Record brush strokes into this layer. This is the destination, not a saved shape.").clicked() {
                             let target = (armed != Some(row)).then_some(row);
                             commands.push(Command::SculptLayers(LayerCommand::Arm(target)));
                         }
@@ -77,7 +78,7 @@ impl UiState {
             ui.weak(if armed.is_some() {
                 "Recording to the marked layer."
             } else {
-                "Arm a layer before sculpting this model."
+                "Choose Record on a layer before sculpting this model."
             });
             let confirm = ui.id().with(("bake_layers_confirm", model));
             if ui.button("Bake Visible…").clicked() {
@@ -102,10 +103,20 @@ impl UiState {
                 });
             }
         });
+        if header.header_response.clicked() {
+            header.header_response.scroll_to_me_animation(
+                Some(egui::Align::Min),
+                egui::style::ScrollAnimation::none(),
+            );
+        }
+        self.shape_snapshot_panel(ui, document, commands);
+        ui.separator();
+        ui.weak("Whole project");
+        Self::show_layer_snapshots(ui, document, commands);
     }
 
     fn show_layer_snapshots(ui: &mut egui::Ui, document: &Document, commands: &mut Vec<Command>) {
-        ui.collapsing("Layer Snapshots", |ui| {
+        let header = ui.collapsing("Layer Snapshots", |ui| {
             ui.weak("Whole project: saves strength and visibility, not sculpt strokes.");
             let key = ui.id().with("layer_snapshot_form");
             let session = document.layer_snapshot_form_session();
@@ -200,6 +211,7 @@ impl UiState {
                     .find(|preset| Some(preset.id) == state.selected)
                 {
                     let mut focus_rename = false;
+                    let mut reveal_detail = false;
                     let actions = ui.horizontal_wrapped(|ui| {
                         if ui
                             .button("Recall")
@@ -213,13 +225,18 @@ impl UiState {
                         if ui.button("Rename…").clicked() {
                             state.detail = Some(SnapshotDetail::Rename(preset.name.clone()));
                             focus_rename = true;
+                            reveal_detail = true;
                         }
                         if ui.button("Delete…").clicked() {
                             state.detail = Some(SnapshotDetail::Delete);
+                            reveal_detail = true;
                         }
                     });
                     if captured {
-                        actions.response.scroll_to_me(Some(egui::Align::Center));
+                        actions.response.scroll_to_me_animation(
+                            Some(egui::Align::Center),
+                            egui::style::ScrollAnimation::none(),
+                        );
                     }
                     let mut close = false;
                     match &mut state.detail {
@@ -273,13 +290,29 @@ impl UiState {
                         }
                         None => {}
                     }
+                    if reveal_detail {
+                        ui.scroll_to_cursor_animation(
+                            Some(egui::Align::Max),
+                            egui::style::ScrollAnimation::none(),
+                        );
+                    }
                     if close {
+                        actions.response.scroll_to_me_animation(
+                            Some(egui::Align::Center),
+                            egui::style::ScrollAnimation::none(),
+                        );
                         state.detail = None;
                     }
                 }
             }
             ui.ctx().data_mut(|data| data.insert_temp(key, state));
         });
+        if header.header_response.clicked() {
+            header.header_response.scroll_to_me_animation(
+                Some(egui::Align::Min),
+                egui::style::ScrollAnimation::none(),
+            );
+        }
     }
 }
 

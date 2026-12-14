@@ -47,7 +47,15 @@ recording; it disarms the current layer if you recalled it hidden or at zero.
 **Submodels → Shape Snapshots** saves the visible, composed shape of the
 selected submodel, unlike **Layer Snapshots**, which saves sliders across the
 project. Add a Sculpt Layer, enter a name and choose **Capture Shape**.
+The Submodels controls follow this order: Sculpt Layers, Shape Snapshots, then
+whole-project Layer Snapshots. **Record** chooses the layer receiving your brush
+strokes; it does not choose a saved snapshot.
+
 After changing the sculpt, choose the saved shape and **Use Restore Shape**.
+This selects the source and opens the brush settings without arming a layer or
+changing the sculpt. The brush shows the current named **Restore source**, the
+**Record destination**, and any reason it cannot paint yet. Use **Show Shape
+Snapshots** in the brush settings to return to the source controls.
 Arm a visible layer at nonzero strength, ideally a new layer so the repair
 stays editable. Paint over just the areas you want to bring back. Brush size,
 strength, falloff, pressure, masks and hidden faces behave as with ordinary

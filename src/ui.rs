@@ -1156,9 +1156,17 @@ impl UiState {
                     });
             }
             Tool::Brush => {
-                ui.strong(format!("Active brush: {}", b.name));
+                let heading = ui.strong(format!("Active brush: {}", b.name));
                 if b.kind == Kind::RestoreShape {
                     ui.weak("Restore Shape settings apply for this session.");
+                    Self::restore_shape_status(ui, document);
+                    if ui.button("Show Shape Snapshots").clicked() {
+                        self.reveal_shape_workflow(ui.ctx(), Tool::Submodels);
+                    }
+                    ui.weak("Choose a saved source in Shape Snapshots. Record in Sculpt Layers chooses the destination; it does not select a snapshot.");
+                    if ui.ctx().data_mut(|data| data.remove_temp::<bool>(egui::Id::new("reveal_restore_brush"))).unwrap_or(false) {
+                        heading.scroll_to_me_animation(Some(egui::Align::Min), egui::style::ScrollAnimation::none());
+                    }
                 }
                 if b.kind == Kind::Paint {
                     self.paint_controls(ui, b, document, commands);

@@ -65,14 +65,47 @@ impl Document {
         }
         let row = self
             .native_layer_armed()
-            .ok_or("Arm a visible Sculpt Layer before using Restore Shape.")?;
+            .ok_or("Choose Record on a visible Sculpt Layer before using Restore Shape.")?;
         if !self.active_visible()
             || !self
                 .native_layers()
                 .and_then(|s| s.layers.get(row))
                 .is_some_and(|layer| layer.visible && layer.strength >= 0.001)
         {
-            return Err("Show the submodel and arm a visible Sculpt Layer with nonzero strength.");
+            return Err(
+                "Show the submodel, then choose Record on a visible Sculpt Layer with nonzero strength.",
+            );
+        }
+        Ok(())
+    }
+
+    /// Use the same capture gates for the action and its UI explanation.
+    pub(crate) fn shape_capture_readiness(&self, name: &str) -> Result<(), String> {
+        if self.edit_in_progress() {
+            return Err("Finish the current edit before changing Shape Snapshots".into());
+        }
+        self.check_shape_name(name, None)?;
+        self.native_layers()
+            .ok_or("Add a Sculpt Layer to this submodel before capturing a shape")?;
+        if !self.active_visible() {
+            return Err("Show the submodel before capturing its visible shape".into());
+        }
+        let count = self.mesh().vertices.len();
+        if count > shape_snapshots::MAX_SHAPE_VERTICES {
+            return Err("Shape capture supports up to 250,000 vertices per submodel".into());
+        }
+        if self.shape_snapshots.len() >= shape_snapshots::MAX_SHAPES {
+            return Err("Keep up to 32 shape snapshots per project".into());
+        }
+        if self
+            .shape_snapshots
+            .iter()
+            .map(|s| s.positions.len())
+            .sum::<usize>()
+            + count
+            > shape_snapshots::MAX_TOTAL_VERTICES
+        {
+            return Err("Shape snapshots exceed the 1,000,000 saved vertex budget".into());
         }
         Ok(())
     }
@@ -84,30 +117,9 @@ impl Document {
         let model = self.active_model_id();
         match command {
             ShapeCommand::Capture(name) => {
+                self.shape_capture_readiness(&name)?;
                 let name = self.check_shape_name(&name, None)?;
-                let stack = self
-                    .native_layers()
-                    .ok_or("Add a Sculpt Layer to this submodel before capturing a shape")?;
-                if !self.active_visible() {
-                    return Err("Show the submodel before capturing its visible shape".into());
-                }
-                let count = self.mesh().vertices.len();
-                if count > shape_snapshots::MAX_SHAPE_VERTICES {
-                    return Err("Shape capture supports up to 250,000 vertices per submodel".into());
-                }
-                if self.shape_snapshots.len() >= shape_snapshots::MAX_SHAPES {
-                    return Err("Keep up to 32 shape snapshots per project".into());
-                }
-                if self
-                    .shape_snapshots
-                    .iter()
-                    .map(|s| s.positions.len())
-                    .sum::<usize>()
-                    + count
-                    > shape_snapshots::MAX_TOTAL_VERTICES
-                {
-                    return Err("Shape snapshots exceed the 1,000,000 saved vertex budget".into());
-                }
+                let stack = self.native_layers().unwrap();
                 let snapshot = ShapeSnapshot {
                     id: 0,
                     name,

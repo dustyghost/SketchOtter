@@ -20,12 +20,20 @@ enum Detail {
 
 impl UiState {
     pub(super) fn shape_snapshot_panel(
+        &mut self,
         ui: &mut egui::Ui,
         document: &Document,
         commands: &mut Vec<Command>,
     ) {
-        ui.collapsing("Shape Snapshots", |ui| {
-            ui.weak("This submodel only. Save its current shape, then paint that shape back onto an armed layer.");
+        let reveal_key = egui::Id::new("reveal_shape_snapshots");
+        let reveal = ui
+            .ctx()
+            .data_mut(|data| data.remove_temp::<bool>(reveal_key))
+            .unwrap_or(false);
+        let header = egui::CollapsingHeader::new("Shape Snapshots")
+            .open(reveal.then_some(true)).show(ui, |ui| {
+            ui.weak("This submodel only. Capture its visible shape as a source for Restore Shape.");
+            Self::restore_shape_status(ui, document);
             let key = ui.id().with(("shape_snapshot_form", document.active_model_id()));
             let project = document.layer_snapshot_form_session();
             let mut form = ui.ctx().data_mut(|data| data.get_temp::<Form>(key))
@@ -35,16 +43,15 @@ impl UiState {
             ui.add(egui::TextEdit::singleline(&mut form.capture_name)
                 .desired_width(ui.available_width()).hint_text("Shape name"));
             let name = form.capture_name.trim();
-            let capture_ready = document.native_layers().is_some()
-                && document.active_visible()
-                && crate::sculpt::layer_snapshots::validate_name(name).is_ok()
-                && !shapes.iter().any(|shape| shape.name == name);
-            if ui.add_enabled(capture_ready, egui::Button::new("Capture Shape")).clicked() {
+            let capture_reason = document.shape_capture_readiness(name).err();
+            if ui.add_enabled(capture_reason.is_none(), egui::Button::new("Capture Shape")).clicked() {
                 form.pending = Some(name.to_owned());
                 commands.push(Command::ShapeSnapshot(ShapeCommand::Capture(name.into())));
             }
-            if document.native_layers().is_none() {
-                ui.weak("Add a Sculpt Layer before capturing a shape.");
+            if name.is_empty() {
+                ui.weak("Enter a shape name to capture.");
+            } else if let Some(reason) = capture_reason {
+                ui.weak(reason);
             }
             let mut captured = false;
             if let Some(name) = &form.pending
@@ -82,27 +89,28 @@ impl UiState {
             if let Some(selected) = shapes.iter().find(|shape| Some(shape.id) == form.selected) {
                 let compatible = document.shape_snapshot_compatible(selected);
                 let mut focus_rename = false;
+                let mut reveal_detail = false;
                 let actions = ui.horizontal_wrapped(|ui| {
-                    if ui.add_enabled(compatible, egui::Button::new("Use Restore Shape")).clicked() {
+                    if ui.add_enabled(compatible, egui::Button::new("Use Restore Shape"))
+                        .on_hover_text("Select this source and open the Restore Shape brush settings. Then paint in the viewport; Record chooses the destination layer.")
+                        .on_disabled_hover_text("The original topology or layer stack is no longer active.").clicked() {
                         form.detail = None;
                         commands.push(Command::ShapeSnapshot(ShapeCommand::SelectTarget(selected.id)));
+                        self.reveal_shape_workflow(ui.ctx(), Tool::Brush);
                     }
                     if ui.button("Rename…").clicked() {
                         focus_rename = true;
+                        reveal_detail = true;
                         form.detail = Some(Detail::Rename(selected.name.clone()));
                     }
                     if ui.button("Delete…").clicked() {
                         form.detail = Some(Detail::Delete);
+                        reveal_detail = true;
                     }
                 });
-                if captured { actions.response.scroll_to_me(Some(egui::Align::Center)); }
+                if captured { actions.response.scroll_to_me_animation(Some(egui::Align::Center), egui::style::ScrollAnimation::none()); }
                 if !compatible {
                     ui.weak("Unavailable: the original topology or layer stack is no longer active.");
-                } else if document.shape_target() == Some(selected.id) {
-                    match document.restore_shape_readiness() {
-                        Ok(()) => { ui.weak("Brush target selected. Paint on the armed layer."); }
-                        Err(message) => { ui.weak(message); }
-                    }
                 }
                 let mut close = false;
                 match &mut form.detail {
@@ -132,7 +140,13 @@ impl UiState {
                     }
                     None => {}
                 }
-                if close { form.detail = None; }
+                if reveal_detail {
+                    ui.scroll_to_cursor_animation(Some(egui::Align::Max), egui::style::ScrollAnimation::none());
+                }
+                if close {
+                    actions.response.scroll_to_me_animation(Some(egui::Align::Center), egui::style::ScrollAnimation::none());
+                    form.detail = None;
+                }
             } else {
                 ui.weak("No frozen shapes for this submodel.");
             }
@@ -166,5 +180,55 @@ impl UiState {
             }
             ui.ctx().data_mut(|data| data.insert_temp(key, form));
         });
+        if reveal || (header.header_response.clicked()) {
+            header.header_response.scroll_to_me_animation(
+                Some(egui::Align::Min),
+                egui::style::ScrollAnimation::none(),
+            );
+        }
+    }
+
+    pub(super) fn restore_shape_status(ui: &mut egui::Ui, document: &Document) {
+        let source = document
+            .shape_snapshots()
+            .find(|shape| Some(shape.id) == document.shape_target());
+        ui.label(format!(
+            "Restore source: {}",
+            source.map_or("None selected", |shape| shape.name.as_str())
+        ));
+        if let Err(reason) = document.restore_shape_readiness() {
+            ui.weak(reason);
+        } else {
+            ui.weak("Ready: paint in the viewport to restore toward this source.");
+        }
+        if let Some(layer) = document
+            .native_layer_armed()
+            .and_then(|row| document.native_layers()?.layers().get(row))
+        {
+            ui.label(format!("Record destination: {}", layer.name()));
+        }
+    }
+
+    // Follow the user's dock and order; only reveal the relevant panel.
+    pub(super) fn reveal_shape_workflow(&mut self, ctx: &egui::Context, tool: Tool) {
+        if let Some(panel) = self
+            .preferences
+            .panels
+            .iter_mut()
+            .find(|panel| panel.tool == tool)
+        {
+            panel.open = true;
+            if panel.dock == Dock::Hidden {
+                panel.dock = Dock::Floating;
+            }
+            if matches!(panel.dock, Dock::Left | Dock::Right) {
+                self.narrow_panel = Some(panel.dock);
+            }
+        }
+        if tool == Tool::Submodels {
+            ctx.data_mut(|data| data.insert_temp(egui::Id::new("reveal_shape_snapshots"), true));
+        } else {
+            ctx.data_mut(|data| data.insert_temp(egui::Id::new("reveal_restore_brush"), true));
+        }
     }
 }
