@@ -923,6 +923,30 @@ impl UiState {
                 self.preferences.panels[index].dock = Dock::Hidden;
             }
         }
+        if document
+            .brushes()
+            .get(self.selected)
+            .is_some_and(|b| b.kind == Kind::RestoreShape)
+            && !self.path_brush_active
+            && !self.tube_brush_active
+        {
+            // Keep the workflow available even when the Brush dock is closed or
+            // hidden. This session-only window does not rearrange user panels.
+            let rect = ctx.available_rect();
+            egui::Window::new("Restore Shape")
+                .id(egui::Id::new("restore_shape_workflow"))
+                .collapsible(false)
+                .resizable(false)
+                .default_width(240.)
+                .constrain_to(rect)
+                .default_pos(egui::pos2(
+                    (rect.right() - 266.).max(rect.left()),
+                    rect.top() + 8.,
+                ))
+                .show(ctx, |ui| {
+                    self.restore_shape_workflow(ui, document, &mut commands)
+                });
+        }
         commands
     }
     pub fn status_bar(&self, ctx: &egui::Context) {
@@ -1158,12 +1182,7 @@ impl UiState {
             Tool::Brush => {
                 let heading = ui.strong(format!("Active brush: {}", b.name));
                 if b.kind == Kind::RestoreShape {
-                    ui.weak("Restore Shape settings apply for this session.");
-                    Self::restore_shape_status(ui, document);
-                    if ui.button("Show Shape Snapshots").clicked() {
-                        self.reveal_shape_workflow(ui.ctx(), Tool::Submodels);
-                    }
-                    ui.weak("Choose a saved source in Shape Snapshots. Record in Sculpt Layers chooses the destination; it does not select a snapshot.");
+                    ui.weak("Use the two-step Restore Shape panel to choose a source and recording destination.");
                     if ui
                         .ctx()
                         .data_mut(|data| {

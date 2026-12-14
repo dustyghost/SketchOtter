@@ -114,6 +114,7 @@ pub struct Document {
     edit: Option<EditSession>,
     stroke_active: bool,
     layer_record_target: Option<(u64, usize)>,
+    pub(crate) restore_shape_noop: bool,
     layer_stroke_dirty_before: Option<bool>,
     layer_strength_before: Option<native_layers::StrengthDraft>,
     relax_surface: Option<(u64, crate::sculpt::RelaxationSurface)>,
@@ -169,6 +170,7 @@ impl Default for Document {
             edit: None,
             stroke_active: false,
             layer_record_target: None,
+            restore_shape_noop: false,
             layer_stroke_dirty_before: None,
             layer_strength_before: None,
             relax_surface: None,
@@ -219,6 +221,7 @@ impl Document {
         self.level_content_revision = self.display_revision;
     }
     fn display_changed(&mut self) {
+        self.restore_shape_noop = false;
         self.regions.clear();
         self.invalidate_display();
     }
@@ -296,6 +299,10 @@ impl Document {
         } else {
             Project::version_for_models(&geometry.settings, &geometry.submodels)
         };
+        let version = version.max(Project::version_for_models(
+            &geometry.settings,
+            &geometry.submodels,
+        ));
         Project {
             paths: geometry.paths,
             alphas: self.alphas.clone(),

@@ -10,6 +10,8 @@ use std::sync::Arc;
 pub(crate) enum LayerCommand {
     Create(String),
     Arm(Option<usize>),
+    Delete(usize),
+    ShowSubmodel,
     Visible(usize, bool),
     Strength(usize, f32),
     PreviewStrength(usize, f32),
@@ -55,6 +57,7 @@ impl Document {
         if self.edit_in_progress() {
             return Err("Finish the current edit before changing Sculpt Layers".into());
         }
+        self.restore_shape_noop = false;
         if let LayerCommand::Arm(row) = cmd {
             if let Some(row) = row {
                 let layer = self
@@ -69,6 +72,11 @@ impl Document {
             return Ok(());
         }
         let creating = matches!(&cmd, LayerCommand::Create(_));
+        let deleting = if let LayerCommand::Delete(row) = &cmd {
+            Some(*row)
+        } else {
+            None
+        };
         let mut next = self.geometry_snapshot();
         let label = match cmd {
             LayerCommand::Create(name) => {
@@ -77,6 +85,7 @@ impl Document {
                     .settings
                     .sculpt_layers
                     .get_or_insert_with(|| SculptLayerStack {
+                        lineage: 0,
                         base: next.mesh.vertices.clone().into(),
                         topology: topology_key(&next.mesh),
                         layers: Vec::new(),
@@ -126,6 +135,25 @@ impl Document {
                 stack.compose(&mut next.mesh.vertices);
                 "Set sculpt layer strength"
             }
+            LayerCommand::ShowSubmodel => {
+                next.scene.active_metadata.visible = true;
+                "Show restore submodel"
+            }
+            LayerCommand::Delete(row) => {
+                let stack = next
+                    .settings
+                    .sculpt_layers
+                    .as_mut()
+                    .ok_or("No sculpt layers")?;
+                if row >= stack.layers.len() {
+                    return Err("Layer no longer exists".into());
+                }
+                stack.lineage = stack.lineage();
+                stack.layers.remove(row);
+                stack.active = None;
+                stack.compose(&mut next.mesh.vertices);
+                "Delete sculpt layer"
+            }
             LayerCommand::BakeVisible => {
                 if next.settings.sculpt_layers.take().is_none() {
                     return Ok(());
@@ -142,13 +170,16 @@ impl Document {
                 .as_ref()
                 .and_then(|stack| stack.active)
         } else {
-            self.native_layer_armed()
+            self.native_layer_armed().and_then(|armed| match deleting {
+                Some(row) if row == armed => None,
+                Some(row) if row < armed => Some(armed - 1),
+                _ => Some(armed),
+            })
         };
         self.replace_native_layer_geometry(next, label, None)?;
         self.layer_record_target = arm.and_then(|row| {
             self.native_layers()
                 .and_then(|s| s.layers.get(row))
-                .filter(|layer| layer.visible && layer.strength >= 0.001)
                 .map(|_| (self.active_model_id(), row))
         });
         Ok(())

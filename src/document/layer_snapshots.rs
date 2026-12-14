@@ -59,6 +59,7 @@ impl Document {
             let Some(stack) = &mut settings.sculpt_layers else {
                 continue;
             };
+            high = high.max(stack.lineage);
             // Valid v8 projects had no layer IDs. Assign once before the
             // first edit so all future history entries keep those identities.
             if meta.model_id == 0 {

@@ -1,6 +1,7 @@
 //! Manage frozen shapes for the currently selected submodel.
+use super::sculpt_layers::unique_layer_name;
 use super::*;
-use crate::document::ShapeCommand;
+use crate::document::{LayerCommand, ShapeCommand};
 
 #[derive(Clone, Default)]
 struct Form {
@@ -38,8 +39,11 @@ impl UiState {
             let project = document.layer_snapshot_form_session();
             let mut form = ui.ctx().data_mut(|data| data.get_temp::<Form>(key))
                 .filter(|form| form.project == project)
-                .unwrap_or(Form { project, ..Default::default() });
+                .unwrap_or_else(|| Form { project, capture_name: unique_layer_name("Shape Snapshot", document.shape_snapshots().map(|s| s.name.as_str())), ..Default::default() });
             let shapes: Vec<_> = document.shape_snapshots().collect();
+            if form.capture_name.trim().is_empty() || shapes.iter().any(|s| s.name == form.capture_name) {
+                form.capture_name = unique_layer_name("Shape Snapshot", shapes.iter().map(|s| s.name.as_str()));
+            }
             ui.add(egui::TextEdit::singleline(&mut form.capture_name)
                 .desired_width(ui.available_width()).hint_text("Shape name"));
             let name = form.capture_name.trim();
@@ -59,7 +63,7 @@ impl UiState {
             {
                 form.selected = Some(shape.id);
                 form.pending = None;
-                form.capture_name.clear();
+                form.capture_name = unique_layer_name("Shape Snapshot", document.shape_snapshots().map(|s| s.name.as_str()));
                 form.detail = None;
                 captured = true;
             }
@@ -207,6 +211,140 @@ impl UiState {
         {
             ui.label(format!("Record destination: {}", layer.name()));
         }
+    }
+
+    pub(super) fn restore_shape_workflow(
+        &mut self,
+        ui: &mut egui::Ui,
+        document: &Document,
+        commands: &mut Vec<Command>,
+    ) {
+        ui.group(|ui| {
+            ui.strong("1. Restore from");
+            egui::ComboBox::from_id_salt("restore_source")
+                .selected_text(
+                    document
+                        .shape_snapshots()
+                        .find(|s| Some(s.id) == document.shape_target())
+                        .map_or("Choose Shape Snapshot", |s| s.name.as_str()),
+                )
+                .width(ui.available_width().min(220.))
+                .show_ui(ui, |ui| {
+                    for shape in document.shape_snapshots() {
+                        if ui
+                            .add_enabled(
+                                document.shape_snapshot_compatible(shape),
+                                egui::Button::selectable(
+                                    Some(shape.id) == document.shape_target(),
+                                    &shape.name,
+                                ),
+                            )
+                            .clicked()
+                        {
+                            commands
+                                .push(Command::ShapeSnapshot(ShapeCommand::SelectTarget(shape.id)));
+                        }
+                    }
+                });
+            let key = ui.id().with((
+                "restore_capture",
+                document.layer_snapshot_form_session(),
+                document.active_model_id(),
+            ));
+            let mut name = ui
+                .ctx()
+                .data_mut(|d| d.get_temp::<String>(key))
+                .unwrap_or_default();
+            if name.trim().is_empty() || document.shape_snapshots().any(|s| s.name == name) {
+                name = unique_layer_name(
+                    "Shape Snapshot",
+                    document.shape_snapshots().map(|s| s.name.as_str()),
+                );
+            }
+            ui.add(egui::TextEdit::singleline(&mut name).desired_width(ui.available_width()));
+            let reason = document.shape_capture_readiness(&name).err();
+            if ui
+                .add_enabled(reason.is_none(), egui::Button::new("Capture current shape"))
+                .clicked()
+            {
+                commands.push(Command::ShapeSnapshot(ShapeCommand::Capture(name.clone())));
+            }
+            if let Some(reason) = reason {
+                ui.weak(reason);
+            }
+            ui.ctx().data_mut(|d| d.insert_temp(key, name));
+            ui.strong("2. Paint onto");
+            let armed = document.native_layer_armed();
+            ui.label(
+                document
+                    .native_layers()
+                    .and_then(|s| s.layers().get(armed?))
+                    .map_or("Recording off", |l| l.name()),
+            );
+            let key = ui.id().with((
+                "restore_layer_name",
+                document.layer_snapshot_form_session(),
+                document.active_model_id(),
+            ));
+            let mut name = ui
+                .ctx()
+                .data_mut(|d| d.get_temp::<String>(key))
+                .unwrap_or_default();
+            let layers = || {
+                document
+                    .native_layers()
+                    .into_iter()
+                    .flat_map(|s| s.layers())
+            };
+            if name.trim().is_empty() || layers().any(|l| l.name() == name) {
+                name = unique_layer_name("Restore", layers().map(|l| l.name()));
+            }
+            ui.add(egui::TextEdit::singleline(&mut name).desired_width(ui.available_width()));
+            if ui.button("New restore layer").clicked() {
+                commands.push(Command::SculptLayers(LayerCommand::Create(name.clone())));
+            }
+            ui.ctx().data_mut(|d| d.insert_temp(key, name));
+            egui::ComboBox::from_id_salt("restore_destination")
+                .selected_text("Record on existing layer…")
+                .width(ui.available_width().min(220.))
+                .show_ui(ui, |ui| {
+                    for (row, layer) in layers().enumerate() {
+                        if ui
+                            .add_enabled(
+                                layer.visible() && layer.strength() >= 0.001,
+                                egui::Button::selectable(armed == Some(row), layer.name()),
+                            )
+                            .clicked()
+                        {
+                            commands.push(Command::SculptLayers(LayerCommand::Arm(Some(row))));
+                        }
+                    }
+                });
+            if let Some(row) = armed
+                && let Some(layer) = document.native_layers().and_then(|s| s.layers().get(row))
+            {
+                if !layer.visible() && ui.button("Show recording layer").clicked() {
+                    commands.push(Command::SculptLayers(LayerCommand::Visible(row, true)));
+                }
+                if layer.strength() < 0.001 && ui.button("Set recording strength to 100%").clicked()
+                {
+                    commands.push(Command::SculptLayers(LayerCommand::Strength(row, 1.)));
+                }
+            }
+            if !document.active_visible() && ui.button("Show submodel").clicked() {
+                commands.push(Command::SculptLayers(LayerCommand::ShowSubmodel));
+            }
+            if let Err(reason) = document.restore_shape_readiness() {
+                ui.weak(reason);
+            } else if document.restore_shape_noop {
+                ui.weak("Painted vertices already match this Shape Snapshot.");
+            } else {
+                ui.weak("Ready: paint in the viewport.");
+            }
+            if ui.button("Manage shapes and layers").clicked() {
+                self.reveal_shape_workflow(ui.ctx(), Tool::Submodels);
+            }
+        });
     }
 
     // Follow the user's dock and order; only reveal the relevant panel.

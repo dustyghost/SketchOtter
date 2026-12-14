@@ -224,24 +224,16 @@ fn workflow_shape_layers_source_and_brush_navigation_wide_and_compact() {
         let output = sidebar_frame(&mut app, &ctx, size, vec![]);
         let y = |label| visible_point(&output, label).unwrap().y;
         assert!(y("Sculpt Layers") < y("Shape Snapshots"));
-        assert!(y("Shape Snapshots") < y("Layer Snapshots"));
+        assert!(y("Shape Snapshots") < y("Layer Presets"));
         click(&mut app, &ctx, size, "Shape Snapshots");
-        click(&mut app, &ctx, size, "Shape name");
-        sidebar_frame(
-            &mut app,
-            &ctx,
-            size,
-            vec![egui::Event::Text("Before edits".into())],
-        );
         click(&mut app, &ctx, size, "Capture Shape");
         assert_eq!(
             app.document.shape_snapshots().next().unwrap().name,
-            "Before edits"
+            "Shape Snapshot"
         );
         assert_eq!(
             app.document.shape_target(),
-            None,
-            "Capture must not select a source"
+            app.document.shape_snapshots().next().map(|s| s.id)
         );
         click(&mut app, &ctx, size, "Use Restore Shape");
         assert_eq!(
@@ -254,17 +246,17 @@ fn workflow_shape_layers_source_and_brush_navigation_wide_and_compact() {
             "Source selection must not arm a destination"
         );
         let output = sidebar_frame(&mut app, &ctx, size, vec![]);
-        assert!(visible_point(&output, "Restore source: Before edits").is_some());
+        assert!(visible_point(&output, "1. Restore from").is_some());
         assert!(
             visible_point(
                 &output,
-                "Choose Record on a visible Sculpt Layer before using Restore Shape."
+                "Recording is off. Choose an existing layer or create a new restore layer."
             )
             .is_some()
         );
         #[cfg(target_os = "linux")]
         capture_sidebar(&mut app, &ctx, size, "restore-brush");
-        click(&mut app, &ctx, size, "Show Shape Snapshots");
+        click(&mut app, &ctx, size, "Manage shapes and layers");
         let output = sidebar_frame(&mut app, &ctx, size, vec![]);
         assert!(visible_point(&output, "Capture Shape").is_some());
         assert_eq!(
@@ -292,6 +284,8 @@ fn workflow_shape_layers_source_and_brush_navigation_wide_and_compact() {
         // The destination remains an explicit user choice through the actual layer row.
         click(&mut app, &ctx, size, "Shape Snapshots");
         click(&mut app, &ctx, size, "Sculpt Layers");
+        #[cfg(target_os = "linux")]
+        capture_sidebar(&mut app, &ctx, size, "before-record");
         click(&mut app, &ctx, size, "Record");
         assert_eq!(app.document.native_layer_armed(), Some(0));
         assert_eq!(app.document.geometry_snapshot(), geometry);
@@ -310,4 +304,220 @@ fn workflow_shape_layers_source_and_brush_navigation_wide_and_compact() {
         #[cfg(target_os = "linux")]
         capture_sidebar(&mut app, &ctx, size, "shape-source");
     }
+}
+
+#[test]
+fn workflow_shape_layers_fresh_capture_new_restore_layer_paint_and_undo() {
+    use crate::document::ShapeCommand;
+    use crate::sculpt::{Brush, Dab, Kind};
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let size = Vec2::new(1400., 1000.);
+    // Start through the ordinary Submodels capture control with no live layer.
+    click(&mut app, &ctx, size, "Shape Snapshots");
+    click(&mut app, &ctx, size, "Capture Shape");
+    let target = app.document.shape_target().unwrap();
+    assert!(app.document.native_layers().unwrap().layers().is_empty());
+    click(&mut app, &ctx, size, "Use Restore Shape");
+    click(&mut app, &ctx, size, "Capture current shape");
+    assert_eq!(app.document.shape_snapshots().count(), 2);
+    assert_ne!(app.document.shape_target(), Some(target));
+    assert!(app.document.native_layer_armed().is_none());
+    click(&mut app, &ctx, size, "New restore layer");
+    assert_eq!(app.document.native_layer_armed(), Some(0));
+    assert_eq!(
+        app.document.native_layers().unwrap().layers()[0].name(),
+        "Restore"
+    );
+    assert!(app.document.restore_shape_readiness().is_ok());
+    // Seed a changed surface, then paint using the actual viewport input path.
+    let dab = Dab {
+        center: Vec3(0., 0., 1.),
+        normal: Vec3(0., 0., 1.),
+        right: Vec3(1., 0., 0.),
+        up: Vec3(0., 1., 0.),
+        radius: 0.55,
+        pressure: 1.,
+        delta: Vec3::default(),
+        invert: false,
+    };
+    for _ in 0..4 {
+        assert!(app.document.apply_dab(&Brush::new(Kind::Inflate), dab));
+    }
+    app.document.end_stroke();
+    let before = app.document.mesh().vertices.clone();
+    let history = app.document.history_counts().0;
+    let viewport = |app: &mut App, time, events| {
+        let _ = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    Vec2::new(1000., 800.),
+                )),
+                time: Some(time),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| app.show_viewport(ui));
+            },
+        );
+    };
+    let start = Pos2::new(475., 400.);
+    let end = Pos2::new(525., 405.);
+    let viewport_time = ctx.input(|i| i.time) + 1.;
+    viewport(&mut app, viewport_time, vec![]);
+    viewport(
+        &mut app,
+        viewport_time + 0.1,
+        vec![
+            egui::Event::PointerMoved(start),
+            button(start, true, egui::Modifiers::NONE),
+        ],
+    );
+    viewport(
+        &mut app,
+        viewport_time + 0.2,
+        vec![egui::Event::PointerMoved(end)],
+    );
+    viewport(
+        &mut app,
+        viewport_time + 0.3,
+        vec![
+            button(end, false, egui::Modifiers::NONE),
+            egui::Event::PointerGone,
+        ],
+    );
+    assert!(app.document.mesh().vertices != before, "{}", app.ui.status);
+    assert_eq!(app.document.history_counts().0, history + 1);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.mesh().vertices, before);
+    click(&mut app, &ctx, size, "Capture current shape");
+    let detailed_target = app.document.shape_target().unwrap();
+    // Delete through the actual layer row and re-arm via the brush control.
+    click(&mut app, &ctx, size, "Manage shapes and layers");
+    click(&mut app, &ctx, size, "Sculpt Layers");
+    click(&mut app, &ctx, size, "Delete Layer");
+    assert!(app.document.native_layers().unwrap().layers().is_empty());
+    assert!(app.document.native_layer_armed().is_none());
+    app.dispatch(
+        Command::ShapeSnapshot(ShapeCommand::SelectTarget(detailed_target)),
+        &ctx,
+    );
+    click(&mut app, &ctx, size, "New restore layer");
+    assert!(app.document.restore_shape_readiness().is_ok());
+    let base = app.document.mesh().vertices.clone();
+    let viewport_time = ctx.input(|i| i.time) + 1.;
+    viewport(&mut app, viewport_time, vec![]);
+    viewport(
+        &mut app,
+        viewport_time + 0.1,
+        vec![
+            egui::Event::PointerMoved(start),
+            button(start, true, egui::Modifiers::NONE),
+        ],
+    );
+    viewport(
+        &mut app,
+        viewport_time + 0.2,
+        vec![egui::Event::PointerMoved(end)],
+    );
+    viewport(
+        &mut app,
+        viewport_time + 0.3,
+        vec![
+            button(end, false, egui::Modifiers::NONE),
+            egui::Event::PointerGone,
+        ],
+    );
+    assert!(app.document.mesh().vertices != base, "{}", app.ui.status);
+    let painted = app.document.project();
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.mesh().vertices, base);
+    app.dispatch(Command::Redo, &ctx);
+    assert!(app.document.project() == painted);
+    let path = std::env::temp_dir().join(format!("restore-workflow-{}.clay", std::process::id()));
+    let path = path.to_str().unwrap();
+    assert!(app.save_to(path));
+    app.document
+        .replace_project(crate::persistence::load_project(path).unwrap(), path)
+        .unwrap();
+    assert!(app.document.project() == painted);
+    assert!(app.document.native_layer_armed().is_none());
+    std::fs::remove_file(path).unwrap();
+    app.dispatch(
+        Command::ShapeSnapshot(ShapeCommand::SelectTarget(detailed_target)),
+        &ctx,
+    );
+    app.dispatch(Command::SculptLayers(LayerCommand::Arm(Some(0))), &ctx);
+    #[cfg(target_os = "linux")]
+    capture_sidebar(&mut app, &ctx, size, "two-step-restore");
+}
+
+#[test]
+fn workflow_shape_layers_inline_recovery_keeps_the_destination_explicit() {
+    use crate::document::ShapeCommand;
+    let mut app = fixture();
+    let ctx = egui::Context::default();
+    let size = Vec2::new(1000., 900.);
+    app.dispatch(
+        Command::ShapeSnapshot(ShapeCommand::Capture("Target".into())),
+        &ctx,
+    );
+    let target = app.document.shape_target().unwrap();
+    app.dispatch(
+        Command::ShapeSnapshot(ShapeCommand::SelectTarget(target)),
+        &ctx,
+    );
+    // Hiding the ordinary Brush dock must not hide the restore workflow.
+    app.ui
+        .preferences
+        .panels
+        .iter_mut()
+        .find(|p| p.tool == Tool::Brush)
+        .unwrap()
+        .dock = Dock::Hidden;
+    for _ in 0..8 {
+        sidebar_frame(&mut app, &ctx, size, vec![]);
+    }
+    let output = sidebar_frame(&mut app, &ctx, size, vec![]);
+    assert!(visible_point(&output, "1. Restore from").is_some());
+    assert!(visible_point(&output, "2. Paint onto").is_some());
+    click(&mut app, &ctx, size, "New restore layer");
+    app.dispatch(
+        Command::SculptLayers(LayerCommand::Create("Unrelated".into())),
+        &ctx,
+    );
+    app.dispatch(Command::SculptLayers(LayerCommand::Arm(Some(0))), &ctx);
+    app.dispatch(Command::SculptLayers(LayerCommand::Visible(0, false)), &ctx);
+    assert_eq!(app.document.native_layer_armed(), Some(0));
+    click(&mut app, &ctx, size, "Show recording layer");
+    assert!(app.document.native_layers().unwrap().layers()[0].visible());
+    assert_eq!(app.document.native_layer_armed(), Some(0));
+    app.dispatch(Command::SculptLayers(LayerCommand::Strength(0, 0.)), &ctx);
+    click(&mut app, &ctx, size, "Set recording strength to 100%");
+    assert!(app.document.restore_shape_readiness().is_ok());
+    assert_eq!(app.document.native_layer_armed(), Some(0));
+    app.dispatch(Command::SculptLayers(LayerCommand::Arm(None)), &ctx);
+    click(&mut app, &ctx, size, "Record on existing layer…");
+    click(&mut app, &ctx, size, "Unrelated");
+    assert_eq!(app.document.native_layer_armed(), Some(1));
+    assert_eq!(app.document.shape_target(), Some(target));
+    let mut hidden = app.document.project();
+    hidden.scene.active_metadata.visible = false;
+    app.document.replace_project(hidden, "hidden.clay").unwrap();
+    app.dispatch(
+        Command::ShapeSnapshot(ShapeCommand::SelectTarget(target)),
+        &ctx,
+    );
+    assert!(
+        app.document
+            .restore_shape_readiness()
+            .unwrap_err()
+            .contains("submodel is hidden")
+    );
+    click(&mut app, &ctx, size, "Show submodel");
+    assert!(app.document.active_visible());
+    assert!(app.document.native_layer_armed().is_none());
+    assert!(app.pending_native_layer_bake.is_none());
 }

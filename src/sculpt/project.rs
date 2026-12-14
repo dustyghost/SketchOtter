@@ -217,17 +217,21 @@ pub struct Project {
     pub mesh_settings: MeshSettings,
 }
 impl Project {
-    pub const VERSION: u32 = 10;
+    pub const VERSION: u32 = 11;
     pub(crate) const LAYER_SNAPSHOT_VERSION: u32 = 9;
     const LAYER_VERSION: u32 = 8;
     pub(crate) const UNLAYERED_VERSION: u32 = 7;
 
     pub(crate) fn version_for_models(active: &MeshSettings, submodels: &[Submodel]) -> u32 {
         let mut version = Self::UNLAYERED_VERSION;
-        for stack in std::iter::once(active)
+        let stacks: Vec<_> = std::iter::once(active)
             .chain(submodels.iter().map(|model| &model.mesh_settings))
             .filter_map(|settings| settings.sculpt_layers.as_ref())
-        {
+            .collect();
+        if stacks.iter().any(|stack| stack.lineage != 0) {
+            return Self::VERSION;
+        }
+        for stack in stacks {
             if stack.layers.iter().any(|layer| layer.id != 0) {
                 return Self::LAYER_SNAPSHOT_VERSION;
             }
@@ -327,7 +331,7 @@ impl Project {
             }
         }
         super::layer_snapshots::validate(&self.layer_snapshots)?;
-        if !self.shape_snapshots.is_empty() && self.version < Self::VERSION {
+        if !self.shape_snapshots.is_empty() && self.version < 10 {
             return Err("Shape snapshots require project format 10".into());
         }
         super::shape_snapshots::validate(&self.shape_snapshots)?;

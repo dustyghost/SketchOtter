@@ -1434,6 +1434,15 @@ impl Viewport {
             draw_gizmo(camera, &painter, gizmo_rect, pointer);
             return;
         }
+        if brush.kind == Kind::RestoreShape
+            && let Err(reason) = document.restore_shape_readiness()
+        {
+            if primary {
+                self.status = Some(reason.into());
+            }
+            draw_gizmo(camera, &painter, gizmo_rect, pointer);
+            return;
+        }
         if document.native_layers().is_some() && !Document::native_layer_brush_supported(&brush) {
             if primary {
                 self.status =

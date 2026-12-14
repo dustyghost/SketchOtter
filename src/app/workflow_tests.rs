@@ -2528,9 +2528,25 @@ fn workflow_layer_snapshots_capture_recall_rename_and_delete_in_submodels() {
     };
     click(&mut app, "Panels");
     click(&mut app, "Right sidebar");
-    click(&mut app, "Layer Snapshots");
-    click(&mut app, "Snapshot name");
-    frame(&mut app, vec![egui::Event::Text("Pose A".into())]);
+    click(&mut app, "Layer Presets");
+    click(&mut app, "Layer Preset");
+    frame(
+        &mut app,
+        vec![
+            egui::Event::Key {
+                key: egui::Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers {
+                    ctrl: true,
+                    command: true,
+                    ..Default::default()
+                },
+            },
+            egui::Event::Text("Pose A".into()),
+        ],
+    );
     click(&mut app, "Capture");
     assert_eq!(app.document.layer_snapshots()[0].name, "Pose A");
     app.dispatch(Command::SculptLayers(LayerCommand::Strength(0, 0.25)), &ctx);
@@ -2568,12 +2584,12 @@ fn workflow_layer_snapshots_capture_recall_rename_and_delete_in_submodels() {
     let output = frame(&mut app, vec![]);
     assert!(
         !output.shapes.iter().any(|shape| matches!(
-            &shape.shape, egui::Shape::Text(text) if text.galley.text() == "Delete snapshot"
+            &shape.shape, egui::Shape::Text(text) if text.galley.text() == "Delete preset"
         )),
         "Opening the same file must cancel the previous definition's confirmation"
     );
     click(&mut app, "Delete…");
-    click(&mut app, "Delete snapshot");
+    click(&mut app, "Delete preset");
     assert!(app.document.layer_snapshots().is_empty());
     assert_eq!(
         app.document.native_layers().unwrap().layers()[0].strength(),

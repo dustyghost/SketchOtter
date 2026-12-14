@@ -63,18 +63,27 @@ impl Document {
         if !self.shape_snapshot_compatible(snapshot) {
             return Err("This shape belongs to a different topology or layer stack.");
         }
+        if !self.active_visible() {
+            return Err("The submodel is hidden. Show it before painting.");
+        }
+        let stack = self
+            .native_layers()
+            .ok_or("Create a new restore layer before painting.")?;
+        if stack.layers.is_empty() {
+            return Err("No Sculpt Layer. Create a new restore layer before painting.");
+        }
         let row = self
             .native_layer_armed()
-            .ok_or("Choose Record on a visible Sculpt Layer before using Restore Shape.")?;
-        if !self.active_visible()
-            || !self
-                .native_layers()
-                .and_then(|s| s.layers.get(row))
-                .is_some_and(|layer| layer.visible && layer.strength >= 0.001)
-        {
-            return Err(
-                "Show the submodel, then choose Record on a visible Sculpt Layer with nonzero strength.",
-            );
+            .ok_or("Recording is off. Choose an existing layer or create a new restore layer.")?;
+        let layer = stack
+            .layers
+            .get(row)
+            .ok_or("The recording layer was removed. Choose a destination.")?;
+        if !layer.visible {
+            return Err("The recording layer is hidden. Show the recording layer.");
+        }
+        if layer.strength < 0.001 {
+            return Err("The recording layer has zero strength. Raise its strength.");
         }
         Ok(())
     }
@@ -85,8 +94,10 @@ impl Document {
             return Err("Finish the current edit before changing Shape Snapshots".into());
         }
         self.check_shape_name(name, None)?;
-        self.native_layers()
-            .ok_or("Add a Sculpt Layer to this submodel before capturing a shape")?;
+        crate::sculpt::sculpt_layers::SculptLayerStack::require_fixed(
+            self.mesh_settings(),
+            self.mesh(),
+        )?;
         if !self.active_visible() {
             return Err("Show the submodel before capturing its visible shape".into());
         }
@@ -111,6 +122,7 @@ impl Document {
     }
 
     pub(crate) fn edit_shape_snapshots(&mut self, command: ShapeCommand) -> Result<String, String> {
+        self.restore_shape_noop = false;
         if self.edit_in_progress() {
             return Err("Finish the current edit before changing Shape Snapshots".into());
         }
@@ -119,21 +131,30 @@ impl Document {
             ShapeCommand::Capture(name) => {
                 self.shape_capture_readiness(&name)?;
                 let name = self.check_shape_name(&name, None)?;
+                if self.native_layers().is_none() {
+                    let mut next = self.geometry_snapshot();
+                    next.settings.sculpt_layers =
+                        Some(crate::sculpt::sculpt_layers::SculptLayerStack {
+                            lineage: self.next_layer_identity()?,
+                            base: next.mesh.vertices.clone().into(),
+                            topology: crate::sculpt::sculpt_layers::topology_key(&next.mesh),
+                            layers: Vec::new(),
+                            active: None,
+                        });
+                    self.replace_native_layer_geometry(next, "Initialize shape stack", None)?;
+                }
                 let stack = self.native_layers().unwrap();
                 let snapshot = ShapeSnapshot {
                     id: 0,
                     name,
-                    model,
-                    stack_anchor: stack
-                        .layers
-                        .first()
-                        .ok_or("Add a Sculpt Layer before capturing a shape")?
-                        .id,
+                    model: self.active_model_id(),
+                    stack_anchor: stack.lineage(),
                     topology: stack.topology,
                     positions: self.mesh().vertices.clone().into(),
                 };
                 let id = self.next_layer_identity()?;
                 self.shape_snapshots.push(ShapeSnapshot { id, ..snapshot });
+                self.restore_shape_target = Some(id);
                 self.ensure_restore_shape_brush();
                 self.dirty = true;
                 Ok("Captured the composed shape of this submodel".into())
@@ -209,6 +230,7 @@ impl Document {
         dab: Dab,
         stencil: Option<&crate::sculpt::alpha::Projection>,
     ) -> bool {
+        self.restore_shape_noop = false;
         if self.restore_shape_readiness().is_err() {
             return false;
         }
@@ -232,10 +254,11 @@ impl Document {
         }
         let dabs = self.symmetry.dabs(dab);
         let stencils = stencil.map_or_else(Vec::new, |stencil| stencil.copies(&self.symmetry));
-        let changed = self
+        let (changed, already_match) = self
             .geometry
             .mesh
             .restore_shape_dabs(&target, brush, &dabs, &stencils);
+        self.restore_shape_noop = already_match;
         self.stroke_deformed |= changed;
         if changed {
             self.display_changed();

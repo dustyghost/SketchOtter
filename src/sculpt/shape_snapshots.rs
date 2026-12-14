@@ -14,8 +14,8 @@ pub struct ShapeSnapshot {
     pub(crate) name: String,
     pub(crate) model: u64,
     // A live layered stack cannot change vertex ordering or connectivity.
-    // The first layer's never-reused identity distinguishes a replacement
-    // stack even when it happens to have the same indexing and model ID.
+    // The original stack identity survives deletion of every live layer.
+    // v10 stacks derive it from the first layer until the first deletion.
     pub(crate) stack_anchor: u64,
     pub(crate) topology: u64,
     pub(crate) positions: Arc<[Vec3]>,
@@ -29,10 +29,7 @@ impl ShapeSnapshot {
         vertex_count: usize,
     ) -> bool {
         self.model == model
-            && stack
-                .layers
-                .first()
-                .is_some_and(|first| first.id == self.stack_anchor)
+            && stack.lineage() == self.stack_anchor
             && self.topology == stack.topology
             && self.positions.len() == vertex_count
     }
@@ -68,19 +65,20 @@ pub(crate) fn validate(snapshots: &[ShapeSnapshot]) -> Result<(), String> {
 }
 
 impl Mesh {
+    /// Returns (positions changed, all vertices receiving influence already matched).
     pub(crate) fn restore_shape_dabs(
         &mut self,
         target: &[Vec3],
         brush: &Brush,
         dabs: &[Dab],
         stencils: &[super::alpha::Projection],
-    ) -> bool {
+    ) -> (bool, bool) {
         if self.vertices.len() != target.len()
             || dabs
                 .iter()
                 .any(|dab| !dab.radius.is_finite() || dab.radius <= 0.)
         {
-            return false;
+            return (false, false);
         }
         let mut eligible = self.sculptable_vertices();
         let normals = self.stamp_normals(brush.kind, dabs, &mut eligible);
@@ -90,9 +88,11 @@ impl Mesh {
             .map(|dab| brush.strength * brush.dab_pressure(dab))
             .collect();
         let mut changed = false;
+        let mut hit = false;
+        let mut all_match = true;
         for ((i, point), &goal) in self.vertices.iter_mut().enumerate().zip(target) {
             let mask = self.mask[i];
-            if !eligible[i] || mask >= 1. || *point == goal {
+            if !eligible[i] || mask >= 1. {
                 continue;
             }
             // Use the strongest symmetry overlap so one sampled dab never
@@ -122,6 +122,8 @@ impl Mesh {
             if t == 0. {
                 continue;
             }
+            hit = true;
+            all_match &= *point == goal;
             // A convex combination in f64 avoids overflow from subtracting
             // opposite finite f32 positions and monotonically approaches the
             // target without crossing it.
@@ -136,6 +138,6 @@ impl Mesh {
             changed |= next != *point;
             *point = next;
         }
-        changed
+        (changed, hit && all_match)
     }
 }

@@ -2,6 +2,17 @@
 use super::*;
 use crate::document::{LayerCommand, SnapshotCommand};
 
+pub(super) fn unique_layer_name<'a>(base: &str, names: impl Iterator<Item = &'a str>) -> String {
+    let names: Vec<_> = names.collect();
+    if !names.contains(&base) {
+        return base.into();
+    }
+    (2..)
+        .map(|n| format!("{base} {n}"))
+        .find(|name| !names.contains(&name.as_str()))
+        .unwrap()
+}
+
 impl UiState {
     pub(super) fn sculpt_layer_panel(
         &mut self,
@@ -13,11 +24,12 @@ impl UiState {
         ui.label(format!("Selected submodel: {selected_name}"));
         let header = ui.collapsing("Sculpt Layers", |ui| {
             let model = document.active_model_id();
-            let key = ui.id().with(("new_sculpt_layer", model));
+            let key = ui.id().with(("new_sculpt_layer", model, document.layer_snapshot_form_session()));
             let mut name = ui
                 .ctx()
                 .data_mut(|data| data.get_temp::<String>(key))
-                .unwrap_or_default();
+                .unwrap_or_else(|| unique_layer_name("Sculpt Layer", document.native_layers().into_iter().flat_map(|s| s.layers()).map(|l| l.name())));
+            if name.trim().is_empty() || document.native_layers().is_some_and(|s| s.layers().iter().any(|l| l.name() == name)) { name = unique_layer_name("Sculpt Layer", document.native_layers().into_iter().flat_map(|s| s.layers()).map(|l| l.name())); }
             ui.horizontal_wrapped(|ui| {
                 ui.add(
                     egui::TextEdit::singleline(&mut name)
@@ -40,7 +52,7 @@ impl UiState {
             ui.weak("Record chooses the layer that receives brush strokes, including Restore Shape. Shape Snapshots provide the saved source.");
             let armed = document.native_layer_armed();
             for (row, layer) in stack.layers().iter().enumerate() {
-                ui.push_id(row, |ui| {
+                ui.push_id((model, layer.id), |ui| {
                     ui.horizontal_wrapped(|ui| {
                         ui.add(egui::Label::new(layer.name()).wrap());
                         let mut visible = layer.visible();
@@ -52,6 +64,9 @@ impl UiState {
                             .on_hover_text("Record brush strokes into this layer. This is the destination, not a saved shape.").clicked() {
                             let target = (armed != Some(row)).then_some(row);
                             commands.push(Command::SculptLayers(LayerCommand::Arm(target)));
+                        }
+                        if ui.button("Delete Layer").on_hover_text("Remove this layer’s contribution. Undo restores it.").clicked() {
+                            commands.push(Command::SculptLayers(LayerCommand::Delete(row)));
                         }
                     });
                     let key = ui.id().with(("layer_strength", model));
@@ -74,6 +89,9 @@ impl UiState {
                         )));
                     }
                 });
+            }
+            if stack.layers().is_empty() {
+                ui.weak("Empty stack: create a layer to record, or Bake Visible to return to base editing. Shape Snapshots keep their original lineage until baking.");
             }
             ui.weak(if armed.is_some() {
                 "Recording to the marked layer."
@@ -116,7 +134,7 @@ impl UiState {
     }
 
     fn show_layer_snapshots(ui: &mut egui::Ui, document: &Document, commands: &mut Vec<Command>) {
-        let header = ui.collapsing("Layer Snapshots", |ui| {
+        let header = ui.collapsing("Layer Presets", |ui| {
             ui.weak("Whole project: saves strength and visibility, not sculpt strokes.");
             let key = ui.id().with("layer_snapshot_form");
             let session = document.layer_snapshot_form_session();
@@ -126,16 +144,38 @@ impl UiState {
                 .filter(|state| state.session == session)
                 .unwrap_or(SnapshotForm {
                     session,
+                    new_name: unique_layer_name(
+                        "Layer Preset",
+                        document.layer_snapshots().iter().map(|p| p.name.as_str()),
+                    ),
                     ..Default::default()
                 });
+            if state.new_name.trim().is_empty()
+                || document
+                    .layer_snapshots()
+                    .iter()
+                    .any(|p| p.name == state.new_name)
+            {
+                state.new_name = unique_layer_name(
+                    "Layer Preset",
+                    document.layer_snapshots().iter().map(|p| p.name.as_str()),
+                );
+            }
             ui.add(
                 egui::TextEdit::singleline(&mut state.new_name)
                     .desired_width(ui.available_width())
-                    .hint_text("Snapshot name"),
+                    .hint_text("Preset name"),
             );
             ui.horizontal_wrapped(|ui| {
                 let clean_name = state.new_name.trim();
-                let can_capture = document.has_native_layers()
+                let can_capture = (0..document.model_count())
+                    .filter_map(|i| document.model(i))
+                    .any(|m| {
+                        m.settings
+                            .sculpt_layers
+                            .as_ref()
+                            .is_some_and(|s| !s.layers().is_empty())
+                    })
                     && crate::sculpt::layer_snapshots::validate_name(clean_name).is_ok()
                     && !document
                         .layer_snapshots()
@@ -159,13 +199,14 @@ impl UiState {
                 && let Some(preset) = snapshots.iter().find(|preset| &preset.name == name)
             {
                 state.pending_capture = None;
-                state.new_name.clear();
+                state.new_name =
+                    unique_layer_name("Layer Preset", snapshots.iter().map(|p| p.name.as_str()));
                 captured = true;
                 state.selected = Some(preset.id);
                 state.detail = None;
             }
             if snapshots.is_empty() {
-                ui.weak("No snapshots saved.");
+                ui.weak("No layer presets saved.");
             } else {
                 if !snapshots
                     .iter()
@@ -178,7 +219,7 @@ impl UiState {
                 let selected_name = snapshots
                     .iter()
                     .find(|preset| Some(preset.id) == state.selected)
-                    .map_or("Choose a snapshot", |preset| preset.name.as_str());
+                    .map_or("Choose a preset", |preset| preset.name.as_str());
                 egui::ComboBox::from_id_salt("layer_snapshot_choice")
                     .selected_text(selected_name)
                     .width(ui.available_width().clamp(96., 152.))
@@ -244,7 +285,7 @@ impl UiState {
                             let editor = ui.add(
                                 egui::TextEdit::singleline(name)
                                     .desired_width(ui.available_width())
-                                    .hint_text("New snapshot name"),
+                                    .hint_text("New preset name"),
                             );
                             if focus_rename {
                                 editor.request_focus();
@@ -280,7 +321,7 @@ impl UiState {
                                 if ui.button("Cancel").clicked() {
                                     close = true;
                                 }
-                                if ui.button("Delete snapshot").clicked() {
+                                if ui.button("Delete preset").clicked() {
                                     close = true;
                                     commands.push(Command::LayerSnapshot(SnapshotCommand::Delete(
                                         preset.id,
@@ -329,4 +370,24 @@ struct SnapshotForm {
 enum SnapshotDetail {
     Rename(String),
     Delete,
+}
+
+#[cfg(test)]
+mod naming_tests {
+    use super::unique_layer_name;
+
+    #[test]
+    fn layer_workflow_suggestions_handle_empty_removed_and_existing_names() {
+        for base in ["Sculpt Layer", "Restore", "Shape Snapshot", "Layer Preset"] {
+            assert_eq!(unique_layer_name(base, [].into_iter()), base);
+            assert_eq!(
+                unique_layer_name(base, [base, &format!("{base} 2")].into_iter()),
+                format!("{base} 3")
+            );
+            assert_eq!(
+                unique_layer_name(base, [format!("{base} 2")].iter().map(String::as_str)),
+                base
+            );
+        }
+    }
 }

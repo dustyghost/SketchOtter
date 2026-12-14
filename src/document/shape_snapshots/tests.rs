@@ -120,9 +120,9 @@ fn restore_shape_snapshots_masks_hide_faces_and_pressure_bound_the_dab() {
     let visible = mesh.sculptable_vertices();
     let target: Vec<_> = original.iter().map(|&p| p + normal * 0.05).collect();
     dab.pressure = 0.;
-    assert!(!mesh.restore_shape_dabs(&target, &brush, &[dab], &[]));
+    assert!(!mesh.restore_shape_dabs(&target, &brush, &[dab], &[]).0);
     dab.pressure = 1.;
-    assert!(mesh.restore_shape_dabs(&target, &brush, &[dab], &[]));
+    assert!(mesh.restore_shape_dabs(&target, &brush, &[dab], &[]).0);
     assert_eq!(mesh.vertices[0], original[0]);
     for i in hidden {
         assert_eq!(mesh.vertices[i], original[i]);
@@ -288,4 +288,209 @@ fn restore_shape_snapshots_brush_settings_are_session_only_and_not_presets() {
         .unwrap();
     assert_eq!(restored.radius, Brush::new(Kind::RestoreShape).radius);
     assert_eq!(restored.strength, Brush::new(Kind::RestoreShape).strength);
+}
+
+#[test]
+fn restore_shape_snapshots_fresh_capture_empty_stack_and_noop_are_precise() {
+    let mut doc = Document::default();
+    let source = capture(&mut doc, "Fresh shape");
+    assert_eq!(doc.shape_target(), Some(source));
+    assert!(doc.active_model_id() != 0);
+    assert!(doc.native_layers().unwrap().layers().is_empty());
+    assert!(
+        doc.restore_shape_readiness()
+            .unwrap_err()
+            .contains("No Sculpt Layer")
+    );
+    assert!(!doc.apply_dab(&Brush::new(Kind::Inflate), projected_dab()));
+    doc.end_stroke();
+    doc.edit_native_layers(LayerCommand::Create("Restore".into()))
+        .unwrap();
+    let history = doc.history_counts();
+    assert!(!doc.apply_dab(&Brush::new(Kind::RestoreShape), projected_dab()));
+    assert!(doc.restore_shape_noop);
+    doc.end_stroke();
+    assert_eq!(doc.history_counts(), history);
+    doc.geometry.mesh.mask.fill(1.);
+    assert!(!doc.apply_dab(&Brush::new(Kind::RestoreShape), projected_dab()));
+    assert!(
+        !doc.restore_shape_noop,
+        "Masked vertices are not already-matching feedback"
+    );
+    doc.end_stroke();
+    doc.geometry.mesh.mask.fill(0.);
+    let mut miss = projected_dab();
+    miss.center = Vec3(100., 100., 100.);
+    assert!(!doc.apply_dab(&Brush::new(Kind::RestoreShape), miss));
+    assert!(
+        !doc.restore_shape_noop,
+        "A missed footprint is not already-matching feedback"
+    );
+    doc.end_stroke();
+    doc.edit_native_layers(LayerCommand::Visible(0, false))
+        .unwrap();
+    assert!(
+        doc.restore_shape_readiness()
+            .unwrap_err()
+            .contains("hidden")
+    );
+    assert_eq!(doc.native_layer_armed(), Some(0));
+    doc.edit_native_layers(LayerCommand::Visible(0, true))
+        .unwrap();
+    doc.edit_native_layers(LayerCommand::Strength(0, 0.))
+        .unwrap();
+    assert!(
+        doc.restore_shape_readiness()
+            .unwrap_err()
+            .contains("zero strength")
+    );
+    doc.edit_native_layers(LayerCommand::Arm(None)).unwrap();
+    assert!(
+        doc.restore_shape_readiness()
+            .unwrap_err()
+            .contains("Recording is off")
+    );
+}
+
+#[test]
+fn restore_shape_snapshots_delete_first_final_rearm_undo_and_reopen() {
+    let mut doc = Document::default();
+    let base = doc.mesh().vertices.clone();
+    doc.edit_native_layers(LayerCommand::Create("First".into()))
+        .unwrap();
+    assert!(doc.apply_dab(&Brush::new(Kind::Inflate), projected_dab()));
+    doc.end_stroke();
+    let source = capture(&mut doc, "Detail");
+    let anchor = doc.native_layers().unwrap().lineage();
+    doc.edit_layer_snapshot(SnapshotCommand::Capture("Original sliders".into()))
+        .unwrap();
+    let preset = doc.layer_snapshots()[0].id;
+    doc.edit_native_layers(LayerCommand::Create("Second".into()))
+        .unwrap();
+    let second_id = doc.native_layers().unwrap().layers[1].id;
+    doc.edit_native_layers(LayerCommand::Delete(0)).unwrap();
+    assert_eq!(doc.native_layer_armed(), Some(0));
+    assert_eq!(doc.native_layers().unwrap().layers[0].id, second_id);
+    assert_eq!(doc.mesh().vertices, base);
+    assert!(doc.shape_snapshot_compatible(doc.shape_snapshots().next().unwrap()));
+    doc.edit_native_layers(LayerCommand::Delete(0)).unwrap();
+    assert_eq!(doc.native_layer_armed(), None);
+    assert_eq!(doc.native_layers().unwrap().lineage(), anchor);
+    assert!(doc.native_layers().unwrap().layers().is_empty());
+    assert_eq!(doc.undo_label(), Some("Delete sculpt layer"));
+    let empty = doc.project();
+    assert_eq!(empty.version, 11);
+    doc.undo();
+    assert_eq!(doc.native_layers().unwrap().layers.len(), 1);
+    doc.redo();
+    assert!(doc.project() == empty);
+    // Exercise the actual JSON filesystem adapter, including an empty stack.
+    let path = std::env::temp_dir().join(format!("restore-delete-{}.clay", std::process::id()));
+    let path = path.to_str().unwrap();
+    crate::persistence::save_project(path, &empty).unwrap();
+    doc.replace_project(crate::persistence::load_project(path).unwrap(), path)
+        .unwrap();
+    doc.edit_shape_snapshots(ShapeCommand::SelectTarget(source))
+        .unwrap();
+    doc.edit_native_layers(LayerCommand::Create("First".into()))
+        .unwrap();
+    assert_ne!(doc.native_layers().unwrap().layers[0].id, anchor);
+    doc.edit_native_layers(LayerCommand::Strength(0, 0.4))
+        .unwrap();
+    doc.edit_layer_snapshot(SnapshotCommand::Apply(preset))
+        .unwrap();
+    assert_eq!(
+        doc.native_layers().unwrap().layers[0].strength(),
+        0.4,
+        "Presets must not bind a replacement with the same name"
+    );
+    let before = doc.mesh().vertices.clone();
+    assert!(doc.apply_dab(&Brush::new(Kind::RestoreShape), projected_dab()));
+    doc.end_stroke();
+    let painted = doc.project();
+    doc.undo();
+    assert_eq!(doc.mesh().vertices, before);
+    doc.redo();
+    assert!(doc.project() == painted);
+    crate::persistence::save_project(path, &painted).unwrap();
+    doc.replace_project(crate::persistence::load_project(path).unwrap(), path)
+        .unwrap();
+    assert!(doc.project() == painted);
+    assert!(doc.native_layer_armed().is_none());
+    assert!(doc.shape_snapshot_compatible(doc.shape_snapshots().next().unwrap()));
+    std::fs::remove_file(path).unwrap();
+    doc.edit_native_layers(LayerCommand::BakeVisible).unwrap();
+    doc.edit_native_layers(LayerCommand::Create("Replacement".into()))
+        .unwrap();
+    assert!(!doc.shape_snapshot_compatible(doc.shape_snapshots().next().unwrap()));
+}
+
+#[test]
+fn restore_shape_snapshots_v10_json_remains_readable_and_migrates_on_delete() {
+    let mut doc = Document::default();
+    doc.edit_native_layers(LayerCommand::Create("Legacy".into()))
+        .unwrap();
+    let target = capture(&mut doc, "Legacy shape");
+    let mut json = serde_json::to_value(doc.project()).unwrap();
+    json["version"] = 10.into();
+    assert!(
+        json["mesh_settings"]["sculpt_layers"]
+            .get("lineage")
+            .is_none()
+    );
+    let legacy: Project = serde_json::from_value(json).unwrap();
+    legacy.validate().unwrap();
+    doc.replace_project(legacy, "v10.clay").unwrap();
+    doc.edit_shape_snapshots(ShapeCommand::SelectTarget(target))
+        .unwrap();
+    doc.edit_native_layers(LayerCommand::Delete(0)).unwrap();
+    let upgraded = doc.project();
+    assert_eq!(upgraded.version, 11);
+    let json = serde_json::to_value(&upgraded).unwrap();
+    assert!(
+        json["mesh_settings"]["sculpt_layers"]["lineage"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+    let mut wrong_version = upgraded.clone();
+    wrong_version.version = 10;
+    assert!(wrong_version.validate().unwrap_err().contains("format 11"));
+    doc.replace_project(serde_json::from_value(json).unwrap(), "v11.clay")
+        .unwrap();
+    doc.edit_native_layers(LayerCommand::Create("New".into()))
+        .unwrap();
+    doc.edit_shape_snapshots(ShapeCommand::SelectTarget(target))
+        .unwrap();
+    assert!(doc.restore_shape_readiness().is_ok());
+}
+
+#[test]
+fn restore_shape_snapshots_empty_stack_with_only_presets_saves_as_v11() {
+    let mut doc = Document::default();
+    doc.edit_native_layers(LayerCommand::Create("Only".into()))
+        .unwrap();
+    doc.edit_layer_snapshot(SnapshotCommand::Capture("Sliders".into()))
+        .unwrap();
+    doc.edit_native_layers(LayerCommand::Delete(0)).unwrap();
+    assert!(doc.shape_snapshots().next().is_none());
+    let saved = doc.project();
+    assert_eq!(saved.version, 11);
+    saved.validate().unwrap();
+    doc.replace_project(
+        serde_json::from_slice(&crate::persistence::json_bytes(&saved).unwrap()).unwrap(),
+        "empty.clay",
+    )
+    .unwrap();
+    assert!(doc.native_layers().unwrap().layers().is_empty());
+    assert!(doc.set_dynamic_mesh(true).is_err());
+    assert!(
+        doc.replace_geometry_named(Geometry::new(Mesh::starting_sphere()), "Base edit")
+            .is_err()
+    );
+    doc.edit_native_layers(LayerCommand::BakeVisible).unwrap();
+    doc.set_dynamic_mesh(true).unwrap();
+    doc.undo();
+    doc.undo();
+    assert!(doc.native_layers().unwrap().layers().is_empty());
 }

@@ -39,6 +39,9 @@ impl SculptLayer {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct SculptLayerStack {
+    // v11: persisted independently of removable live layers. Zero in v8–v10.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub(crate) lineage: u64,
     pub(crate) base: Arc<[Vec3]>,
     pub(crate) topology: u64,
     pub(crate) layers: Vec<SculptLayer>,
@@ -46,6 +49,13 @@ pub struct SculptLayerStack {
 }
 
 impl SculptLayerStack {
+    pub(crate) fn lineage(&self) -> u64 {
+        if self.lineage != 0 {
+            self.lineage
+        } else {
+            self.layers.first().map_or(0, |layer| layer.id)
+        }
+    }
     pub fn layers(&self) -> &[SculptLayer] {
         &self.layers
     }
@@ -95,7 +105,8 @@ impl SculptLayerStack {
         if self.base.len() != mesh.vertices.len()
             || self.topology != topology_key(mesh)
             || self.base.iter().any(|v| !finite(*v))
-            || !(1..=MAX_SCULPT_LAYERS).contains(&self.layers.len())
+            || self.layers.len() > MAX_SCULPT_LAYERS
+            || (self.layers.is_empty() && self.lineage == 0)
             || self.active.is_some_and(|i| i >= self.layers.len())
             || self.position_count() > MAX_LAYER_POSITIONS
         {
