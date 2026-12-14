@@ -163,6 +163,7 @@ impl Document {
         let mut last = (0..self.model_count())
             .map(|i| self.model(i).unwrap().metadata.model_id)
             .chain(self.paths().iter().map(|p| p.target))
+            .chain(self.snapshot_model_ids())
             .max()
             .unwrap_or(0);
         let mut model_ids = Vec::new();

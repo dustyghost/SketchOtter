@@ -139,6 +139,9 @@ pub fn load_brush(path: &str) -> Result<Brush, String> {
     Ok(brush)
 }
 pub fn save_brush(path: &str, brush: &Brush) -> Result<(), String> {
+    if brush.kind == crate::sculpt::Kind::RestoreShape {
+        return Err("Restore Shape is an editing tool, not an exportable brush preset".into());
+    }
     validate_brush(brush)?;
     let mut brush = brush.clone();
     brush.ensure_identity();
@@ -161,7 +164,11 @@ impl BrushLibrary {
     }
 }
 pub fn save_brush_library(path: &str, brushes: &[Brush]) -> Result<(), String> {
-    let mut brushes = brushes.to_vec();
+    let mut brushes: Vec<_> = brushes
+        .iter()
+        .filter(|brush| brush.kind != crate::sculpt::Kind::RestoreShape)
+        .cloned()
+        .collect();
     for b in &mut brushes {
         b.ensure_identity();
     }
@@ -454,6 +461,8 @@ mod tests {
             stencil: None,
             references: Vec::new(),
             saved_cameras: Vec::new(),
+            layer_snapshots: Vec::new(),
+            shape_snapshots: Vec::new(),
             scene: Default::default(),
             model_name: "Model".into(),
             submodels: Vec::new(),
@@ -532,6 +541,8 @@ mod mesh_storage_tests {
             stencil: None,
             references: Vec::new(),
             saved_cameras: Vec::new(),
+            layer_snapshots: Vec::new(),
+            shape_snapshots: Vec::new(),
             scene: Default::default(),
             model_name: "Model".into(),
             submodels: Vec::new(),

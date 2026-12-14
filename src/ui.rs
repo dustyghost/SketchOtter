@@ -15,7 +15,9 @@ mod design;
 pub(crate) mod detail_bake;
 mod material;
 mod operation_status;
+mod sculpt_layers;
 pub(crate) mod search;
+mod shape_snapshots;
 mod startup;
 mod uv;
 use design::Glyph;
@@ -921,6 +923,30 @@ impl UiState {
                 self.preferences.panels[index].dock = Dock::Hidden;
             }
         }
+        if document
+            .brushes()
+            .get(self.selected)
+            .is_some_and(|b| b.kind == Kind::RestoreShape)
+            && !self.path_brush_active
+            && !self.tube_brush_active
+        {
+            // Keep the workflow available even when the Brush dock is closed or
+            // hidden. This session-only window does not rearrange user panels.
+            let rect = ctx.available_rect();
+            egui::Window::new("Restore Shape")
+                .id(egui::Id::new("restore_shape_workflow"))
+                .collapsible(false)
+                .resizable(false)
+                .default_width(240.)
+                .constrain_to(rect)
+                .default_pos(egui::pos2(
+                    (rect.right() - 266.).max(rect.left()),
+                    rect.top() + 8.,
+                ))
+                .show(ctx, |ui| {
+                    self.restore_shape_workflow(ui, document, &mut commands)
+                });
+        }
         commands
     }
     pub fn status_bar(&self, ctx: &egui::Context) {
@@ -1143,17 +1169,33 @@ impl UiState {
                         {
                             commands.push(Command::CaptureBrushIcon(selected));
                         }
-                        if ui
-                            .add(design::button(ui, Glyph::Copy, "Duplicate brush"))
-                            .customize(Action::DuplicateBrush)
-                            .clicked()
+                        if b.kind != Kind::RestoreShape
+                            && ui
+                                .add(design::button(ui, Glyph::Copy, "Duplicate brush"))
+                                .customize(Action::DuplicateBrush)
+                                .clicked()
                         {
                             commands.push(Command::DuplicateBrush(selected));
                         }
                     });
             }
             Tool::Brush => {
-                ui.strong(format!("Active brush: {}", b.name));
+                let heading = ui.strong(format!("Active brush: {}", b.name));
+                if b.kind == Kind::RestoreShape {
+                    ui.weak("Choose a saved shape in the Restore Shape window. That window shows where your strokes will go.");
+                    if ui
+                        .ctx()
+                        .data_mut(|data| {
+                            data.remove_temp::<bool>(egui::Id::new("reveal_restore_brush"))
+                        })
+                        .unwrap_or(false)
+                    {
+                        heading.scroll_to_me_animation(
+                            Some(egui::Align::Min),
+                            egui::style::ScrollAnimation::none(),
+                        );
+                    }
+                }
                 if b.kind == Kind::Paint {
                     self.paint_controls(ui, b, document, commands);
                     ui.horizontal_wrapped(|ui| {
@@ -1318,10 +1360,11 @@ impl UiState {
                 ui.label("Preset path");
                 ui.text_edit_singleline(&mut self.preset_path);
                 ui.horizontal(|ui| {
-                    if ui
-                        .add(design::button(ui, Glyph::Export, "Export brush"))
-                        .customize(Action::SavePreset)
-                        .clicked()
+                    if b.kind != Kind::RestoreShape
+                        && ui
+                            .add(design::button(ui, Glyph::Export, "Export brush"))
+                            .customize(Action::SavePreset)
+                            .clicked()
                     {
                         commands.push(Command::SavePreset(selected));
                     }
@@ -1628,6 +1671,7 @@ impl UiState {
             search::setting_response(ui.label("Select an array's source model, then choose Edit array to inspect its layers. Search keeps your current model and tool."), "Array layer options");
         }
         self.instance_controls(ui, document, commands);
+        self.sculpt_layer_panel(ui, document, commands);
         ui.separator();
         ui.label("Click a model row to select it. The eye toggles visibility.");
         ui.add_enabled_ui(!self.mesh_busy, |ui| {

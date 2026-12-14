@@ -27,6 +27,7 @@ impl Document {
     pub fn end_stroke(&mut self) -> bool {
         self.finish_paint_stroke();
         let deformed = self.stroke_active && self.stroke_deformed;
+        self.finish_native_layer_stroke();
         if let Some((_, settings)) = self.relax_stroke.take()
             && deformed
             && let Some(before) = self.stroke_before.take()
@@ -72,6 +73,12 @@ impl Document {
         observe: &mut impl FnMut(usize, crate::sculpt::Vec3, crate::sculpt::Vec3),
     ) -> bool {
         if !self.active_visible() || self.primitive().is_some() {
+            return false;
+        }
+        if brush.kind == Kind::RestoreShape {
+            return self.apply_restore_shape(brush, dab, stencil);
+        }
+        if self.native_layers().is_some() && !self.start_native_layer_dab(brush) {
             return false;
         }
         if stencil.is_some() && matches!(brush.kind, Kind::Grab | Kind::Snake | Kind::Detail) {
@@ -158,7 +165,9 @@ impl Document {
         let mask_changed = !edits.mask.is_empty()
             || old_mask.is_some_and(|before| before != self.geometry.mesh.mask);
         if deformed || before_topology || after_topology || mask_changed {
-            if let Some(before) = self.stroke_before.take() {
+            if self.layer_stroke_dirty_before.is_none()
+                && let Some(before) = self.stroke_before.take()
+            {
                 let captured = self.stroke_edit_settings(brush, dab);
                 self.history.record_owned(
                     before,
@@ -177,7 +186,9 @@ impl Document {
                     Some(captured),
                 );
             }
-            self.dirty = true;
+            if self.layer_stroke_dirty_before.is_none() {
+                self.dirty = true;
+            }
             if track && !after_topology {
                 self.display_changed_in(edits);
             } else {
