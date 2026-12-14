@@ -217,7 +217,9 @@ pub struct Project {
     pub mesh_settings: MeshSettings,
 }
 impl Project {
-    pub const VERSION: u32 = 11;
+    pub const VERSION: u32 = Self::INDEPENDENT_SNAPSHOT_VERSION;
+    pub(crate) const INDEPENDENT_SNAPSHOT_VERSION: u32 = 12;
+    pub(crate) const STACK_LINEAGE_VERSION: u32 = 11;
     pub(crate) const LAYER_SNAPSHOT_VERSION: u32 = 9;
     const LAYER_VERSION: u32 = 8;
     pub(crate) const UNLAYERED_VERSION: u32 = 7;
@@ -229,7 +231,7 @@ impl Project {
             .filter_map(|settings| settings.sculpt_layers.as_ref())
             .collect();
         if stacks.iter().any(|stack| stack.lineage != 0) {
-            return Self::VERSION;
+            return Self::STACK_LINEAGE_VERSION;
         }
         for stack in stacks {
             if stack.layers.iter().any(|layer| layer.id != 0) {
@@ -239,6 +241,23 @@ impl Project {
         }
         version
     }
+    pub(crate) fn version_for_snapshots(
+        presets: &[super::layer_snapshots::LayerSnapshot],
+        shapes: &[super::shape_snapshots::ShapeSnapshot],
+    ) -> u32 {
+        if presets.iter().any(|preset| preset.model.is_some())
+            || shapes.iter().any(|shape| shape.stack_anchor == 0)
+        {
+            Self::INDEPENDENT_SNAPSHOT_VERSION
+        } else if !shapes.is_empty() {
+            Self::STACK_LINEAGE_VERSION
+        } else if !presets.is_empty() {
+            Self::LAYER_SNAPSHOT_VERSION
+        } else {
+            Self::UNLAYERED_VERSION
+        }
+    }
+
     fn layer_stacks(&self) -> impl Iterator<Item = &super::sculpt_layers::SculptLayerStack> {
         std::iter::once(&self.mesh_settings)
             .chain(self.submodels.iter().map(|model| &model.mesh_settings))
@@ -333,6 +352,15 @@ impl Project {
         super::layer_snapshots::validate(&self.layer_snapshots)?;
         if !self.shape_snapshots.is_empty() && self.version < 10 {
             return Err("Shape snapshots require project format 10".into());
+        }
+        if self.version < Self::INDEPENDENT_SNAPSHOT_VERSION
+            && Self::version_for_snapshots(&self.layer_snapshots, &self.shape_snapshots)
+                == Self::INDEPENDENT_SNAPSHOT_VERSION
+        {
+            return Err(
+                "Submodel layer presets and independent shape snapshots require project format 12"
+                    .into(),
+            );
         }
         super::shape_snapshots::validate(&self.shape_snapshots)?;
         self.validate_sculpt_layer_budget()?;

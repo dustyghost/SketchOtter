@@ -21,9 +21,9 @@ fn layer(doc: &mut Document, name: &str, p: Vec3) {
 }
 
 fn capture(doc: &mut Document, name: &str) -> u64 {
-    doc.edit_layer_snapshot(SnapshotCommand::Capture(name.into()))
+    doc.edit_layer_snapshot(SnapshotCommand::Capture(None, name.into()))
         .unwrap();
-    doc.layer_snapshots().last().unwrap().id
+    doc.layer_snapshots.last().unwrap().id
 }
 
 #[test]
@@ -98,8 +98,8 @@ fn layer_snapshots_roundtrip_preview_two_submodels_with_single_undo() {
     assert_eq!(doc.native_layer_armed(), Some(0));
     doc.undo();
     assert!(doc.geometry_snapshot() == alternate);
-    assert_eq!(doc.layer_snapshots().len(), 2);
-    assert_eq!(doc.layer_snapshots()[0].name, "Full detail");
+    assert_eq!(doc.layer_snapshots.len(), 2);
+    assert_eq!(doc.layer_snapshots[0].name, "Full detail");
     doc.redo();
     assert!(doc.geometry_snapshot() == full);
     doc.edit_layer_snapshot(SnapshotCommand::Apply(alternate_id))
@@ -168,7 +168,8 @@ fn layer_snapshots_skip_replaced_identity_and_preserve_new_layers() {
     doc.edit_native_layers(LayerCommand::Arm(Some(0))).unwrap();
     doc.edit_layer_snapshot(SnapshotCommand::Apply(hidden))
         .unwrap();
-    assert_eq!(doc.native_layer_armed(), None);
+    assert_eq!(doc.native_layer_armed(), Some(0));
+    assert_eq!(doc.recording_layer(), None);
     assert!(!doc.native_layers().unwrap().layers[0].visible);
     assert_eq!(doc.native_layers().unwrap().layers[1].strength, 0.37);
     assert!(doc.native_layers().unwrap().layers[1].visible);
@@ -189,11 +190,144 @@ fn layer_snapshots_accept_legacy_v7_and_v8_then_upgrade_safely() {
         .unwrap();
     assert!(!doc.is_dirty());
     assert!(doc.mesh() == &expected_mesh);
-    assert!(doc.layer_snapshots().is_empty());
+    assert!(doc.layer_snapshots.is_empty());
     capture(&mut doc, "Upgraded");
     let mut malformed = doc.project();
     malformed.layer_snapshots[0].states[0].strength = -1.;
     assert!(doc.replace_project(malformed, "malformed.clay").is_err());
-    assert_eq!(doc.layer_snapshots()[0].name, "Upgraded");
+    assert_eq!(doc.layer_snapshots[0].name, "Upgraded");
     assert_eq!(doc.project().version, 9);
+}
+
+#[test]
+fn layer_snapshots_preserve_base_strokes_and_recall_only_their_scope() {
+    let mut doc = Document::default();
+    layer(&mut doc, "Pose", Vec3(0., 0., 1.));
+    let first = doc.active_model_id();
+    let full = doc.mesh().vertices.clone();
+    doc.edit_layer_snapshot(SnapshotCommand::Capture(Some(first), "Pose".into()))
+        .unwrap();
+    let posed = doc.layer_snapshots(Some(first)).next().unwrap().id;
+
+    let mut scene = doc.geometry_snapshot();
+    scene
+        .import_mesh(Mesh::starting_sphere(), "Second")
+        .unwrap();
+    doc.commit_validated_geometry(
+        crate::sculpt::ValidatedGeometry::new(scene, &|| false).unwrap(),
+        "Add second submodel",
+        None,
+    )
+    .unwrap();
+    layer(&mut doc, "Second pose", Vec3(0., 0., 1.));
+    let project_pose = capture(&mut doc, "Pose");
+    doc.edit_native_layers(LayerCommand::Strength(0, 0.4))
+        .unwrap();
+    assert!(
+        doc.edit_layer_snapshot(SnapshotCommand::Apply(posed))
+            .is_err()
+    );
+
+    doc.select_submodel(0).unwrap();
+    doc.edit_native_layers(LayerCommand::Arm(None)).unwrap();
+    doc.edit_native_layers(LayerCommand::Strength(0, 0.))
+        .unwrap();
+    doc.edit_layer_snapshot(SnapshotCommand::Capture(Some(first), "Rest".into()))
+        .unwrap();
+    let rest = doc.layer_snapshots(Some(first)).last().unwrap().id;
+    let before_detail = doc.mesh().vertices.clone();
+    let dab = Dab {
+        center: Vec3(0., 0., 1.),
+        normal: Vec3(0., 0., 1.),
+        right: Vec3(1., 0., 0.),
+        up: Vec3(0., 1., 0.),
+        radius: 0.25,
+        pressure: 1.,
+        delta: Vec3::default(),
+        invert: false,
+    };
+    let layer_before = doc.native_layers().unwrap().layers[0].clone();
+    assert!(doc.apply_dab(&Brush::new(Kind::Inflate), dab));
+    assert_eq!(doc.project().mesh.vertices, before_detail);
+    doc.end_stroke();
+    let detailed = doc.mesh().vertices.clone();
+    assert_ne!(detailed, before_detail);
+    assert_eq!(doc.native_layers().unwrap().layers[0], layer_before);
+    assert_eq!(doc.undo_label(), Some("Base sculpt stroke"));
+    doc.undo();
+    assert_eq!(doc.mesh().vertices, before_detail);
+    doc.redo();
+    assert_eq!(doc.mesh().vertices, detailed);
+
+    let saved = crate::persistence::json_bytes(&doc.project()).unwrap();
+    let saved: Project = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(saved.version, Project::INDEPENDENT_SNAPSHOT_VERSION);
+    doc.replace_project(saved, "scoped-presets.clay").unwrap();
+    doc.edit_layer_snapshot(SnapshotCommand::Apply(posed))
+        .unwrap();
+    for (((&actual, &bare), &detail), &base) in doc
+        .mesh()
+        .vertices
+        .iter()
+        .zip(&full)
+        .zip(&detailed)
+        .zip(&before_detail)
+    {
+        assert!((actual - bare - (detail - base)).len() < 1e-6);
+    }
+    let strength = |doc: &Document, model| {
+        doc.model(model)
+            .unwrap()
+            .settings
+            .sculpt_layers
+            .as_ref()
+            .unwrap()
+            .layers[0]
+            .strength
+    };
+    assert_eq!(strength(&doc, 1), 0.4);
+    doc.edit_layer_snapshot(SnapshotCommand::Apply(project_pose))
+        .unwrap();
+    assert_eq!(strength(&doc, 1), 1.);
+    doc.edit_native_layers(LayerCommand::Strength(0, 0.25))
+        .unwrap();
+    assert_eq!(strength(&doc, 0), 0.25);
+    doc.edit_layer_snapshot(SnapshotCommand::Apply(rest))
+        .unwrap();
+    assert_eq!(doc.mesh().vertices, detailed);
+    assert_eq!(strength(&doc, 1), 1.);
+
+    doc.edit_shape_snapshots(crate::document::ShapeCommand::Capture(
+        "Rest with detail".into(),
+    ))
+    .unwrap();
+    let target = doc.shape_snapshots().next().unwrap();
+    assert_eq!(&*target.positions, &detailed);
+    let target_id = target.id;
+    let mut opposite = Brush::new(Kind::Inflate);
+    opposite.strength = 0.4;
+    assert!(doc.apply_dab(
+        &opposite,
+        Dab {
+            invert: true,
+            ..dab
+        }
+    ));
+    doc.end_stroke();
+    let error = |doc: &Document| {
+        doc.mesh()
+            .vertices
+            .iter()
+            .zip(&detailed)
+            .map(|(&point, &target)| (point - target).len())
+            .sum::<f32>()
+    };
+    let before_restore = error(&doc);
+    doc.edit_shape_snapshots(crate::document::ShapeCommand::SelectTarget(target_id))
+        .unwrap();
+    assert!(doc.apply_dab(&Brush::new(Kind::RestoreShape), dab));
+    doc.end_stroke();
+    assert!(error(&doc) < before_restore);
+    assert_eq!(doc.native_layers().unwrap().layers[0], layer_before);
+    assert!(doc.recording_layer().is_none());
 }

@@ -1,4 +1,4 @@
-//! Per-submodel frozen shapes and the native-layer restore stroke.
+//! Per-submodel frozen shapes and the local Restore Shape brush.
 use super::*;
 use crate::sculpt::shape_snapshots::{self, ShapeSnapshot};
 use std::sync::Arc;
@@ -33,13 +33,7 @@ impl Document {
     pub(crate) fn orphaned_shapes(&self) -> impl Iterator<Item = &ShapeSnapshot> {
         self.shape_snapshots
             .iter()
-            .filter(|shape| !self.shape_model_exists(shape.model))
-    }
-
-    fn shape_model_exists(&self, model: u64) -> bool {
-        (0..self.model_count())
-            .filter_map(|index| self.model(index))
-            .any(|entry| entry.metadata.model_id == model)
+            .filter(|shape| !self.snapshot_model_exists(shape.model))
     }
 
     pub(crate) fn shape_target(&self) -> Option<u64> {
@@ -50,9 +44,20 @@ impl Document {
     }
 
     pub(crate) fn shape_snapshot_compatible(&self, shape: &ShapeSnapshot) -> bool {
-        self.native_layers().is_some_and(|stack| {
-            shape.same_stack(self.active_model_id(), stack, self.mesh().vertices.len())
-        })
+        let stack = self.native_layers();
+        shape.model == self.active_model_id()
+            && shape.positions.len() == self.mesh().vertices.len()
+            && (shape.stack_anchor == 0
+                || stack.is_some_and(|stack| stack.lineage() == shape.stack_anchor))
+            && shape.topology
+                == stack.map_or_else(
+                    || {
+                        *self
+                            .shape_topology
+                            .get_or_init(|| crate::sculpt::sculpt_layers::topology_key(self.mesh()))
+                    },
+                    |stack| stack.topology,
+                )
     }
 
     pub(crate) fn restore_shape_readiness(&self) -> Result<(), &'static str> {
@@ -61,29 +66,18 @@ impl Document {
             .find(|shape| Some(shape.id) == self.restore_shape_target)
             .ok_or("Choose a Shape Snapshot for this submodel first.")?;
         if !self.shape_snapshot_compatible(snapshot) {
-            return Err("This shape belongs to a different topology or layer stack.");
+            return Err("This shape belongs to a different topology or an older layer stack.");
         }
         if !self.active_visible() {
             return Err("The submodel is hidden. Show it before painting.");
         }
-        let stack = self
-            .native_layers()
-            .ok_or("Create a new restore layer before painting.")?;
-        if stack.layers.is_empty() {
-            return Err("No Sculpt Layer. Create a new restore layer before painting.");
-        }
-        let row = self
-            .native_layer_armed()
-            .ok_or("Recording is off. Choose an existing layer or create a new restore layer.")?;
-        let layer = stack
-            .layers
-            .get(row)
-            .ok_or("The recording layer was removed. Choose a destination.")?;
-        if !layer.visible {
-            return Err("The recording layer is hidden. Show the recording layer.");
-        }
-        if layer.strength < 0.001 {
-            return Err("The recording layer has zero strength. Raise its strength.");
+        if crate::sculpt::sculpt_layers::SculptLayerStack::require_fixed(
+            self.mesh_settings(),
+            self.mesh(),
+        )
+        .is_err()
+        {
+            return Err("Restore Shape requires a fixed-topology sculpt mesh with a single level.");
         }
         Ok(())
     }
@@ -131,29 +125,21 @@ impl Document {
             ShapeCommand::Capture(name) => {
                 self.shape_capture_readiness(&name)?;
                 let name = self.check_shape_name(&name, None)?;
-                if self.native_layers().is_none() {
+                let id = self.next_layer_identity()?;
+                if model == 0 {
                     let mut next = self.geometry_snapshot();
-                    next.settings.sculpt_layers =
-                        Some(crate::sculpt::sculpt_layers::SculptLayerStack {
-                            lineage: self.next_layer_identity()?,
-                            base: next.mesh.vertices.clone().into(),
-                            topology: crate::sculpt::sculpt_layers::topology_key(&next.mesh),
-                            layers: Vec::new(),
-                            active: None,
-                        });
-                    self.replace_native_layer_geometry(next, "Initialize shape stack", None)?;
+                    self.ensure_active_model_identity(&mut next)?;
+                    self.commit_geometry(next, "Assign shape snapshot submodel", None);
                 }
-                let stack = self.native_layers().unwrap();
                 let snapshot = ShapeSnapshot {
-                    id: 0,
+                    id,
                     name,
                     model: self.active_model_id(),
-                    stack_anchor: stack.lineage(),
-                    topology: stack.topology,
+                    stack_anchor: 0,
+                    topology: crate::sculpt::sculpt_layers::topology_key(self.mesh()),
                     positions: self.mesh().vertices.clone().into(),
                 };
-                let id = self.next_layer_identity()?;
-                self.shape_snapshots.push(ShapeSnapshot { id, ..snapshot });
+                self.shape_snapshots.push(snapshot);
                 self.restore_shape_target = Some(id);
                 self.ensure_restore_shape_brush();
                 self.dirty = true;
@@ -165,7 +151,7 @@ impl Document {
                     .find(|shape| shape.id == id)
                     .ok_or("Shape snapshot no longer exists on this submodel")?;
                 if !self.shape_snapshot_compatible(shape) {
-                    return Err("Cannot target this shape: the original topology or layer stack has changed".into());
+                    return Err("Cannot target this shape: the original topology or an older layer stack has changed".into());
                 }
                 self.restore_shape_target = Some(id);
                 Ok(self
@@ -196,7 +182,7 @@ impl Document {
                     .position(|shape| {
                         shape.id == id
                             && if matches!(command, ShapeCommand::DeleteOrphan(_)) {
-                                !self.shape_model_exists(shape.model)
+                                !self.snapshot_model_exists(shape.model)
                             } else {
                                 shape.model == model
                             }
@@ -240,14 +226,14 @@ impl Document {
         else {
             return false;
         };
-        // Validate actual connectivity once at the first painted dab. A
-        // native layer stroke cannot change connectivity, and each later
-        // sample still checks the live model, stack, layer and point count.
+        // Check actual connectivity before the first dab. This stroke can
+        // only change positions, so later dabs retain the same indexing.
         if !self.native_layer_stroke_active()
             && crate::sculpt::sculpt_layers::topology_key(self.mesh()) != snapshot.topology
         {
             return false;
         }
+        let topology = snapshot.topology;
         let target = Arc::clone(&snapshot.positions);
         if !self.start_native_layer_dab(brush) {
             return false;
@@ -262,6 +248,9 @@ impl Document {
         self.stroke_deformed |= changed;
         if changed {
             self.display_changed();
+            // Restore dabs only move positions, so the checked topology
+            // remains valid across the live preview.
+            let _ = self.shape_topology.set(topology);
         }
         changed
     }

@@ -43,6 +43,15 @@ impl Document {
             .map(|(_, row)| row)
     }
 
+    /// A hidden or zero-strength selection pauses recording.
+    pub(crate) fn recording_layer(&self) -> Option<usize> {
+        self.native_layer_armed().filter(|&row| {
+            self.native_layers()
+                .and_then(|stack| stack.layers.get(row))
+                .is_some_and(|layer| layer.visible && layer.strength >= 0.001)
+        })
+    }
+
     pub(crate) fn edit_native_layers(&mut self, cmd: LayerCommand) -> Result<(), String> {
         match &cmd {
             LayerCommand::PreviewStrength(row, strength) => {
@@ -191,25 +200,8 @@ impl Document {
         label: &'static str,
         settings: Option<crate::diagnostics::EditSettings>,
     ) -> Result<(), String> {
-        // Legacy plain meshes can have the sentinel ID 0. Assign a stable
-        // identity before recording layers so a separate imported model
-        // (also initially 0) cannot be mistaken for the layered source.
-        if next.settings.sculpt_layers.is_some() && next.scene.active_metadata.model_id == 0 {
-            next.scene.active_metadata.model_id = next
-                .submodels
-                .iter()
-                .map(|model| model.metadata.model_id)
-                .chain(next.paths.iter().map(|path| path.target))
-                .chain(self.shape_snapshots.iter().map(|snapshot| snapshot.model))
-                .chain(
-                    self.layer_snapshots
-                        .iter()
-                        .flat_map(|snapshot| snapshot.states.iter().map(|state| state.model)),
-                )
-                .max()
-                .unwrap_or(0)
-                .checked_add(1)
-                .ok_or("Model identity limit reached")?;
+        if next.settings.sculpt_layers.is_some() {
+            self.ensure_active_model_identity(&mut next)?;
         }
         let count: usize = std::iter::once(&next.settings)
             .chain(next.submodels.iter().map(|model| &model.mesh_settings))
@@ -311,16 +303,6 @@ impl Document {
         if !Self::native_layer_brush_supported(brush) {
             return false;
         }
-        let Some(row) = self.native_layer_armed() else {
-            return false;
-        };
-        if !self
-            .native_layers()
-            .and_then(|stack| stack.layers.get(row))
-            .is_some_and(|layer| layer.visible && layer.strength >= 0.001)
-        {
-            return false;
-        }
         self.begin_stroke();
         self.layer_stroke_dirty_before.get_or_insert(self.dirty);
         true
@@ -349,11 +331,16 @@ impl Document {
         if !self.stroke_deformed {
             return;
         }
-        let result = self.materialize_native_layer_stroke(&before);
+        let destination = self.recording_layer();
+        let result = self.materialize_native_layer_stroke(&before, destination);
+        let label = match (destination, before.settings.sculpt_layers.is_some()) {
+            (Some(_), _) => "Sculpt layer stroke",
+            (None, true) => "Base sculpt stroke",
+            (None, false) => "Restore Shape stroke",
+        };
         match result {
             Ok(()) if self.geometry.mesh.vertices != before.mesh.vertices => {
-                self.history
-                    .record_owned(before, "Sculpt layer stroke", None);
+                self.history.record_owned(before, label, None);
                 self.dirty = true;
                 self.display_changed();
             }
@@ -365,30 +352,48 @@ impl Document {
         }
     }
 
-    fn materialize_native_layer_stroke(&mut self, before: &Geometry) -> Result<(), String> {
-        let row = self.native_layer_armed().ok_or("No layer is armed")?;
+    fn materialize_native_layer_stroke(
+        &mut self,
+        before: &Geometry,
+        destination: Option<usize>,
+    ) -> Result<(), String> {
         let mesh = &mut self.geometry.mesh;
         if mesh.vertices.len() != before.mesh.vertices.len() {
-            return Err("Layer stroke changed topology".into());
+            return Err("Sculpt stroke changed topology".into());
         }
         let positions = std::mem::replace(&mut mesh.vertices, before.mesh.vertices.clone());
         if *mesh != before.mesh {
-            return Err("Layer stroke changed mesh attributes".into());
+            return Err("Sculpt stroke changed mesh attributes".into());
         }
-        let stack = self
-            .geometry
-            .settings
-            .sculpt_layers
-            .as_mut()
-            .ok_or("No layers")?;
-        let layer = stack.layers.get_mut(row).ok_or("Layer disappeared")?;
-        let offsets = Arc::make_mut(&mut layer.offsets);
-        for (vertex, (&old, &new)) in before.mesh.vertices.iter().zip(&positions).enumerate() {
-            if old != new {
-                let value = offsets.entry(vertex).or_default();
-                *value = *value + (new - old) * (1. / layer.strength);
-                if *value == crate::sculpt::Vec3::default() {
-                    offsets.remove(&vertex);
+        let Some(stack) = self.geometry.settings.sculpt_layers.as_mut() else {
+            if !positions
+                .iter()
+                .copied()
+                .all(crate::sculpt::sculpt_layers::finite)
+            {
+                return Err("Restore Shape produced invalid positions".into());
+            }
+            mesh.vertices = positions;
+            return Ok(());
+        };
+        if let Some(row) = destination {
+            let layer = stack.layers.get_mut(row).ok_or("Layer disappeared")?;
+            let offsets = Arc::make_mut(&mut layer.offsets);
+            for (vertex, (&old, &new)) in before.mesh.vertices.iter().zip(&positions).enumerate() {
+                if old != new {
+                    let value = offsets.entry(vertex).or_default();
+                    *value = *value + (new - old) * (1. / layer.strength);
+                    if *value == crate::sculpt::Vec3::default() {
+                        offsets.remove(&vertex);
+                    }
+                }
+            }
+        } else {
+            let base = Arc::make_mut(&mut stack.base);
+            for ((point, &old), &new) in base.iter_mut().zip(&before.mesh.vertices).zip(&positions)
+            {
+                if old != new {
+                    *point = *point + (new - old);
                 }
             }
         }

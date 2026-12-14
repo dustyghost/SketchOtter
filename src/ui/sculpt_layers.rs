@@ -49,8 +49,18 @@ impl UiState {
                 ui.weak("Requires a fixed-topology, single-level sculpt mesh.");
                 return;
             };
-            ui.weak("Record chooses the layer that receives brush strokes, including Restore Shape. Shape Snapshots provide the saved source.");
             let armed = document.native_layer_armed();
+            if let Some(row) = document.recording_layer() {
+                ui.label(format!("Recording into {}", stack.layers()[row].name()));
+            } else if armed.is_some() {
+                ui.label("Recording paused. Strokes edit the base sculpt.");
+            } else {
+                ui.label("Recording off. Strokes edit the base sculpt.");
+            }
+            if armed.is_some() && ui.button("Stop recording").clicked() {
+                commands.push(Command::SculptLayers(LayerCommand::Arm(None)));
+            }
+            ui.weak("Adjust layer strength or visibility at any time. Base sculpt edits stay with the submodel.");
             for (row, layer) in stack.layers().iter().enumerate() {
                 ui.push_id((model, layer.id), |ui| {
                     ui.horizontal_wrapped(|ui| {
@@ -61,7 +71,7 @@ impl UiState {
                                 .push(Command::SculptLayers(LayerCommand::Visible(row, visible)));
                         }
                         if ui.selectable_label(armed == Some(row), "Record")
-                            .on_hover_text("Record brush strokes into this layer. This is the destination, not a saved shape.").clicked() {
+                            .on_hover_text("Send brush strokes to this layer. Click again to stop recording.").clicked() {
                             let target = (armed != Some(row)).then_some(row);
                             commands.push(Command::SculptLayers(LayerCommand::Arm(target)));
                         }
@@ -91,13 +101,8 @@ impl UiState {
                 });
             }
             if stack.layers().is_empty() {
-                ui.weak("Empty stack: create a layer to record, or Bake Visible to return to base editing. Shape Snapshots keep their original lineage until baking.");
+                ui.weak("Add a layer to record strokes separately.");
             }
-            ui.weak(if armed.is_some() {
-                "Recording to the marked layer."
-            } else {
-                "Choose Record on a layer before sculpting this model."
-            });
             let confirm = ui.id().with(("bake_layers_confirm", model));
             if ui.button("Bake Visible…").clicked() {
                 ui.ctx().data_mut(|data| data.insert_temp(confirm, true));
@@ -127,16 +132,33 @@ impl UiState {
                 egui::style::ScrollAnimation::none(),
             );
         }
+        Self::show_layer_snapshots(ui, document, commands, Some(document.active_model_id()));
         self.shape_snapshot_panel(ui, document, commands);
         ui.separator();
-        ui.weak("Whole project");
-        Self::show_layer_snapshots(ui, document, commands);
+        Self::show_layer_snapshots(ui, document, commands, None);
     }
 
-    fn show_layer_snapshots(ui: &mut egui::Ui, document: &Document, commands: &mut Vec<Command>) {
-        let header = ui.collapsing("Layer Presets", |ui| {
-            ui.weak("Whole project: saves strength and visibility, not sculpt strokes.");
-            let key = ui.id().with("layer_snapshot_form");
+    fn show_layer_snapshots(
+        ui: &mut egui::Ui,
+        document: &Document,
+        commands: &mut Vec<Command>,
+        scope: Option<u64>,
+    ) {
+        let (heading, description) = if scope.is_some() {
+            (
+                "Submodel Layer Presets",
+                "Recall strength and visibility for this submodel. Sculpted details stay.",
+            )
+        } else {
+            (
+                "Project Layer Presets",
+                "Recall strength and visibility across all submodels. Sculpted details stay.",
+            )
+        };
+        let header = ui.collapsing(heading, |ui| {
+            ui.weak(description);
+            let key = ui.id().with(("layer_snapshot_form", scope));
+            let snapshots: Vec<_> = document.layer_snapshots(scope).collect();
             let session = document.layer_snapshot_form_session();
             let mut state = ui
                 .ctx()
@@ -146,20 +168,15 @@ impl UiState {
                     session,
                     new_name: unique_layer_name(
                         "Layer Preset",
-                        document.layer_snapshots().iter().map(|p| p.name.as_str()),
+                        snapshots.iter().map(|p| p.name.as_str()),
                     ),
                     ..Default::default()
                 });
             if state.new_name.trim().is_empty()
-                || document
-                    .layer_snapshots()
-                    .iter()
-                    .any(|p| p.name == state.new_name)
+                || snapshots.iter().any(|p| p.name == state.new_name)
             {
-                state.new_name = unique_layer_name(
-                    "Layer Preset",
-                    document.layer_snapshots().iter().map(|p| p.name.as_str()),
-                );
+                state.new_name =
+                    unique_layer_name("Layer Preset", snapshots.iter().map(|p| p.name.as_str()));
             }
             ui.add(
                 egui::TextEdit::singleline(&mut state.new_name)
@@ -171,17 +188,15 @@ impl UiState {
                 let can_capture = (0..document.model_count())
                     .filter_map(|i| document.model(i))
                     .any(|m| {
-                        m.settings
-                            .sculpt_layers
-                            .as_ref()
-                            .is_some_and(|s| !s.layers().is_empty())
+                        scope.is_none_or(|id| id == m.metadata.model_id)
+                            && m.settings
+                                .sculpt_layers
+                                .as_ref()
+                                .is_some_and(|s| !s.layers().is_empty())
                     })
                     && crate::sculpt::layer_snapshots::validate_name(clean_name).is_ok()
-                    && !document
-                        .layer_snapshots()
-                        .iter()
-                        .any(|preset| preset.name == clean_name)
-                    && document.layer_snapshots().len()
+                    && !snapshots.iter().any(|preset| preset.name == clean_name)
+                    && document.layer_snapshot_count()
                         < crate::sculpt::layer_snapshots::MAX_SNAPSHOTS;
                 if ui
                     .add_enabled(can_capture, egui::Button::new("Capture"))
@@ -189,11 +204,11 @@ impl UiState {
                 {
                     state.pending_capture = Some(clean_name.to_owned());
                     commands.push(Command::LayerSnapshot(SnapshotCommand::Capture(
+                        scope,
                         clean_name.into(),
                     )));
                 }
             });
-            let snapshots = document.layer_snapshots();
             let mut captured = false;
             if let Some(name) = &state.pending_capture
                 && let Some(preset) = snapshots.iter().find(|preset| &preset.name == name)
@@ -225,7 +240,7 @@ impl UiState {
                     .width(ui.available_width().clamp(96., 152.))
                     .truncate()
                     .show_ui(ui, |ui| {
-                        for preset in snapshots {
+                        for preset in &snapshots {
                             if ui
                                 .add(
                                     egui::Button::selectable(
@@ -256,7 +271,9 @@ impl UiState {
                     let actions = ui.horizontal_wrapped(|ui| {
                         if ui
                             .button("Recall")
-                            .on_hover_text("Apply to all matching layers in one Undo step")
+                            .on_hover_text(
+                                "Apply these settings to the matching layers in one Undo step",
+                            )
                             .clicked()
                         {
                             commands
@@ -346,6 +363,34 @@ impl UiState {
                     }
                 }
             }
+            if scope.is_none() {
+                let mut orphans = document.orphaned_layer_presets().peekable();
+                if orphans.peek().is_some() {
+                    ui.collapsing("Presets for deleted submodels", |ui| {
+                        ui.weak("Undo may bring these submodels back.");
+                        for preset in orphans {
+                            ui.push_id(preset.id, |ui| {
+                                ui.label(&preset.name);
+                                if state.orphan_confirm == Some(preset.id) {
+                                    ui.horizontal_wrapped(|ui| {
+                                        if ui.button("Cancel").clicked() {
+                                            state.orphan_confirm = None;
+                                        }
+                                        if ui.button("Delete preset").clicked() {
+                                            commands.push(Command::LayerSnapshot(
+                                                SnapshotCommand::Delete(preset.id),
+                                            ));
+                                            state.orphan_confirm = None;
+                                        }
+                                    });
+                                } else if ui.button("Delete…").clicked() {
+                                    state.orphan_confirm = Some(preset.id);
+                                }
+                            });
+                        }
+                    });
+                }
+            }
             ui.ctx().data_mut(|data| data.insert_temp(key, state));
         });
         if header.header_response.clicked() {
@@ -364,6 +409,7 @@ struct SnapshotForm {
     pending_capture: Option<String>,
     selected: Option<u64>,
     detail: Option<SnapshotDetail>,
+    orphan_confirm: Option<u64>,
 }
 
 #[derive(Clone)]

@@ -92,6 +92,7 @@ pub struct Document {
     project_session: u64,
     shape_snapshots: Vec<crate::sculpt::shape_snapshots::ShapeSnapshot>,
     restore_shape_target: Option<u64>,
+    shape_topology: std::sync::OnceLock<u64>,
     geometry: Geometry,
     // Effective visibility of the active source mesh. UI readers share one
     // scan until the document's existing display invalidation boundary.
@@ -148,6 +149,7 @@ impl Default for Document {
             project_session: 0,
             shape_snapshots: Vec::new(),
             restore_shape_target: None,
+            shape_topology: std::sync::OnceLock::new(),
             geometry: Geometry::new(Mesh::starting_sphere()),
             hidden_face_count: Default::default(),
             masked_face_count: Default::default(),
@@ -229,6 +231,7 @@ impl Document {
         self.hidden_face_count.take();
         self.masked_face_count.take();
         self.instance_cache.take();
+        self.shape_topology.take();
         self.display_revision = self.display_revision.wrapping_add(1);
         self.geometry_display_revision = self.geometry_display_revision.wrapping_add(1);
         self.level_content_revision = self.display_revision;
@@ -292,17 +295,12 @@ impl Document {
                     .as_ref()
                     .map_or_else(|| self.geometry_snapshot(), |drag| drag.before.clone())
             });
-        let version = if !self.shape_snapshots.is_empty() {
-            Project::VERSION
-        } else if !self.layer_snapshots.is_empty() {
-            Project::LAYER_SNAPSHOT_VERSION
-        } else {
-            Project::version_for_models(&geometry.settings, &geometry.submodels)
-        };
-        let version = version.max(Project::version_for_models(
-            &geometry.settings,
-            &geometry.submodels,
-        ));
+        let version = self
+            .snapshot_format_version()
+            .max(Project::version_for_models(
+                &geometry.settings,
+                &geometry.submodels,
+            ));
         Project {
             paths: geometry.paths,
             alphas: self.alphas.clone(),

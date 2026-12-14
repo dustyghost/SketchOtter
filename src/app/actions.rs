@@ -983,7 +983,8 @@ impl App {
                         && !Document::native_layer_brush_supported(&self.document.brushes()[index])
                     {
                         self.ui.status =
-                            "Choose a fixed-topology freehand brush to sculpt on layers.".into();
+                            "Choose a fixed-topology freehand brush for this layered submodel."
+                                .into();
                         return;
                     }
                     self.ui.select_brush(index, &self.document);

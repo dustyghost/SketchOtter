@@ -63,15 +63,7 @@ impl Document {
         if next.paths.len() >= paths::MAX_PATHS {
             return Err("Paths are limited to 128 per project".into());
         }
-        if next.scene.active_metadata.model_id == 0 {
-            let last = std::iter::once(next.scene.active_metadata.model_id)
-                .chain(next.submodels.iter().map(|m| m.metadata.model_id))
-                .chain(next.paths.iter().map(|p| p.target))
-                .max()
-                .unwrap_or(0);
-            next.scene.active_metadata.model_id =
-                last.checked_add(1).ok_or("Model identity limit reached")?;
-        }
+        self.ensure_active_model_identity(next)?;
         let id = next
             .paths
             .iter()

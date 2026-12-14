@@ -33,7 +33,7 @@ impl UiState {
             .unwrap_or(false);
         let header = egui::CollapsingHeader::new("Shape Snapshots")
             .open(reveal.then_some(true)).show(ui, |ui| {
-            ui.weak("This submodel only. Capture its visible shape as a source for Restore Shape.");
+            ui.weak("Save the visible shape of this submodel, including strokes made with recording off. Use it as a source for the Restore Shape brush.");
             Self::restore_shape_status(ui, document);
             let key = ui.id().with(("shape_snapshot_form", document.active_model_id()));
             let project = document.layer_snapshot_form_session();
@@ -96,8 +96,8 @@ impl UiState {
                 let mut reveal_detail = false;
                 let actions = ui.horizontal_wrapped(|ui| {
                     if ui.add_enabled(compatible, egui::Button::new("Use Restore Shape"))
-                        .on_hover_text("Select this source and open the Restore Shape brush settings. Then paint in the viewport; Record chooses the destination layer.")
-                        .on_disabled_hover_text("The original topology or layer stack is no longer active.").clicked() {
+                        .on_hover_text("Select this source and open the Restore Shape brush settings. Then paint in the viewport. Strokes edit the base sculpt when recording is off.")
+                        .on_disabled_hover_text("The saved topology or an older layer stack is no longer active.").clicked() {
                         form.detail = None;
                         commands.push(Command::ShapeSnapshot(ShapeCommand::SelectTarget(selected.id)));
                         self.reveal_shape_workflow(ui.ctx(), Tool::Brush);
@@ -114,7 +114,7 @@ impl UiState {
                 });
                 if captured { actions.response.scroll_to_me_animation(Some(egui::Align::Center), egui::style::ScrollAnimation::none()); }
                 if !compatible {
-                    ui.weak("Unavailable: the original topology or layer stack is no longer active.");
+                    ui.weak("Unavailable: the saved topology or an older layer stack is no longer active.");
                 }
                 let mut close = false;
                 match &mut form.detail {
@@ -152,7 +152,7 @@ impl UiState {
                     form.detail = None;
                 }
             } else {
-                ui.weak("No frozen shapes for this submodel.");
+                ui.weak("No saved shapes for this submodel.");
             }
             let missing: Vec<_> = document.orphaned_shapes().collect();
             if !missing.iter().any(|shape| Some(shape.id) == form.orphan_confirm) {
@@ -204,12 +204,6 @@ impl UiState {
             ui.weak(reason);
         } else {
             ui.weak("Ready: paint in the viewport to restore toward this source.");
-        }
-        if let Some(layer) = document
-            .native_layer_armed()
-            .and_then(|row| document.native_layers()?.layers().get(row))
-        {
-            ui.label(format!("Record destination: {}", layer.name()));
         }
     }
 
@@ -275,12 +269,22 @@ impl UiState {
             ui.ctx().data_mut(|d| d.insert_temp(key, name));
             ui.strong("2. Paint onto");
             let armed = document.native_layer_armed();
-            ui.label(
-                document
-                    .native_layers()
-                    .and_then(|s| s.layers().get(armed?))
-                    .map_or("Recording off", |l| l.name()),
-            );
+            if let Some(layer) = document
+                .recording_layer()
+                .and_then(|row| document.native_layers()?.layers().get(row))
+            {
+                ui.label(format!("Recording into {}", layer.name()));
+            } else {
+                ui.label("Base sculpt");
+                ui.weak(if armed.is_some() {
+                    "Recording paused"
+                } else {
+                    "Recording off"
+                });
+            }
+            if armed.is_some() && ui.button("Stop recording").clicked() {
+                commands.push(Command::SculptLayers(LayerCommand::Arm(None)));
+            }
             let key = ui.id().with((
                 "restore_layer_name",
                 document.layer_snapshot_form_session(),

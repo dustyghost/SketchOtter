@@ -180,10 +180,8 @@ fn restore_shape_snapshots_roundtrip_remain_scoped_and_reject_replacement() {
     assert_eq!(doc.shape_snapshots().next().unwrap().id, first);
     doc.edit_shape_snapshots(ShapeCommand::SelectTarget(first))
         .unwrap();
-    assert!(
-        doc.restore_shape_readiness().is_err(),
-        "opening never arms recording"
-    );
+    assert!(doc.restore_shape_readiness().is_ok());
+    assert_eq!(doc.recording_layer(), None);
     doc.edit_native_layers(LayerCommand::Arm(Some(0))).unwrap();
     let mut wrong = doc.geometry.clone();
     wrong.mesh.triangles.swap(0, 1);
@@ -194,11 +192,9 @@ fn restore_shape_snapshots_roundtrip_remain_scoped_and_reject_replacement() {
     doc.edit_native_layers(LayerCommand::BakeVisible).unwrap();
     doc.edit_native_layers(LayerCommand::Create("Fresh stack".into()))
         .unwrap();
-    assert!(
-        doc.edit_shape_snapshots(ShapeCommand::SelectTarget(first))
-            .is_err()
-    );
-    assert!(!doc.apply_dab(&Brush::new(Kind::RestoreShape), projected_dab()));
+    doc.edit_shape_snapshots(ShapeCommand::SelectTarget(first))
+        .unwrap();
+    assert!(doc.restore_shape_readiness().is_ok());
     doc.edit_shape_snapshots(ShapeCommand::Delete(first))
         .unwrap();
     assert_eq!(doc.shape_snapshots().count(), 0);
@@ -291,21 +287,13 @@ fn restore_shape_snapshots_brush_settings_are_session_only_and_not_presets() {
 }
 
 #[test]
-fn restore_shape_snapshots_fresh_capture_empty_stack_and_noop_are_precise() {
+fn restore_shape_snapshots_fresh_capture_and_base_restore_noop_are_precise() {
     let mut doc = Document::default();
     let source = capture(&mut doc, "Fresh shape");
     assert_eq!(doc.shape_target(), Some(source));
     assert!(doc.active_model_id() != 0);
-    assert!(doc.native_layers().unwrap().layers().is_empty());
-    assert!(
-        doc.restore_shape_readiness()
-            .unwrap_err()
-            .contains("No Sculpt Layer")
-    );
-    assert!(!doc.apply_dab(&Brush::new(Kind::Inflate), projected_dab()));
-    doc.end_stroke();
-    doc.edit_native_layers(LayerCommand::Create("Restore".into()))
-        .unwrap();
+    assert!(doc.native_layers().is_none());
+    assert!(doc.restore_shape_readiness().is_ok());
     let history = doc.history_counts();
     assert!(!doc.apply_dab(&Brush::new(Kind::RestoreShape), projected_dab()));
     assert!(doc.restore_shape_noop);
@@ -327,29 +315,16 @@ fn restore_shape_snapshots_fresh_capture_empty_stack_and_noop_are_precise() {
         "A missed footprint is not already-matching feedback"
     );
     doc.end_stroke();
-    doc.edit_native_layers(LayerCommand::Visible(0, false))
-        .unwrap();
-    assert!(
-        doc.restore_shape_readiness()
-            .unwrap_err()
-            .contains("hidden")
-    );
-    assert_eq!(doc.native_layer_armed(), Some(0));
-    doc.edit_native_layers(LayerCommand::Visible(0, true))
-        .unwrap();
-    doc.edit_native_layers(LayerCommand::Strength(0, 0.))
-        .unwrap();
-    assert!(
-        doc.restore_shape_readiness()
-            .unwrap_err()
-            .contains("zero strength")
-    );
-    doc.edit_native_layers(LayerCommand::Arm(None)).unwrap();
-    assert!(
-        doc.restore_shape_readiness()
-            .unwrap_err()
-            .contains("Recording is off")
-    );
+    assert!(doc.apply_dab(&Brush::new(Kind::Inflate), projected_dab()));
+    doc.end_stroke();
+    let inflated = doc.mesh().vertices.clone();
+    assert!(doc.apply_dab(&Brush::new(Kind::RestoreShape), projected_dab()));
+    doc.end_stroke();
+    assert_ne!(doc.mesh().vertices, inflated);
+    assert_eq!(doc.undo_label(), Some("Restore Shape stroke"));
+    doc.undo();
+    assert_eq!(doc.mesh().vertices, inflated);
+    assert!(doc.native_layers().is_none());
 }
 
 #[test]
@@ -362,9 +337,11 @@ fn restore_shape_snapshots_delete_first_final_rearm_undo_and_reopen() {
     doc.end_stroke();
     let source = capture(&mut doc, "Detail");
     let anchor = doc.native_layers().unwrap().lineage();
-    doc.edit_layer_snapshot(SnapshotCommand::Capture("Original sliders".into()))
+    // Keep exercising the lineage rules of snapshots written by v11.
+    doc.shape_snapshots[0].stack_anchor = anchor;
+    doc.edit_layer_snapshot(SnapshotCommand::Capture(None, "Original sliders".into()))
         .unwrap();
-    let preset = doc.layer_snapshots()[0].id;
+    let preset = doc.layer_snapshots[0].id;
     doc.edit_native_layers(LayerCommand::Create("Second".into()))
         .unwrap();
     let second_id = doc.native_layers().unwrap().layers[1].id;
@@ -433,6 +410,7 @@ fn restore_shape_snapshots_v10_json_remains_readable_and_migrates_on_delete() {
     let target = capture(&mut doc, "Legacy shape");
     let mut json = serde_json::to_value(doc.project()).unwrap();
     json["version"] = 10.into();
+    json["shape_snapshots"][0]["stack_anchor"] = doc.native_layers().unwrap().lineage().into();
     assert!(
         json["mesh_settings"]["sculpt_layers"]
             .get("lineage")
@@ -470,7 +448,7 @@ fn restore_shape_snapshots_empty_stack_with_only_presets_saves_as_v11() {
     let mut doc = Document::default();
     doc.edit_native_layers(LayerCommand::Create("Only".into()))
         .unwrap();
-    doc.edit_layer_snapshot(SnapshotCommand::Capture("Sliders".into()))
+    doc.edit_layer_snapshot(SnapshotCommand::Capture(None, "Sliders".into()))
         .unwrap();
     doc.edit_native_layers(LayerCommand::Delete(0)).unwrap();
     assert!(doc.shape_snapshots().next().is_none());

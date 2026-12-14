@@ -223,8 +223,9 @@ fn workflow_shape_layers_source_and_brush_navigation_wide_and_compact() {
         }
         let output = sidebar_frame(&mut app, &ctx, size, vec![]);
         let y = |label| visible_point(&output, label).unwrap().y;
-        assert!(y("Sculpt Layers") < y("Shape Snapshots"));
-        assert!(y("Shape Snapshots") < y("Layer Presets"));
+        assert!(y("Sculpt Layers") < y("Submodel Layer Presets"));
+        assert!(y("Submodel Layer Presets") < y("Shape Snapshots"));
+        assert!(y("Shape Snapshots") < y("Project Layer Presets"));
         click(&mut app, &ctx, size, "Shape Snapshots");
         click(&mut app, &ctx, size, "Capture Shape");
         assert_eq!(
@@ -247,13 +248,7 @@ fn workflow_shape_layers_source_and_brush_navigation_wide_and_compact() {
         );
         let output = sidebar_frame(&mut app, &ctx, size, vec![]);
         assert!(visible_point(&output, "1. Restore from").is_some());
-        assert!(
-            visible_point(
-                &output,
-                "Recording is off. Choose an existing layer or create a new restore layer."
-            )
-            .is_some()
-        );
+        assert!(visible_point(&output, "Base sculpt").is_some());
         #[cfg(target_os = "linux")]
         capture_sidebar(&mut app, &ctx, size, "restore-brush");
         click(&mut app, &ctx, size, "Manage shapes and layers");
@@ -293,7 +288,7 @@ fn workflow_shape_layers_source_and_brush_navigation_wide_and_compact() {
         click(&mut app, &ctx, size, "Sculpt Layers");
         click(&mut app, &ctx, size, "Shape Snapshots");
         let output = sidebar_frame(&mut app, &ctx, size, vec![]);
-        assert!(visible_point(&output, "Record destination: Repairs").is_some());
+        assert!(visible_point(&output, "Recording into Repairs").is_some());
         assert!(
             visible_point(
                 &output,
@@ -317,8 +312,9 @@ fn workflow_shape_layers_fresh_capture_new_restore_layer_paint_and_undo() {
     click(&mut app, &ctx, size, "Shape Snapshots");
     click(&mut app, &ctx, size, "Capture Shape");
     let target = app.document.shape_target().unwrap();
-    assert!(app.document.native_layers().unwrap().layers().is_empty());
+    assert!(app.document.native_layers().is_none());
     click(&mut app, &ctx, size, "Use Restore Shape");
+    assert!(app.document.restore_shape_readiness().is_ok());
     click(&mut app, &ctx, size, "Capture current shape");
     assert_eq!(app.document.shape_snapshots().count(), 2);
     assert_ne!(app.document.shape_target(), Some(target));
@@ -345,6 +341,8 @@ fn workflow_shape_layers_fresh_capture_new_restore_layer_paint_and_undo() {
         assert!(app.document.apply_dab(&Brush::new(Kind::Inflate), dab));
     }
     app.document.end_stroke();
+    click(&mut app, &ctx, size, "Stop recording");
+    assert!(app.document.recording_layer().is_none());
     let before = app.document.mesh().vertices.clone();
     let history = app.document.history_counts().0;
     let viewport = |app: &mut App, time, events| {
@@ -390,6 +388,7 @@ fn workflow_shape_layers_fresh_capture_new_restore_layer_paint_and_undo() {
     );
     assert!(app.document.mesh().vertices != before, "{}", app.ui.status);
     assert_eq!(app.document.history_counts().0, history + 1);
+    assert_eq!(app.document.undo_label(), Some("Base sculpt stroke"));
     app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.mesh().vertices, before);
     click(&mut app, &ctx, size, "Capture current shape");
@@ -498,7 +497,9 @@ fn workflow_shape_layers_inline_recovery_keeps_the_destination_explicit() {
     click(&mut app, &ctx, size, "Set recording strength to 100%");
     assert!(app.document.restore_shape_readiness().is_ok());
     assert_eq!(app.document.native_layer_armed(), Some(0));
-    app.dispatch(Command::SculptLayers(LayerCommand::Arm(None)), &ctx);
+    click(&mut app, &ctx, size, "Stop recording");
+    assert!(app.document.recording_layer().is_none());
+    assert!(app.document.restore_shape_readiness().is_ok());
     click(&mut app, &ctx, size, "Record on existing layer…");
     click(&mut app, &ctx, size, "Unrelated");
     assert_eq!(app.document.native_layer_armed(), Some(1));

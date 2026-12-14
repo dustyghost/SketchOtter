@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 #[derive(Clone)]
 pub(crate) enum SnapshotCommand {
-    Capture(String),
+    Capture(Option<u64>, String),
     Apply(u64),
     Rename(u64, String),
     Delete(u64),
@@ -44,6 +44,13 @@ impl Document {
                     .map(|model| model.metadata.model_id),
             )
             .chain(project.paths.iter().map(|path| path.target))
+            .chain(project.shape_snapshots.iter().map(|shape| shape.model))
+            .chain(
+                project
+                    .layer_snapshots
+                    .iter()
+                    .flat_map(|preset| preset.states.iter().map(|state| state.model)),
+            )
             .max()
             .unwrap_or(0);
         for (meta, settings) in std::iter::once((
@@ -82,12 +89,42 @@ impl Document {
         Ok(high)
     }
 
+    /// Saved snapshots reserve the original submodel ID even after deletion.
+    pub(super) fn snapshot_model_ids(&self) -> impl Iterator<Item = u64> + '_ {
+        self.shape_snapshots.iter().map(|shape| shape.model).chain(
+            self.layer_snapshots
+                .iter()
+                .flat_map(|preset| preset.states.iter().map(|state| state.model)),
+        )
+    }
+
     pub(crate) fn layer_snapshot_form_session(&self) -> u64 {
         self.project_session
     }
 
-    pub(crate) fn layer_snapshots(&self) -> &[LayerSnapshot] {
-        &self.layer_snapshots
+    pub(crate) fn layer_snapshots(
+        &self,
+        model: Option<u64>,
+    ) -> impl Iterator<Item = &LayerSnapshot> {
+        self.layer_snapshots
+            .iter()
+            .filter(move |preset| preset.model == model)
+    }
+
+    pub(crate) fn orphaned_layer_presets(&self) -> impl Iterator<Item = &LayerSnapshot> {
+        self.layer_snapshots.iter().filter(|preset| {
+            preset
+                .model
+                .is_some_and(|id| !self.snapshot_model_exists(id))
+        })
+    }
+
+    pub(crate) fn layer_snapshot_count(&self) -> usize {
+        self.layer_snapshots.len()
+    }
+
+    pub(super) fn snapshot_format_version(&self) -> u32 {
+        Project::version_for_snapshots(&self.layer_snapshots, &self.shape_snapshots)
     }
 
     pub(crate) fn edit_layer_snapshot(&mut self, cmd: SnapshotCommand) -> Result<String, String> {
@@ -95,14 +132,19 @@ impl Document {
             return Err("Finish the current edit before changing Sculpt Layer Snapshots".into());
         }
         match cmd {
-            SnapshotCommand::Capture(name) => {
-                let name = self.check_snapshot_name(&name, None)?;
+            SnapshotCommand::Capture(scope, name) => {
+                if scope.is_some_and(|id| id != self.active_model_id()) {
+                    return Err("Select the submodel before capturing its layer settings".into());
+                }
+                let name = self.check_snapshot_name(&name, scope, None)?;
                 if self.layer_snapshots.len() >= layer_snapshots::MAX_SNAPSHOTS {
                     return Err("Keep up to 32 layer snapshots".into());
                 }
                 let mut states = Vec::new();
                 for model in (0..self.model_count()).filter_map(|index| self.model(index)) {
-                    if let Some(stack) = &model.settings.sculpt_layers {
+                    if scope.is_none_or(|id| id == model.metadata.model_id)
+                        && let Some(stack) = &model.settings.sculpt_layers
+                    {
                         states.extend(stack.layers.iter().map(|layer| LayerState {
                             model: model.metadata.model_id,
                             layer: layer.id,
@@ -115,18 +157,29 @@ impl Document {
                     return Err("Add a sculpt layer before capturing a snapshot".into());
                 }
                 let id = self.next_layer_identity()?;
-                self.layer_snapshots
-                    .push(LayerSnapshot { id, name, states });
+                self.layer_snapshots.push(LayerSnapshot {
+                    id,
+                    name,
+                    model: scope,
+                    states,
+                });
                 self.dirty = true;
-                Ok("Captured layer settings across the project".into())
+                Ok(if scope.is_some() {
+                    "Captured layer settings for this submodel"
+                } else {
+                    "Captured layer settings across the project"
+                }
+                .into())
             }
             SnapshotCommand::Rename(id, name) => {
-                let name = self.check_snapshot_name(&name, Some(id))?;
-                let snapshot = self
+                let row = self
                     .layer_snapshots
-                    .iter_mut()
-                    .find(|snapshot| snapshot.id == id)
+                    .iter()
+                    .position(|snapshot| snapshot.id == id)
                     .ok_or("Snapshot no longer exists")?;
+                let name =
+                    self.check_snapshot_name(&name, self.layer_snapshots[row].model, Some(id))?;
+                let snapshot = &mut self.layer_snapshots[row];
                 if snapshot.name != name {
                     snapshot.name = name;
                     self.dirty = true;
@@ -147,12 +200,16 @@ impl Document {
         }
     }
 
-    fn check_snapshot_name(&self, name: &str, ignore_id: Option<u64>) -> Result<String, String> {
+    fn check_snapshot_name(
+        &self,
+        name: &str,
+        scope: Option<u64>,
+        ignore_id: Option<u64>,
+    ) -> Result<String, String> {
         let name = name.trim();
         layer_snapshots::validate_name(name)?;
         if self
-            .layer_snapshots
-            .iter()
+            .layer_snapshots(scope)
             .any(|snapshot| Some(snapshot.id) != ignore_id && snapshot.name == name)
         {
             return Err("A snapshot already has that name".into());
@@ -166,6 +223,13 @@ impl Document {
             .iter()
             .find(|snapshot| snapshot.id == id)
             .ok_or("Snapshot no longer exists")?;
+        if snapshot
+            .model
+            .is_some_and(|model| model != self.active_model_id())
+        {
+            return Err("Select the submodel before recalling its layer settings".into());
+        }
+        self.restore_shape_noop = false;
         let name = snapshot.name.clone();
         let saved: HashMap<_, _> = snapshot
             .states
@@ -214,16 +278,6 @@ impl Document {
         }
         if changed {
             self.replace_native_layer_geometry(next, "Apply sculpt layer snapshot", None)?;
-            if let Some((armed_model, row)) = self.layer_record_target
-                && !(0..self.model_count())
-                    .filter_map(|index| self.model(index))
-                    .find(|model| model.metadata.model_id == armed_model)
-                    .and_then(|model| model.settings.sculpt_layers.as_ref())
-                    .and_then(|stack| stack.layers.get(row))
-                    .is_some_and(|layer| layer.visible && layer.strength >= 0.001)
-            {
-                self.layer_record_target = None;
-            }
         }
         let missing = saved.len() - matched;
         if matched == 0 {

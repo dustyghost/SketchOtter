@@ -1445,8 +1445,9 @@ impl Viewport {
         }
         if document.native_layers().is_some() && !Document::native_layer_brush_supported(&brush) {
             if primary {
-                self.status =
-                    Some("Choose a fixed-topology freehand brush to sculpt this layer.".into());
+                self.status = Some(
+                    "Choose a fixed-topology freehand brush for this layered submodel.".into(),
+                );
             }
             draw_gizmo(camera, &painter, gizmo_rect, pointer);
             return;

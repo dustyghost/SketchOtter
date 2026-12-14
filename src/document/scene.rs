@@ -106,6 +106,30 @@ impl Document {
         self.dirty = true;
         self.display_changed();
     }
+    pub(super) fn snapshot_model_exists(&self, id: u64) -> bool {
+        (0..self.model_count())
+            .filter_map(|index| self.model(index))
+            .any(|model| model.metadata.model_id == id)
+    }
+
+    pub(super) fn ensure_active_model_identity(&self, next: &mut Geometry) -> Result<(), String> {
+        // Plain meshes can share the sentinel ID 0 until an edit needs a
+        // stable reference to this submodel.
+        if next.scene.active_metadata.model_id == 0 {
+            next.scene.active_metadata.model_id = next
+                .submodels
+                .iter()
+                .map(|model| model.metadata.model_id)
+                .chain(next.paths.iter().map(|path| path.target))
+                .chain(self.snapshot_model_ids())
+                .max()
+                .unwrap_or(0)
+                .checked_add(1)
+                .ok_or("Model identity limit reached")?;
+        }
+        Ok(())
+    }
+
     pub fn select_submodel(&mut self, index: usize) -> Result<(), String> {
         self.cancel_instance_preview();
         self.selected_instance = None;
@@ -240,6 +264,7 @@ impl Document {
                 .iter()
                 .map(|m| m.metadata.model_id)
                 .chain(self.paths().iter().map(|p| p.target))
+                .chain(self.snapshot_model_ids())
                 .max()
                 .unwrap_or(0)
                 .checked_add(1)

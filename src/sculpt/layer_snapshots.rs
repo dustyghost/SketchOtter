@@ -1,4 +1,4 @@
-//! Persisted project-wide Sculpt Layer slider presets, not geometry copies.
+//! Persisted project and submodel Sculpt Layer presets.
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
@@ -10,6 +10,8 @@ const MAX_STATES: usize = 64 * super::sculpt_layers::MAX_SCULPT_LAYERS;
 pub struct LayerSnapshot {
     pub(crate) id: u64,
     pub(crate) name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) model: Option<u64>,
     pub(crate) states: Vec<LayerState>,
 }
 
@@ -41,7 +43,8 @@ pub(crate) fn validate(snapshots: &[LayerSnapshot]) -> Result<(), String> {
         validate_name(&snapshot.name)?;
         if snapshot.id == 0
             || !ids.insert(snapshot.id)
-            || !names.insert(snapshot.name.as_str())
+            || snapshot.model == Some(0)
+            || !names.insert((snapshot.model, snapshot.name.as_str()))
             || !(1..=MAX_STATES).contains(&snapshot.states.len())
         {
             return Err("Invalid or duplicate layer snapshot".into());
@@ -49,6 +52,7 @@ pub(crate) fn validate(snapshots: &[LayerSnapshot]) -> Result<(), String> {
         let mut layer_ids = HashSet::new();
         for state in &snapshot.states {
             if state.model == 0
+                || snapshot.model.is_some_and(|model| model != state.model)
                 || state.layer == 0
                 || !layer_ids.insert(state.layer)
                 || !state.strength.is_finite()

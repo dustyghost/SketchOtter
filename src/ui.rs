@@ -1182,7 +1182,7 @@ impl UiState {
             Tool::Brush => {
                 let heading = ui.strong(format!("Active brush: {}", b.name));
                 if b.kind == Kind::RestoreShape {
-                    ui.weak("Use the two-step Restore Shape panel to choose a source and recording destination.");
+                    ui.weak("Choose a saved shape in the Restore Shape window. That window shows where your strokes will go.");
                     if ui
                         .ctx()
                         .data_mut(|data| {

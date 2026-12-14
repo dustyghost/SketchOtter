@@ -2528,7 +2528,21 @@ fn workflow_layer_snapshots_capture_recall_rename_and_delete_in_submodels() {
     };
     click(&mut app, "Panels");
     click(&mut app, "Right sidebar");
-    click(&mut app, "Layer Presets");
+    click(&mut app, "Submodel Layer Presets");
+    click(&mut app, "Capture");
+    let model = app.document.active_model_id();
+    assert!(app.document.layer_snapshots(Some(model)).next().is_some());
+    assert!(app.document.layer_snapshots(None).next().is_none());
+    app.dispatch(Command::SculptLayers(LayerCommand::Arm(None)), &ctx);
+    app.dispatch(Command::SculptLayers(LayerCommand::Strength(0, 0.25)), &ctx);
+    click(&mut app, "Recall");
+    assert_eq!(
+        app.document.native_layers().unwrap().layers()[0].strength(),
+        1.
+    );
+    assert!(app.document.recording_layer().is_none());
+    click(&mut app, "Submodel Layer Presets");
+    click(&mut app, "Project Layer Presets");
     click(&mut app, "Layer Preset");
     frame(
         &mut app,
@@ -2548,7 +2562,10 @@ fn workflow_layer_snapshots_capture_recall_rename_and_delete_in_submodels() {
         ],
     );
     click(&mut app, "Capture");
-    assert_eq!(app.document.layer_snapshots()[0].name, "Pose A");
+    assert_eq!(
+        app.document.layer_snapshots(None).next().unwrap().name,
+        "Pose A"
+    );
     app.dispatch(Command::SculptLayers(LayerCommand::Strength(0, 0.25)), &ctx);
     click(&mut app, "Recall");
     assert_eq!(
@@ -2576,7 +2593,10 @@ fn workflow_layer_snapshots_capture_recall_rename_and_delete_in_submodels() {
     );
     frame(&mut app, vec![egui::Event::Text("Hero pose".into())]);
     click(&mut app, "Save name");
-    assert_eq!(app.document.layer_snapshots()[0].name, "Hero pose");
+    assert_eq!(
+        app.document.layer_snapshots(None).next().unwrap().name,
+        "Hero pose"
+    );
     click(&mut app, "Delete…");
     let path = app.document.current_path().to_string();
     let reopened = app.document.project();
@@ -2590,7 +2610,7 @@ fn workflow_layer_snapshots_capture_recall_rename_and_delete_in_submodels() {
     );
     click(&mut app, "Delete…");
     click(&mut app, "Delete preset");
-    assert!(app.document.layer_snapshots().is_empty());
+    assert!(app.document.layer_snapshots(None).next().is_none());
     assert_eq!(
         app.document.native_layers().unwrap().layers()[0].strength(),
         1.

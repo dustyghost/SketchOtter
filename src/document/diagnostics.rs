@@ -151,13 +151,7 @@ impl Document {
             })
             .max()
             .unwrap_or(Project::UNLAYERED_VERSION)
-            .max(if !self.shape_snapshots.is_empty() {
-                Project::VERSION
-            } else if !self.layer_snapshots.is_empty() {
-                Project::LAYER_SNAPSHOT_VERSION
-            } else {
-                Project::UNLAYERED_VERSION
-            });
+            .max(self.snapshot_format_version());
         Manifest {
             schema_version: crate::diagnostics::SCHEMA_VERSION, project_version,
             environment, current_stage, current_settings: self.capture_edit_settings(),

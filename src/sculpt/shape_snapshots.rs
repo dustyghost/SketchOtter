@@ -13,26 +13,16 @@ pub struct ShapeSnapshot {
     pub(crate) id: u64,
     pub(crate) name: String,
     pub(crate) model: u64,
-    // A live layered stack cannot change vertex ordering or connectivity.
-    // The original stack identity survives deletion of every live layer.
-    // v10 stacks derive it from the first layer until the first deletion.
+    // Older snapshots are tied to a layer stack. New snapshots use the
+    // submodel identity and vertex topology independently of its layers.
+    #[serde(default, skip_serializing_if = "is_zero")]
     pub(crate) stack_anchor: u64,
     pub(crate) topology: u64,
     pub(crate) positions: Arc<[Vec3]>,
 }
 
-impl ShapeSnapshot {
-    pub(crate) fn same_stack(
-        &self,
-        model: u64,
-        stack: &super::sculpt_layers::SculptLayerStack,
-        vertex_count: usize,
-    ) -> bool {
-        self.model == model
-            && stack.lineage() == self.stack_anchor
-            && self.topology == stack.topology
-            && self.positions.len() == vertex_count
-    }
+fn is_zero(anchor: &u64) -> bool {
+    *anchor == 0
 }
 
 pub(crate) fn validate(snapshots: &[ShapeSnapshot]) -> Result<(), String> {
@@ -47,7 +37,6 @@ pub(crate) fn validate(snapshots: &[ShapeSnapshot]) -> Result<(), String> {
         if snapshot.id == 0
             || !ids.insert(snapshot.id)
             || snapshot.model == 0
-            || snapshot.stack_anchor == 0
             || !names.insert((snapshot.model, snapshot.name.as_str()))
             || !(1..=MAX_SHAPE_VERTICES).contains(&snapshot.positions.len())
             || snapshot
