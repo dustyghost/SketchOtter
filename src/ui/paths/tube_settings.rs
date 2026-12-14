@@ -153,10 +153,11 @@ pub(super) fn show(
         .id_salt(("tube_longitudinal_chart", path))
         .default_open(true)
         .show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
+            let reveal_rotation_keys = ui.horizontal_wrapped(|ui| {
                 ui.selectable_value(&mut draft.chart, Chart::Thickness, "Thickness (×)");
-                ui.selectable_value(&mut draft.chart, Chart::Rotation, "Rotation (°)");
-            });
+                ui.selectable_value(&mut draft.chart, Chart::Rotation, "Rotation (°)")
+                    .clicked()
+            }).inner;
             let label = match draft.chart {
                 Chart::Thickness => "Reset thickness",
                 Chart::Rotation => "Reset rotation",
@@ -180,7 +181,7 @@ pub(super) fn show(
                 }
                 Chart::Rotation => {
                     ui.weak("Turns the cross-section around the curve. Try an oval or custom profile to see it.");
-                    rotation_graph(ui, &mut draft.twist, closed);
+                    rotation_graph(ui, &mut draft.twist, closed, reveal_rotation_keys);
                 }
             });
             if reset_clicked {
@@ -229,7 +230,7 @@ fn thickness_graph(thickness: &Thickness, closed: bool) -> Thickness {
     }
 }
 
-fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool) {
+fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool, reveal_keys: bool) {
     let selected_id = ui.make_persistent_id("rotation_key");
     let mut selected = ui
         .ctx()
@@ -238,12 +239,17 @@ fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool) {
         .min(twist.points.len() - 1);
     let interior = |index: usize, len: usize| index > 0 && index + 1 < len;
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .add_enabled(
-                twist.points.len() < MAX_TWIST_POINTS,
-                egui::Button::new("Add key"),
-            )
-            .clicked()
+        let add_key = ui.add_enabled(
+            twist.points.len() < MAX_TWIST_POINTS,
+            egui::Button::new("Add key"),
+        );
+        if reveal_keys {
+            // In a short sidebar, the tab can be visible while the newly
+            // selected chart's first action is just below the scroll clip.
+            // Scroll only on the user's tab click, never during editing.
+            add_key.scroll_to_me(None);
+        }
+        if add_key.clicked()
             && let Some((index, pair)) =
                 twist
                     .points

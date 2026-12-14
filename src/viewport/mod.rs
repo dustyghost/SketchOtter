@@ -448,14 +448,17 @@ impl Viewport {
             self.wait_for_release();
         }
         self.cage.sync(document, cage_mode);
+        let fit_freehand = self.paths.drawing_new_tube_freehand();
         let tube_preview = self.paths.tube.as_mut().and_then(|tube| {
             if self.paths.spiral.is_some() {
                 return None;
             }
-            tube.refresh(paths::TubeDraft::preview_path(
-                self.paths.draft.as_ref(),
+            tube.refresh(
+                paths::TubeDraft::preview_path(self.paths.draft.as_ref(), document),
                 document,
-            ));
+                self.paths.branch_origin.is_some(),
+                fit_freehand,
+            );
             tube.display(document)
         });
         let scene = if let Some(display) = &self.cage.preview {
@@ -677,12 +680,33 @@ impl Viewport {
             return;
         }
         if self.paths.active {
+            // Tube uses the same model-surface guide as normal sculpting.
+            // The early return below must not skip it.
+            if self.paths.tube.is_some() && options.show_guides && document.active_visible() {
+                let symmetry = document.symmetry();
+                if let Some(renderer) = &self.renderer {
+                    renderer.set_guides(symmetry, options.guide_opacity);
+                } else {
+                    guides::paint(
+                        &scene,
+                        &painter,
+                        document.mesh(),
+                        symmetry,
+                        options.guide_opacity,
+                    );
+                }
+            }
             self.paths.navigation_rect = Some(navigation_rect);
             self.paths
                 .show(ui, &response, &painter, &scene, camera, document, options);
             if self.paths.tube.as_ref().is_some_and(|tube| {
                 self.paths.spiral.is_none()
-                    && tube.preview_changed(self.paths.draft.as_ref(), document)
+                    && tube.preview_changed(
+                        self.paths.draft.as_ref(),
+                        document,
+                        self.paths.branch_origin.is_some(),
+                        self.paths.drawing_new_tube_freehand(),
+                    )
             }) {
                 ui.ctx().request_repaint();
             }
