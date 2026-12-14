@@ -153,6 +153,12 @@ pub(super) const SETTINGS: &[(&str, &str, Destination, &str)] = &[
         "Adjust the workspace colours and visual appearance.",
     ),
     (
+        "Viewport background",
+        "model view background backdrop canvas colour color solid reset",
+        Destination::Workspace,
+        "Change or reset the solid viewport backdrop for this workspace.",
+    ),
+    (
         "Panel placement",
         "dock float hide show hidden restore",
         Destination::Workspace,
@@ -1053,7 +1059,7 @@ pub(super) fn setting_section(name: &str) -> Option<&'static str> {
         "Smooth subdivision amount" => Some("mesh_settings"),
         "Mask brush preset" => Some("mask_hold"),
         "Roughness" | "Metallic" => Some("material_shared"),
-        "Workspace appearance" => Some("workspace_appearance"),
+        "Workspace appearance" | "Viewport background" => Some("workspace_appearance"),
         "Panel placement" | "Recover workspace" => Some("workspace_panels"),
         "Saved workspaces" => Some("workspace_saved"),
         "Touch navigation"

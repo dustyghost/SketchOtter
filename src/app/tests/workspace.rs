@@ -122,9 +122,17 @@ fn compact_workspace_keeps_project_search_and_undo_reachable() {
         assert!(app.ui.file_picker.is_none());
         let output = frame(&mut app, &ctx, size, vec![]);
         let search = text_point(&output, "Search…");
+        assert!((search.y - text_point(&output, "Project").y).abs() <= 12.);
         for pressed in [true, false] {
             frame(&mut app, &ctx, size, pointer(search, pressed));
         }
+        assert!(!app.ui.search_open(), "clicking focuses the header field");
+        frame(
+            &mut app,
+            &ctx,
+            size,
+            vec![egui::Event::Text("viewport background".into())],
+        );
         assert!(
             app.ui.search_open(),
             "Search opens at {size:?}, scale {scale}"
@@ -135,9 +143,172 @@ fn compact_workspace_keeps_project_search_and_undo_reachable() {
         }
         let output = frame(&mut app, &ctx, size, vec![]);
         text_point(&output, "Close");
+        text_point(&output, "viewport background");
+        text_point(&output, "Viewport background");
         escape(&mut app, &ctx, size);
         assert!(!app.ui.search_open());
     }
+}
+
+#[test]
+fn short_workspace_keeps_two_toolbar_rows_and_one_help_strip() {
+    for (size, scale) in [
+        (Vec2::new(640., 480.), 1.),
+        (Vec2::new(640., 480.), 1.5),
+        (Vec2::new(800., 480.), 1.),
+    ] {
+        let ctx = egui::Context::default();
+        ctx.set_pixels_per_point(scale);
+        ctx.style_mut(|style| style.animation_time = 0.);
+        let mut app = App::default();
+        for _ in 0..4 {
+            frame(&mut app, &ctx, size, vec![]);
+        }
+        let output = frame(&mut app, &ctx, size, vec![]);
+        let first = text_point(&output, "Project");
+        let second = text_point(&output, "Undo");
+        for label in ["Save", "Search…", "Workspace: Custom", "Panels", "Zen mode"] {
+            assert!(
+                (text_point(&output, label).y - first.y).abs() <= 12.,
+                "{label} must stay in the first row"
+            );
+        }
+        for label in ["Redo", "Modeling", "View", "More tools"] {
+            assert!(
+                (text_point(&output, label).y - second.y).abs() <= 12.,
+                "{label} must stay in the second row"
+            );
+        }
+        let clay = app.ui.viewport_menu.viewport_rect.unwrap();
+        assert!(
+            clay.top() < 112. && clay.height() > 330.,
+            "idle chrome must leave room for sculpting at {scale}×: {clay:?}"
+        );
+        for pressed in [true, false] {
+            frame(&mut app, &ctx, size, pointer(first, pressed));
+        }
+        let output = frame(&mut app, &ctx, size, vec![]);
+        text_point(&output, "sculpt.clay · Not saved");
+        escape(&mut app, &ctx, size);
+        let output = frame(&mut app, &ctx, size, vec![]);
+        let more = text_point(&output, "More tools");
+        for pressed in [true, false] {
+            frame(&mut app, &ctx, size, pointer(more, pressed));
+        }
+        let output = frame(&mut app, &ctx, size, vec![]);
+        for label in ["Symmetry", "Edit", "Settings", "Tool controls"] {
+            text_point(&output, label);
+        }
+        escape(&mut app, &ctx, size);
+        let output = frame(&mut app, &ctx, size, vec![]);
+        let help = text_point(&output, "Help");
+        for pressed in [true, false] {
+            frame(&mut app, &ctx, size, pointer(help, pressed));
+        }
+        let output = frame(&mut app, &ctx, size, vec![]);
+        text_point(
+            &output,
+            "Drag to apply the sculpting brush along the surface.",
+        );
+        escape(&mut app, &ctx, size);
+
+        app.ui.status = "Repair could not seal this opening.".into();
+        let output = frame(&mut app, &ctx, size, vec![]);
+        text_point(&output, "Repair could not seal this opening.");
+        assert!(
+            !app.document.is_dirty(),
+            "browsing must not touch the scene"
+        );
+    }
+}
+
+#[test]
+fn compact_workspace_keeps_a_search_button_when_the_header_field_would_not_fit() {
+    let size = Vec2::new(520., 480.);
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    let mut app = App::default();
+    for _ in 0..4 {
+        frame(&mut app, &ctx, size, vec![]);
+    }
+    let rect = ctx
+        .data(|d| d.get_temp::<egui::Rect>(egui::Id::new(("icon_button", "Search SketchOtter"))))
+        .expect("very narrow header has a search button");
+    for pressed in [true, false] {
+        frame(&mut app, &ctx, size, pointer(rect.center(), pressed));
+    }
+    assert!(app.ui.search_open());
+}
+
+#[test]
+fn compact_workspaces_identify_actual_panels_and_keep_the_open_tube_inspector() {
+    use crate::{
+        command::PathCommand,
+        preferences::{Dock, Tool},
+    };
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let size = Vec2::new(800., 720.);
+    let settle = |app: &mut App| {
+        for _ in 0..3 {
+            frame(app, &ctx, size, vec![]);
+        }
+        frame(app, &ctx, size, vec![])
+    };
+    let click = |app: &mut App, position| {
+        for pressed in [true, false] {
+            frame(app, &ctx, size, pointer(position, pressed));
+        }
+    };
+    let move_brush = |app: &mut App, dock: Dock| {
+        app.ui
+            .preferences
+            .panels
+            .iter_mut()
+            .find(|panel| panel.tool == Tool::Brush)
+            .unwrap()
+            .dock = dock;
+    };
+    for panel in &mut app.ui.preferences.panels {
+        panel.dock = match panel.tool {
+            Tool::Brush => Dock::Left,
+            Tool::Submodels => Dock::Right,
+            _ => Dock::Hidden,
+        };
+    }
+
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let output = settle(&mut app);
+    assert_eq!(app.ui.narrow_panel, Some(Dock::Left));
+    let viewport = app.ui.viewport_menu.viewport_rect.unwrap();
+    assert!(text_point(&output, "Tube settings").x < viewport.left());
+
+    // A deliberate workspace re-dock preserves visibility without reactivating Tube.
+    move_brush(&mut app, Dock::Right);
+    let output = settle(&mut app);
+    assert_eq!(app.ui.narrow_panel, Some(Dock::Right));
+    let viewport = app.ui.viewport_menu.viewport_rect.unwrap();
+    assert!(text_point(&output, "Tube settings").x > viewport.right());
+
+    click(&mut app, text_point(&output, "Panels"));
+    let menu = settle(&mut app);
+    let right = text_point(&menu, "Right sidebar");
+    let contents = text_point(&menu, "Brush settings · Submodels");
+    assert!(contents.y > right.y);
+    click(&mut app, text_point(&menu, "Hide panels"));
+    assert_eq!(app.ui.narrow_panel, None);
+
+    // Explicitly hiding the side wins over a later change in placement.
+    move_brush(&mut app, Dock::Left);
+    let output = settle(&mut app);
+    assert_eq!(app.ui.narrow_panel, None);
+    click(&mut app, text_point(&output, "Panels"));
+    let menu = settle(&mut app);
+    click(&mut app, text_point(&menu, "Left sidebar"));
+    let output = settle(&mut app);
+    assert_eq!(app.ui.narrow_panel, Some(Dock::Left));
+    let viewport = app.ui.viewport_menu.viewport_rect.unwrap();
+    assert!(text_point(&output, "Tube settings").x < viewport.left());
 }
 
 #[test]
@@ -251,13 +422,13 @@ fn discoverable_workspace_offscreen_review() {
                 let output = frame(&mut app, &ctx, size, pointer(search, pressed));
                 capture.render(&ctx, output);
             }
-            assert!(app.ui.search_open(), "Search opens at {size:?}");
+            let output = frame(&mut app, &ctx, size, vec![egui::Event::Text("cut".into())]);
+            capture.render(&ctx, output);
+            assert!(app.ui.search_open(), "Typing opens Search at {size:?}");
             for _ in 0..3 {
                 let output = frame(&mut app, &ctx, size, vec![]);
                 capture.render(&ctx, output);
             }
-            let output = frame(&mut app, &ctx, size, vec![egui::Event::Text("cut".into())]);
-            capture.render(&ctx, output);
             let output = frame(&mut app, &ctx, size, vec![]);
             let rgba = capture.render(&ctx, output.clone());
             capture.save(directory.join(format!("{name}-search-cut.png")), &rgba);

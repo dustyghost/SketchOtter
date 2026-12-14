@@ -339,6 +339,7 @@ impl UiState {
                 .iter()
                 .any(|control| control.kind == Kind::Action(Action::Symmetry));
         let launcher_width = if stock_symmetry { 328. } else { 240. };
+        let mut launcher_layout = egui::Layout::left_to_right(egui::Align::Center);
         // Keep the launcher from covering transform mode/space buttons as
         // the transform toolbar grows.
         if let Some(toolbar) = transform_toolbar
@@ -352,12 +353,22 @@ impl UiState {
                 launcher_position.x = right;
             } else {
                 launcher_position.y = toolbar.bottom() + 8.;
+                // A full row below the toolbar can cover the transform pivot
+                // on short canvases. Keep these buttons in the left margin.
+                launcher_layout = egui::Layout::top_down(egui::Align::Min);
             }
         }
         // Keep a route back to the editor even when all user controls have been removed.
-        // Viewport overlays belong below windows: foreground Areas paint and
-        // receive input over ordinary dialogs, even when those dialogs are active.
-        let launcher = egui::Area::new(egui::Id::new("viewport_controls_launcher"))
+        // The CentralPanel paints the viewport on the shared Background layer.
+        // Attach these Areas above that layer even when egui raises the panel,
+        // while keeping them below ordinary Middle-order windows and dialogs.
+        let viewport_layer = egui::LayerId::background();
+        let launcher_id = egui::Id::new("viewport_controls_launcher");
+        ctx.set_sublayer(
+            viewport_layer,
+            egui::LayerId::new(egui::Order::Background, launcher_id),
+        );
+        let launcher = egui::Area::new(launcher_id)
             .order(egui::Order::Background)
             .default_size(egui::vec2(launcher_width, 40.))
             .movable(false)
@@ -365,7 +376,7 @@ impl UiState {
             .constrain_to(rect)
             .show(ctx, |ui| {
                 ui.add_enabled_ui(enabled, |ui| {
-                    ui.horizontal(|ui| {
+                    ui.with_layout(launcher_layout, |ui| {
                         if self.viewport_controls.arranging
                             && ui.button("Done placing controls").clicked()
                         {
@@ -414,6 +425,10 @@ impl UiState {
         let mut remove = None;
         for (index, control) in controls.iter().enumerate() {
             let id = egui::Id::new(("viewport_control", index));
+            ctx.set_sublayer(
+                viewport_layer,
+                egui::LayerId::new(egui::Order::Background, id),
+            );
             // Remember the measured size so right/bottom anchors stay inside the drawing area.
             let size = ctx.data(|d| d.get_temp::<Vec2>(id.with("size"))).unwrap_or(
                 if control.style == Style::Icon {

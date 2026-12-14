@@ -1,5 +1,7 @@
 //! Shared control sizes, palette, and font-independent action icons.
 use eframe::egui::{self, Color32, Vec2};
+mod theme;
+pub(super) use theme::{appearance, theme};
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Glyph {
     Search,
@@ -541,38 +543,6 @@ pub(super) fn checkbox(
     .inner
 }
 
-pub(super) fn theme(ctx: &egui::Context) {
-    let key = egui::Id::new("clay-design-installed");
-    if ctx.data(|d| d.get_temp::<bool>(key)).unwrap_or(false) {
-        return;
-    }
-    ctx.style_mut(|style| {
-        style.spacing.button_padding = egui::vec2(8., 5.);
-        style.spacing.item_spacing = egui::vec2(6., 6.);
-        style.spacing.interact_size.y = 32.;
-        style.spacing.icon_width = 20.;
-        style.spacing.icon_width_inner = 12.;
-        let v = &mut style.visuals;
-        v.panel_fill = Color32::from_rgb(26, 29, 34);
-        v.window_fill = v.panel_fill;
-        v.extreme_bg_color = Color32::from_rgb(18, 21, 26);
-        v.selection.bg_fill = Color32::from_rgb(29, 78, 94);
-        v.selection.stroke = egui::Stroke::new(1_f32, Color32::from_rgb(88, 195, 215));
-        v.widgets.inactive.weak_bg_fill = Color32::from_rgb(35, 40, 47);
-        v.widgets.inactive.bg_fill = Color32::from_rgb(35, 40, 47);
-        v.widgets.inactive.bg_stroke = egui::Stroke::new(1_f32, Color32::from_rgb(50, 57, 65));
-        v.widgets.hovered.weak_bg_fill = Color32::from_rgb(48, 57, 66);
-        v.widgets.hovered.bg_fill = v.widgets.hovered.weak_bg_fill;
-        for state in [
-            &mut v.widgets.inactive,
-            &mut v.widgets.hovered,
-            &mut v.widgets.active,
-        ] {
-            state.corner_radius = egui::CornerRadius::same(4);
-        }
-    });
-    ctx.data_mut(|d| d.insert_temp(key, true));
-}
 pub(super) fn brush_tile(
     ui: &mut egui::Ui,
     texture: egui::TextureId,
@@ -640,64 +610,6 @@ pub(super) fn brush_tile_with_icon(
     response.on_hover_text(name)
 }
 
-/// Apply workspace colours only when changed, preserving runtime style settings.
-pub(super) fn appearance(ctx: &egui::Context, appearance: &crate::preferences::Appearance) {
-    use crate::preferences::Appearance;
-    let key = egui::Id::new("workspace_appearance");
-    if ctx.data(|d| d.get_temp::<Appearance>(key)).as_ref() == Some(appearance) {
-        return;
-    }
-    let colour = |rgb: [u8; 3]| Color32::from_rgb(rgb[0], rgb[1], rgb[2]);
-    let panel = colour(appearance.panels);
-    let button = colour(appearance.buttons);
-    let accent = colour(appearance.accent);
-    let text = colour(appearance.text);
-    let mix = |a: Color32, b: Color32, amount: f32| {
-        let a = a.to_array();
-        let b = b.to_array();
-        Color32::from_rgb(
-            (a[0] as f32 * (1. - amount) + b[0] as f32 * amount) as u8,
-            (a[1] as f32 * (1. - amount) + b[1] as f32 * amount) as u8,
-            (a[2] as f32 * (1. - amount) + b[2] as f32 * amount) as u8,
-        )
-    };
-    ctx.style_mut(|style| {
-        style.spacing.item_spacing = Vec2::splat(appearance.spacing as f32);
-        let v = &mut style.visuals;
-        v.dark_mode = appearance.panels.iter().map(|c| *c as u32).sum::<u32>() < 384;
-        v.panel_fill = panel;
-        v.window_fill = panel;
-        v.extreme_bg_color = mix(panel, button, 0.4);
-        v.faint_bg_color = mix(panel, button, 0.3);
-        v.override_text_color = Some(text);
-        v.hyperlink_color = accent;
-        v.selection.bg_fill = mix(panel, accent, 0.35);
-        v.selection.stroke = egui::Stroke::new(1_f32, text);
-        v.window_stroke = egui::Stroke::new(1_f32, mix(panel, text, 0.25));
-        v.window_corner_radius = egui::CornerRadius::same(appearance.rounding);
-        for (state, fill) in [
-            (&mut v.widgets.noninteractive, panel),
-            (&mut v.widgets.inactive, button),
-            (&mut v.widgets.hovered, mix(button, accent, 0.25)),
-            (&mut v.widgets.active, mix(button, accent, 0.45)),
-            (&mut v.widgets.open, mix(button, accent, 0.25)),
-        ] {
-            state.bg_fill = fill;
-            state.weak_bg_fill = fill;
-            state.bg_stroke = egui::Stroke::new(1_f32, mix(fill, text, 0.2));
-            state.fg_stroke = egui::Stroke::new(1_f32, text);
-            state.corner_radius = egui::CornerRadius::same(appearance.rounding);
-        }
-    });
-    ctx.data_mut(|d| {
-        d.insert_temp(key, appearance.clone());
-        d.insert_temp(
-            egui::Id::new("workspace_viewport_background"),
-            colour(appearance.viewport),
-        );
-    });
-}
-
 /// The same short help is reachable with a pointer or keyboard focus.
 pub(super) fn help(response: egui::Response, text: impl Into<String>) -> egui::Response {
     let text = text.into();
@@ -715,9 +627,90 @@ pub(super) fn help(response: egui::Response, text: impl Into<String>) -> egui::R
     }
 }
 
+/// Action styling for a workflow with an optional preview followed by a commit.
+pub(super) fn workflow_action(
+    ui: &mut egui::Ui,
+    glyph: Glyph,
+    label: &str,
+    enabled: bool,
+    is_next: bool,
+) -> egui::Response {
+    let mut action = button(ui, glyph, label);
+    if enabled && is_next {
+        action = action.stroke(egui::Stroke::new(1_f32, ui.visuals().text_color()));
+    }
+    ui.add_enabled(enabled, action)
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Feedback {
+    Guidance,
+    Working,
+    Ready,
+    Blocked,
+    Error,
+}
+
+impl Feedback {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Guidance => "Next step",
+            Self::Working => "Working",
+            Self::Ready => "Preview ready",
+            Self::Blocked => "Cannot preview",
+            Self::Error => "Operation failed",
+        }
+    }
+}
+
+/// Noninteractive feedback stays distinct from settings, even without colour.
+pub(super) fn workflow_feedback(
+    ui: &mut egui::Ui,
+    feedback: Feedback,
+    message: impl Into<egui::WidgetText>,
+) {
+    egui::Frame::new()
+        .fill(ui.visuals().faint_bg_color)
+        .corner_radius(ui.visuals().widgets.inactive.corner_radius)
+        .inner_margin(egui::Margin::symmetric(8, 6))
+        .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
+            ui.horizontal(|ui| {
+                if matches!(feedback, Feedback::Working) {
+                    ui.spinner();
+                }
+                let mut title = egui::RichText::new(feedback.title()).strong();
+                if matches!(feedback, Feedback::Error) {
+                    title = title.color(ui.visuals().error_fg_color);
+                }
+                ui.label(title);
+            });
+            ui.add(egui::Label::new(message).wrap());
+        });
+}
+
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn workflow_actions_keep_native_enablement_and_size_when_priority_changes() {
+        let ctx = egui::Context::default();
+        let mut sizes = Vec::new();
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                for (enabled, is_next) in [(true, true), (true, false), (false, true)] {
+                    let response =
+                        workflow_action(ui, Glyph::Mesh, "Preview join", enabled, is_next);
+                    assert_eq!(response.enabled(), enabled);
+                    sizes.push(response.rect.size());
+                }
+            });
+        });
+        assert_eq!(sizes.len(), 3);
+        assert!(sizes[0].y >= 32.);
+        assert!(sizes.windows(2).all(|sizes| sizes[0] == sizes[1]));
+    }
 
     #[test]
     fn checkbox_row_accepts_mouse_and_keyboard_and_respects_disabled_state() {
