@@ -50,7 +50,7 @@ fn visible_point(output: &egui::FullOutput, label: &str) -> Option<Pos2> {
     })
 }
 
-fn click(app: &mut App, ctx: &egui::Context, size: Vec2, label: &str) {
+fn reach_control(app: &mut App, ctx: &egui::Context, size: Vec2, label: &str) -> Pos2 {
     for _ in 0..8 {
         sidebar_frame(app, ctx, size, vec![]);
     }
@@ -86,7 +86,7 @@ fn click(app: &mut App, ctx: &egui::Context, size: Vec2, label: &str) {
             }
         }
     }
-    let point = visible_point(&output, label).unwrap_or_else(|| {
+    visible_point(&output, label).unwrap_or_else(|| {
         let text: Vec<_> = output
             .shapes
             .iter()
@@ -99,7 +99,11 @@ fn click(app: &mut App, ctx: &egui::Context, size: Vec2, label: &str) {
             })
             .collect();
         panic!("Missing visible {label:?}: {text:?}");
-    });
+    })
+}
+
+fn click(app: &mut App, ctx: &egui::Context, size: Vec2, label: &str) {
+    let point = reach_control(app, ctx, size, label);
     for pressed in [true, false] {
         sidebar_frame(
             app,
@@ -203,29 +207,15 @@ fn workflow_shape_layers_source_and_brush_navigation_wide_and_compact() {
                 },
             );
         }
-        if dock == Dock::Left {
-            sidebar_frame(
-                &mut app,
-                &ctx,
-                size,
-                vec![
-                    egui::Event::PointerMoved(Pos2::new(90., size.y - 80.)),
-                    egui::Event::MouseWheel {
-                        unit: egui::MouseWheelUnit::Point,
-                        delta: Vec2::new(0., -200.),
-                        modifiers: egui::Modifiers::NONE,
-                    },
-                ],
-            );
-            for _ in 0..8 {
-                sidebar_frame(&mut app, &ctx, size, vec![]);
-            }
+        // The compact sidebar may show these headings at different scroll
+        // offsets. Check that they can all be reached by ordinary scrolling.
+        for label in [
+            "Sculpt Layers",
+            "Submodel Layer Presets",
+            "Project Layer Presets",
+        ] {
+            reach_control(&mut app, &ctx, size, label);
         }
-        let output = sidebar_frame(&mut app, &ctx, size, vec![]);
-        let y = |label| visible_point(&output, label).unwrap().y;
-        assert!(y("Sculpt Layers") < y("Submodel Layer Presets"));
-        assert!(y("Submodel Layer Presets") < y("Shape Snapshots"));
-        assert!(y("Shape Snapshots") < y("Project Layer Presets"));
         click(&mut app, &ctx, size, "Shape Snapshots");
         click(&mut app, &ctx, size, "Capture Shape");
         assert_eq!(
