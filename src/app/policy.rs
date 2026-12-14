@@ -10,6 +10,7 @@ enum Intent {
     Brush,
     SwitchBrush,
     PathGuides,
+    TubeSymmetry,
     Path,
     Projection,
     Fusion,
@@ -113,6 +114,7 @@ impl<'a> EditorPolicy<'a> {
                 intent,
                 Intent::Path
                     | Intent::PathGuides
+                    | Intent::TubeSymmetry
                     | Intent::History
                     | Intent::Brush
                     | Intent::SwitchBrush
@@ -120,6 +122,9 @@ impl<'a> EditorPolicy<'a> {
                     | Intent::Request
             ) {
                 return Err("Finish editing paths before using another tool");
+            }
+            if intent == Intent::TubeSymmetry && ui.paths_preview_active {
+                return Err("Apply or cancel the path preview before changing symmetry");
             }
             if intent == Intent::Brush && ui.paths_preview_active {
                 return Err("Apply or cancel the path preview before changing the brush");
@@ -176,6 +181,11 @@ impl<'a> EditorPolicy<'a> {
             | Action::Sculpt => Intent::SwitchBrush,
             Action::GuidedRetopology if self.ui.path_brush_active => Intent::Path,
             Action::TogglePathGuides | Action::TogglePathOnlyStrokes => Intent::PathGuides,
+            Action::Symmetry | Action::CenterSymmetry | Action::Guides
+                if self.ui.tube_brush_active =>
+            {
+                Intent::TubeSymmetry
+            }
             _ => Intent::Edit,
         };
         if intent == Intent::History {
@@ -877,6 +887,13 @@ impl<'a> EditorPolicy<'a> {
             | Command::ChooseTubeAlpha(..)
             | Command::BrowseAsset(crate::command::AssetKind::TubeSilhouette(_)) => Intent::Path,
             Command::OpenRetopology if self.ui.path_brush_active => Intent::Path,
+            // Only conversion of the selected saved Tube may hand off from the
+            // path editor. The command still verifies its stable set and draft.
+            Command::Instances(crate::command::InstanceCommand::MakeTubeSculptable(_))
+                if self.ui.paths_active =>
+            {
+                Intent::Path
+            }
             Command::Instances(_) => Intent::Instances,
             Command::Camera(_)
             | Command::ResetView
@@ -887,6 +904,7 @@ impl<'a> EditorPolicy<'a> {
             | Command::SetFieldOfView(_) => Intent::Navigate,
             Command::Undo | Command::Redo => Intent::History,
             Command::UpdateBrush(..) => Intent::Brush,
+            Command::SetSymmetry(_) if self.ui.tube_brush_active => Intent::TubeSymmetry,
             Command::PreviewProjection
             | Command::ClearProjectionPreview
             | Command::ApplyProjection
