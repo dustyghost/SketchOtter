@@ -339,6 +339,7 @@ impl UiState {
                 .iter()
                 .any(|control| control.kind == Kind::Action(Action::Symmetry));
         let launcher_width = if stock_symmetry { 328. } else { 240. };
+        let mut launcher_layout = egui::Layout::left_to_right(egui::Align::Center);
         // Keep the launcher from covering transform mode/space buttons as
         // the transform toolbar grows.
         if let Some(toolbar) = transform_toolbar
@@ -352,6 +353,9 @@ impl UiState {
                 launcher_position.x = right;
             } else {
                 launcher_position.y = toolbar.bottom() + 8.;
+                // A full row below the toolbar can cover the transform pivot
+                // on short canvases. Keep these buttons in the left margin.
+                launcher_layout = egui::Layout::top_down(egui::Align::Min);
             }
         }
         // Keep a route back to the editor even when all user controls have been removed.
@@ -372,7 +376,7 @@ impl UiState {
             .constrain_to(rect)
             .show(ctx, |ui| {
                 ui.add_enabled_ui(enabled, |ui| {
-                    ui.horizontal(|ui| {
+                    ui.with_layout(launcher_layout, |ui| {
                         if self.viewport_controls.arranging
                             && ui.button("Done placing controls").clicked()
                         {
