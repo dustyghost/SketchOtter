@@ -2527,7 +2527,7 @@ fn workflow_layer_snapshots_capture_recall_rename_and_delete_in_submodels() {
         }
     };
     click(&mut app, "Panels");
-    click(&mut app, "Scene panels");
+    click(&mut app, "Right sidebar");
     click(&mut app, "Layer Snapshots");
     click(&mut app, "Snapshot name");
     frame(&mut app, vec![egui::Event::Text("Pose A".into())]);
