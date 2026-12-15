@@ -7,7 +7,10 @@ impl App {
             if self.document.model_count() >= 64 {
                 return Err("Submodels are limited to 64".into());
             }
-        } else if !matches!(operation, Operation::BakeInstances(_)) {
+        } else if !matches!(
+            operation,
+            Operation::BakeInstances(_) | Operation::MakeTubeSculptable(_)
+        ) {
             self.document.require_sculpt_mesh()?;
         }
         if self.mesh_job.is_some() {
@@ -51,10 +54,12 @@ impl App {
             let label = operation.history_label();
             self.ui.mesh_busy = false;
             let settings = self.job_settings.take();
-            match result.map(|geometry| {
-                if !(matches!(operation, Operation::Edges(_))
-                    && self.document.geometry_matches(geometry.geometry()))
+            match result.and_then(|geometry| {
+                if matches!(operation, Operation::Edges(_))
+                    && self.document.geometry_matches(geometry.geometry())
                 {
+                    Ok(())
+                } else {
                     self.document
                         .commit_validated_geometry(geometry, label, settings)
                 }
@@ -73,6 +78,29 @@ impl App {
                         self.ui.selected_vertex_group = None;
                         self.viewport
                             .reset_transform_pivot(&self.document, self.ui.transform_mode);
+                    }
+                    if matches!(operation, Operation::MakeTubeSculptable(_)) {
+                        // Close the editor only after the bake has committed. A
+                        // cancelled or rejected conversion leaves the Tube editable.
+                        let _ = self.dispatch_path(crate::command::PathCommand::Close);
+                        self.sync_path_history_state();
+                        self.document.selected_instance = None;
+                        self.ui.selected_vertex_group = None;
+                        self.ui.modeling.active = false;
+                        self.ui.edges.selecting = false;
+                        self.ui.selection_tool = None;
+                        self.ui.slice_active = false;
+                        self.ui.materials.sampling = false;
+                        self.ui.arrange_references = false;
+                        self.ui.instances.placing = false;
+                        self.viewport.object_brush = None;
+                        self.ui.transform_mode = crate::viewport::TransformMode::Sculpt;
+                        self.viewport
+                            .reset_transform_pivot(&self.document, self.ui.transform_mode);
+                        self.ui.status =
+                            "Tube converted to a sculptable submodel. Undo restores the live Tube."
+                                .into();
+                        return;
                     }
                     self.ui.status = format!(
                         "{} complete: {} vertices, {} triangles",

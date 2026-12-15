@@ -17,6 +17,7 @@ pub enum Kind {
     Decimate,
     Relax,
     Paint,
+    RestoreShape,
 }
 impl Kind {
     pub const ALL: [Self; 15] = [
@@ -353,7 +354,11 @@ impl Brush {
                 format!("clay-form/default-brush/{kind:?}").as_bytes(),
             )),
             icon: None,
-            name: format!("{kind:?}"),
+            name: if kind == Kind::RestoreShape {
+                "Restore Shape".into()
+            } else {
+                format!("{kind:?}")
+            },
             kind,
             alpha: Alpha::Soft,
             radius: 60.,
@@ -397,7 +402,10 @@ impl Brush {
     }
 
     pub fn effective_stroke_mode(&self) -> StrokeMode {
-        if matches!(self.kind, Kind::Grab | Kind::Snake | Kind::Relax) {
+        if matches!(
+            self.kind,
+            Kind::Grab | Kind::Snake | Kind::Relax | Kind::RestoreShape
+        ) {
             StrokeMode::Freehand
         } else {
             self.stroke_mode

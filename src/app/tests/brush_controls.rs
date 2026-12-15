@@ -422,6 +422,112 @@ fn brush_controls_popup_drag_edits_preset_without_closing_or_sculpting() {
     assert!(app.ui.customization.popup_menu.is_none());
 }
 
+#[test]
+fn custom_popup_escape_dismisses_only_the_topmost_surface() {
+    let (mut app, ctx) = setup();
+    let size = Vec2::new(1100., 750.);
+    app.dispatch(Command::ModelingMode(true), &ctx);
+    frame(&mut app, &ctx, size, vec![]);
+    assert!(app.ui.modeling.active);
+    let menu = app.ui.preferences.menus[0].id;
+    frame(&mut app, &ctx, size, vec![key(egui::Key::S)]);
+    frame(&mut app, &ctx, size, vec![]);
+    assert_eq!(app.ui.customization.popup_menu, Some(menu));
+
+    // Egui manages the nested popup layer used by shelf placement/colour controls.
+    let nested = egui::Id::new("nested_shelf_options");
+    egui::Popup::open_id(&ctx, nested);
+    assert!(egui::Popup::is_id_open(&ctx, nested));
+    frame(&mut app, &ctx, size, vec![key(egui::Key::Escape)]);
+    assert!(!egui::Popup::is_id_open(&ctx, nested));
+    assert_eq!(app.ui.customization.popup_menu, Some(menu));
+    assert!(app.ui.modeling.active);
+
+    frame(&mut app, &ctx, size, vec![key(egui::Key::Escape)]);
+    assert!(app.ui.customization.popup_menu.is_none());
+    assert!(app.ui.modeling.active);
+    assert_eq!(app.ui.preferences.menus[0].placement, Placement::LeftPanel);
+    assert_eq!(
+        app.ui.preferences.shortcut(&Action::OpenMenu(menu)),
+        Some(&Shortcut::new(egui::Key::S, egui::Modifiers::NONE))
+    );
+
+    frame(&mut app, &ctx, size, vec![key(egui::Key::Escape)]);
+    assert!(!app.ui.modeling.active);
+}
+
+#[test]
+fn zen_custom_shortcut_shows_only_the_transient_and_returns_viewport_focus() {
+    let (mut app, ctx) = setup();
+    let size = Vec2::new(1100., 750.);
+    let id = app.ui.preferences.menus[0].id;
+    // A fixed floating shelf would be present if Zen incorrectly rendered all custom surfaces.
+    let mut fixed = app.ui.preferences.menus[0].clone();
+    fixed.id = 10_000;
+    fixed.name = "Fixed shelf hidden in Zen".into();
+    fixed.placement = Placement::Floating;
+    app.ui.preferences.menus.push(fixed);
+    let workspace_frame = |app: &mut App, events| {
+        ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(Pos2::ZERO, size)),
+                events,
+                ..Default::default()
+            },
+            |ctx| app.workspace_ui(ctx),
+        )
+    };
+    let released = |key| egui::Event::Key {
+        key,
+        physical_key: Some(key),
+        pressed: false,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    };
+    workspace_frame(&mut app, vec![]);
+    let focus = app.ui.viewport_menu.viewport_rect.unwrap().center();
+    workspace_frame(
+        &mut app,
+        vec![
+            egui::Event::PointerMoved(focus),
+            key(egui::Key::Tab),
+            released(egui::Key::Tab),
+        ],
+    );
+    assert!(app.ui.zen_mode);
+    workspace_frame(&mut app, vec![key(egui::Key::S), released(egui::Key::S)]);
+    workspace_frame(&mut app, vec![]);
+    let output = workspace_frame(&mut app, vec![]);
+    assert_eq!(app.ui.customization.popup_menu, Some(id));
+    point(&output, |s| s == "Tool controls");
+    point(&output, |s| s == "Stroke stabilisation");
+    assert!(!output.shapes.iter().any(|shape| matches!(&shape.shape,
+        egui::Shape::Text(text) if text.galley.text() == "Fixed shelf hidden in Zen"
+    )));
+
+    workspace_frame(
+        &mut app,
+        vec![key(egui::Key::Escape), released(egui::Key::Escape)],
+    );
+    assert!(app.ui.zen_mode);
+    assert!(app.ui.customization.popup_menu.is_none());
+    workspace_frame(&mut app, vec![]);
+    workspace_frame(
+        &mut app,
+        vec![key(egui::Key::Tab), released(egui::Key::Tab)],
+    );
+    assert!(!app.ui.zen_mode, "viewport Tab works again after dismissal");
+    assert_eq!(app.ui.preferences.menus[0].placement, Placement::LeftPanel);
+    assert_eq!(
+        app.ui.preferences.menus.last().unwrap().placement,
+        Placement::Floating
+    );
+    assert_eq!(
+        app.ui.preferences.shortcut(&Action::OpenMenu(id)),
+        Some(&Shortcut::new(egui::Key::S, egui::Modifiers::NONE))
+    );
+}
+
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "visual brush control review; requires Vulkan and CLAY_BRUSH_CONTROLS_PREVIEW"]

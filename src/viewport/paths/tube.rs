@@ -1,6 +1,6 @@
 //! Private Tube brush options and cached viewport preview.
 use crate::sculpt::{
-    Mesh,
+    Mesh, Symmetry,
     instances::{
         Layout, MAX_THICKNESS, MIN_THICKNESS, Set, Source, Thickness, ThicknessMode, tube,
     },
@@ -20,15 +20,27 @@ pub(crate) struct TubeDraft {
     pub thickness: Thickness,
     pub apply: bool,
     pub place_points: bool,
+    pub mirror_new: bool,
     pub resize: Option<(u64, f32)>,
     edit_radius: Option<(u64, f32)>,
     pub edit_thickness: Option<(u64, f32, f32)>,
     thickness_value: Option<(u64, usize, f32)>,
     thickness_station: Option<(SurfacePath, usize, Option<f32>)>,
-    preview: Option<Mesh>,
+    preview: Vec<Mesh>,
+    rejected_mirrors: Vec<Vec<crate::sculpt::Vec3>>,
     display: Option<(u64, Arc<DisplayMesh>)>,
     pub error: Option<String>,
-    key: Option<(SurfacePath, f32, Thickness, tube::ProfileSource)>,
+    key: Option<PreviewKey>,
+}
+
+#[derive(PartialEq)]
+struct PreviewKey {
+    path: SurfacePath,
+    radius: f32,
+    thickness: Thickness,
+    profile: tube::ProfileSource,
+    symmetry: Option<Symmetry>,
+    fit_freehand: bool,
 }
 
 impl Default for TubeDraft {
@@ -42,12 +54,14 @@ impl Default for TubeDraft {
             thickness: Thickness::default(),
             apply: false,
             place_points: false,
+            mirror_new: true,
             resize: None,
             edit_radius: None,
             edit_thickness: None,
             thickness_value: None,
             thickness_station: None,
-            preview: None,
+            preview: Vec::new(),
+            rejected_mirrors: Vec::new(),
             display: None,
             error: None,
             key: None,
@@ -58,7 +72,7 @@ impl Default for TubeDraft {
 impl TubeDraft {
     #[cfg(all(test, not(feature = "focused-retopology")))]
     pub(crate) fn has_preview(&self) -> bool {
-        self.preview.is_some()
+        !self.preview.is_empty()
     }
 
     pub(in crate::viewport) fn preview_path<'a>(
@@ -68,93 +82,162 @@ impl TubeDraft {
         path.filter(|path| document.tube_radius(path.id).is_none())
     }
 
+    fn preview_symmetry<'a>(
+        &self,
+        path: &SurfacePath,
+        document: &'a Document,
+        is_branch: bool,
+    ) -> Option<&'a Symmetry> {
+        let symmetry = document.symmetry();
+        (self.mirror_new && !is_branch && tube::mirror_eligible(path, &self.profile, symmetry))
+            .then_some(symmetry)
+    }
+
     pub(in crate::viewport) fn preview_changed(
         &self,
         path: Option<&SurfacePath>,
         document: &Document,
+        is_branch: bool,
+        fit_freehand: bool,
     ) -> bool {
         let shape = Self::preview_path(path, document)
             .filter(|p| p.points.len() >= if p.closed { 3 } else { 2 });
         match (&self.key, shape) {
             (None, None) => false,
-            (Some((previous, radius, thickness, profile)), Some(path)) => {
-                previous != path
-                    || *radius != self.radius
-                    || thickness != &self.thickness
-                    || *profile != self.profile
+            (Some(key), Some(path)) => {
+                &key.path != path
+                    || key.radius != self.radius
+                    || key.thickness != self.thickness
+                    || key.profile != self.profile
+                    || key.fit_freehand != fit_freehand
+                    || key.symmetry.as_ref() != self.preview_symmetry(path, document, is_branch)
             }
             _ => true,
         }
     }
 
-    pub fn refresh(&mut self, path: Option<&SurfacePath>) {
-        let Some(path) = path.filter(|p| p.points.len() >= if p.closed { 3 } else { 2 }) else {
-            self.preview = None;
-            self.display = None;
-            self.error = None;
-            self.key = None;
-            return;
-        };
-        if self.key.as_ref().is_some_and(|(p, r, t, shape)| {
-            p == path && *r == self.radius && t == &self.thickness && *shape == self.profile
-        }) {
+    pub(in crate::viewport) fn refresh(
+        &mut self,
+        path: Option<&SurfacePath>,
+        document: &Document,
+        is_branch: bool,
+        fit_freehand: bool,
+    ) {
+        if !self.preview_changed(path, document, is_branch, fit_freehand) {
             return;
         }
-        self.key = Some((
-            path.clone(),
-            self.radius,
-            self.thickness.clone(),
-            self.profile.clone(),
-        ));
-        match self.build_preview(path) {
-            Ok(mesh) => {
-                self.preview = Some(mesh);
-                self.display = None;
-                self.error = None;
+        let key = path
+            .filter(|p| p.points.len() >= if p.closed { 3 } else { 2 })
+            .map(|path| PreviewKey {
+                path: path.clone(),
+                radius: self.radius,
+                thickness: self.thickness.clone(),
+                profile: self.profile.clone(),
+                symmetry: self.preview_symmetry(path, document, is_branch).cloned(),
+                fit_freehand,
+            });
+        self.preview.clear();
+        self.rejected_mirrors.clear();
+        self.display = None;
+        self.error = None;
+        if let Some(key) = &key {
+            match self.build_preview(key) {
+                Ok(meshes) => self.preview = meshes,
+                Err(error) => {
+                    self.error = Some(error);
+                    if let Some(symmetry) = &key.symmetry {
+                        self.rejected_mirrors =
+                            tube::mirrored_drafts(key.path.clone(), symmetry, &key.thickness)
+                                .into_iter()
+                                .skip(1)
+                                .map(|path| {
+                                    path.dense_curve()
+                                        .into_iter()
+                                        .map(|point| point.position)
+                                        .collect()
+                                })
+                                .collect();
+                    }
+                }
             }
-            Err(error) => {
-                self.error = Some(error);
-                // Keep the last valid tube visible while fixing the draft.
+        }
+        self.key = key;
+    }
+
+    pub(super) fn paint_rejected_mirrors(&self, scene: &super::Scene, painter: &egui::Painter) {
+        for mirror in &self.rejected_mirrors {
+            for pair in mirror.windows(2) {
+                if let Some(segment) = scene.clip_segment([pair[0], pair[1]]) {
+                    painter.line_segment(
+                        segment,
+                        egui::Stroke::new(
+                            1.5_f32,
+                            egui::Color32::from_rgb(245, 150, 90).gamma_multiply(0.6),
+                        ),
+                    );
+                }
             }
         }
     }
 
+    #[cfg(all(test, not(feature = "focused-retopology")))]
+    pub(crate) fn preview_meshes(&self) -> &[Mesh] {
+        &self.preview
+    }
+
     pub(in crate::viewport) fn display(&mut self, document: &Document) -> Option<Arc<DisplayMesh>> {
-        let preview = self.preview.as_ref()?;
+        if self.preview.is_empty() {
+            return None;
+        }
         let revision = document.display_revision();
         if let Some((key, display)) = &self.display
             && *key == revision
         {
             return Some(display.clone());
         }
-        let display = Arc::new(DisplayMesh::with_tube_preview(document, preview));
+        let display = Arc::new(DisplayMesh::with_tube_preview(document, &self.preview));
         self.display = Some((revision, display.clone()));
         Some(display)
     }
 
-    fn build_preview(&self, path: &SurfacePath) -> Result<Mesh, String> {
-        let mut path = path.clone();
-        // Draft free paths don't yet have a project identity or target.
-        path.id = path.id.max(1);
-        path.target = path.target.max(1);
-        let recipe = tube::recipe(path.id, 1, self.radius, self.thickness.clone());
-        tube::check_bends(&path, &recipe)?;
-        let source = self.profile.asset()?;
-        let set = Set {
-            id: 1,
-            name: "Tube preview".into(),
-            visible: true,
-            adjustments: Vec::new(),
-            layout: Layout::Path(recipe),
+    fn build_preview(&self, key: &PreviewKey) -> Result<Vec<Mesh>, String> {
+        let path = if key.fit_freehand {
+            tube::fit_freehand_bends(&key.path, key.radius, &key.thickness)
+                .unwrap_or_else(|| key.path.clone())
+        } else {
+            key.path.clone()
         };
-        set.generated(
-            &[path],
-            |s| (s == Source::Asset(1)).then_some(source.mesh.as_ref()),
-            &|| false,
-        )?
-        .and_then(|mut copies| copies.pop())
-        .map(|copy| copy.mesh)
-        .ok_or("Tube produced no preview".into())
+        let mut paths = if let Some(symmetry) = &key.symmetry {
+            tube::mirrored_drafts(path, symmetry, &key.thickness)
+        } else {
+            vec![path]
+        };
+        let source = key.profile.asset()?;
+        paths
+            .iter_mut()
+            .map(|path| {
+                // Draft free paths don't yet have a project identity or target.
+                path.id = path.id.max(1);
+                path.target = path.target.max(1);
+                let recipe = tube::recipe(path.id, 1, key.radius, key.thickness.clone());
+                tube::check_bends(path, &recipe)?;
+                let set = Set {
+                    id: 1,
+                    name: "Tube preview".into(),
+                    visible: true,
+                    adjustments: Vec::new(),
+                    layout: Layout::Path(recipe),
+                };
+                set.generated(
+                    std::slice::from_ref(path),
+                    |s| (s == Source::Asset(1)).then_some(source.mesh.as_ref()),
+                    &|| false,
+                )?
+                .and_then(|mut copies| copies.pop())
+                .map(|copy| copy.mesh)
+                .ok_or("Tube produced no preview".into())
+            })
+            .collect()
     }
 
     pub(super) fn saved_controls(
@@ -258,7 +341,7 @@ impl TubeDraft {
         }
     }
 
-    pub(crate) fn drawing_controls(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn drawing_controls(&mut self, ui: &mut egui::Ui, path: Option<&SurfacePath>) {
         ui.horizontal_wrapped(|ui| {
             let preset = match self.profile {
                 tube::ProfileSource::Preset(profile) => Some(profile),
@@ -297,6 +380,19 @@ impl TubeDraft {
         });
         if let Some(error) = &self.error {
             ui.colored_label(ui.visuals().warn_fg_color, error);
+            if let Some(path) = path
+                && error.starts_with("This bend is too tight")
+                && ui.button("Fit radius to bends")
+                    .on_hover_text("Reduce the radius just enough to fit. The curve and taper stay as drawn. Review the preview before applying.")
+                    .clicked()
+            {
+                let recipe = tube::recipe(path.id, 1, self.radius, self.thickness.clone());
+                match tube::radius_fitted_to_bends(path, recipe) {
+                    Ok(Some(radius)) => self.radius = radius,
+                    Ok(None) => {}
+                    Err(_) => self.error = Some("This bend cannot fit even at the minimum radius. Move a curve point to open up the bend.".into()),
+                }
+            }
         }
     }
     fn choose_profile(&mut self, id: u64, choice: ProfileChoice) {

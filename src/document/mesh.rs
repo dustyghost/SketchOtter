@@ -31,8 +31,7 @@ impl Document {
         settings: Option<crate::diagnostics::EditSettings>,
     ) -> Result<(), String> {
         let geometry = crate::sculpt::ValidatedGeometry::new(geometry, &|| false)?;
-        self.commit_validated_geometry(geometry, label, settings);
-        Ok(())
+        self.commit_validated_geometry(geometry, label, settings)
     }
     pub(crate) fn geometry_matches(&self, geometry: &Geometry) -> bool {
         &self.geometry == geometry
@@ -42,11 +41,13 @@ impl Document {
         geometry: crate::sculpt::ValidatedGeometry,
         label: &'static str,
         settings: Option<crate::diagnostics::EditSettings>,
-    ) {
+    ) -> Result<(), String> {
+        self.require_native_layer_preservation(geometry.geometry())?;
         self.commit_geometry(geometry.into_geometry(), label, settings);
+        Ok(())
     }
 
-    fn commit_geometry(
+    pub(super) fn commit_geometry(
         &mut self,
         mut geometry: Geometry,
         label: &'static str,

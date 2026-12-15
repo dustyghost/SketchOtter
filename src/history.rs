@@ -203,6 +203,11 @@ pub(crate) fn geometry_bytes(geometry: &Geometry) -> usize {
         .sum::<usize>()
         + geometry.scene.texture_library.iter().map(|t| std::mem::size_of::<crate::sculpt::texture::Texture>() + t.name.len() + t.profile.len() + t.exchange.as_ref().map_or(0, |e| e.path.len())).sum::<usize>()
         + path_bytes
+        + std::iter::once(&geometry.settings)
+            .chain(geometry.submodels.iter().map(|model| &model.mesh_settings))
+            .filter_map(|settings| settings.sculpt_layers.as_ref())
+            .map(crate::sculpt::sculpt_layers::SculptLayerStack::retained_bytes)
+            .sum::<usize>()
         + geometry.scene.instances.sets.iter().map(|s| std::mem::size_of_val(s) + s.name.len()
             + s.adjustments.len()*std::mem::size_of::<crate::sculpt::instances::Adjustment>()
             + match &s.layout {crate::sculpt::instances::Layout::Manual(p)=>p.len()*std::mem::size_of::<crate::sculpt::instances::Placement>(),_=>0}).sum::<usize>()

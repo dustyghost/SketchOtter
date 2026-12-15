@@ -63,6 +63,51 @@ pub(super) fn settle(app: &mut App, ctx: &egui::Context) -> egui::FullOutput {
 }
 
 #[test]
+fn viewport_controls_stay_above_the_canvas_when_background_layer_is_raised() {
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    for _ in 0..4 {
+        settle(&mut app, &ctx);
+    }
+    for _ in 0..3 {
+        let _ = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    Vec2::new(1000., 800.),
+                )),
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| app.show_viewport(ui));
+                // The viewport layer can change relative order on interaction.
+                // If the Areas are siblings, its fill can cover both of them.
+                ctx.move_to_top(egui::LayerId::background());
+            },
+        );
+    }
+    let output = frame(&mut app, &ctx, vec![]);
+    let launcher = center(&output, "Viewport controls…");
+    assert_eq!(
+        ctx.layer_id_at(launcher),
+        Some(egui::LayerId::new(
+            egui::Order::Background,
+            egui::Id::new("viewport_controls_launcher"),
+        )),
+    );
+    assert_eq!(
+        ctx.layer_id_at(control_rect(&ctx, 0).center()),
+        Some(egui::LayerId::new(
+            egui::Order::Background,
+            egui::Id::new(("viewport_control", 0_usize)),
+        )),
+    );
+    click(&mut app, &ctx, launcher);
+    assert!(app.ui.viewport_controls.editor_open);
+}
+
+#[test]
 fn viewport_controls_stay_below_dialogues_and_restore_after_close() {
     for bake in [true, false] {
         for launcher in [true, false] {

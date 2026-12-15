@@ -15,6 +15,7 @@ pub(super) use thickness::tube_profile_chart;
 pub(crate) struct Controls {
     pub editor: Option<Set>,
     pub bake: Option<BakeRequest>,
+    pub make_tube_sculptable: Option<u64>,
     pub array_layer: usize,
     pub array_edit: bool,
     pub followed_array: Option<u64>,
@@ -47,6 +48,7 @@ impl Default for Controls {
         Self {
             editor: None,
             bake: None,
+            make_tube_sculptable: None,
             array_layer: 0,
             array_edit: false,
             followed_array: None,
@@ -312,6 +314,11 @@ impl UiState {
             }
             return;
         }
+        if let Some(set) = self.instances.make_tube_sculptable
+            && make_tube_sculptable_confirmation(ui.ctx(), document, set, commands)
+        {
+            self.instances.make_tube_sculptable = None;
+        }
         if let Some(set) = &mut self.instances.editor {
             let before = set.clone();
             let copy = document
@@ -485,6 +492,10 @@ impl UiState {
                 } else {
                     ui.label("Edit this placement to move, rotate, size or hide the copy.");
                 }
+                if document.tube_path_id(id).is_some() && ui.button("Make sculptable…").clicked()
+                {
+                    self.instances.make_tube_sculptable = Some(id);
+                }
                 if ui
                     .button(if joined {
                         "Edit selected assembly…"
@@ -525,6 +536,34 @@ impl UiState {
             });
         }
     }
+}
+
+pub(super) fn make_tube_sculptable_confirmation(
+    ctx: &egui::Context,
+    document: &Document,
+    set: u64,
+    commands: &mut Vec<Command>,
+) -> bool {
+    if document.tube_path_id(set).is_none() {
+        return true;
+    }
+    let modal = egui::Modal::new(egui::Id::new("make_tube_sculptable")).show(ctx, |ui| {
+        ui.set_max_width(380.);
+        ui.heading("Make this Tube sculptable?");
+        ui.label("Convert this live Tube to a separate submodel and select it for sculpting.");
+        ui.label("The original model and guide stay. Other Tubes, including mirrored copies, stay live. Undo restores this live Tube.");
+        ui.horizontal(|ui| {
+            let cancel = ui.button("Cancel").clicked();
+            let convert = ui.button("Make sculptable").clicked();
+            (cancel, convert)
+        })
+        .inner
+    });
+    let (cancel, convert) = modal.inner;
+    if convert {
+        commands.push(Command::Instances(C::MakeTubeSculptable(set)));
+    }
+    cancel || convert || modal.should_close()
 }
 
 fn bake_options(
