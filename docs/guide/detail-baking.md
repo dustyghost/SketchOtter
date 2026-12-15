@@ -132,12 +132,20 @@ without the completed `bake.json` must not be treated as a finished bake.
 
 Export resolution goes up to 4096², with a 100,000-triangle target limit.
 The image displays sample at most 1024², so inspect the full-resolution
-`validity.png` for small failures. Temporary capture has a 768 MiB estimate
-limit and a shared 250-million query-work budget. Start at 1×1 antialiasing
-for 4K; if the bake is refused, reduce resolution, projection distance or
-geometry complexity. The 3D review supports up to 1,000,000 source triangles
-and 3072×1536 offscreen pixels. An unsupported 3D source can still be
-exported. Scalar displacement cannot represent overhangs or lateral detail.
+`validity.png` for small failures. For 4K, start with **Antialiasing → 1 sample**
+under **Quality and displacement output**.
+
+- If capture exceeds the shared 250-million query-work budget, use fewer
+  samples, tighten the projection bounds around the detail, or lower the
+  resolution.
+- If the working-memory estimate exceeds 768 MiB, lower the resolution, use a
+  lighter source, or choose **Geometric source faces** under
+  **Source normals**.
+
+The 3D review supports up to 1,000,000 source triangles and 3072×1536 offscreen
+pixels. If capture succeeds, you can still export the bake when the source
+exceeds the 3D review limit. Scalar displacement cannot represent overhangs or
+lateral detail.
 
 For a quick artist check, capture a broad bump and fine grooves from either a
 reference submodel or a higher stored level. Orbit the 3D comparison at a grazing
