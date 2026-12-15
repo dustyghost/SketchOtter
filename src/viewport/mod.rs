@@ -240,6 +240,7 @@ impl Viewport {
         self.session = Default::default();
         self.completed_slice = None;
         self.status = None;
+        document.cancel_native_layer_stroke();
         document.cancel_relax_stroke();
         document.cancel_paint_stroke();
         document.end_stroke();
@@ -286,6 +287,20 @@ impl Viewport {
         self.completed_slice = None;
         #[cfg(test)]
         frame_trace::frame(ui, document.display_revision());
+        if document.native_layer_stroke_active()
+            && ui.input(|input| {
+                !input.focused
+                    || input.key_pressed(egui::Key::Escape)
+                    || (input
+                        .events
+                        .iter()
+                        .any(|e| matches!(e, egui::Event::PointerGone))
+                        && !input.pointer.button_released(egui::PointerButton::Primary))
+            })
+        {
+            self.cancel(document);
+            self.wait_for_release();
+        }
         document.begin_sculpt_frame();
         if (!options.enabled || !ui.input(|i| i.focused)) && ui.input(|i| i.pointer.primary_down())
         {
@@ -299,6 +314,19 @@ impl Viewport {
             enabled: options.enabled && !blocked_this_frame && ui.input(|i| i.focused),
             ..options
         };
+        if document.native_layers().is_some() {
+            // Workspace mode loaded from an older project or temporary tools
+            // must not bypass the normal command gate and mutate a layer.
+            options.edge_select = false;
+            options.modeling = None;
+            options.slice = None;
+            options.slice_path_mode = false;
+            options.select = None;
+            options.instance_editor = None;
+            options.transform_mode = TransformMode::Sculpt;
+            options.clear_context = None;
+            options.invert_context = None;
+        }
         if !options.enabled && self.session.gesture == Some(Gesture::Edges) {
             self.session.gesture = None;
         }
@@ -448,14 +476,17 @@ impl Viewport {
             self.wait_for_release();
         }
         self.cage.sync(document, cage_mode);
+        let fit_freehand = self.paths.drawing_new_tube_freehand();
         let tube_preview = self.paths.tube.as_mut().and_then(|tube| {
             if self.paths.spiral.is_some() {
                 return None;
             }
-            tube.refresh(paths::TubeDraft::preview_path(
-                self.paths.draft.as_ref(),
+            tube.refresh(
+                paths::TubeDraft::preview_path(self.paths.draft.as_ref(), document),
                 document,
-            ));
+                self.paths.branch_origin.is_some(),
+                fit_freehand,
+            );
             tube.display(document)
         });
         let scene = if let Some(display) = &self.cage.preview {
@@ -677,12 +708,33 @@ impl Viewport {
             return;
         }
         if self.paths.active {
+            // Tube uses the same model-surface guide as normal sculpting.
+            // The early return below must not skip it.
+            if self.paths.tube.is_some() && options.show_guides && document.active_visible() {
+                let symmetry = document.symmetry();
+                if let Some(renderer) = &self.renderer {
+                    renderer.set_guides(symmetry, options.guide_opacity);
+                } else {
+                    guides::paint(
+                        &scene,
+                        &painter,
+                        document.mesh(),
+                        symmetry,
+                        options.guide_opacity,
+                    );
+                }
+            }
             self.paths.navigation_rect = Some(navigation_rect);
             self.paths
                 .show(ui, &response, &painter, &scene, camera, document, options);
             if self.paths.tube.as_ref().is_some_and(|tube| {
                 self.paths.spiral.is_none()
-                    && tube.preview_changed(self.paths.draft.as_ref(), document)
+                    && tube.preview_changed(
+                        self.paths.draft.as_ref(),
+                        document,
+                        self.paths.branch_origin.is_some(),
+                        self.paths.drawing_new_tube_freehand(),
+                    )
             }) {
                 ui.ctx().request_repaint();
             }
@@ -1379,6 +1431,24 @@ impl Viewport {
             self.session
                 .primitive
                 .paint(document, &scene, &painter, pointer);
+            draw_gizmo(camera, &painter, gizmo_rect, pointer);
+            return;
+        }
+        if brush.kind == Kind::RestoreShape
+            && let Err(reason) = document.restore_shape_readiness()
+        {
+            if primary {
+                self.status = Some(reason.into());
+            }
+            draw_gizmo(camera, &painter, gizmo_rect, pointer);
+            return;
+        }
+        if document.native_layers().is_some() && !Document::native_layer_brush_supported(&brush) {
+            if primary {
+                self.status = Some(
+                    "Choose a fixed-topology freehand brush for this layered submodel.".into(),
+                );
+            }
             draw_gizmo(camera, &painter, gizmo_rect, pointer);
             return;
         }

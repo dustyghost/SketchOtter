@@ -153,6 +153,7 @@ impl Document {
             std::iter::once(source_id)
                 .chain(geometry.submodels.iter().map(|m| m.metadata.model_id))
                 .chain(geometry.paths.iter().map(|p| p.target))
+                .chain(self.snapshot_model_ids())
                 .max()
                 .unwrap_or(0)
                 .checked_add(1)

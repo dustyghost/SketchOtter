@@ -485,7 +485,7 @@ impl DisplayMesh {
     pub fn with_boolean_result(document: &Document, mesh: &Mesh) -> Self {
         Self::build(document, true, None, Some(mesh), None, None)
     }
-    pub(in crate::viewport) fn with_tube_preview(document: &Document, mesh: &Mesh) -> Self {
+    pub(in crate::viewport) fn with_tube_preview(document: &Document, mesh: &[Mesh]) -> Self {
         Self::build(document, true, None, None, Some(mesh), None)
     }
     fn build(
@@ -493,7 +493,7 @@ impl DisplayMesh {
         preview: bool,
         active_mesh: Option<&Mesh>,
         boolean_result: Option<&Mesh>,
-        tube_preview: Option<&Mesh>,
+        tube_preview: Option<&[Mesh]>,
         mut source_cache: Option<&mut ShadingCache>,
     ) -> Self {
         let active = document.active_model_index();
@@ -544,7 +544,7 @@ impl DisplayMesh {
         let tube_slot = document.model_count() + instances.len();
         for index in std::iter::once(active)
             .chain((0..document.model_count()).filter(|i| *i != active))
-            .chain(document.model_count()..tube_slot + usize::from(tube_preview.is_some()))
+            .chain(document.model_count()..tube_slot + tube_preview.map_or(0, <[Mesh]>::len))
         {
             if index < document.model_count() && !document.source_is_displayed(index) {
                 continue;
@@ -569,7 +569,9 @@ impl DisplayMesh {
                     settings: &instance_settings,
                     mesh,
                 }
-            } else if let Some(mesh) = tube_preview.filter(|_| index == tube_slot) {
+            } else if let Some(mesh) = tube_preview
+                .and_then(|meshes| index.checked_sub(tube_slot).and_then(|i| meshes.get(i)))
+            {
                 crate::document::ModelRef {
                     name: "Tube preview",
                     metadata: &instance_metadata,

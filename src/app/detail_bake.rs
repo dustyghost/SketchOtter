@@ -515,6 +515,64 @@ mod tests {
         finish(&mut app);
         assert!(app.ui.detail_bake.candidate.is_some());
     }
+    fn comparison_escape() -> egui::Event {
+        egui::Event::Key {
+            key: egui::Key::Escape,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Default::default(),
+        }
+    }
+
+    #[test]
+    fn detail_bake_comparison_escape_keeps_candidate_and_running_export() {
+        let mut app = setup();
+        app.detail_bake_command(BakeCommand::Preview).unwrap();
+        finish(&mut app);
+        let candidate = app.ui.detail_bake.candidate.clone().unwrap();
+        let review = app.ui.detail_bake.review.clone().unwrap();
+        let directory = std::env::temp_dir().join(format!(
+            "sketchotter-comparison-export-{}-{}",
+            std::process::id(),
+            crate::sculpt::texture::Texture::new_id(),
+        ));
+        app.ui.detail_bake.export_directory = directory.display().to_string();
+        app.detail_bake_command(BakeCommand::Export).unwrap();
+        app.ui.detail_bake.comparison_open = true;
+        let ctx = egui::Context::default();
+        let _ = ctx.run(
+            egui::RawInput {
+                events: vec![comparison_escape()],
+                ..Default::default()
+            },
+            |ctx| {
+                for command in app.ui.detail_bake_window(ctx, &app.document) {
+                    app.dispatch(command, ctx);
+                }
+                assert!(!ctx.input(|i| i.key_pressed(egui::Key::Escape)));
+            },
+        );
+        assert!(app.ui.detail_bake.open);
+        assert!(!app.ui.detail_bake.comparison_open);
+        assert!(Arc::ptr_eq(
+            &candidate,
+            app.ui.detail_bake.candidate.as_ref().unwrap()
+        ));
+        assert!(Arc::ptr_eq(
+            &review,
+            app.ui.detail_bake.review.as_ref().unwrap()
+        ));
+        assert!(app.ui.detail_bake.exporting);
+        finish(&mut app);
+        assert_eq!(
+            app.ui.detail_bake.last_export_directory,
+            Some(directory.canonicalize().unwrap())
+        );
+        assert!(directory.join("bake.json").is_file());
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
     #[cfg(target_os = "linux")]
     #[test]
     #[ignore = "requires Vulkan; clicks the bake, comparison and diagnostic controls without screenshot readback"]
@@ -616,7 +674,9 @@ mod tests {
         assert!(
             app.ui.detail_bake.camera.effect == crate::viewport::bake_review::Effect::Displacement
         );
-        app.ui.detail_bake.comparison_open = false;
+        frame(&mut app, &ctx, &mut capture, vec![comparison_escape()]);
+        assert!(app.ui.detail_bake.open && app.ui.detail_bake.candidate.is_some());
+        assert!(!app.ui.detail_bake.comparison_open);
         for _ in 0..3 {
             frame(&mut app, &ctx, &mut capture, vec![]);
         }

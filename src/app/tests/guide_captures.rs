@@ -546,20 +546,19 @@ fn local_fusion_controls_offscreen_review() {
     super::fusion::finish_fusion(&mut g.app);
     assert!(g.app.ui.fusion.notice_is_error);
     g.save("09-small-window-join-error");
-    let message = format!("Join failed: {}", g.app.ui.fusion.notice);
-    let notice = g
-        .text_positions
-        .iter()
-        .find(|(label, _)| label == &message)
-        .expect("The join error is visible above the action buttons")
-        .1;
-    let preview = g
-        .text_positions
-        .iter()
-        .find(|(label, _)| label == "Preview join")
-        .unwrap()
-        .1;
-    assert!(notice.y > 0. && notice.y < preview.y && preview.y < 480.);
+    // The shared feedback panel has a heading and a separate diagnostic.
+    // Both must fit above the actions without scrolling the settings body.
+    let visible = |label: &str| {
+        g.visible_text_positions
+            .iter()
+            .find(|(text, _)| text == label)
+            .unwrap_or_else(|| panic!("The join feedback/control should be visible: {label}"))
+            .1
+    };
+    let heading = visible("Operation failed");
+    let notice = visible(&g.app.ui.fusion.notice);
+    let preview = visible("Preview join");
+    assert!(heading.y < notice.y && notice.y < preview.y && preview.y < 480.);
     click_guide_label(&mut g, "Cancel join");
     assert!(!g.app.ui.fusion.open);
 }

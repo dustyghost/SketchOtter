@@ -13,6 +13,8 @@ mod tests;
 pub(crate) struct SearchState {
     pub open: bool,
     query: String,
+    header_query: String,
+    header_pending: Option<String>,
     selected: Option<String>,
     focus: bool,
     reveal: Option<Reveal>,
@@ -73,8 +75,62 @@ impl UiState {
         self.search.open = true;
         self.search.focus = true;
         self.search.selected = None;
-        self.search.query.clear();
+        self.search.query = self.search.header_pending.take().unwrap_or_default();
+        self.search.header_query.clear();
     }
+
+    /// Start the same command search with text typed in the workspace header.
+    /// The search window takes over after the first committed input.
+    pub(super) fn header_search(
+        &mut self,
+        ui: &mut egui::Ui,
+        width: f32,
+        help: String,
+        commands: &mut Vec<Command>,
+    ) {
+        let input = ui.add_sized(
+            [width, 32.],
+            egui::TextEdit::singleline(&mut self.search.header_query)
+                .id_salt("workspace_header_search")
+                .desired_width(width)
+                .hint_text("Search…")
+                .char_limit(160),
+        );
+        let response = design::help(input, help);
+        if response.has_focus()
+            && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            self.search.header_query.clear();
+            response.surrender_focus();
+            return;
+        }
+        let (composing, committed) = ui.input(|i| {
+            let composing = i
+                .events
+                .iter()
+                .any(|e| matches!(e, egui::Event::Ime(egui::ImeEvent::Preedit(_))));
+            let committed = i
+                .events
+                .iter()
+                .any(|e| matches!(e, egui::Event::Ime(egui::ImeEvent::Commit(_))));
+            (composing, committed)
+        });
+        let enter = (response.has_focus() || response.lost_focus())
+            && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+        if !self.search.open
+            && (enter
+                || ((response.changed() || (committed && response.has_focus()))
+                    && !composing
+                    && !self.search.header_query.trim().is_empty()))
+        {
+            self.search.header_pending = Some(std::mem::take(&mut self.search.header_query));
+            response.surrender_focus();
+            commands.push(Command::Action(Action::Search));
+        } else if response.lost_focus() {
+            self.search.header_query.clear();
+        }
+    }
+
     pub(crate) fn search_open(&self) -> bool {
         self.search.open
     }

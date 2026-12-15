@@ -181,6 +181,9 @@ pub(crate) fn default_icon(kind: Kind) -> BrushIcon {
             Kind::Grab => 0.35 * (-((x - 0.20) / 0.28).powi(2) - (y / 0.35).powi(2)).exp(),
             Kind::Mask => 0.10 * stroke,
             Kind::Paint => 0.,
+            Kind::RestoreShape => {
+                0.25 * (-r / 0.22).exp() - 0.06 * (-((r - 0.47) / 0.13).powi(2)).exp()
+            }
             Kind::Snake => {
                 0.35 * (-((y - 0.25 * (x * 5.).sin()) / 0.13).powi(2) - (x / 0.65).powi(6)).exp()
             }

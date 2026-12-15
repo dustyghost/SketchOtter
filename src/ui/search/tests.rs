@@ -645,3 +645,41 @@ fn direct_model_reference_and_asset_prerequisites_have_live_destinations() {
         );
     }
 }
+
+#[test]
+fn viewport_background_search_reveals_its_workspace_picker() {
+    let ctx = egui::Context::default();
+    let doc = Document::default();
+    let mut state = UiState::default();
+    let entries = state.search_entries(&doc);
+    let entry = ranked(&entries, "viewport background")[0];
+    assert_eq!(entry.name, "Viewport background");
+    assert_eq!(entry.destination, Destination::Workspace);
+    assert_eq!(entry.section.as_deref(), Some("workspace_appearance"));
+    assert!(
+        ranked(&entries, "backdrop")
+            .iter()
+            .any(|entry| entry.name == "Viewport background")
+    );
+    state.reveal_search_entry(&ctx, entry);
+    assert!(state.layout_open);
+    assert!(is_requested(&ctx, "setting:Viewport background"));
+    assert_eq!(requested_section(&ctx, "workspace_appearance"), Some(true));
+    let mut output = None;
+    for _ in 0..4 {
+        output = Some(ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(1400., 1000.),
+                )),
+                ..Default::default()
+            },
+            |ctx| state.settings(ctx, &doc),
+        ));
+    }
+    assert!(output.unwrap().shapes.iter().any(|shape| matches!(
+        &shape.shape,
+        egui::Shape::Text(text) if text.galley.text() == "Viewport background"
+    )));
+}
