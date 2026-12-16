@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "summary": "Refresh the Textures workspace against current texture/AO and scalar-paint dependencies, preserving source identity and one child-comparison Escape handler.",
+  "acceptance": [
+    "All seven original workspace commits remain in history.",
+    "Shared comparison Escape handling appears once; explicit source selection, compact tabs and baked-only export remain intact.",
+    "Current-main and dependency changes are integrated without silently merging an unaccepted draft into main.",
+    "The PR stays explicitly dependency-held until feature dependencies land, and CI is checked on the resulting head."
+  ],
+  "base_commit": "5fb07ace4cd31080c9495bbf1624f2c81aaf23db",
+  "fingerprint": "9c5e2124f175996334c69bac286cf7fb05fe384adcfbf3dbdbc749ebe1772750",
+  "files": [
+    "docs/guide/textures.md",
+    "src/action.rs",
+    "src/app/actions.rs",
+    "src/app/detail_bake.rs",
+    "src/app/policy.rs",
+    "src/app/tests/appearance.rs",
+    "src/app/tests/viewport_controls.rs",
+    "src/app/textures.rs",
+    "src/ui.rs",
+    "src/ui/detail_bake.rs",
+    "src/ui/menus.rs",
+    "src/ui/paint.rs",
+    "src/ui/projection.rs",
+    "src/ui/search.rs",
+    "src/ui/search/catalog.rs",
+    "src/ui/search/reveal.rs",
+    "src/ui/search/settings.rs",
+    "src/ui/uv.rs",
+    "src/ui/uv/library.rs",
+    "src/ui/uv/tests.rs",
+    "src/ui/uv/texture_set.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "No reported application defect reproduction or retopology solver change is owned by this workspace integration.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "blocked",
+      "reason": "Fresh integrated control/task, rendered output or preservation checks await execution; source review alone does not establish this acceptance.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "blocked",
+      "reason": "Fresh integrated control/task, rendered output or preservation checks await execution; source review alone does not establish this acceptance.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "pending",
+      "reason": "Independent source integration review passed; resulting-head CI is pending.",
+      "reviewer": "/root/review_texture_prs",
+      "evidence": [
+        "Atb27ba33 all seven workspace commits and current dependencies remain ancestors; source identity and one child Escape handler survive; main layer/theme samples unchanged."
+      ]
+    },
+    "mesh": {
+      "status": "blocked",
+      "reason": "Fresh integrated control/task, rendered output or preservation checks await execution; source review alone does not establish this acceptance.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "No reported application defect reproduction or retopology solver change is owned by this workspace integration.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Independent read-only review of original workspace versus prepared dependency integration.",
+    "reviewer": "/root/review_texture_prs",
+    "evidence": [
+      "Reviewed workspace files byte-identical to original252; sampled Sculpt Layers/shape snapshots/theme files byte-identical to current main; duplicate Escape regression owned only by dependencies."
+    ]
+  },
+  "findings": [],
+  "dependency_hold": "Keep draft and do not merge into temporary integration base. Retarget to main only after246 and249 are accepted and merged; validate resulting head.",
+  "ci": {
+    "status": "pending",
+    "reason": "Fresh resulting-head CI will be triggered after publishing integration."
+  }
+}
