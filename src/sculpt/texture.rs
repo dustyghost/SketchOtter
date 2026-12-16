@@ -27,8 +27,8 @@ impl Channel {
     pub fn label(self) -> &'static str {
         match self {
             Self::Color => "Base colour",
-            Self::Roughness => "Roughness (linear)",
-            Self::Metallic => "Metallic (linear)",
+            Self::Roughness => "Roughness",
+            Self::Metallic => "Metallic",
         }
     }
     pub fn index(self) -> usize {

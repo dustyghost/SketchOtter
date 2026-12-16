@@ -126,7 +126,9 @@ fn capture_sidebar(app: &mut App, ctx: &egui::Context, size: Vec2, stage: &str) 
     let Some(dir) = std::env::var_os("CLAY_WORKFLOW_CAPTURES") else {
         return;
     };
-    let mut capture = crate::viewport::UiCapture::new([size.x as i32, size.y as i32]);
+    let pixels = size * ctx.pixels_per_point();
+    let mut capture =
+        crate::viewport::UiCapture::new([pixels.x.round() as i32, pixels.y.round() as i32]);
     for index in 0..6 {
         let mut output = sidebar_frame(app, ctx, size, vec![]);
         if index == 0 {
@@ -511,4 +513,123 @@ fn workflow_shape_layers_inline_recovery_keeps_the_destination_explicit() {
     assert!(app.document.active_visible());
     assert!(app.document.native_layer_armed().is_none());
     assert!(app.pending_native_layer_bake.is_none());
+}
+
+#[test]
+fn workflow_shape_layers_short_window_reaches_restore_recovery() {
+    use crate::document::ShapeCommand;
+    for scale in [1., 1.5] {
+        let size = Vec2::new(640., 480.) / scale;
+        let ctx = egui::Context::default();
+        ctx.set_pixels_per_point(scale);
+        let mut app = fixture();
+        app.ui.preferences.compact_toolbar = true;
+        for panel in &mut app.ui.preferences.panels {
+            panel.dock = Dock::Hidden;
+        }
+        app.dispatch(
+            Command::ShapeSnapshot(ShapeCommand::Capture("Target".into())),
+            &ctx,
+        );
+        let target = app.document.shape_target().unwrap();
+        app.dispatch(
+            Command::ShapeSnapshot(ShapeCommand::SelectTarget(target)),
+            &ctx,
+        );
+        app.dispatch(
+            Command::SculptLayers(LayerCommand::Create("Repair".into())),
+            &ctx,
+        );
+        app.dispatch(Command::SculptLayers(LayerCommand::Visible(0, false)), &ctx);
+        app.dispatch(Command::SculptLayers(LayerCommand::Strength(0, 0.)), &ctx);
+        for _ in 0..8 {
+            sidebar_frame(&mut app, &ctx, size, vec![]);
+        }
+        #[cfg(target_os = "linux")]
+        capture_sidebar(&mut app, &ctx, size, "short-recovery");
+        for label in [
+            "Show recording layer",
+            "Set recording strength to 100%",
+            "Manage shapes and layers",
+        ] {
+            let mut point = None;
+            for _ in 0..16 {
+                let output = sidebar_frame(&mut app, &ctx, size, vec![]);
+                point = visible_point(&output, label)
+                    .filter(|p| egui::Rect::from_min_size(Pos2::ZERO, size).contains(*p));
+                if point.is_some() {
+                    break;
+                }
+                sidebar_frame(
+                    &mut app,
+                    &ctx,
+                    size,
+                    vec![
+                        egui::Event::PointerMoved(Pos2::new(size.x - 100., size.y - 45.)),
+                        egui::Event::MouseWheel {
+                            unit: egui::MouseWheelUnit::Point,
+                            delta: Vec2::new(0., -100.),
+                            modifiers: egui::Modifiers::NONE,
+                        },
+                    ],
+                );
+            }
+            let mut point = point.unwrap_or_else(|| panic!("Unreachable {label} at scale {scale}"));
+            #[cfg(target_os = "linux")]
+            if label == "Manage shapes and layers" {
+                capture_sidebar(&mut app, &ctx, size, "short-recovered");
+                let output = sidebar_frame(&mut app, &ctx, size, vec![]);
+                point =
+                    visible_point(&output, label).expect("Manage remains visible after capture");
+            }
+            for pressed in [true, false] {
+                sidebar_frame(
+                    &mut app,
+                    &ctx,
+                    size,
+                    vec![
+                        egui::Event::PointerMoved(point),
+                        button(point, pressed, egui::Modifiers::NONE),
+                    ],
+                );
+            }
+            for _ in 0..8 {
+                sidebar_frame(&mut app, &ctx, size, vec![]);
+            }
+            if label == "Show recording layer" {
+                assert!(app.document.native_layers().unwrap().layers()[0].visible());
+            }
+            if label == "Set recording strength to 100%" {
+                assert_eq!(
+                    app.document.native_layers().unwrap().layers()[0].strength(),
+                    1.
+                );
+            }
+        }
+        assert_eq!(app.document.shape_target(), Some(target));
+        assert_eq!(app.document.recording_layer(), Some(0));
+        let submodels = app
+            .ui
+            .preferences
+            .panels
+            .iter()
+            .find(|p| p.tool == Tool::Submodels)
+            .unwrap();
+        assert!(submodels.open);
+        assert_eq!(
+            app.ui
+                .preferences
+                .panels
+                .iter()
+                .find(|p| p.tool == Tool::Submodels)
+                .unwrap()
+                .dock,
+            Dock::Floating
+        );
+        #[cfg(target_os = "linux")]
+        capture_sidebar(&mut app, &ctx, size, "short-managed");
+        let output = sidebar_frame(&mut app, &ctx, size, vec![]);
+        assert!(visible_point(&output, "Shape Snapshots").is_some());
+        assert!(visible_point(&output, "Capture Shape").is_some());
+    }
 }

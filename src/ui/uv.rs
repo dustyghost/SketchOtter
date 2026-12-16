@@ -44,7 +44,7 @@ pub(crate) struct UvControls {
     pub bake_override: bool,
     pub working_format: crate::app::textures::WorkingFormat,
     pub working_path: String,
-    bake_replace: Option<bool>,
+    bake_replace: Option<crate::sculpt::texture::Channel>,
     image_preview: Option<((u64, u64, u32, bool), egui::TextureHandle)>,
     geometry_hash: Option<u64>,
     size: u32,
@@ -66,6 +66,16 @@ impl UvControls {
             self.open = false;
             self.expanded = false;
             self.drag = None;
+        }
+    }
+    pub(super) fn set_channel(&mut self, channel: crate::sculpt::texture::Channel) {
+        if self.channel != channel {
+            self.channel = channel;
+            self.reload_conflict = false;
+            self.bake_replace = None;
+            self.export_overwrite = None;
+            self.completed = false;
+            self.export_path = "texture.png".into();
         }
     }
     fn sync_asset_context(&mut self, document: &Document) {
@@ -119,13 +129,6 @@ impl UiState {
             return commands;
         }
         self.uv.sync_asset_context(document);
-        // Colour is the editable image workflow; retained scalar assets still render/export.
-        if self.uv.channel != crate::sculpt::texture::Channel::Color {
-            self.uv.channel = crate::sculpt::texture::Channel::Color;
-            self.uv.reload_conflict = false;
-            self.uv.export_overwrite = None;
-            self.uv.bake_replace = None;
-        }
         if self.uv.revision.is_none() {
             self.uv.padding = 0.01;
             self.uv.export_path = "texture.png".into();
@@ -351,6 +354,26 @@ impl UiState {
         if self.uv.size == 0 {
             self.uv.size = 512;
         }
+        let mut channel = self.uv.channel;
+        ui.add_enabled_ui(!self.uv.exchange_busy, |ui| {
+            egui::ComboBox::from_id_salt("active_texture_channel")
+                .selected_text(format!("{} image", channel.label()))
+                .show_ui(ui, |ui| {
+                    for option in Channel::ALL {
+                        ui.selectable_value(
+                            &mut channel,
+                            option,
+                            format!("{} image", option.label()),
+                        );
+                    }
+                });
+        });
+        self.uv.set_channel(channel);
+        ui.weak(match channel {
+            Channel::Color => "Paint colour into this image without changing material settings.",
+            Channel::Roughness => "0 is smooth and glossy; 1 is rough and matte. Paint changes image pixels, not the material slider.",
+            Channel::Metallic => "0 is non-metal; 1 is metal. Paint changes image pixels, not the material slider.",
+        });
         let has_image = uv.textures.iter().any(|t| t.channel == self.uv.channel);
         egui::CollapsingHeader::new("Create from model surface")
             .id_salt(("new_texture", has_image))
@@ -358,28 +381,25 @@ impl UiState {
             .default_open(!has_image)
             .show(ui, |ui| {
                 ui.label("Create an image and assign it to the active model");
+                let start_label = |start| match (channel, start) {
+                    (Channel::Color, TextureStart::Surface) => {
+                        "Use existing surface / vertex colour"
+                    }
+                    (Channel::Color, TextureStart::Solid) => "Solid brush colour",
+                    (_, TextureStart::Surface) => "Use existing surface / vertex values",
+                    (_, TextureStart::Solid) => "Solid brush value",
+                    (_, TextureStart::Transparent) => "Blank transparent",
+                };
                 egui::ComboBox::from_id_salt("texture_start")
-                    .selected_text(match self.uv.initial {
-                        TextureStart::Surface => "Use existing surface / vertex colour",
-                        TextureStart::Transparent => "Blank transparent",
-                        TextureStart::Solid => "Solid brush colour",
-                    })
+                    .selected_text(start_label(self.uv.initial))
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(
-                            &mut self.uv.initial,
+                        for start in [
                             TextureStart::Surface,
-                            "Use existing surface / vertex colour",
-                        );
-                        ui.selectable_value(
-                            &mut self.uv.initial,
                             TextureStart::Transparent,
-                            "Blank transparent",
-                        );
-                        ui.selectable_value(
-                            &mut self.uv.initial,
                             TextureStart::Solid,
-                            "Solid brush colour",
-                        );
+                        ] {
+                            ui.selectable_value(&mut self.uv.initial, start, start_label(start));
+                        }
                     });
                 let can_create = ready
                     && !self.uv.exchange_busy
@@ -436,36 +456,52 @@ impl UiState {
                 });
             });
         ui.separator();
-        ui.collapsing("Capture colour to texture", |ui| {
-            ui.checkbox(&mut self.uv.bake_override, "Override colour image size and precision");
+        let capture_title = match channel {
+            Channel::Color => "Capture colour to texture",
+            Channel::Roughness => "Capture roughness to texture",
+            Channel::Metallic => "Capture metallic to texture",
+        };
+        let capture_label = match channel {
+            Channel::Color => "Capture vertex colour",
+            Channel::Roughness => "Capture vertex roughness",
+            Channel::Metallic => "Capture vertex metallic",
+        };
+        let replace_label = match channel {
+            Channel::Color => "Replace colour image",
+            Channel::Roughness => "Replace roughness image",
+            Channel::Metallic => "Replace metallic image",
+        };
+        ui.collapsing(capture_title, |ui| {
+            ui.checkbox(&mut self.uv.bake_override, "Override image size and precision");
             ui.weak(if self.uv.bake_override {
-                "Capture uses the size and precision in Create / import image."
+                "Capture uses the size and precision in Create from model surface."
             } else {
-                "Capture keeps the current colour image's size and precision. New images use Create / import image settings."
+                "Capture keeps the current image’s size and precision. A new image uses Create from model surface settings."
             });
-            if ui.add_enabled(ready && !self.uv.exchange_busy, egui::Button::new("Capture vertex colour")).clicked() {
-                if uv.textures.iter().any(|texture| texture.channel == Channel::Color) {
-                    self.uv.bake_replace = Some(false);
+            let capture = || Command::Texture(T::Capture(channel, self.uv.size, self.uv.precision));
+            let old = uv.textures.iter().find(|texture| texture.channel == channel);
+            if ui.add_enabled(ready && !self.uv.exchange_busy, egui::Button::new(capture_label)).clicked() {
+                if old.is_some() {
+                    self.uv.bake_replace = Some(channel);
                 } else {
-                    commands.push(Command::Texture(T::Bake(false, self.uv.size, self.uv.precision)));
+                    commands.push(capture());
                 }
             }
-            ui.weak("Copies vertex paint into the colour image without lighting or shading.");
-            if self.uv.bake_replace.is_some() {
-                ui.label("Replace the colour image with captured vertex paint? One Undo restores it.");
-                let old = uv.textures.iter().find(|texture| texture.channel == Channel::Color);
+            ui.weak("Copies only this property’s vertex values, without lighting or shading.");
+            if self.uv.bake_replace == Some(channel) {
+                ui.label(format!("Replace the {} image with captured vertex values? One Undo restores it.", channel.label().to_lowercase()));
                 let (width, height, precision) = old.filter(|_| !self.uv.bake_override)
                     .map_or((self.uv.size, self.uv.size, self.uv.precision), |texture| (texture.width, texture.height, texture.pixels.precision()));
                 let describe = |width, height, precision| format!("{width} × {height}, {}", if precision == Precision::Float32 { "32-bit float" } else { "16-bit integer" });
                 let before = old.map_or("new image".into(), |texture| describe(texture.width, texture.height, texture.pixels.precision()));
-                ui.label(format!("Base colour: {before} → {}", describe(width, height, precision)));
+                ui.label(format!("{}: {before} → {}", channel.label(), describe(width, height, precision)));
                 if let Some(texture) = old {
                     let users = (0..document.model_count()).filter(|&index| document.model(index).is_some_and(|model| model.mesh.uv.textures.iter().any(|image| image.id == texture.id))).count();
                     if users > 1 { ui.colored_label(Color32::YELLOW, format!("Updates {users} linked models")); }
                 }
                 ui.horizontal_wrapped(|ui| {
-                    if ui.add_enabled(!self.uv.exchange_busy, egui::Button::new("Replace colour image")).clicked() {
-                        commands.push(Command::Texture(T::Bake(false, self.uv.size, self.uv.precision)));
+                    if ui.add_enabled(!self.uv.exchange_busy, egui::Button::new(replace_label)).clicked() {
+                        commands.push(capture());
                         self.uv.bake_replace = None;
                     }
                     if ui.button("Cancel capture").clicked() { self.uv.bake_replace = None; }
@@ -484,10 +520,11 @@ impl UiState {
                 texture.name,
                 texture.width,
                 texture.height,
-                if texture.pixels.precision() == crate::sculpt::texture::Precision::Float32 {
-                    "32-bit float colour"
-                } else {
-                    "16-bit integer colour"
+                match (channel, texture.pixels.precision()) {
+                    (Channel::Color, Precision::Float32) => "32-bit float colour",
+                    (Channel::Color, Precision::U16) => "16-bit integer colour",
+                    (_, Precision::Float32) => "32-bit float · linear data",
+                    (_, Precision::U16) => "16-bit integer · linear data",
                 }
             ));
             ui.horizontal_wrapped(|ui| {
@@ -536,6 +573,32 @@ impl UiState {
             }
             egui::CollapsingHeader::new("External painting").open(search::requested_section(ui.ctx(), "external_paint")).show(ui, |ui| {
             ui.label(format!("Assigned image: {}", texture.name));
+            if channel != Channel::Color {
+                ui.weak("Export this map as PNG or EXR. Edit it as Non-Color data, then link the file and reload its saved pixels. Layered colour documents are not used for scalar maps.");
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add_enabled(!self.uv.exchange_busy, egui::Button::new("Choose PNG / EXR working file…")).clicked() {
+                        commands.push(Command::BrowseAsset(crate::command::AssetKind::PaintWorking));
+                    }
+                    if ui.add_enabled(texture.exchange.is_some() && !self.uv.exchange_busy, egui::Button::new("Reload external image")).clicked() {
+                        commands.push(Command::Texture(T::Reload(channel, false)));
+                    }
+                });
+                if let Some(exchange) = &texture.exchange {
+                    ui.label(format!("Working file: {}", exchange.path));
+                }
+                if self.uv.reload_conflict {
+                    ui.colored_label(Color32::YELLOW, "Local paint changed after linking.");
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.button("Replace local paint").clicked() {
+                            commands.push(Command::Texture(T::Reload(channel, true)));
+                        }
+                        if ui.button("Keep local paint").clicked() {
+                            self.uv.reload_conflict = false;
+                        }
+                    });
+                }
+                return;
+            }
             let users = document.texture_users(texture.id);
             ui.weak(format!("Reload updates {} shared model uses: {}", users.len(), users.join(", ")));
             egui::ComboBox::from_id_salt("paint_working_format")
@@ -619,7 +682,10 @@ impl UiState {
         });
             });
             if self.uv.completed {
-                ui.label("Colour texture ready. One Undo restores the previous image.");
+                ui.label(format!(
+                    "{} image ready. One Undo restores the previous image.",
+                    channel.label()
+                ));
                 ui.weak(
                     "Continue with Paint on model, inspect the image here, or Export image above.",
                 );
@@ -818,6 +884,9 @@ impl UiState {
                                     *v * self.uv.exposure.exp2(),
                                 );
                             }
+                        }
+                        if texture.channel != crate::sculpt::texture::Channel::Color {
+                            p = [p[0], p[0], p[0], p[3]];
                         }
                         rgba.extend(p.map(|v| (v.clamp(0., 1.) * 255.).round() as u8));
                     }
