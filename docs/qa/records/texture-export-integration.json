@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "summary": "Integrate current main into texture-set/AO export while preserving both 4K detail-bake guidance and optional AO instructions.",
+  "acceptance": [
+    "The guide conflict is resolved without losing 4K output/display/budget distinctions or AO-specific 1024-square limits.",
+    "All original texture-export changes remain present alongside current-main compatibility changes.",
+    "Focused integration review and final-head CI are recorded accurately; production-asset acceptance remains explicit."
+  ],
+  "base_commit": "b4ca3b0aa8c560b8b5aa25c271b0d10a7aeeed7f",
+  "fingerprint": "70371b0cce6af5cff817062ebecf203af4275eb4d7a92e014feca4cbfdacaa6f",
+  "files": [
+    "docs/guide/detail-baking.md",
+    "docs/guide/textures.md",
+    "docs/validation/texture-set-2026-12-08/README.md",
+    "scripts/review-texture-set.py",
+    "src/app.rs",
+    "src/app/detail_bake.rs",
+    "src/app/textures.rs",
+    "src/persistence.rs",
+    "src/persistence/detail_bake.rs",
+    "src/persistence/texture_set.rs",
+    "src/preferences.rs",
+    "src/sculpt/detail_bake.rs",
+    "src/sculpt/detail_bake/ambient.rs",
+    "src/sculpt/detail_bake/normals.rs",
+    "src/sculpt/detail_bake/normals/tests.rs",
+    "src/sculpt/projection/bake.rs",
+    "src/sculpt/texture/bake.rs",
+    "src/ui/detail_bake.rs",
+    "src/ui/uv.rs",
+    "src/ui/uv/texture_set.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "passed",
+      "reason": "Reproduced the existing main/feature guide conflict with an actual merge, then resolved both sides.",
+      "reviewer": "Codex coordinator",
+      "evidence": [
+        "git merge --no-commit --no-ff refs/codex/qa-fix/main reproduced only the guide conflict; resolved merge026a6fd preserves 4K guidance and AO instructions.",
+        "All relative guide links resolve in this worktree; old global1024 cap wording is absent."
+      ]
+    },
+    "ux": {
+      "status": "blocked",
+      "reason": "Source contracts and original CI were reviewed; fresh integrated runtime/artist acceptance has not yet been established for this stage.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "blocked",
+      "reason": "Source contracts and original CI were reviewed; fresh integrated runtime/artist acceptance has not yet been established for this stage.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "pending",
+      "reason": "Independent source/docs integration review passed; resulting-head CI is pending.",
+      "reviewer": "/root/review_texture_prs",
+      "evidence": [
+        "Independent review at026a6fd found original AO/export code deltas identical relative to current main and one Escape handler/test."
+      ]
+    },
+    "mesh": {
+      "status": "blocked",
+      "reason": "Source contracts and original CI were reviewed; fresh integrated runtime/artist acceptance has not yet been established for this stage.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "No retopology solver behavior is changed by this export integration.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Separate read-only review of actual resolved integration against original feature and current main.",
+    "reviewer": "/root/review_texture_prs",
+    "evidence": [
+      "At026a6fd original feature deltas retained, guide links/limits correct, and shared main Escape handler/test retained once."
+    ]
+  },
+  "findings": [
+    {
+      "id": "A1",
+      "impact": "PR246 cannot merge and a one-sided resolution could restore stale global1024 output guidance or lose AO instructions.",
+      "evidence": "Actual merge of original2466dc72bf and mainb4ca3b0 conflicts in docs/guide/detail-baking.md.",
+      "action": "Preserve current4K/display/budget guidance and append featureAO section.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Resolved in026a6fd without losing either side.",
+      "verification": "Independent source/docs review, relative-link checks and direct guide inspection passed."
+    }
+  ],
+  "ci": {
+    "status": "pending",
+    "reason": "A fresh PR-head run will be triggered after publishing this update."
+  }
+}
