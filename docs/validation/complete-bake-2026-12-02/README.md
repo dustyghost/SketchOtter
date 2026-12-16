@@ -156,6 +156,9 @@ Representative organic sculpt and multipart prop review by an artist remains.
 The independent cases establish encoding, scale, hard-edge/mirror orientation
 and controlled reconstruction; they do not establish arbitrary-asset accuracy.
 Scalar displacement cannot recover overhangs/lateral detail. Custom cages must
-retain target vertex order/topology. The 1024² / 100,000-target limits and
-500,000-refined-reference cap remain deliberate laptop bounds. AO, reusable
-export presets and channel packing remain #69 follow-ups.
+retain target vertex order/topology. These fixtures used the then-current
+1024² output cap. The current baker supports up to 4096² export within its work
+and memory limits, as shown by the later
+[native 2K/4K validation](../detail-bake-4k-2026-12-05/README.md). The
+100,000-target-triangle and 500,000-refined-reference-triangle limits still
+apply. AO, reusable export presets and channel packing remain #69 follow-ups.

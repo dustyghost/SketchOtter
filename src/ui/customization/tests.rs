@@ -939,3 +939,179 @@ fn workspace_hub_offers_pen_access_to_roll_and_shortcuts() {
     assert!(state.settings_open);
     assert!(!state.layout_open);
 }
+
+#[test]
+fn viewport_background_picker_previews_and_reset_only_changes_active_workspace() {
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    let doc = Document::default();
+    let mut state = empty_state();
+    state.preferences.appearance = Appearance::light();
+    state.preferences.save_workspace_as("Other desk").unwrap();
+    state.preferences.appearance = Appearance::warm();
+    state.preferences.appearance.viewport = [15, 67, 137];
+    state
+        .preferences
+        .save_workspace_as("Custom backdrop")
+        .unwrap();
+    let original = state.preferences.appearance.clone();
+    let other = state.preferences.workspaces[0].appearance.clone();
+    let history = doc.history_counts();
+    let mesh = doc.geometry_snapshot();
+    state.layout_open = true;
+    let mouse = egui::PointerButton::Primary;
+    frame(&mut state, &ctx, &doc, vec![]);
+    let (output, _) = frame(&mut state, &ctx, &doc, vec![]);
+    click(
+        &mut state,
+        &ctx,
+        &doc,
+        text_center(&output, "Workspace colours and style"),
+        mouse,
+    );
+    frame(&mut state, &ctx, &doc, vec![]);
+    let (output, _) = frame(&mut state, &ctx, &doc, vec![]);
+    let original_colour = egui::Color32::from_rgb(15, 67, 137);
+    let swatch = output
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Rect(rect) if rect.fill == original_colour => Some(rect.rect.center()),
+            _ => None,
+        })
+        .expect("Current viewport background swatch");
+    assert_eq!(
+        crate::preferences::viewport_background(&ctx),
+        original_colour
+    );
+    click(&mut state, &ctx, &doc, swatch, mouse);
+    let (output, _) = frame(&mut state, &ctx, &doc, vec![]);
+    assert!(egui::Popup::is_any_open(&ctx));
+    let spectrum = output
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Mesh(mesh) => {
+                let bounds = mesh.calc_bounds();
+                (bounds.height() > 170. && (bounds.height() - bounds.width()).abs() < 2.)
+                    .then_some(bounds)
+            }
+            _ => None,
+        })
+        .expect("Visible colour spectrum of the solid background picker");
+    click(&mut state, &ctx, &doc, spectrum.center(), mouse);
+    let colour = state.preferences.appearance.viewport;
+    assert_ne!(colour, original.viewport);
+    assert_eq!(
+        crate::preferences::viewport_background(&ctx),
+        egui::Color32::from_rgb(colour[0], colour[1], colour[2]),
+        "the live viewport theme reflects the picker within the same frame"
+    );
+    assert_eq!(
+        state.preferences_for_save().workspaces[1]
+            .appearance
+            .viewport,
+        colour
+    );
+    egui::Popup::close_all(&ctx);
+    frame(&mut state, &ctx, &doc, vec![]);
+    let (output, _) = frame(&mut state, &ctx, &doc, vec![]);
+    click(
+        &mut state,
+        &ctx,
+        &doc,
+        text_center(&output, "Reset background colour"),
+        mouse,
+    );
+    let mut expected = original;
+    let default = Appearance::default().viewport;
+    expected.viewport = default;
+    assert_eq!(state.preferences.appearance, expected);
+    assert_eq!(
+        crate::preferences::viewport_background(&ctx),
+        egui::Color32::from_rgb(default[0], default[1], default[2])
+    );
+    assert_eq!(doc.geometry_snapshot(), mesh);
+    assert_eq!(doc.history_counts(), history);
+    let path = std::env::temp_dir().join(format!(
+        "sketchotter-test-viewport-background-{}.json",
+        std::process::id()
+    ));
+    crate::preferences::save(&path, &state.preferences_for_save()).unwrap();
+    let mut reopened = crate::preferences::load(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(reopened.appearance, expected);
+    reopened.switch_workspace(0);
+    assert_eq!(reopened.appearance, other);
+    reopened.switch_workspace(1);
+    assert_eq!(reopened.appearance, expected);
+}
+
+#[test]
+fn long_floating_custom_menu_keeps_placement_actions_outside_its_scroll_body() {
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    let doc = Document::default();
+    let mut state = empty_state();
+    state.preferences.add_menu();
+    let menu = &mut state.preferences.menus[0];
+    menu.name = "Long custom palette".into();
+    menu.placement = Placement::Floating;
+    menu.position = [270., 90.];
+    menu.items = (0..90)
+        .map(|_| CustomItem::action(Action::InvertMask))
+        .collect();
+    menu.items[0].label = "First custom action".into();
+
+    let pin_rect = |ctx: &egui::Context| {
+        ctx.data(|d| d.get_temp::<egui::Rect>(egui::Id::new(("icon_button", "Unpin menu"))))
+            .unwrap()
+    };
+    let _ = frame(&mut state, &ctx, &doc, vec![]);
+    let (output, _) = frame(&mut state, &ctx, &doc, vec![]);
+    let first = text_center(&output, "First custom action");
+    let before = pin_rect(&ctx);
+    let cursor = egui::pos2(first.x, first.y + 110.);
+    frame(
+        &mut state,
+        &ctx,
+        &doc,
+        vec![
+            egui::Event::PointerMoved(cursor),
+            egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Point,
+                delta: egui::vec2(0., -600.),
+                modifiers: egui::Modifiers::NONE,
+            },
+        ],
+    );
+    for _ in 0..30 {
+        frame(&mut state, &ctx, &doc, vec![]);
+    }
+    let (output, _) = frame(&mut state, &ctx, &doc, vec![]);
+    assert!(
+        !output.shapes.iter().any(|shape| match &shape.shape {
+            egui::Shape::Text(text) if text.galley.text() == "First custom action" => {
+                shape
+                    .clip_rect
+                    .contains(text.pos + text.galley.size() * 0.5)
+            }
+            _ => false,
+        }),
+        "the scroll must move the first item out of the visible body"
+    );
+    assert_eq!(pin_rect(&ctx), before, "the placement row must not scroll");
+
+    click(
+        &mut state,
+        &ctx,
+        &doc,
+        before.center(),
+        egui::PointerButton::Primary,
+    );
+    assert_eq!(
+        state.preferences.menus[0].placement,
+        Placement::Menu,
+        "unpin must remain clickable after scrolling the content"
+    );
+}
