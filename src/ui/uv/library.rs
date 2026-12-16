@@ -83,7 +83,7 @@ impl UiState {
         ui.strong("Project images");
         ui.weak("Select to inspect. Assign explicitly to change the model. Images are embedded in the project.");
         if assets.is_empty() {
-            ui.label("No colour images yet. Create or import one below.");
+            ui.label("No images yet. Create or import one below.");
         } else {
             let height_id = ui.make_persistent_id("texture_library_height");
             let mut height = ui

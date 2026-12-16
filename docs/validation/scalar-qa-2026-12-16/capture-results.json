@@ -1,0 +1,14 @@
+[
+  {
+    "test": "app::tests::guide_captures::paint_target_scope_inspection_offscreen_review",
+    "exit_code": 0
+  },
+  {
+    "test": "viewport::gpu::tests::gpu_scalar_texture_edits_change_lit_material_not_unlit_colour",
+    "exit_code": 0
+  },
+  {
+    "test": "Blender scalar data and shader binding",
+    "exit_code": 0
+  }
+]
