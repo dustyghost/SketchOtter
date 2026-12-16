@@ -159,3 +159,88 @@ impl Surface<'_> {
         })
     }
 }
+
+impl Surface<'_> {
+    /// AO accepts any double-sided hit on the forward ray; it does not use
+    /// the facing/ambiguity policy of the source-to-target detail projection.
+    pub(crate) fn occludes(
+        &self,
+        point: Vec3,
+        ray: Vec3,
+        [near, far]: [f64; 2],
+        exclude: Option<usize>,
+        work: &mut usize,
+        cancel: &impl Fn() -> bool,
+    ) -> Result<bool, String> {
+        let origin = xyz(point).map(f64::from);
+        let direction = xyz(ray).map(f64::from);
+        let mut stack = [0; usize::BITS as usize];
+        let mut count = 1;
+        while count > 0 {
+            count -= 1;
+            let node = &self.nodes[stack[count]];
+            ambient_spend(work, cancel)?;
+            let mut low = near;
+            let mut high = far;
+            for axis in 0..3 {
+                let a = f64::from(node.min[axis]) - origin[axis];
+                let b = f64::from(node.max[axis]) - origin[axis];
+                if direction[axis] == 0. {
+                    if a > 0. || b < 0. {
+                        low = f64::INFINITY;
+                    }
+                } else {
+                    let a = a / direction[axis];
+                    let b = b / direction[axis];
+                    low = low.max(a.min(b));
+                    high = high.min(a.max(b));
+                }
+            }
+            if low > high {
+                continue;
+            }
+            if let Some([left, right]) = node.children {
+                // Equal-size recursion bounds the stack to log2(face count).
+                stack[count] = left;
+                stack[count + 1] = right;
+                count += 2;
+                continue;
+            }
+            for &face in &self.faces[node.range.clone()] {
+                if exclude == Some(face) {
+                    continue;
+                }
+                ambient_spend(work, cancel)?;
+                let [a, b, c] =
+                    self.mesh.triangles[face].map(|i| xyz(self.mesh.vertices[i]).map(f64::from));
+                let ab = sub(b, a);
+                let ac = sub(c, a);
+                let h = cross(direction, ac);
+                let det = dot(ab, h);
+                if det == 0. {
+                    continue;
+                }
+                let s = sub(origin, a);
+                let u = dot(s, h) / det;
+                let q = cross(s, ab);
+                let v = dot(direction, q) / det;
+                let t = dot(ac, q) / det;
+                if u >= -1e-10 && v >= -1e-10 && u + v <= 1. + 1e-10 && (near..=far).contains(&t) {
+                    return Ok(true);
+                }
+            }
+        }
+        Ok(false)
+    }
+}
+
+fn ambient_spend(work: &mut usize, cancel: &impl Fn() -> bool) -> Result<(), String> {
+    if *work == 0 {
+        return Err("Ambient occlusion search budget exceeded. Reduce resolution, distance or samples, or exclude other models.".into());
+    }
+    *work -= 1;
+    if (*work).is_multiple_of(256) && cancel() {
+        return Err("Ambient occlusion cancelled".into());
+    }
+    Ok(())
+}

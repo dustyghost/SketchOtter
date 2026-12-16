@@ -13,6 +13,7 @@ mod appearance;
 mod cameras;
 mod design;
 pub(crate) mod detail_bake;
+mod export_destination;
 mod material;
 mod operation_status;
 mod sculpt_layers;

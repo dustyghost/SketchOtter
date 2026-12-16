@@ -379,6 +379,13 @@ impl UiState {
                 self.appearance_controls(ui, document, commands, menu == BuiltinMenu::Colours)
             }
             BuiltinMenu::Textures => {
+                if ui.button("Export model textures…").clicked() {
+                    self.open_texture_set_export(document);
+                    if popup {
+                        ui.close_kind(egui::UiKind::Menu);
+                    }
+                }
+                ui.separator();
                 ui.weak("Browse project images independently of the active model. Assign an image explicitly before painting.");
                 if ui
                     .button("Open texture library")

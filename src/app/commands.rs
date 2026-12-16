@@ -497,6 +497,35 @@ impl App {
                 self.request(action, ctx);
                 Ok(())
             }
+            Command::BrowseTextureExportFolder(bake) => {
+                let mut result = Ok(());
+                if self.texture_export_folder_dialog.is_none() {
+                    let busy = if bake {
+                        self.ui.detail_bake.exporting || self.ui.detail_bake.busy
+                    } else {
+                        self.ui.uv.texture_set_busy
+                    };
+                    if !busy {
+                        let path = if bake {
+                            &self.ui.detail_bake.export_directory
+                        } else {
+                            &self.ui.uv.texture_set_path
+                        };
+                        let initial = std::path::Path::new(path.trim())
+                            .parent()
+                            .filter(|p| p.is_dir())
+                            .unwrap_or(std::path::Path::new("."))
+                            .to_path_buf();
+                        match super::native_project_dialog::spawn_folder(initial, ctx.clone()) {
+                            Ok(receiver) => {
+                                self.texture_export_folder_dialog = Some((bake, receiver))
+                            }
+                            Err(error) => result = Err(error),
+                        }
+                    }
+                }
+                result
+            }
             Command::BrowseProject(save) => {
                 if self.ui.pending.is_none() {
                     self.browse_project(save, false, ctx);
@@ -1012,6 +1041,123 @@ impl App {
                 self.ui.fusion.show_error(error.clone());
             }
             self.ui.status = error;
+        }
+    }
+}
+
+impl App {
+    pub(super) fn poll_texture_export_folder_dialog(&mut self, ctx: &egui::Context) {
+        let Some((bake, receiver)) = &self.texture_export_folder_dialog else {
+            return;
+        };
+        let selection = match receiver.try_recv() {
+            Ok(selection) => selection,
+            Err(std::sync::mpsc::TryRecvError::Empty) => {
+                ctx.request_repaint_after(std::time::Duration::from_millis(100));
+                return;
+            }
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                Err("The export folder chooser closed unexpectedly.".into())
+            }
+        };
+        let bake = *bake;
+        self.texture_export_folder_dialog = None;
+        match selection {
+            Ok(Some(_))
+                if self.ui.uv.texture_set_busy
+                    || self.ui.detail_bake.busy
+                    || self.ui.detail_bake.exporting =>
+            {
+                self.ui.status = "Export destination kept while an operation is running. Choose a folder after it finishes.".into();
+            }
+            Ok(Some(parent)) => {
+                let path = if bake {
+                    &mut self.ui.detail_bake.export_directory
+                } else {
+                    &mut self.ui.uv.texture_set_path
+                };
+                let name = std::path::Path::new(path.as_str())
+                    .file_name()
+                    .filter(|n| !n.is_empty())
+                    .unwrap_or(std::ffi::OsStr::new("textures"));
+                let chosen = parent.join(name).to_string_lossy().into_owned();
+                *path = chosen;
+            }
+            Ok(None) => {}
+            Err(error) => {
+                if bake {
+                    self.ui.detail_bake.notice = error.clone();
+                } else {
+                    self.ui.uv.texture_set_notice = error.clone();
+                }
+                self.ui.status = error;
+            }
+        }
+    }
+}
+
+#[cfg(all(test, not(feature = "focused-retopology")))]
+mod texture_export_folder_tests {
+    use super::*;
+
+    #[test]
+    fn late_folder_choice_keeps_the_running_exports_destination() {
+        for bake in [false, true] {
+            let mut app = App::default();
+            app.ui.uv.texture_set_path = "paint/original".into();
+            app.ui.detail_bake.export_directory = "bake/original".into();
+            app.ui.uv.texture_set_busy = !bake;
+            app.ui.detail_bake.exporting = bake;
+            let before = app.document.project();
+            let (send, receive) = std::sync::mpsc::channel();
+            app.texture_export_folder_dialog = Some((bake, receive));
+            send.send(Ok(Some(std::env::temp_dir()))).unwrap();
+            app.poll_texture_export_folder_dialog(&egui::Context::default());
+            assert_eq!(app.ui.uv.texture_set_path, "paint/original");
+            assert_eq!(app.ui.detail_bake.export_directory, "bake/original");
+            assert!(app.document.project() == before);
+        }
+    }
+
+    #[test]
+    fn folder_chooser_cancel_preserves_both_export_destinations() {
+        let mut app = App::default();
+        app.ui.uv.texture_set_path = "paint/old".into();
+        app.ui.detail_bake.export_directory = "bake/old".into();
+        for bake in [false, true] {
+            let (send, receive) = std::sync::mpsc::channel();
+            app.texture_export_folder_dialog = Some((bake, receive));
+            send.send(Ok(None)).unwrap();
+            app.poll_texture_export_folder_dialog(&egui::Context::default());
+            assert_eq!(app.ui.uv.texture_set_path, "paint/old");
+            assert_eq!(app.ui.detail_bake.export_directory, "bake/old");
+            assert!(app.texture_export_folder_dialog.is_none());
+        }
+    }
+
+    #[test]
+    fn folder_chooser_updates_only_requested_destination_and_preserves_child_name() {
+        let mut app = App::default();
+        app.ui.uv.texture_set_path = "paint/paint-set".into();
+        app.ui.detail_bake.export_directory = "bake/detail-set".into();
+        let parent = std::env::temp_dir().join("chosen-parent");
+        for bake in [false, true] {
+            let (send, receive) = std::sync::mpsc::channel();
+            app.texture_export_folder_dialog = Some((bake, receive));
+            send.send(Ok(Some(parent.clone()))).unwrap();
+            app.poll_texture_export_folder_dialog(&egui::Context::default());
+            if bake {
+                assert_eq!(
+                    std::path::Path::new(&app.ui.detail_bake.export_directory),
+                    parent.join("detail-set")
+                );
+            } else {
+                assert_eq!(
+                    std::path::Path::new(&app.ui.uv.texture_set_path),
+                    parent.join("paint-set")
+                );
+                assert_eq!(app.ui.detail_bake.export_directory, "bake/detail-set");
+            }
         }
     }
 }

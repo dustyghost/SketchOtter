@@ -18,6 +18,7 @@ pub(crate) enum BakeCommand {
     Preview,
     Cancel,
     Export,
+    ExportWithTextureSet,
     OpenFolder,
 }
 #[derive(Default)]
@@ -40,6 +41,7 @@ pub(crate) struct Controls {
     pub(crate) last_export_directory: Option<std::path::PathBuf>,
     view: usize,
     light: f32,
+    ambient_preview_strength: Option<f32>,
     image: Option<egui::TextureHandle>,
     #[cfg(test)]
     pub(crate) image_visible_rect: Option<egui::Rect>,
@@ -60,6 +62,13 @@ impl Controls {
         self.camera.focus = None;
         self.camera.pan = [0.; 2];
     }
+    pub(crate) fn prepare_review(&mut self, has_ambient: bool) {
+        if has_ambient {
+            self.view = 5;
+        } else if self.view >= 5 {
+            self.view = 0;
+        }
+    }
     fn image(&mut self, ctx: &egui::Context) {
         let Some(map) = &self.candidate else {
             return;
@@ -77,6 +86,12 @@ impl Controls {
                         (p[1] >> 8) as u8,
                         (p[2] >> 8) as u8,
                     );
+                }
+                if self.view == 5
+                    && let Some(ambient) = &map.ambient
+                    && (*status == SampleStatus::Valid || map.padding_mask[i])
+                {
+                    return Color32::from_gray((ambient.pixels[i] >> 8) as u8);
                 }
                 if *status != SampleStatus::Valid || self.view == 1 {
                     return match status {
@@ -102,8 +117,19 @@ impl Controls {
                         (128. + 127. * (-value).max(0.)) as u8,
                     );
                 }
-                let n = map.review[r][usize::from(self.view == 3)];
-                let value = ((0.15 + 0.85 * n.dot(light).max(0.)).sqrt() * 255.) as u8;
+                let n = map.review[r][usize::from(self.view == 3 || self.view == 6)];
+                let indirect = if self.view == 6 {
+                    let visibility = map
+                        .ambient
+                        .as_ref()
+                        .map_or(1., |a| f32::from(a.pixels[i]) / 65535.);
+                    1. - self.ambient_preview_strength.unwrap_or(1.) * (1. - visibility)
+                } else {
+                    1.
+                };
+                let fill = if self.view == 6 { 0.35 } else { 0.15 };
+                let value =
+                    ((fill * indirect + (1. - fill) * n.dot(light).max(0.)).sqrt() * 255.) as u8;
                 Color32::from_gray(value)
             })
             .collect();
@@ -126,6 +152,7 @@ impl UiState {
         if !self.detail_bake.open {
             return commands;
         }
+        let mut edit_texture_outputs = false;
         let state = &mut self.detail_bake;
         // Comparison is a child view, not a second way to discard the bake.
         // Handle its Escape before the review or viewport can use the key.
@@ -187,7 +214,26 @@ impl UiState {
                         } else {ui.weak("Float distances use model units: zero is the reference, scale is one.");}
                         egui::ComboBox::from_label("Displacement refinement per edge").selected_text(state.displacement.refinement.to_string()).show_ui(ui,|ui| {for n in [1,2,4,8,16,32] {ui.selectable_value(&mut state.displacement.refinement,n,n.to_string());}});
                         });
-                        if ui.add_enabled(state.source.is_some(), egui::Button::new("Bake detail preview")).clicked() { commands.push(Command::DetailBake(BakeCommand::Preview)); }
+                        let ambient = &mut state.options.ambient;
+                        ui.checkbox(&mut ambient.enabled, "Include ambient occlusion (AO)");
+                        if ambient.enabled {
+                            ui.weak("Soft darkening from nearby geometry blocking indirect light. Exported separately; it never changes base colour.");
+                            ui.horizontal_wrapped(|ui| {
+                                ui.label("AO distance (model units)");
+                                ui.add(egui::DragValue::new(&mut ambient.distance).speed(0.01).range(0.000001..=1000.));
+                                egui::ComboBox::from_label("AO samples").selected_text(format!("{} rays", ambient.samples)).show_ui(ui, |ui| {
+                                    for n in [8, 16, 32, 64] {
+                                        ui.selectable_value(&mut ambient.samples, n, format!("{n} rays"));
+                                    }
+                                });
+                            });
+                            ui.checkbox(&mut ambient.include_others, "Include other visible models");
+                            ui.weak("Unchecked: detailed source only. The low-resolution bake target and cage never act as occluders. AO supports up to 1024².");
+                        }
+                        let options = state.options.validate();
+                        if ui.add_enabled(state.source.is_some() && options.is_ok(), egui::Button::new("Bake detail preview"))
+                            .on_disabled_hover_text(options.err().unwrap_or_else(|| "Choose a detailed source".into()))
+                            .clicked() { commands.push(Command::DetailBake(BakeCommand::Preview)); }
                     });
                     if state.busy || state.exporting {
                         ui.add(egui::ProgressBar::new(state.progress).show_percentage());
@@ -201,15 +247,41 @@ impl UiState {
                         ui.label("Coverage: green valid · red missed · orange opposed · magenta ambiguous · yellow UV overlap · cyan invalid direction · dark uncovered.");
                         if ui.add_enabled(state.review.is_some(), egui::Button::new("Compare in 3D…")).clicked() { state.comparison_open = true; }
                         ui.separator();
-                        ui.label("Export to a new directory (existing directories are preserved)");
-                        ui.text_edit_singleline(&mut state.export_directory);
-                        if ui.add_enabled(!state.busy && !state.exporting && !state.export_directory.trim().is_empty(), egui::Button::new("Export bake candidate…")).clicked() { commands.push(Command::DetailBake(BakeCommand::Export)); }
-                        ui.weak("Normal PNG + signed height/displacement + validity + exact reference + manifest. Inputs and authored textures are preserved.");
+                        let destination_ready = super::export_destination::controls(ui, &mut state.export_directory, state.busy || state.exporting, true, &mut commands);
+                        ui.strong("Bake maps");
+                        ui.label("Normal, displacement, validity and reference geometry");
+                        if map.ambient.is_some() {
+                            ui.label("Ambient occlusion · separate 16-bit grayscale map");
+                        }
+                        if ui.add_enabled(!state.busy && !state.exporting && destination_ready, egui::Button::new("Export bake maps only"))
+                            .on_disabled_hover_text("Wait for the current operation and choose a new destination folder.")
+                            .clicked() { commands.push(Command::DetailBake(BakeCommand::Export)); }
+                        let model = document.model(document.active_model_index()).unwrap();
+                        let recipe = self.preferences.texture_set_preset.plan(model.name, &model.mesh.uv.textures);
+                        ui.strong(format!("Add assigned textures for {}", model.name));
+                        match &recipe {
+                            Ok(files) => { for file in files { ui.label(format!("{} · {} × {}", file.file, file.dimensions[0], file.dimensions[1])); } }
+                            Err(error) => { ui.label(error); }
+                        }
+                        if ui.add_enabled(!state.busy && !state.exporting, egui::Button::new("Edit texture outputs…")).clicked() {
+                            edit_texture_outputs = true;
+                        }
+                        if ui.add_enabled(!state.busy && !state.exporting && destination_ready && recipe.is_ok(), egui::Button::new("Export bake maps + textures"))
+                            .on_disabled_hover_text(recipe.err().unwrap_or_else(|| "Wait for the current operation and choose a new destination folder".into()))
+                            .clicked() { commands.push(Command::DetailBake(BakeCommand::ExportWithTextureSet)); }
+                        ui.weak("Bake maps keep the reviewed normal orientation, displacement units and resolution. Textures use the outputs shown above.");
+
                         let mut changed = false;
                         ui.horizontal_wrapped(|ui| {
-                            for (view, label) in ["Normal image", "Coverage", "Target lighting", "Baked lighting", "Signed height"].iter().enumerate() { changed |= ui.selectable_value(&mut state.view, view, *label).changed(); }
+                            for (view, label) in ["Normal image", "Coverage", "Target lighting", "Baked lighting", "Signed height", "AO grayscale", "AO shaded"].iter().enumerate() {
+                                if view < 5 || map.ambient.is_some() { changed |= ui.selectable_value(&mut state.view, view, *label).changed(); }
+                            }
                         });
-                        if (2..=3).contains(&state.view) { changed |= ui.add(egui::Slider::new(&mut state.light, 0. ..=std::f32::consts::TAU).text("Light angle")).changed(); }
+                        if (2..=3).contains(&state.view) || state.view == 6 { changed |= ui.add(egui::Slider::new(&mut state.light, 0. ..=std::f32::consts::TAU).text("Light angle")).changed(); }
+                        if state.view == 6 {
+                            changed |= ui.add(egui::Slider::new(state.ambient_preview_strength.get_or_insert(1.), 0. ..=1.).text("AO strength (preview only)")).changed();
+                            ui.weak("Only the indirect light is darkened; strength does not affect the exported map.");
+                        }
                         ui.weak("UV lighting inspection uses the decoded map at valid sample centres. This is not a 3D or independent-renderer comparison.");
                         if changed || state.image.is_none() { state.image(ctx); }
                         if let Some(texture) = &state.image {
@@ -267,6 +339,9 @@ impl UiState {
                     if state.camera.bounds {ui.weak("Cyan: outward bounds/cage · orange: inward bounds. Wire joins ray endpoints at target vertices.");}
                     state.canvas.show(ui, scene.clone(), &mut state.camera);
                 });
+        }
+        if edit_texture_outputs {
+            self.open_texture_set_export(document);
         }
         commands
     }
@@ -435,7 +510,7 @@ mod tests {
             .iter()
             .find_map(|s| match &s.shape {
                 egui::Shape::Text(t)
-                    if t.galley.text() == "Export bake candidate…"
+                    if t.galley.text() == "Export bake maps only"
                         && s.clip_rect.contains(t.pos + t.galley.size() * 0.5) =>
                 {
                     Some(t.pos + t.galley.size() * 0.5)

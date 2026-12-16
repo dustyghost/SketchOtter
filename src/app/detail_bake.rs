@@ -47,6 +47,59 @@ impl App {
         self.ui.detail_bake.clear_candidate();
         self.ui.detail_bake.notice = "Choose a detailed source for this project.".into();
     }
+    fn ambient_occluders(&self, key: Key) -> Result<Vec<crate::sculpt::Mesh>, String> {
+        if !key.options.ambient.enabled || !key.options.ambient.include_others {
+            return Ok(Vec::new());
+        }
+        let mut edit_meshes = Vec::new();
+        let mut bytes = 0usize;
+        for i in 0..self.document.model_count() {
+            if i == self.document.active_model_index()
+                || key.source == ProjectionSource::Submodel(i)
+                || key.cage == Some(i)
+            {
+                continue;
+            }
+            let model = self.document.model(i).expect("known model index");
+            if !model.metadata.visible {
+                continue;
+            }
+            bytes = bytes.saturating_add(
+                model
+                    .mesh
+                    .vertices
+                    .len()
+                    .saturating_mul(64)
+                    .saturating_add(model.mesh.triangles.len().saturating_mul(128)),
+            );
+            if bytes > 256 * 1024 * 1024 {
+                return Err("Visible occluders exceed the 256 MiB snapshot budget. Hide distant models or choose Detailed source only.".into());
+            }
+            if model.metadata.temporary_thickness > 0. {
+                return Err(format!(
+                    "Apply the Thickness modifier on {} or hide it before including other models in ambient occlusion.",
+                    model.name
+                ));
+            }
+            edit_meshes.push(model.mesh);
+        }
+        Ok(edit_meshes
+            .into_iter()
+            .map(|mesh| {
+                // AO needs only positions, triangles and individual face visibility.
+                crate::sculpt::Mesh {
+                    vertices: mesh.vertices.clone(),
+                    triangles: mesh.triangles.clone(),
+                    mask: vec![0.; mesh.vertices.len()],
+                    hidden_faces: (0..mesh.triangles.len())
+                        .map(|f| !mesh.face_visible(f))
+                        .collect(),
+                    ..Default::default()
+                }
+            })
+            .collect())
+    }
+
     fn normal_bake_key(&self) -> Option<Key> {
         Some(Key {
             revision: self.document.display_revision(),
@@ -77,6 +130,7 @@ impl App {
                 Ok(())
             }
             BakeCommand::Cancel => {
+                self.cancel_combined_texture_set_export();
                 if let Some(worker) = &self.detail_bake.worker {
                     worker.cancel();
                 }
@@ -89,7 +143,7 @@ impl App {
                 Ok(())
             }
             BakeCommand::Preview => {
-                if self.detail_bake.busy() {
+                if self.detail_bake.busy() || self.ui.detail_bake.exporting {
                     return Err("Wait for or cancel the current bake operation".into());
                 }
                 self.ui.detail_bake.options.validate()?;
@@ -106,6 +160,7 @@ impl App {
                 {
                     key.options.require_budget(self.document.mesh(), source)?;
                 }
+                let occluders = self.ambient_occluders(key)?;
                 let source = self.document.projection_source(key.source)?;
                 let cage = key
                     .cage
@@ -118,9 +173,10 @@ impl App {
                 let progress = Arc::new(AtomicU32::new(0));
                 let worker_progress = progress.clone();
                 let worker = BackgroundJob::start("sketchotter-normal-bake", move |cancel| {
-                    let map = Arc::new(target.bake_normal_map_with_cage(
+                    let map = Arc::new(target.bake_detail_bundle(
                         &source,
                         cage.as_ref(),
+                        &occluders,
                         key.options,
                         &cancel,
                         &|p| worker_progress.store((p * 850.) as u32, Ordering::Relaxed),
@@ -138,7 +194,11 @@ impl App {
                 })?;
                 self.ui.detail_bake.clear_candidate();
                 self.ui.detail_bake.busy = true;
-                self.ui.detail_bake.notice = "Baking normal candidate…".into();
+                self.ui.detail_bake.notice = if key.options.ambient.enabled {
+                    "Baking detail and ambient occlusion…".into()
+                } else {
+                    "Baking normal candidate…".into()
+                };
                 self.detail_bake.key = Some(key);
                 self.detail_bake.progress = progress;
                 self.detail_bake.worker = Some(worker);
@@ -165,8 +225,8 @@ impl App {
                 }
                 Ok(())
             }
-            BakeCommand::Export => {
-                if self.detail_bake.busy() {
+            BakeCommand::Export | BakeCommand::ExportWithTextureSet => {
+                if self.detail_bake.busy() || self.ui.detail_bake.exporting {
                     return Err("Wait for the current bake operation".into());
                 }
                 if self.detail_bake.key.is_none() || self.detail_bake.key != self.normal_bake_key()
@@ -188,6 +248,17 @@ impl App {
                 );
                 let directory = std::path::absolute(self.ui.detail_bake.export_directory.trim())
                     .map_err(|e| format!("Cannot resolve export folder: {e}"))?;
+                if matches!(command, BakeCommand::ExportWithTextureSet) {
+                    return self.start_texture_set_export(
+                        directory.to_string_lossy().into_owned(),
+                        Some(crate::persistence::texture_set::DetailBundle {
+                            target,
+                            map,
+                            settings,
+                            source_description: source,
+                        }),
+                    );
+                }
                 self.detail_bake.export = Some(BackgroundJob::start(
                     "sketchotter-normal-export",
                     move |cancel| {
@@ -220,6 +291,9 @@ impl App {
             self.ui.detail_bake.busy = false;
             match result {
                 Ok(candidate) if self.detail_bake.key.is_some() && self.ui.detail_bake.open => {
+                    self.ui
+                        .detail_bake
+                        .prepare_review(candidate.map.ambient.is_some());
                     self.ui.detail_bake.candidate = Some(candidate.map);
                     self.ui.detail_bake.notice = match candidate.review {
                         Ok(scene) => {
@@ -309,6 +383,215 @@ mod tests {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
     }
+    #[test]
+    #[ignore = "produces a combined export for scripts/review-texture-set.py"]
+    fn texture_set_blender_review_fixture() {
+        use crate::persistence::texture_set::{Component, Format, Output, Resolution, Source};
+        use crate::sculpt::{
+            Material, Submodel,
+            detail_bake::{displacement, normals::NormalOrientation},
+            texture::{Channel, Texture},
+        };
+        let root = std::path::PathBuf::from(
+            std::env::var_os("SKETCHOTTER_TEXTURE_SET_REVIEW").expect("new fixture root"),
+        );
+        std::fs::create_dir(&root).unwrap();
+        for (name, orientation) in [
+            ("opengl", NormalOrientation::OpenGl),
+            ("directx", NormalOrientation::DirectX),
+        ] {
+            let mut app = App::default();
+            let mut geometry = Geometry::new(plane(0.));
+            geometry.name = "Review".into();
+            let ramp = |extra: f32, x_scale: f32| {
+                let mut mesh = plane(0.);
+                for p in &mut mesh.vertices {
+                    p.0 *= x_scale;
+                    p.2 = 0.05 + 0.10 * p.0 + 0.20 * p.1 + extra;
+                }
+                mesh
+            };
+            geometry.submodels.push(Submodel {
+                name: "Analytic ramp".into(),
+                mesh: ramp(0., 1.),
+                mesh_settings: Default::default(),
+                metadata: Default::default(),
+            });
+            geometry.submodels.push(Submodel {
+                name: "Nearby half-width blocker".into(),
+                mesh: ramp(0.09, 0.5),
+                mesh_settings: Default::default(),
+                metadata: Default::default(),
+            });
+            app.document.replace_geometry(geometry).unwrap();
+            let material = Material {
+                base_color: [0.20, 0.40, 0.80],
+                roughness: 0.40,
+                metallic: 0.80,
+                ..Default::default()
+            };
+            for channel in Channel::ALL {
+                app.document
+                    .assign_texture(Texture::new(channel, 32, &material).unwrap())
+                    .unwrap();
+            }
+            app.ui.preferences.texture_set_preset.outputs = vec![
+                Output {
+                    name: "base_colour".into(),
+                    format: Format::Exr32,
+                    source: Source::Image {
+                        channel: Channel::Color,
+                    },
+                    resolution: Resolution::Native,
+                },
+                Output {
+                    name: "orm".into(),
+                    format: Format::Png16,
+                    source: Source::Packed {
+                        rgba: [
+                            Component::Constant { value: 0.20 },
+                            Component::Roughness,
+                            Component::Metallic,
+                            Component::Constant { value: 1. },
+                        ],
+                    },
+                    resolution: Resolution::Fixed {
+                        width: 16,
+                        height: 32,
+                    },
+                },
+            ];
+            app.detail_bake_command(BakeCommand::Open).unwrap();
+            app.ui.detail_bake.source = Some(ProjectionSource::Submodel(1));
+            let opts = &mut app.ui.detail_bake.options;
+            opts.capture.size = 64;
+            opts.capture.outward = 0.5;
+            opts.orientation = orientation;
+            opts.ambient.enabled = true;
+            opts.ambient.include_others = true;
+            opts.ambient.distance = 0.20;
+            opts.ambient.samples = 32;
+            if orientation == NormalOrientation::DirectX {
+                let settings = &mut app.ui.detail_bake.displacement;
+                settings.precision = displacement::Precision::Integer16;
+                settings.encoding.midlevel = 0.3;
+                settings.encoding.scale = 2.;
+            }
+            let before = app.document.geometry_snapshot();
+            let history = app.document.history_counts();
+            app.detail_bake_command(BakeCommand::Preview).unwrap();
+            finish(&mut app);
+            assert_eq!(
+                app.ui.detail_bake.candidate.as_ref().unwrap().report.valid,
+                4096
+            );
+            let directory = root.join(name);
+            app.ui.detail_bake.export_directory = directory.to_string_lossy().into_owned();
+            app.detail_bake_command(BakeCommand::ExportWithTextureSet)
+                .unwrap();
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+            let ctx = egui::Context::default();
+            while app.ui.detail_bake.exporting {
+                assert!(std::time::Instant::now() < deadline);
+                app.poll_texture_set_export(&ctx);
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            assert!(
+                app.ui.detail_bake.notice.contains("complete"),
+                "{}",
+                app.ui.detail_bake.notice
+            );
+            assert!(directory.join("textures.json").is_file());
+            assert_eq!(before, app.document.geometry_snapshot());
+            assert_eq!(history, app.document.history_counts());
+        }
+    }
+
+    #[test]
+    fn texture_set_with_detail_uses_the_same_candidate_and_keeps_scene() {
+        export_bundle(false);
+    }
+
+    #[test]
+    fn ambient_occlusion_texture_set_exports_with_no_authored_colour_edit() {
+        export_bundle(true);
+    }
+
+    fn export_bundle(ambient: bool) {
+        use crate::sculpt::texture::{Channel, Texture};
+        let mut app = setup();
+        app.document
+            .assign_texture(Texture::new(Channel::Color, 16, &Default::default()).unwrap())
+            .unwrap();
+        app.ui.detail_bake.options.ambient.enabled = ambient;
+        app.detail_bake_command(BakeCommand::Preview).unwrap();
+        finish(&mut app);
+        let map = app.ui.detail_bake.candidate.as_ref().unwrap();
+        assert_eq!(map.ambient.is_some(), ambient);
+        let before = app.document.geometry_snapshot();
+        let history = app.document.history_counts();
+        let directory =
+            std::env::temp_dir().join(format!("sketchotter-combined-export-{}", Texture::new_id()));
+        app.ui.detail_bake.export_directory = directory.to_string_lossy().into_owned();
+        app.detail_bake_command(BakeCommand::ExportWithTextureSet)
+            .unwrap();
+        assert!(app.ui.detail_bake.exporting);
+        let ctx = egui::Context::default();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while app.ui.detail_bake.exporting {
+            assert!(std::time::Instant::now() < deadline);
+            app.poll_texture_set_export(&ctx);
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        assert!(
+            app.ui.detail_bake.notice.contains("complete"),
+            "{}",
+            app.ui.detail_bake.notice
+        );
+        assert_eq!(
+            app.ui.detail_bake.last_export_directory.as_deref(),
+            Some(directory.canonicalize().unwrap().as_path())
+        );
+        let read = |name: &str| -> serde_json::Value {
+            serde_json::from_slice(&std::fs::read(directory.join(name)).unwrap()).unwrap()
+        };
+        let set = read("textures.json");
+        assert_eq!(set["detail_manifest"], "detail/bake.json");
+        let detail = read(set["detail_manifest"].as_str().unwrap());
+        assert_eq!(detail["complete"], true);
+        assert_eq!(detail["size"], 16);
+        assert_eq!(detail["displacement"]["units"], "model units");
+        assert!(directory.join("detail/normal.png").is_file());
+        assert!(directory.join("detail/displacement.exr").is_file());
+        assert!(directory.join("detail/target.obj").is_file());
+        assert_eq!(
+            directory.join("detail/ambient-occlusion.png").is_file(),
+            ambient
+        );
+        if ambient {
+            assert_eq!(detail["ambient_occlusion"]["file"], "ambient-occlusion.png");
+            assert_eq!(detail["ambient_occlusion"]["encoding"], "grayscale UNORM16");
+            let png = image::open(directory.join("detail/ambient-occlusion.png"))
+                .unwrap()
+                .into_luma16();
+            assert!(
+                png.into_raw()
+                    .into_iter()
+                    .all(|visibility| visibility == u16::MAX)
+            );
+        } else {
+            assert!(detail.get("ambient_occlusion").is_none());
+        }
+        assert!(
+            directory
+                .join(set["outputs"][0]["file"].as_str().unwrap())
+                .is_file()
+        );
+        assert_eq!(app.document.geometry_snapshot(), before);
+        assert_eq!(app.document.history_counts(), history);
+        std::fs::remove_dir_all(directory).unwrap();
+    }
+
     #[test]
     fn detail_bake_completed_export_path_survives_preview_errors_and_cancel() {
         let mut app = setup();

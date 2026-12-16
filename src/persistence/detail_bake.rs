@@ -10,6 +10,19 @@ use std::{
     path::Path,
 };
 
+pub(crate) const EXPORT_FILES: [&str; 10] = [
+    "normal.png",
+    "validity.png",
+    "target.obj",
+    "bake.json",
+    "height.png",
+    "displacement.exr",
+    "reference.obj",
+    "displaced-preview.obj",
+    "cage.obj",
+    "ambient-occlusion.png",
+];
+
 pub fn export_normal_candidate(
     directory: &Path,
     target: &Mesh,
@@ -41,6 +54,10 @@ pub fn export_candidate(
     if map.pixels.len() != count
         || map.status.len() != count
         || map.heights.len() != count
+        || map
+            .ambient
+            .as_ref()
+            .is_some_and(|a| a.pixels.len() != count)
         || map.report.valid == 0
     {
         return Err("Bake a candidate with valid samples before exporting".into());
@@ -135,8 +152,33 @@ pub fn export_candidate(
             cage.flush().map_err(|e| e.to_string())?;
             cage.get_ref().sync_all().map_err(|e| e.to_string())?;
         }
+        let ambient = if let Some(ambient) = &map.ambient {
+            let file = fs::File::create_new(directory.join("ambient-occlusion.png"))
+                .map_err(|e| e.to_string())?;
+            image::codecs::png::PngEncoder::new(&file)
+                .write_image(
+                    bytemuck::cast_slice(&ambient.pixels),
+                    size,
+                    size,
+                    image::ExtendedColorType::L16,
+                )
+                .map_err(|e| e.to_string())?;
+            file.sync_all().map_err(|e| e.to_string())?;
+            Some(serde_json::json!({
+                "file": "ambient-occlusion.png", "encoding": "grayscale UNORM16",
+                "colour_space": "linear data; disable sRGB", "image_origin": "top-left",
+                "meaning": "cosine-weighted ambient visibility; 1 open, 0 fully occluded; indirect lighting only",
+                "distance": ambient.settings.distance, "distance_units": "model units",
+                "rays_per_subpixel": ambient.settings.samples, "include_other_models": ambient.settings.include_others,
+                "occluder_models": ambient.other_meshes,
+                "uncovered_or_invalid": "1 if not padded; consult validity.png",
+                "padding": "copy visibility into uncovered neighbours only; never conceal invalid captures",
+            }))
+        } else {
+            None
+        };
         let report = &map.report;
-        let metadata = serde_json::json!({
+        let mut metadata = serde_json::json!({
             "schema": "sketchotter.detail-bake.v2", "complete": true,
             "source": source_description,
             "normal": {"file":"normal.png", "encoding":"RGB UNORM16", "colour_space":"linear data; disable sRGB", "orientation":map.options.orientation.label(), "image_origin":"top-left", "alpha":"65535 for valid samples, zero otherwise; padding changes RGB only"},
@@ -150,6 +192,9 @@ pub fn export_candidate(
             "report":{"valid":report.valid,"uncovered":report.uncovered,"missed":report.missed,"opposed":report.opposed,"ambiguous":report.ambiguous,"overlapping_uv":report.overlapping_uv,"invalid_direction":report.invalid_direction,"height_range_model_units":report.height_range,"max_encode_decode_normal_vector_error":map.max_normal_error},
             "limits":"Normal/bump change shading only; displacement uses the explicit triangulated reference and changes geometry. Preview OBJ is diagnostic; invalid/folded triangles retain the original reference positions."
         });
+        if let Some(ambient) = ambient {
+            metadata["ambient_occlusion"] = ambient;
+        }
         if cancel() {
             return Err("Normal export cancelled".into());
         }
@@ -165,17 +210,7 @@ pub fn export_candidate(
         Ok(())
     })();
     if result.is_err() {
-        for file in [
-            "normal.png",
-            "validity.png",
-            "target.obj",
-            "bake.json",
-            "height.png",
-            "displacement.exr",
-            "reference.obj",
-            "displaced-preview.obj",
-            "cage.obj",
-        ] {
+        for file in EXPORT_FILES {
             let _ = fs::remove_file(directory.join(file));
         }
         let _ = fs::remove_dir(directory);

@@ -1,0 +1,179 @@
+{
+  "version": 1,
+  "summary": "Integrate current main and implement model-texture export usability findings; source-reviewed, with runtime/visual acceptance still pending.",
+  "acceptance": [
+    "The guide conflict is resolved without losing 4K output/display/budget distinctions or AO-specific 1024-square limits.",
+    "All original texture-export changes remain present alongside current-main compatibility changes.",
+    "Focused integration review and final-head CI are recorded accurately; production-asset acceptance remains explicit.",
+    "A first model-texture export should clearly identify its source, available outputs, destination and result; advanced recipe controls should be optional."
+  ],
+  "base_commit": "5eccd23d98775dd3a5b0a6d68dfda0ecef881333",
+  "fingerprint": "6182aa299baf22b549119109d634c6e25dd7fd3ee46a118471f8b934b2c17355",
+  "files": [
+    "docs/guide/detail-baking.md",
+    "docs/guide/textures.md",
+    "docs/validation/texture-set-2026-12-08/README.md",
+    "docs/validation/texture-set-usability-2026-12-16-typecheck.json",
+    "docs/validation/texture-set-usability-2026-12-16-typecheck.txt",
+    "docs/validation/texture-set-usability-2026-12-16.md",
+    "scripts/review-texture-set.py",
+    "src/app.rs",
+    "src/app/commands.rs",
+    "src/app/detail_bake.rs",
+    "src/app/native_project_dialog.rs",
+    "src/app/sculpt_layers.rs",
+    "src/app/textures.rs",
+    "src/command.rs",
+    "src/persistence.rs",
+    "src/persistence/detail_bake.rs",
+    "src/persistence/texture_set.rs",
+    "src/preferences.rs",
+    "src/sculpt/detail_bake.rs",
+    "src/sculpt/detail_bake/ambient.rs",
+    "src/sculpt/detail_bake/normals.rs",
+    "src/sculpt/detail_bake/normals/tests.rs",
+    "src/sculpt/projection/bake.rs",
+    "src/sculpt/texture/bake.rs",
+    "src/ui.rs",
+    "src/ui/detail_bake.rs",
+    "src/ui/export_destination.rs",
+    "src/ui/menus.rs",
+    "src/ui/uv.rs",
+    "src/ui/uv/texture_set.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "passed",
+      "reason": "Actual main5eccd23 merge conflicted in shared scalar/export methods and independently added tests.",
+      "reviewer": "Codex coordinator",
+      "evidence": [
+        "Merge fa9fa82 preserves scalar selection, all export jobs and both regression tests; independent source review confirmed resolution."
+      ]
+    },
+    "ux": {
+      "status": "blocked",
+      "reason": "Source findings implemented and independently re-reviewed. Actual new-flow interaction and compact/scaled-window acceptance remain pending.",
+      "reviewer": "/root/qa246_ux",
+      "evidence": [
+        "docs/validation/texture-set-usability-2026-12-16.md: prioritized source-grounded findings, scope and acceptance checks.",
+        "User manual feedback: basic export looks good; flow is very unintuitive."
+      ]
+    },
+    "visual": {
+      "status": "blocked",
+      "reason": "No capture or native-layout inspection of the new exporter yet; no runtime pass claimed.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "blocked",
+      "reason": "Independent source review found no blocking source issue; final-head CI and runtime acceptance remain pending.",
+      "reviewer": "/root/qa246_source",
+      "evidence": [
+        "docs/validation/texture-set-usability-2026-12-16.md: merge and implementation follow-up; additional UX review by /root/qa246_ux.",
+        "Guarded cargo check --lib --tests -j1 passed: docs/validation/texture-set-usability-2026-12-16-typecheck.json; no test execution implied.",
+        "At24e535a, CI49910973316 passed formatting, default tests, focused partition and all GPU groups; Clippy failed only collapsible_if attexture_set.rs:85. Native49910973411 passed. Follow-up collapses identical condition without behavior change; new-head CI pending."
+      ]
+    },
+    "mesh": {
+      "status": "blocked",
+      "reason": "Export encoding/transaction backend unchanged; new destination-controller regressions added, execution and integrated runtime/history confirmation pending.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "No retopology solver behavior is changed by this export integration.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Separate source reviewers checked the actual merged implementation and follow-up fixes.",
+    "reviewer": "/root/qa246_source and /root/qa246_ux",
+    "evidence": [
+      "docs/validation/texture-set-usability-2026-12-16.md: independent source review results and explicit runtime limitations."
+    ]
+  },
+  "findings": [
+    {
+      "id": "A1",
+      "impact": "PR246 cannot merge and a one-sided resolution could restore stale global1024 output guidance or lose AO instructions.",
+      "evidence": "Actual merge of original2466dc72bf and mainb4ca3b0 conflicts in docs/guide/detail-baking.md.",
+      "action": "Preserve current4K/display/budget guidance and append featureAO section.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Resolved in026a6fd without losing either side.",
+      "verification": "Independent source/docs review, relative-link checks and direct guide inspection passed."
+    },
+    {
+      "id": "QA246-INTEGRATION",
+      "impact": "Current main cannot merge without resolving shared texture code and preserving scalar/export regressions.",
+      "evidence": "git merge-tree main5eccd23 head693cd1c: conflict in src/app/textures.rs.",
+      "action": "Integrate current main, retain scalar selection, export methods and both tests; rerun affected checks and final-head CI.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Resolved in merge fa9fa82, keeping both scalar and texture-set behavior/tests.",
+      "verification": "Independent source inspection confirms the generalized scalar helper, export methods and both tests remain."
+    },
+    {
+      "id": "QA246-UX1",
+      "impact": "Basic export is hard to discover and model-assigned sources can be confused with the selected library image.",
+      "evidence": "src/ui/uv.rs:314-319 and texture_set.rs:17-19; independent source review plus user feedback.",
+      "action": "Expose direct Export model textures entry and actual assigned-source summary; coordinate navigation with252.",
+      "blocking": true,
+      "status": "open",
+      "resolution": "Implementation is present and independently source-reviewed; actual interaction/visual acceptance remains pending."
+    },
+    {
+      "id": "QA246-UX2",
+      "impact": "First-time export starts with recipe syntax and optional technical choices rather than a clear map-selection task.",
+      "evidence": "src/ui/uv/texture_set.rs:24-101; default recipe exports only base colour.",
+      "action": "Lead with available assigned maps and sensible formats; make filename tokens and RGBA packing advanced.",
+      "blocking": true,
+      "status": "open",
+      "resolution": "Implementation is present and independently source-reviewed; actual interaction/visual acceptance remains pending."
+    },
+    {
+      "id": "QA246-UX3",
+      "impact": "Destination requires manually typing a new path and understanding nonexisting-directory semantics.",
+      "evidence": "src/ui/uv/texture_set.rs:120-121 and src/ui/detail_bake.rs:249-250.",
+      "action": "Provide parent-folder browsing plus new export-folder name and resolved destination.",
+      "blocking": true,
+      "status": "open",
+      "resolution": "Implementation is present and independently source-reviewed; actual interaction/visual acceptance remains pending."
+    },
+    {
+      "id": "QA246-UX4",
+      "impact": "Unlabelled dropdowns and long output editors increase effort to understand settings and reach export.",
+      "evidence": "src/ui/uv/texture_set.rs:39,53,59,26-131.",
+      "action": "Add Source, File format and Size labels; summarize/collapse outputs and keep actions reachable.",
+      "blocking": false,
+      "status": "open",
+      "resolution": "Implementation is present and independently source-reviewed; actual interaction/visual acceptance remains pending."
+    },
+    {
+      "id": "QA246-UX5",
+      "impact": "Combined bake export depends on a recipe edited elsewhere, mainly explained through a tooltip.",
+      "evidence": "src/ui/detail_bake.rs:251-263.",
+      "action": "Show included maps and edit-recipe route; align with252 bake/export navigation.",
+      "blocking": false,
+      "status": "open",
+      "resolution": "Implementation is present and independently source-reviewed; actual interaction/visual acceptance remains pending."
+    },
+    {
+      "id": "QA246-BUSY",
+      "impact": "Export can remain enabled during an existing export, though backend rejects duplicate starts.",
+      "evidence": "Source-confirmed enable predicate in texture_set.rs:131 omits busy. Runtime probe not run.",
+      "action": "Disable Export while busy, explain state, retain Cancel.",
+      "blocking": false,
+      "status": "open",
+      "resolution": "Implementation is present and independently source-reviewed; actual interaction/visual acceptance remains pending."
+    }
+  ],
+  "ci": {
+    "status": "pending",
+    "reason": "Fixing sole Clippy collapsible_if failure from run49910973316; prior CPU/GPU tests and native packages passed at24e535a. Fresh final-head checks required."
+  }
+}

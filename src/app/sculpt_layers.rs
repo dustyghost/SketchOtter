@@ -180,6 +180,11 @@ impl App {
                 | Command::CancelExport
                 | Command::Export
                 | Command::BrowseExport(_)
+                | Command::BrowseTextureExportFolder(_)
+                | Command::Texture(
+                    crate::app::textures::TextureCommand::ExportSet(_)
+                        | crate::app::textures::TextureCommand::CancelExportSet
+                )
         ) {
             return false;
         }

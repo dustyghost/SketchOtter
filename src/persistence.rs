@@ -5,6 +5,7 @@ pub mod material_export;
 mod obj;
 pub mod object_brushes;
 pub mod texture;
+pub mod texture_set;
 pub use obj::load_obj;
 pub(crate) use obj::load_obj_cancellable;
 

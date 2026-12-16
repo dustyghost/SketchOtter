@@ -180,7 +180,22 @@ fn raster_cancellable(
 
 // Area filtering when shrinking, bilinear when enlarging. Accumulate premultiplied
 // linear samples so transparent RGB cannot bleed into the baked surface colour.
-fn resample(texture: &Texture, x: usize, y: usize, width: u32, height: u32) -> [f32; 4] {
+pub(crate) fn resample(texture: &Texture, x: usize, y: usize, width: u32, height: u32) -> [f32; 4] {
+    filter(texture, x, y, width, height, true)
+}
+
+pub(crate) fn resample_raw(texture: &Texture, x: usize, y: usize, width: u32, height: u32) -> f32 {
+    filter(texture, x, y, width, height, false)[0]
+}
+
+fn filter(
+    texture: &Texture,
+    x: usize,
+    y: usize,
+    width: u32,
+    height: u32,
+    with_coverage: bool,
+) -> [f32; 4] {
     fn footprint(index: usize, source: u32, target: u32) -> (i32, i32, f32, f32, bool) {
         let scale = source as f32 / target as f32;
         if scale > 1. {
@@ -219,15 +234,16 @@ fn resample(texture: &Texture, x: usize, y: usize, width: u32, height: u32) -> [
                 + sx.clamp(0, texture.width as i32 - 1) as usize;
             let p = texture.linear_pixel(i);
             for c in 0..3 {
-                result[c] += p[c] * p[3] * w;
+                result[c] += p[c] * if with_coverage { p[3] } else { 1. } * w;
             }
             result[3] += p[3] * w;
             total += w;
         }
     }
-    if result[3] > 0. {
-        for c in 0..3 {
-            result[c] /= result[3];
+    let weight = if with_coverage { result[3] } else { total };
+    if weight > 0. {
+        for value in &mut result[..3] {
+            *value /= weight;
         }
     }
     result[3] /= total.max(f32::MIN_POSITIVE);
