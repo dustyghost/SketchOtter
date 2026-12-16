@@ -64,6 +64,14 @@ impl App {
                 Ok(())
             }
             Command::SetSymmetry(symmetry) => {
+                if self.ui.tube_brush_active {
+                    if self.viewport.paths.tube_history_busy() {
+                        return Err("Lift the pen before changing Tube symmetry".into());
+                    }
+                    // An idle Tube draft can stay selected and editable while
+                    // changing how the next creation will be mirrored.
+                    return self.document.set_symmetry(symmetry);
+                }
                 let modeling_drag = self.viewport.modeling.dragging();
                 self.viewport.cancel(&mut self.document);
                 if modeling_drag {

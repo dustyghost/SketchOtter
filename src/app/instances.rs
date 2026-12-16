@@ -536,6 +536,46 @@ impl App {
                 self.ui.status = "Multi-object brush imported".into();
             }
             C::Bake(request) => self.start_instance_bake(request)?,
+            C::MakeTubeSculptable(set_id) => {
+                if self.tube_junction_weld.active() {
+                    return Err("Apply or cancel the Tube junction preview first".into());
+                }
+                let path_id = self
+                    .document
+                    .tube_path_id(set_id)
+                    .ok_or("Tube no longer exists")?;
+                if !self
+                    .document
+                    .instances()
+                    .sets
+                    .iter()
+                    .any(|set| set.id == set_id && set.visible)
+                {
+                    return Err("Show the Tube before making it sculptable".into());
+                }
+                let editor = &self.viewport.paths;
+                if editor.active
+                    && (editor.draft.as_ref().map(|path| path.id) != Some(path_id)
+                        || editor.has_unfinished(&self.document)
+                        || editor.tube_history_busy()
+                        || editor.spiral.is_some()
+                        || self.paths.busy()
+                        || self.paths.has_preview())
+                {
+                    return Err("Finish the current path edit and select the Tube before making it sculptable".into());
+                }
+                if self.document.instance_preview_active() {
+                    return Err(
+                        "Apply or cancel the instance preview before making the Tube sculptable"
+                            .into(),
+                    );
+                }
+                self.start_mesh_job(Operation::MakeTubeSculptable(BakeRequest {
+                    scope: BakeScope::Set(set_id),
+                    destination: BakeDestination::New,
+                    fuse: false,
+                }))?;
+            }
             C::ExportAsset(id, path) => {
                 self.remember_object_options()?;
                 let asset = self

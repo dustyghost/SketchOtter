@@ -193,6 +193,40 @@ fn show_paths(
                 if sidebar {
                     ui.strong("Tube settings");
                     editor.brush_controls(ui, document);
+                    let symmetry = document.symmetry();
+                    let mut enabled = symmetry.enabled;
+                    if ui
+                        .add_enabled(
+                            !busy && !preview && !editor.tube_history_busy(),
+                            egui::Checkbox::new(&mut enabled, "Enable symmetry"),
+                        )
+                        .on_hover_text("Use the planes and center set in the main Symmetry menu.")
+                        .changed()
+                    {
+                        let mut settings = symmetry.clone();
+                        settings.enabled = enabled;
+                        commands.push(Command::SetSymmetry(settings));
+                    }
+                    if symmetry.enabled
+                        && let Some(tube) = &mut editor.tube
+                    {
+                        let supported = !symmetry.radial
+                            && symmetry.mirror.iter().any(|&axis| axis)
+                            && editor.brush == Some(crate::viewport::paths::PathBrush::Free)
+                            && tube.profile
+                                == crate::sculpt::instances::tube::Profile::Round.into();
+                        let axes: String = ['X', 'Y', 'Z']
+                            .into_iter()
+                            .zip(symmetry.mirror)
+                            .filter_map(|(axis, enabled)| enabled.then_some(axis))
+                            .collect();
+                        if supported {
+                            design::checkbox(ui, &mut tube.mirror_new, format!("Mirror new tubes ({axes})"))
+                                .on_hover_text("New open Round tubes in Free space mirror across the active planes. Copies remain independently editable and can overlap where they cross; they are not welded. Edits, branches and closed loops are not mirrored.");
+                        } else {
+                            ui.weak("Tube mirror requires Free, Round and planar symmetry.");
+                        }
+                    }
                     ui.separator();
                 }
                 if let Some(id) = live_id {
@@ -207,6 +241,14 @@ fn show_paths(
                         ui.strong(groups::Group::section_label(index, path));
                     } else {
                         ui.strong(format!("Editing tube: {name}"));
+                    }
+                    if let Some(set) = document.tube_set_id(id)
+                        && ui
+                            .add_enabled(ready, egui::Button::new("Make sculptable…"))
+                            .on_hover_text("Convert this Tube to a separately sculptable submodel")
+                            .clicked()
+                    {
+                        state.make_tube_sculptable = Some(set);
                     }
                     if editor.tube.is_some() && editor.brush.is_some() {
                         ui.add_enabled_ui(ready, |ui| {
@@ -561,6 +603,12 @@ fn show_paths(
         if delete || cancel || modal.should_close() {
             editor.confirm_delete = None;
         }
+    }
+    if !sidebar
+        && let Some(set) = state.make_tube_sculptable
+        && super::instances::make_tube_sculptable_confirmation(ctx, document, set, &mut commands)
+    {
+        state.make_tube_sculptable = None;
     }
     commands
 }

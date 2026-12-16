@@ -91,7 +91,10 @@ compression finish their current bounded stage before observing cancellation.
 ## Export and reuse
 
 Enter a **new directory** and choose **Export bake candidate…**. Existing
-directories are never overwritten. A completed export contains:
+directories are never overwritten. After a successful export, **Last completed
+export (this session)** shows the final folder and **Open folder** opens it on
+request. Changing the export path or cancelling a later run does not change
+that completed destination. A completed export contains:
 
 - `normal.png`: linear RGB UNORM16, with alpha 65535 only for valid samples.
   Padding copies RGB while keeping alpha zero. Ignore alpha for normal shading;
@@ -127,16 +130,33 @@ without the completed `bake.json` must not be treated as a finished bake.
 
 ## Limits and validation
 
-Output is capped at 1024² and 100,000 target triangles. Temporary capture has a
-768 MiB estimate limit and a shared 250-million query-work budget; reduce map
-size or source complexity when refused. 3D review supports up to 1,000,000 source
-triangles and 3072×1536 offscreen pixels; an unsupported 3D source can still be
-exported. Scalar displacement cannot represent overhangs or lateral detail.
+Export resolution goes up to 4096², with a 100,000-triangle target limit.
+The image displays sample at most 1024², so inspect the full-resolution
+`validity.png` for small failures. For 4K, start with **Antialiasing → 1 sample**
+under **Quality and displacement output**.
 
-See [complete bake validation](../validation/complete-bake-2026-12-02/README.md)
-for measured independent reconstruction and GPU checks. Representative artist
-acceptance remains a review step; issue #13 stays In progress until acceptance
-and merge. AO and reusable export presets belong to #69.
+- If capture exceeds the shared 250-million query-work budget, use fewer
+  samples, tighten the projection bounds around the detail, or lower the
+  resolution.
+- If the working-memory estimate exceeds 768 MiB, lower the resolution, use a
+  lighter source, or choose **Geometric source faces** under
+  **Source normals**.
+
+The 3D review supports up to 1,000,000 source triangles and 3072×1536 offscreen
+pixels. If capture succeeds, you can still export the bake when the source
+exceeds the 3D review limit. Scalar displacement cannot represent overhangs or
+lateral detail.
+
+For a quick artist check, capture a broad bump and fine grooves from either a
+reference submodel or a higher stored level. Orbit the 3D comparison at a grazing
+angle: Normal and Bump should preserve the target outline; Displacement should
+change it. Check coverage and a seam before exporting. Compare with the
+[measured Blender and GPU checks](../validation/complete-bake-2026-12-02/README.md)
+and [native 2K/4K fixture](../validation/detail-bake-4k-2026-12-05/README.md).
+Those fixtures establish encoding and bounded capture, not a guarantee for
+every production asset. For optional AO, see below. Reusable export recipes are
+described in the
+[Texture library guide](textures.md#reuse-a-texture-set-export-recipe).
 
 ## Optional ambient occlusion
 

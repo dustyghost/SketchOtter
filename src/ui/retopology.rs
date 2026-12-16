@@ -178,37 +178,36 @@ impl UiState {
             ui.label(format!("{} source triangles", document.mesh().triangles.len()));
             ui.weak("Experimental quad reconstruction for closed surfaces. Apply adds an editable model and keeps the source below it for detail projection.");
             let budget = state.layout.require_input_budget(document.mesh()).and_then(|()| state.layout.require_method_settings());
+            let ready = !state.busy && state.report.as_ref().is_some_and(SurfaceReport::can_apply);
             if let Err(error) = &budget {
-                ui.label(error);
+                design::workflow_feedback(ui, design::Feedback::Blocked, error);
             }
             if let Some(error) = &state.error {
-                ui.colored_label(ui.visuals().error_fg_color, error);
+                design::workflow_feedback(ui, design::Feedback::Error, error);
                 if error.contains("inverted grid cells within its repair budget") {
                     ui.weak("Try a different Target quads value or lower Density strength to reduce the influence of your paint. Then choose Preview layout again.");
                 }
             }
             if state.busy {
-                ui.spinner();
-                ui.label(&state.progress);
+                design::workflow_feedback(ui, design::Feedback::Working, &state.progress);
             }
             if let Some(report) = &state.report {
-                ui.label(report.summary());
+                let feedback = if ready { design::Feedback::Ready } else { design::Feedback::Guidance };
+                design::workflow_feedback(ui, feedback, report.summary());
             }
             if !state.flow_paths.is_empty() {
                 ui.checkbox(&mut state.hide_flow_guide, "Hide path overlay");
             }
             let mut requested = None;
             ui.horizontal_wrapped(|ui| {
-                let preview = design::button(ui, Glyph::Mesh, "Preview layout");
+                let preview = design::workflow_action(ui, Glyph::Mesh, "Preview layout", !state.busy && budget.is_ok(), !ready);
                 if design::help(
-                    ui.add_enabled(!state.busy && budget.is_ok(), preview),
+                    preview,
                     budget.as_ref().err().map(String::as_str).unwrap_or("Compute a private layout preview"),
                 ).clicked() {
                     requested = Some(Command::PreviewProjection);
                 }
-                let apply = design::button(ui, Glyph::Plus, "Apply as new model");
-                let ready = !state.busy && state.report.as_ref().is_some_and(SurfaceReport::can_apply);
-                if ui.add_enabled(ready, apply).clicked() {
+                if design::workflow_action(ui, Glyph::Plus, "Apply as new model", ready, true).clicked() {
                     requested = Some(Command::ApplyProjection);
                 }
                 if ui.add(design::button(ui, Glyph::Delete, "Cancel")).clicked() {
