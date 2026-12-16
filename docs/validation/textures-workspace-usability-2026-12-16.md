@@ -18,3 +18,9 @@ Independent reviewers `/root/qa252_source` and `/root/qa252_ux` inspected the co
 Raw command output, captures and memory-guard records are in `/tmp/sketchotter-252-usability/evidence/`. The first broad test compilation was interrupted after memory pressure. The successful reduced compiler workload uses one job, no application test debug information and 512 codegen units. GPU interaction checks use software Vulkan with two software-renderer threads. The first end-to-end attempt exposed a mistaken test control label; the product label was verified and the test corrected.
 
 Final results and remaining limitations are recorded in `docs/qa/records/textures-workspace-integration.json`.
+
+## Final focused results
+
+At source revision `c56db4d`, all 19 selected checks passed: three workspace task tests, nine bake-controller checks, three folder-result checks, menu/search discovery, export snapshot/history, and two software-Vulkan interaction regressions. One manual Blender fixture remained ignored. This is focused coverage, not the full suite.
+
+Selected sanitized raw logs and captures are committed under `docs/qa/evidence/textures-workspace/`. No local build or QA will be left running alongside the morning app.

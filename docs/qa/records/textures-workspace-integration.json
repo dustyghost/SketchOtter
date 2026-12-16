@@ -8,9 +8,23 @@
     "Bake preview/export cancellation and comparison Escape preserve scene/history; bake-only export requires no painted image."
   ],
   "base_commit": "87073ea36d60ac3ded305cf0f353cb6387e728a8",
-  "fingerprint": "d67da628e8fcc8160e57e84f67460796acea4523196df03a36e2c3054a0300e3",
+  "fingerprint": "cd4827d0c5c6877d963e281f2d29e2112c2fb3f1c5173cde30a9405ef29072a3",
   "files": [
     "docs/guide/textures.md",
+    "docs/qa/evidence/textures-workspace/assigned-export-snapshot.txt",
+    "docs/qa/evidence/textures-workspace/bake-controller.txt",
+    "docs/qa/evidence/textures-workspace/bake-entry-navigation.txt",
+    "docs/qa/evidence/textures-workspace/bake-gpu-interaction.txt",
+    "docs/qa/evidence/textures-workspace/folder-controller.txt",
+    "docs/qa/evidence/textures-workspace/regressions.json",
+    "docs/qa/evidence/textures-workspace/uv-gpu-interaction.txt",
+    "docs/qa/evidence/textures-workspace/verified-ui-tests.json",
+    "docs/qa/evidence/textures-workspace/verified-ui-tests.txt",
+    "docs/qa/evidence/textures-workspace/workspace-bake-700x555.png",
+    "docs/qa/evidence/textures-workspace/workspace-export-700x555.png",
+    "docs/qa/evidence/textures-workspace/workspace-output-editor-700x555.png",
+    "docs/qa/evidence/textures-workspace/workspace-reviewed-bake-export-1400x900.png",
+    "docs/validation/textures-workspace-usability-2026-12-16.md",
     "src/action.rs",
     "src/app.rs",
     "src/app/actions.rs",
@@ -41,28 +55,39 @@
       "evidence": []
     },
     "ux": {
-      "status": "pending",
-      "reason": "Fresh integrated usability and regression checks underway.",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Actual offscreen mouse tasks and inspected compact/full captures; device/native picker scope remains separate.",
+      "reviewer": "/root/qa252_ux",
+      "evidence": [
+        "docs/qa/evidence/textures-workspace/verified-ui-tests.txt:3passed on c56db4d; actual source selection, bake, Continue, editor scroll, bake-only export; tab and scalar/custom recipe checks.",
+        "docs/qa/evidence/textures-workspace/workspace-output-editor-700x555.png; workspace-reviewed-bake-export-1400x900.png. Reviewer inspected nine captures; final compact no-image feedback inspected again."
+      ]
     },
     "visual": {
-      "status": "pending",
-      "reason": "Fresh integrated usability and regression checks underway.",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Controlled disposable scenes at1400x900 and700x555; images inspected, not merely generated.",
+      "reviewer": "/root/qa252_ux and /root",
+      "evidence": [
+        "docs/qa/evidence/textures-workspace/workspace-bake-700x555.png; workspace-export-700x555.png; workspace-output-editor-700x555.png; workspace-reviewed-bake-export-1400x900.png: readable wrapping tabs, target scope, prompts, chooser and reachable sections."
+      ]
     },
     "pr": {
-      "status": "pending",
-      "reason": "Fresh integrated usability and regression checks underway.",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Independent complete-diff source review and fresh focused regressions; final configured CI remains separately required before merge.",
+      "reviewer": "/root/qa252_source",
+      "evidence": [
+        "Reviewed diff against origin/main87073ea including all merge resolutions and final source changes; identified duplicate library, Continue preparation gap and stale expanded-library harness; fixes reassessed.",
+        "docs/qa/evidence/textures-workspace/regressions.json: all six sequential commands exit0; 16additional checks pass; manual Blender fixture remains ignored."
+      ]
     },
     "mesh": {
-      "status": "pending",
-      "reason": "Fresh integrated usability and regression checks underway.",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "No solver/mesh algorithm changes. Affected preview/export/navigation contracts checked for geometry/history preservation, invalidation, cancellation and settings persistence.",
+      "reviewer": "/root with independent /root/qa252_source",
+      "evidence": [
+        "docs/qa/evidence/textures-workspace/bake-controller.txt:9passed (candidate read-only/invalidation, Cancel/rebake, source pairing, settings roundtrip, comparison Escape/export, combined export).",
+        "docs/qa/evidence/textures-workspace/assigned-export-snapshot.txt; verified-ui-tests.txt: exact geometry/history unchanged across export and navigation."
+      ]
     },
     "solver": {
       "status": "not_applicable",
@@ -72,15 +97,64 @@
     }
   },
   "independence": {
-    "status": "required",
-    "reason": "Substantial UI merge and usability fixes require independent reviewers.",
-    "reviewer": "",
-    "evidence": []
+    "status": "passed",
+    "reason": "Separate read-only source and usability agents reviewed the complete diff and raw evidence, without implementing these usability fixes.",
+    "reviewer": "/root/qa252_source; /root/qa252_ux",
+    "evidence": [
+      "Source reviewer identified integration regressions and reassessed fixes; usability reviewer inspected captures and interaction results before scoped verdict. /root/qa252_bake_integration implemented merge resolution and was not counted as independent QA."
+    ]
   },
-  "findings": [],
+  "findings": [
+    {
+      "id": "UX-1",
+      "impact": "Continue bypassed assigned-map defaults.",
+      "evidence": "Source traced direct page assignment; scalar-only recipe could retain missing Colour.",
+      "action": "Route all entry points through shared export preparation.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Shared helper used; scalar/custom recipe and actual Continue task passed.",
+      "verification": "docs/qa/evidence/textures-workspace/verified-ui-tests.txt; regressions.json and inspected selected captures."
+    },
+    {
+      "id": "UX-2",
+      "impact": "Edit texture outputs appeared ineffective when editor was off-screen.",
+      "evidence": "Same-page route selected an already active tab.",
+      "action": "Scroll to editor heading.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Actual full/compact clicks place editor heading in visible viewport.",
+      "verification": "docs/qa/evidence/textures-workspace/verified-ui-tests.txt; regressions.json and inspected selected captures."
+    },
+    {
+      "id": "PR-1",
+      "impact": "Merge duplicated image library and control identities.",
+      "evidence": "Independent full-diff source review found two copies.",
+      "action": "Keep one library; scope export sections separately.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Source reassessment and expanded-editor GPU interaction pass.",
+      "verification": "docs/qa/evidence/textures-workspace/verified-ui-tests.txt; regressions.json and inspected selected captures."
+    },
+    {
+      "id": "UX-3",
+      "impact": "Empty assignment offered an ineffective Include all action.",
+      "evidence": "Inspected compact empty-export capture.",
+      "action": "Show guidance earlier and disable empty action.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Final c56db4d capture shows guidance and disabled action; exact rerun passed.",
+      "verification": "docs/qa/evidence/textures-workspace/verified-ui-tests.txt; regressions.json and inspected selected captures."
+    }
+  ],
   "dependency_hold": "Dependencies246 and249 merged; retarget to main. No merge authorized.",
   "ci": {
     "status": "pending",
-    "reason": "Fresh resulting-head CI will be triggered after publishing integration."
-  }
+    "reason": "Final evidence commit CI must pass before merge. Local selected checks are not a full suite."
+  },
+  "limitations": [
+    "Native folder chooser GUI, physical pen, screen reader and cross-platform desktop interaction not exercised; controller chooser cancel/late-result checks passed.",
+    "Representative production bake-quality and independent-renderer material acceptance remain separate; no new broad geometry claim.",
+    "First unguarded-hardware rendering attempt interrupted; actual successful captures use explicit software Vulkan. First compilation interrupted for memory pressure; reduced one-job512unit workload succeeded."
+  ],
+  "tested_source_commit": "c56db4d199431451767a8104b771687f24f8ee84"
 }
