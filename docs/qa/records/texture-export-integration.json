@@ -8,7 +8,7 @@
     "A first model-texture export should clearly identify its source, available outputs, destination and result; advanced recipe controls should be optional."
   ],
   "base_commit": "5eccd23d98775dd3a5b0a6d68dfda0ecef881333",
-  "fingerprint": "89c17dd3123767fc288f14e24b09151ee77b557580c26b23a13348ccd5dac809",
+  "fingerprint": "6182aa299baf22b549119109d634c6e25dd7fd3ee46a118471f8b934b2c17355",
   "files": [
     "docs/guide/detail-baking.md",
     "docs/guide/textures.md",
@@ -71,7 +71,8 @@
       "reviewer": "/root/qa246_source",
       "evidence": [
         "docs/validation/texture-set-usability-2026-12-16.md: merge and implementation follow-up; additional UX review by /root/qa246_ux.",
-        "Guarded cargo check --lib --tests -j1 passed: docs/validation/texture-set-usability-2026-12-16-typecheck.json; no test execution implied."
+        "Guarded cargo check --lib --tests -j1 passed: docs/validation/texture-set-usability-2026-12-16-typecheck.json; no test execution implied.",
+        "At24e535a, CI49910973316 passed formatting, default tests, focused partition and all GPU groups; Clippy failed only collapsible_if attexture_set.rs:85. Native49910973411 passed. Follow-up collapses identical condition without behavior change; new-head CI pending."
       ]
     },
     "mesh": {
@@ -173,6 +174,6 @@
   ],
   "ci": {
     "status": "pending",
-    "reason": "Fresh final-head CI required after publishing the integrated usability changes. Earlier693cd1c CI is historical only."
+    "reason": "Fixing sole Clippy collapsible_if failure from run49910973316; prior CPU/GPU tests and native packages passed at24e535a. Fresh final-head checks required."
   }
 }

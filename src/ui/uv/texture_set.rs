@@ -82,10 +82,10 @@ impl UiState {
                         .changed()
                     {
                         if included {
-                            if let Some(t) = image {
-                                if preset.outputs.len() < 8 {
-                                    preset.outputs.push(assigned_output(t));
-                                }
+                            if let Some(t) = image
+                                && preset.outputs.len() < 8
+                            {
+                                preset.outputs.push(assigned_output(t));
                             }
                         } else {
                             preset
