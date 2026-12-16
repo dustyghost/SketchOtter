@@ -600,7 +600,11 @@ impl UiState {
         if inline_export {
             completed_bake_controls(state, ui, commands);
         }
-        ui.weak("Native export: up to 4096². Display previews sample at most 1024²; small failures may be missed on screen—inspect full-resolution validity.png. Targets: up to 100,000 triangles. Memory (768 MiB) and ray-search budgets can refuse heavy bakes, especially 2×2 antialiasing at 4K. Normal/tangent generation finishes its bounded stage before cancellation takes effect. Numeric settings are saved; source and cage choices stay session-specific.");
+        ui.weak("Inspect full-resolution validity.png before using exported maps; the on-screen preview can miss small failures.");
+        ui.collapsing("Limits and saved settings", |ui| {
+            ui.label("Exports support up to 4096² and targets up to 100,000 triangles. Large bakes may exceed available resources; reduce resolution or antialiasing if refused.");
+            ui.label("Cancellation waits for the current bounded preparation stage. Numeric settings are saved; source and cage choices stay session-specific.");
+        });
         if !inline_export
             && state.candidate.is_some()
             && !state.exporting

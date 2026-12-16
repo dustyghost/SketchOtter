@@ -31,6 +31,9 @@ impl UiState {
         let busy = self.uv.texture_set_busy;
         ui.heading(format!("Textures for {}", model.name));
         ui.weak("Exports images assigned to this model. Selecting a library thumbnail does not change these sources.");
+        if model.mesh.uv.textures.is_empty() {
+            ui.label("No assigned images. Open Paint & images to assign an image or copy the model’s vertex colour, roughness or metallic values.");
+        }
         ui.strong("Choose maps");
         {
             let preset = &mut self.preferences.texture_set_preset;
@@ -71,7 +74,14 @@ impl UiState {
                         }
                     }
                 }
-                if ui.button("Include all assigned maps").clicked() {
+                if ui
+                    .add_enabled(
+                        !model.mesh.uv.textures.is_empty(),
+                        egui::Button::new("Include all assigned maps"),
+                    )
+                    .on_disabled_hover_text("Assign an image in Paint & images first.")
+                    .clicked()
+                {
                     for t in &model.mesh.uv.textures {
                         if preset.outputs.len() < 8
                             && !preset
@@ -84,9 +94,6 @@ impl UiState {
                     }
                 }
             });
-        }
-        if model.mesh.uv.textures.is_empty() {
-            ui.label("No assigned images. Assign an image in the Texture library, or capture the model surface before exporting.");
         }
         let destination_ready = self.texture_export_destination(ui, false, commands);
         ui.separator();

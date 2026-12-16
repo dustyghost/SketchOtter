@@ -42,7 +42,7 @@ impl Harness {
                 .save(std::env::temp_dir().join("clay-uv-last.png"), &pixels);
         }
     }
-    fn label(&self, label: &str) -> Pos2 {
+    fn find_label(&self, label: &str) -> Option<Pos2> {
         self.output
             .as_ref()
             .unwrap()
@@ -57,10 +57,33 @@ impl Harness {
                 }
                 _ => None,
             })
+    }
+    fn label(&self, label: &str) -> Pos2 {
+        self.find_label(label)
             .unwrap_or_else(|| panic!("Missing visible control: {label}"))
     }
+    fn reach(&mut self, label: &str) -> Pos2 {
+        for _ in 0..80 {
+            if let Some(point) = self.find_label(label) {
+                return point;
+            }
+            let x = if self.ui.uv.expanded { 1100. } else { 300. };
+            self.frame(vec![
+                Event::PointerMoved(Pos2::new(x, 500.)),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0., -100.),
+                    modifiers: Default::default(),
+                },
+            ]);
+            for _ in 0..8 {
+                self.frame(vec![]);
+            }
+        }
+        panic!("Unreachable control: {label}");
+    }
     fn click(&mut self, label: &str) {
-        let p = self.label(label);
+        let p = self.reach(label);
         self.tap(p);
         self.frame(vec![]);
         self.frame(vec![]);
@@ -264,9 +287,9 @@ fn uv_island_controls_offscreen_review() {
     h.frame(vec![]);
     assert_eq!(h.app.document.geometry_snapshot(), before_remove);
     h.click("Paint & images");
-    h.click("Project image library");
+    let create = h.reach("Create and assign image");
     assert_eq!(h.canvas(), big, "image controls stay in the sidebar too");
-    assert!(h.label("Create and assign image").x > big.right());
+    assert!(create.x > big.right());
     h.click("Create and assign image");
     h.app.finish_texture_exchange_for_test(&h.ctx);
     h.frame(vec![]);

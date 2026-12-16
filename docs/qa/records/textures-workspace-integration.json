@@ -7,11 +7,12 @@
     "All export entries prepare assigned maps; output edit route visibly navigates to editor.",
     "Bake preview/export cancellation and comparison Escape preserve scene/history; bake-only export requires no painted image."
   ],
-  "base_commit": "5fb07ace4cd31080c9495bbf1624f2c81aaf23db",
-  "fingerprint": "9c5e2124f175996334c69bac286cf7fb05fe384adcfbf3dbdbc749ebe1772750",
+  "base_commit": "87073ea36d60ac3ded305cf0f353cb6387e728a8",
+  "fingerprint": "d67da628e8fcc8160e57e84f67460796acea4523196df03a36e2c3054a0300e3",
   "files": [
     "docs/guide/textures.md",
     "src/action.rs",
+    "src/app.rs",
     "src/app/actions.rs",
     "src/app/detail_bake.rs",
     "src/app/policy.rs",
