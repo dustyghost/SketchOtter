@@ -1,0 +1,2 @@
+   Compiling sketchotter v0.1.0-alpha.7 (/tmp/sketchotter-246-usability/source)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 58.61s

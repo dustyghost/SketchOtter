@@ -90,7 +90,7 @@ compression finish their current bounded stage before observing cancellation.
 
 ## Export and reuse
 
-Enter a **new directory** and choose **Export bake candidate…**. Existing
+Choose a parent folder and a new export-folder name, then choose **Export bake maps only**. Existing
 directories are never overwritten. After a successful export, **Last completed
 export (this session)** shows the final folder and **Open folder** opens it on
 request. Changing the export path or cancelling a later run does not change
@@ -166,4 +166,4 @@ With **Include other visible models** off, only the detailed source casts occlus
 
 Use **AO grayscale** to inspect visibility independently of lighting. White is open, black is fully occluded, and invalid samples keep their coverage colours. **AO shaded** shows how the map affects the indirect contribution under a simple preview light. Its strength slider changes only the preview. Neither the bake nor the review edits your base-colour image.
 
-Both export actions include **ambient-occlusion.png** when the candidate includes AO. It is linear grayscale UNORM16 in the same top-left image convention and UV layout as the normal and height maps. Uncovered and invalid texels are neutral white except in padded uncovered areas; check **validity.png** to tell valid results from padding and failures. Load the image as **Non-Color**. Use it as a visibility multiplier on an indirect lighting contribution, rather than treating it as base colour, shadow from a particular light or a displacement input. The bake manifest records ray distance and count, exclusion rules and map interpretation. When using **Export bake + texture set**, these files live under the set's **detail/** folder.
+Both export actions include **ambient-occlusion.png** when the candidate includes AO. It is linear grayscale UNORM16 in the same top-left image convention and UV layout as the normal and height maps. Uncovered and invalid texels are neutral white except in padded uncovered areas; check **validity.png** to tell valid results from padding and failures. Load the image as **Non-Color**. Use it as a visibility multiplier on an indirect lighting contribution, rather than treating it as base colour, shadow from a particular light or a displacement input. The bake manifest records ray distance and count, exclusion rules and map interpretation. When using **Export bake maps + textures**, these files live under the set's **detail/** folder.

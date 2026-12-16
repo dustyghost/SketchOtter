@@ -59,6 +59,10 @@ pub struct App {
     layer_ignore_strength_release: bool,
     use_native_project_dialogs: bool,
     native_project_dialog: Option<std::sync::mpsc::Receiver<native_project_dialog::Selection>>,
+    texture_export_folder_dialog: Option<(
+        bool,
+        std::sync::mpsc::Receiver<native_project_dialog::Selection>,
+    )>,
     mesh_job: Option<MeshJob>,
     texture_exchange: Option<textures::ExchangeJob>,
     texture_set_export: Option<textures::SetExportJob>,
@@ -169,6 +173,7 @@ impl Default for App {
             layer_ignore_strength_release: false,
             use_native_project_dialogs: false,
             native_project_dialog: None,
+            texture_export_folder_dialog: None,
             mesh_job: None,
             texture_exchange: None,
             texture_set_export: None,
@@ -1417,6 +1422,9 @@ impl App {
         ) {
             self.dispatch(command, ctx);
         }
+        for command in self.ui.texture_set_window(ctx, &self.document) {
+            self.dispatch(command, ctx);
+        }
         self.viewport.set_texture_exposure(if self.ui.uv.open {
             self.ui.uv.exposure
         } else {
@@ -1596,6 +1604,7 @@ impl eframe::App for App {
             return;
         }
         self.poll_native_project_dialog(ctx);
+        self.poll_texture_export_folder_dialog(ctx);
         self.poll_mesh_job();
         self.poll_export(ctx);
         self.poll_texture_exchange(ctx);

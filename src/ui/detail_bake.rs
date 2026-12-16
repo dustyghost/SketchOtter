@@ -152,6 +152,7 @@ impl UiState {
         if !self.detail_bake.open {
             return commands;
         }
+        let mut edit_texture_outputs = false;
         let state = &mut self.detail_bake;
         // Comparison is a child view, not a second way to discard the bake.
         // Handle its Escape before the review or viewport can use the key.
@@ -246,22 +247,29 @@ impl UiState {
                         ui.label("Coverage: green valid · red missed · orange opposed · magenta ambiguous · yellow UV overlap · cyan invalid direction · dark uncovered.");
                         if ui.add_enabled(state.review.is_some(), egui::Button::new("Compare in 3D…")).clicked() { state.comparison_open = true; }
                         ui.separator();
-                        ui.label("Export to a new directory (existing directories are preserved)");
-                        ui.text_edit_singleline(&mut state.export_directory);
-                        if ui.add_enabled(!state.busy && !state.exporting && !state.export_directory.trim().is_empty(), egui::Button::new("Export bake candidate…")).clicked() { commands.push(Command::DetailBake(BakeCommand::Export)); }
-                        ui.weak("Normal PNG + signed height/displacement + validity + exact reference + manifest. Inputs and authored textures are preserved.");
+                        let destination_ready = super::export_destination::controls(ui, &mut state.export_directory, state.busy || state.exporting, true, &mut commands);
+                        ui.strong("Bake maps");
+                        ui.label("Normal, displacement, validity and reference geometry");
                         if map.ambient.is_some() {
-                            ui.weak("Also exports ambient-occlusion.png: 16-bit linear grayscale, white open and black occluded.");
+                            ui.label("Ambient occlusion · separate 16-bit grayscale map");
                         }
+                        if ui.add_enabled(!state.busy && !state.exporting && destination_ready, egui::Button::new("Export bake maps only"))
+                            .on_disabled_hover_text("Wait for the current operation and choose a new destination folder.")
+                            .clicked() { commands.push(Command::DetailBake(BakeCommand::Export)); }
                         let model = document.model(document.active_model_index()).unwrap();
                         let recipe = self.preferences.texture_set_preset.plan(model.name, &model.mesh.uv.textures);
-                        if ui.add_enabled(!state.busy && !state.exporting && !state.export_directory.trim().is_empty() && recipe.is_ok(), egui::Button::new("Export bake + texture set…"))
-                            .on_hover_text("Use the current recipe from Texture library → Export texture set; preserve detail conventions in detail/bake.json.")
-                            .on_disabled_hover_text(recipe.err().unwrap_or_else(|| "Wait for the current operation and enter a new output directory".into()))
-                            .clicked()
-                        {
-                            commands.push(Command::DetailBake(BakeCommand::ExportWithTextureSet));
+                        ui.strong(format!("Add assigned textures for {}", model.name));
+                        match &recipe {
+                            Ok(files) => { for file in files { ui.label(format!("{} · {} × {}", file.file, file.dimensions[0], file.dimensions[1])); } }
+                            Err(error) => { ui.label(error); }
                         }
+                        if ui.add_enabled(!state.busy && !state.exporting, egui::Button::new("Edit texture outputs…")).clicked() {
+                            edit_texture_outputs = true;
+                        }
+                        if ui.add_enabled(!state.busy && !state.exporting && destination_ready && recipe.is_ok(), egui::Button::new("Export bake maps + textures"))
+                            .on_disabled_hover_text(recipe.err().unwrap_or_else(|| "Wait for the current operation and choose a new destination folder".into()))
+                            .clicked() { commands.push(Command::DetailBake(BakeCommand::ExportWithTextureSet)); }
+                        ui.weak("Bake maps keep the reviewed normal orientation, displacement units and resolution. Textures use the outputs shown above.");
 
                         let mut changed = false;
                         ui.horizontal_wrapped(|ui| {
@@ -331,6 +339,9 @@ impl UiState {
                     if state.camera.bounds {ui.weak("Cyan: outward bounds/cage · orange: inward bounds. Wire joins ray endpoints at target vertices.");}
                     state.canvas.show(ui, scene.clone(), &mut state.camera);
                 });
+        }
+        if edit_texture_outputs {
+            self.open_texture_set_export(document);
         }
         commands
     }
@@ -499,7 +510,7 @@ mod tests {
             .iter()
             .find_map(|s| match &s.shape {
                 egui::Shape::Text(t)
-                    if t.galley.text() == "Export bake candidate…"
+                    if t.galley.text() == "Export bake maps only"
                         && s.clip_rect.contains(t.pos + t.galley.size() * 0.5) =>
                 {
                     Some(t.pos + t.galley.size() * 0.5)

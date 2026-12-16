@@ -30,7 +30,8 @@ pub(crate) struct UvControls {
     pub texture_tab: bool,
     pub(crate) texture_set_busy: bool,
     pub(crate) texture_set_notice: String,
-    texture_set_path: String,
+    pub(crate) texture_set_path: String,
+    pub(crate) texture_set_open: bool,
     pub channel: crate::sculpt::texture::Channel,
     pub image_path: String,
     pub export_overwrite: Option<String>,
@@ -314,12 +315,18 @@ impl UiState {
         document: &Document,
         commands: &mut Vec<Command>,
     ) {
+        if ui.button("Export model textures…").clicked() {
+            self.open_texture_set_export(document);
+        }
+        ui.weak("Export the active model’s assigned maps. Selecting a library image does not change these sources.");
+        ui.separator();
+
         egui::CollapsingHeader::new("Project image library")
             .default_open(true)
             .show(ui, |ui| {
                 self.texture_library_controls(ui, document, commands);
             });
-        self.texture_set_controls(ui, document, commands);
+
         let uv = &document.mesh().uv;
 
         use crate::app::textures::TextureCommand as T;
