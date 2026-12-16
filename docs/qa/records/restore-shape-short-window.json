@@ -1,0 +1,97 @@
+{
+  "version": 1,
+  "summary": "Keep Restore Shape recovery controls reachable in short and scaled windows",
+  "acceptance": [
+    "Restore Shape source and destination recovery can be reached and clicked at 640x480 and increased UI scale",
+    "A layout fix is made only after actual reproduction; inspected captures and focused interaction regression record before/after evidence"
+  ],
+  "base_commit": "b4ca3b0aa8c560b8b5aa25c271b0d10a7aeeed7f",
+  "fingerprint": "1aab98888e08a627fa8bb6dc6ecfe3f0b966759edafe2a95453773a494532c63",
+  "files": [
+    "docs/validation/restore-shape-short-2026-12-16/README.md",
+    "docs/validation/restore-shape-short-2026-12-16/after-manage-640.png",
+    "docs/validation/restore-shape-short-2026-12-16/after-manage-scaled.png",
+    "docs/validation/restore-shape-short-2026-12-16/after-recovery-640.png",
+    "docs/validation/restore-shape-short-2026-12-16/after-recovery-scaled.png",
+    "docs/validation/restore-shape-short-2026-12-16/before-640.png",
+    "src/app/workflow_tests/shape_layers.rs",
+    "src/ui.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "passed",
+      "reason": "Confirmed original defect through actual pointer/wheel test failure and inspected clipped capture",
+      "reviewer": "/root/qa_behavior_review",
+      "evidence": [
+        "On b4ca3b0 plus reproduction test, before/authorized-3000.log failed Unreachable Show recording layer at scale1; actual before-640.png inspected",
+        "Same corrected regression passes after two-line UI fix at scale1 and1.5; docs/validation/restore-shape-short-2026-12-16/README.md records provenance"
+      ]
+    },
+    "ux": {
+      "status": "passed",
+      "reason": "Scoped real egui task checks confirm recovery buttons and Manage route at640x480 and scaled equivalent; no native device claim",
+      "reviewer": "/root/qa_behavior_review",
+      "evidence": [
+        "Final focused test clicks Show recording layer and Set recording strength to100%, checks actual layer visibility/strength and recording target",
+        "Manage click opens Submodels and actual Shape Snapshots/Capture Shape content at both scales; after/manage images inspected",
+        "Final workflow_shape_layers group4passed,0failed; execution12.09s; local after/focused-final.log"
+      ]
+    },
+    "visual": {
+      "status": "passed",
+      "reason": "Actually inspected retained synthetic Vulkan before/after captures at both physical-equivalent scales",
+      "reviewer": "/root/qa_behavior_review",
+      "evidence": [
+        "Viewed before-640.png and after-recovery-640.png: clipping reproduced and lower controls reachable after scroll",
+        "Viewed after-recovery-scaled.png, after-manage-640.png and after-manage-scaled.png; correct640x480 framebuffers and visible destination controls",
+        "Five retained images in docs/validation/restore-shape-short-2026-12-16/; no physical pen or native desktop acceptance claimed"
+      ]
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Independent source, meaningful interaction-test and five-image review reported no blocking findings",
+      "reviewer": "/root/review_geometry_api_prs",
+      "evidence": [
+        "Separate reviewer inspected final source/test and all5retainedimages; root forwarded final no-blocking-findings disposition",
+        "Production change limited to height-bounded vertical scrolling; regression checks real state changes and visible Manage destination",
+        "Required fullCI remains pending on final commit; local review does not claim remote CI execution"
+      ]
+    },
+    "mesh": {
+      "status": "not_applicable",
+      "reason": "UI layout/control reachability only; no geometry or solver behavior change",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "UI layout/control reachability only; no geometry or solver behavior change",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Separate agent reviewed final source/test and actual retained images",
+    "reviewer": "/root/review_geometry_api_prs",
+    "evidence": [
+      "Independent final review reported to root with no blocking findings; root separately viewed original and scaled recovery/Manage images"
+    ]
+  },
+  "findings": [
+    {
+      "id": "RESTORE-SHORT-1",
+      "impact": "Blocking usability defect: hidden/zero-strength layer recovery controls fall below viewport at640x480",
+      "evidence": "Original actual test failed Unreachable Show recording layer atscale1 and inspected before-640.png shows clipped controls",
+      "action": "Bound Restore Shape content height and allow scrolling",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Added vertical scrolling and available-viewport height limit to Restore Shape window",
+      "verification": "Same regression now passes scales1/1.5, recovered/Manage images inspected, final focused group4passed"
+    }
+  ],
+  "limitations": [
+    "Full configured CI pending on final commit; no merge readiness claim before it passes",
+    "Physical pen and native window manager not tested; scoped virtual input plus actual rendered image inspection only"
+  ]
+}
