@@ -9,12 +9,19 @@ repository = "https://github.com/dustyghost/SketchOtter"
 [lib]
 name = "sketchotter"
 
+[[bin]]
+name = "sketchotter"
+path = "src/main.rs"
+required-features = ["desktop"]
+
 [features]
+default = ["desktop"]
+desktop = ["dep:eframe", "dep:wgpu", "dep:winit", "dep:windows-sys", "dep:rfd", "dep:find-msvc-tools"]
 # Test compilation partition only; production code is identical.
 focused-retopology = []
 
 [dependencies]
-eframe = { version = "0.33.3", default-features = false, features = ["wgpu", "x11", "wayland", "default_fonts"] }
+eframe = { optional = true, version = "0.33.3", default-features = false, features = ["wgpu", "x11", "wayland", "default_fonts"] }
 serde = { version = "1", features = ["derive", "rc"] }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "exr"] }
@@ -24,7 +31,7 @@ flate2 = "1"
 exr = { version = "1.74.2", default-features = false }
 earcutr = "0.5"
 # eframe disables wgpu defaults; explicitly enable native backends.
-wgpu = { version = "27", default-features = false, features = ["vulkan", "metal", "dx12", "wgsl"] }
+wgpu = { optional = true, version = "27", default-features = false, features = ["vulkan", "metal", "dx12", "wgsl"] }
 bytemuck = { version = "1", features = ["derive"] }
 boolmesh = { version = "=0.2.2", default-features = false }
 clay-retopology = { path = "crates/clay-retopology" }
@@ -33,14 +40,14 @@ spade = "=2.15.1"
 
 [target.'cfg(target_os = "windows")'.dependencies]
 # Match eframe's existing locked dependencies; no windowing-stack upgrade.
-winit = { version = "0.30.13", default-features = false }
-windows-sys = { version = "0.61.2", features = ["Win32_UI_Input_Pointer", "Win32_UI_WindowsAndMessaging"] }
+winit = { optional = true, version = "0.30.13", default-features = false }
+windows-sys = { optional = true, version = "0.61.2", features = ["Win32_UI_Input_Pointer", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(any(target_os = "windows", target_os = "macos"))'.dependencies]
-rfd = { version = "=0.18.0", default-features = false }
+rfd = { optional = true, version = "=0.18.0", default-features = false }
 
 [target.'cfg(windows)'.build-dependencies]
-find-msvc-tools = "0.1.9"
+find-msvc-tools = { version = "0.1.9", optional = true }
 
 [dev-dependencies]
 pollster = "0.4"

@@ -44,6 +44,15 @@ jobs:
       - name: Run tests
         run: cargo test --locked
 
+      - name: Verify the headless editing API
+        run: |
+          cargo tree --locked --no-default-features -e normal > "$RUNNER_TEMP/headless-deps.txt"
+          if grep -E '(^|[[:space:]])(eframe|egui|wgpu|winit|rfd) v[0-9]' "$RUNNER_TEMP/headless-deps.txt"; then
+            exit 1
+          fi
+          cargo test --locked --no-default-features --lib editing::tests
+          cargo run --locked --no-default-features --example editing_plate
+
       - name: Run and audit the focused CPU test partition
         # The ordinary cargo test above is mandatory: --all-features selects
         # the focused partition and is not a substitute for the default suite.

@@ -1,4 +1,4 @@
-#[cfg(windows)]
+#[cfg(all(windows, feature = "desktop"))]
 fn embed_windows_icon() {
     use std::{env, path::PathBuf, process::Command};
     let target = env::var("TARGET").unwrap();
@@ -28,7 +28,7 @@ fn embed_windows_icon() {
 }
 
 fn main() {
-    #[cfg(windows)]
+    #[cfg(all(windows, feature = "desktop"))]
     embed_windows_icon();
     // Track source edits and commits, including linked worktrees. Never watch target/.
     for path in [

@@ -28,9 +28,14 @@ impl Document {
         }
     }
     pub(super) fn record_edit(&mut self, label: &'static str) {
-        self.record_edit_owned(self.geometry.clone(), label);
+        if self.api_batch.is_none() {
+            self.record_edit_owned(self.geometry.clone(), label);
+        }
     }
     pub(super) fn record_edit_owned(&mut self, geometry: Geometry, label: &'static str) {
+        if self.api_batch.is_some() {
+            return;
+        }
         let mut settings = self.capture_edit_settings();
         settings.topology = topology_settings(&geometry);
         self.history.record_owned(geometry, label, Some(settings));

@@ -81,22 +81,7 @@ impl History {
         let mut owned = 0;
         let mut textures = std::collections::HashMap::new();
         for entry in self.undo.iter().chain(&self.redo) {
-            for texture in &entry.geometry.scene.texture_library {
-                textures.insert(texture.pixels.storage_id(), texture.pixels.byte_len());
-            }
-            for mesh in std::iter::once(&entry.geometry.mesh)
-                .chain(&entry.geometry.settings.lower)
-                .chain(&entry.geometry.settings.upper)
-                .chain(entry.geometry.submodels.iter().flat_map(|m| {
-                    std::iter::once(&m.mesh)
-                        .chain(&m.mesh_settings.lower)
-                        .chain(&m.mesh_settings.upper)
-                }))
-            {
-                for texture in &mesh.uv.textures {
-                    textures.insert(texture.pixels.storage_id(), texture.pixels.byte_len());
-                }
-            }
+            collect_texture_bytes(&entry.geometry, &mut textures);
             owned += entry.bytes + entry.settings_memory.owned;
             shared.extend(entry.settings_memory.shared.iter().copied());
         }
@@ -150,6 +135,44 @@ impl History {
     pub fn can_redo(&self) -> bool {
         !self.redo.is_empty()
     }
+}
+
+fn collect_texture_bytes(
+    geometry: &Geometry,
+    allocations: &mut std::collections::HashMap<usize, usize>,
+) {
+    for texture in &geometry.scene.texture_library {
+        allocations.insert(texture.pixels.storage_id(), texture.pixels.byte_len());
+    }
+    for mesh in std::iter::once(&geometry.mesh)
+        .chain(&geometry.settings.lower)
+        .chain(&geometry.settings.upper)
+        .chain(geometry.submodels.iter().flat_map(|m| {
+            std::iter::once(&m.mesh)
+                .chain(&m.mesh_settings.lower)
+                .chain(&m.mesh_settings.upper)
+        }))
+    {
+        for texture in &mesh.uv.textures {
+            allocations.insert(texture.pixels.storage_id(), texture.pixels.byte_len());
+        }
+    }
+}
+
+/// Same entry accounting as retention, without cloning the scene.
+pub(crate) fn snapshot_entry_bytes(
+    geometry: &Geometry,
+    settings: &crate::diagnostics::EditSettings,
+) -> usize {
+    let mut textures = std::collections::HashMap::new();
+    collect_texture_bytes(geometry, &mut textures);
+    let settings_memory = settings.memory();
+    let unique_settings: std::collections::HashMap<_, _> =
+        settings_memory.shared.into_iter().collect();
+    geometry_bytes(geometry)
+        + textures.values().sum::<usize>()
+        + settings_memory.owned
+        + unique_settings.values().sum::<usize>()
 }
 
 pub(crate) fn geometry_bytes(geometry: &Geometry) -> usize {

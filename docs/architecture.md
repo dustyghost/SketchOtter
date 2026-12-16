@@ -20,6 +20,7 @@ The main paths through the app are:
 | If you are changing… | Start in… | Keep in mind |
 | --- | --- | --- |
 | Commands, files, or background jobs | `app.rs`, `app/`, `command/`, `background_job.rs` | `app/policy.rs` shares availability rules between controls and dispatch; feature handlers execute after edit-boundary checks. |
+| Headless modelling and Boolean jobs | `editing.rs`, [editing API](editing-api.md) | The Rust surface shares document rules and history; the optional desktop adapter owns widgets and dialogs. |
 | Persistent scene state or edits | `document.rs`, `document/` | Document content is private. Views receive read-only data. |
 | Undo and redo | `history.rs` | History is bounded to 24 entries and 1024 MiB. |
 | Brushes, topology, or validation | `sculpt/` | Scene data lives in `sculpt/geometry.rs`; subdivision algorithms live in `sculpt/subdivision.rs`. |

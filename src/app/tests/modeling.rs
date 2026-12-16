@@ -1882,7 +1882,22 @@ fn modeling_new_mesh_requires_confirmation_and_restores_everything_with_one_undo
     assert_eq!(app.document.geometry_snapshot(), before);
     app.dispatch(Command::RequestModelingPrimitive, &ctx);
     app.ui.modeling_primitive.as_mut().unwrap().0.divisions = [2, 3, 4];
+
+    let mut headless = Document::default();
+    headless.replace_geometry(before.clone()).unwrap();
+    let mut edit = headless.editing();
+    edit.replace_with_primitive(
+        edit.active(),
+        app.ui.modeling_primitive.as_ref().unwrap().0.clone(),
+    )
+    .unwrap();
+
     app.dispatch(Command::ConfirmPrimitive, &ctx);
+    assert_eq!(
+        app.document.geometry_snapshot(),
+        headless.geometry_snapshot()
+    );
+    assert_eq!(app.document.undo_label(), headless.undo_label());
     assert!(app.ui.primitive_warning.is_none());
     assert!(app.ui.modeling.active);
     assert_eq!(app.ui.modeling.mode, ComponentMode::Face);

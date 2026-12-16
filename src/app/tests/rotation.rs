@@ -429,6 +429,42 @@ fn universal_gizmo_moves_scales_and_toggles_to_sculpt_without_pointer_leakage() 
                 assert!(b.0 > a.0);
             }
         }
+        if scaling {
+            let mut headless = Document::default();
+            headless.replace_geometry(before.clone()).unwrap();
+            let history = headless.history_counts();
+            let mut edit = headless.editing();
+            edit.transform(
+                edit.active(),
+                crate::sculpt::Transform {
+                    stretch: Some((Vec3(1., 0., 0.), 0.35_f32.exp())),
+                    ..Default::default()
+                },
+                true,
+            )
+            .unwrap();
+            let mut expected = headless.geometry_snapshot();
+            for (a, b) in expected
+                .mesh
+                .vertices
+                .iter()
+                .zip(&transformed.mesh.vertices)
+            {
+                assert!(
+                    (*a - *b).len() < 1e-5,
+                    "Headless and gizmo transforms diverged"
+                );
+            }
+            // Compare model metadata, masks, topology and other attributes
+            // exactly, allowing only the screen-to-world float rounding above.
+            expected
+                .mesh
+                .vertices
+                .clone_from(&transformed.mesh.vertices);
+            assert_eq!(expected, transformed);
+            assert_eq!(headless.history_counts(), (history.0 + 1, 0));
+            assert_eq!(headless.undo_label(), app.document.undo_label());
+        }
         toggle_universal(&mut app, &ctx);
         assert_eq!(app.ui.transform_mode, Mode::Sculpt);
         assert!(!app.ui.modeling.active);

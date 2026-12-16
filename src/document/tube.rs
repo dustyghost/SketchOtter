@@ -1241,4 +1241,5 @@ mod tests {
 }
 
 mod curves;
+#[cfg(feature = "desktop")]
 pub(crate) use curves::TubeCurveEdit;

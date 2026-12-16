@@ -227,10 +227,41 @@ fn surface_boolean_bore_preview_switch_bake_and_undo() {
         serde_json::from_slice(&serde_json::to_vec(&app.document.project()).unwrap()).unwrap();
     reopened.validate().unwrap();
     assert_eq!(reopened.scene.boolean_method, Surface);
-    app.bake_boolean_preview().unwrap();
-    assert_eq!(app.document.mesh(), &mesh);
-    app.document.undo();
+    let mut headless = Document::default();
+    headless.replace_project(reopened, "parity.clay").unwrap();
+    let mut edit = headless.editing();
+    let mut job = edit.evaluate_boolean(edit.active()).unwrap();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    let result = loop {
+        if let Some(result) = job.poll() {
+            break result.unwrap();
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "Headless Boolean timed out"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    assert_eq!(result.mesh(), &mesh);
+    edit.bake_boolean(result).unwrap();
+
+    let history = app.document.history_counts();
+    app.dispatch(Command::BakeBoolean, &ctx);
+    assert_eq!(app.document.mesh(), &mesh, "{}", app.ui.status);
+    assert_eq!(
+        app.document.geometry_snapshot(),
+        headless.geometry_snapshot()
+    );
+    assert_eq!(headless.history_counts(), (1, 0));
+    assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    assert_eq!(app.document.undo_label(), headless.undo_label());
+    app.dispatch(Command::Undo, &ctx);
+    headless.editing().undo().unwrap();
     assert_eq!(app.document.geometry_snapshot(), stack);
+    assert_eq!(
+        app.document.geometry_snapshot(),
+        headless.geometry_snapshot()
+    );
     app.document.undo();
     assert_eq!(app.document.geometry_snapshot(), sources);
 }
