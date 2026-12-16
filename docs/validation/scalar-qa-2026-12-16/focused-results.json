@@ -1,0 +1,37 @@
+[
+  {
+    "test": "app::textures::tests::texture_setup_preserves_surface_and_cancel_keeps_document",
+    "exit_code": 0,
+    "log": "/tmp/sketchotter-qa-249/evidence/texture_setup_preserves_surface_and_cancel_keeps_document.log"
+  },
+  {
+    "test": "app::textures::tests::texture_bake_is_one_undo_and_rejects_stale_background_results",
+    "exit_code": 0,
+    "log": "/tmp/sketchotter-qa-249/evidence/texture_bake_is_one_undo_and_rejects_stale_background_results.log"
+  },
+  {
+    "test": "app::textures::tests::working_file_relink_preserves_pixels_and_conflict_baseline",
+    "exit_code": 0,
+    "log": "/tmp/sketchotter-qa-249/evidence/working_file_relink_preserves_pixels_and_conflict_baseline.log"
+  },
+  {
+    "test": "app::textures::tests::external_texture_reload_preserves_identity_checks_conflicts_and_keeps_last_valid_image",
+    "exit_code": 0,
+    "log": "/tmp/sketchotter-qa-249/evidence/external_texture_reload_preserves_identity_checks_conflicts_and_keeps_last_valid_image.log"
+  },
+  {
+    "test": "app::tests::guide_captures::paint_target_scope_inspection_offscreen_review",
+    "exit_code": 0,
+    "log": "/tmp/sketchotter-qa-249/evidence/paint_target_scope_inspection_offscreen_review.log"
+  },
+  {
+    "test": "app::textures::tests::uv_texture_controls_offscreen_review",
+    "exit_code": 0,
+    "log": "/tmp/sketchotter-qa-249/evidence/uv_texture_controls_offscreen_review.log"
+  },
+  {
+    "test": "viewport::gpu::tests::gpu_scalar_texture_edits_change_lit_material_not_unlit_colour",
+    "exit_code": 0,
+    "log": "/tmp/sketchotter-qa-249/evidence/gpu_scalar_texture_edits_change_lit_material_not_unlit_colour.log"
+  }
+]

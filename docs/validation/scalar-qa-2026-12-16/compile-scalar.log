@@ -1,0 +1,10 @@
+   Compiling sketchotter v0.1.0-alpha.7 (/tmp/sketchotter-qa-249/source)
+   Compiling clay-retopology v0.1.0 (/tmp/sketchotter-qa-249/source/crates/clay-retopology)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3m 20s
+     Running unittests src/lib.rs (/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e)
+
+running 1 test
+test app::textures::tests::scalar_texture_authoring_capture_fill_history_and_export_preserve_other_channels ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1829 filtered out; finished in 4.06s
+
