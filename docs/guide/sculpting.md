@@ -175,6 +175,12 @@ Choose **Capture model icon** under **Brush settings → Brush preset settings**
 
 Choose **Tube** in the **Brush Library** and draw a continuous stroke. Lifting the pen creates a live tube and leaves its control points visible. Drag a point to reshape the tube or draw in a clear area to create another. **Free** draws in a view plane; choose **Surface** to follow the active model. Set **Radius** or **Taper** before drawing. **Overall radius** resizes the selected live tube without moving its curve. Choose **Insert point** and tap between two points, **Extend end** to lengthen an open tube, or select a point and choose **Remove point**. Use the selected point’s **thickness** field to swell or taper the tube locally without moving the curve. **Ctrl+Z** undoes the last committed change, or clears an unfinished Tube edit first.
 
+A live Tube is edited through its curve, not ordinary sculpt brushes. Select it
+and choose **Make sculptable…** to convert just that Tube into a new, active
+submodel. This keeps the original model, the guide and any other live Tubes.
+**Undo** restores the live Tube. If you intend to use the experimental
+fixed-topology Sculpt Layers workspace, convert the Tube first.
+
 Turn on **Place points** if you want to lay out a curve one point at a time instead. Then use **Apply tube** or **Enter** to create it. **Cancel** leaves the scene untouched. You can also select an existing saved guide and choose **Tube from this path**. Use **Editable paths** to return to the curve later, or **Instances → Edit path assembly** to refine thickness. **Profile** sets the cross-section. Choose Round, Oval, Rounded square or Triangle, open **Choose from Alpha Library…** to browse built-in and project alphas. Adjust **Cutoff** to include lighter or darker detail and inspect the section preview. **Strict outline** keeps the silhouette’s shape; **Outer envelope** uses a convex outline around all included pixels, filling holes and bridging islands. Or use **Import silhouette…** with a PNG or JPEG (up to 2048 × 2048 and 32 MB). Transparent PNGs use the alpha channel regardless of the shape’s colour. Opaque images use white on black. Use one filled silhouette with no holes, separate islands or touching corners. SketchOtter embeds the resulting outline in the project, so reopening does not need the image file. Change it before drawing or on a selected live tube; the curve, overall radius and local thickness are kept. **Bake set…** converts the live tube to sculptable geometry. Open paths have solid caps; a closed loop has a welded seam. Tight bends may need a smaller radius or smoother path.
 
 Choose **Tube** to see its drawing and editing controls under **Brush settings**
@@ -195,6 +201,23 @@ Open **Tube ends** on an open tube to set **Start** and **End** independently.
 Flat ends stop at the guide endpoints. Rounded and Pointed ends have a **Length**
 relative to the local tube radius, so changing an end does not move the guide.
 Closed loops have no end shapes.
+
+### Mirror a new tube
+
+Turn on **Symmetry** in the viewport (or **Enable symmetry** in Tube settings),
+and check **Mirror new tubes**. Use the Symmetry menu to choose the planes and centre. The model shows the
+same guide as other brushes when **Show symmetry lines** is on.
+
+Start with an open **Free** stroke and the **Round** profile. Both sides appear
+while drawing, and one **Ctrl+Z** removes both. The tubes stay independently
+editable; crossing the mirror plane does not join them. Surface tubes, radial
+symmetry, other profiles, closed loops, branches and later edits do not mirror.
+
+Small freehand wobbles that would make a bend too tight can be smoothed on
+creation without changing radius or endpoints. If a bend still cannot fit,
+lifting ends the stroke and keeps its editable guide. Move a point to soften
+the turn, or choose **Fit radius to bends** to preview a smaller radius before
+applying.
 
 
 ## Branch a path or Tube

@@ -330,33 +330,53 @@ impl UiState {
             .map_or(egui::pos2(rect.left() + 24., launcher_y), |layout| {
                 layout.launcher
             });
+        // An existing custom button is already a direct viewport toggle.
+        // Do not add a duplicate or alter the user's saved control layout.
+        let stock_symmetry = !self.viewport_controls.arranging
+            && !self
+                .preferences
+                .viewport_controls
+                .iter()
+                .any(|control| control.kind == Kind::Action(Action::Symmetry));
+        let launcher_width = if stock_symmetry { 328. } else { 240. };
+        let mut launcher_layout = egui::Layout::left_to_right(egui::Align::Center);
         // Keep the launcher from covering transform mode/space buttons as
         // the transform toolbar grows.
         if let Some(toolbar) = transform_toolbar
             && toolbar.intersects(egui::Rect::from_min_size(
                 launcher_position,
-                egui::vec2(240., 40.),
+                egui::vec2(launcher_width, 40.),
             ))
         {
             let right = toolbar.right() + 12.;
-            if right + 240. <= rect.right() - 146. {
+            if right + launcher_width <= rect.right() - 146. {
                 launcher_position.x = right;
             } else {
                 launcher_position.y = toolbar.bottom() + 8.;
+                // A full row below the toolbar can cover the transform pivot
+                // on short canvases. Keep these buttons in the left margin.
+                launcher_layout = egui::Layout::top_down(egui::Align::Min);
             }
         }
         // Keep a route back to the editor even when all user controls have been removed.
-        // Viewport overlays belong below windows: foreground Areas paint and
-        // receive input over ordinary dialogs, even when those dialogs are active.
-        let launcher = egui::Area::new(egui::Id::new("viewport_controls_launcher"))
+        // The CentralPanel paints the viewport on the shared Background layer.
+        // Attach these Areas above that layer even when egui raises the panel,
+        // while keeping them below ordinary Middle-order windows and dialogs.
+        let viewport_layer = egui::LayerId::background();
+        let launcher_id = egui::Id::new("viewport_controls_launcher");
+        ctx.set_sublayer(
+            viewport_layer,
+            egui::LayerId::new(egui::Order::Background, launcher_id),
+        );
+        let launcher = egui::Area::new(launcher_id)
             .order(egui::Order::Background)
-            .default_size(egui::vec2(240., 40.))
+            .default_size(egui::vec2(launcher_width, 40.))
             .movable(false)
             .fixed_pos(launcher_position)
             .constrain_to(rect)
             .show(ctx, |ui| {
                 ui.add_enabled_ui(enabled, |ui| {
-                    ui.horizontal(|ui| {
+                    ui.with_layout(launcher_layout, |ui| {
                         if self.viewport_controls.arranging
                             && ui.button("Done placing controls").clicked()
                         {
@@ -367,6 +387,27 @@ impl UiState {
                         }
                         if ui.button("Viewport controls…").clicked() {
                             self.viewport_controls.editor_open = true;
+                        }
+                        if stock_symmetry {
+                            let action = Action::Symmetry;
+                            let response = self.action_widget(
+                                ui,
+                                &CustomItem {
+                                    action: Some(action),
+                                    label: "Symmetry".into(),
+                                },
+                                document,
+                                &mut output.commands,
+                                false,
+                            );
+                            #[cfg(test)]
+                            ui.ctx().data_mut(|data| {
+                                data.insert_temp(
+                                    egui::Id::new("viewport_stock_symmetry_response"),
+                                    response.rect,
+                                );
+                            });
+                            response.on_hover_text("Toggle symmetry in the viewport");
                         }
                     });
                 });
@@ -384,6 +425,10 @@ impl UiState {
         let mut remove = None;
         for (index, control) in controls.iter().enumerate() {
             let id = egui::Id::new(("viewport_control", index));
+            ctx.set_sublayer(
+                viewport_layer,
+                egui::LayerId::new(egui::Order::Background, id),
+            );
             // Remember the measured size so right/bottom anchors stay inside the drawing area.
             let size = ctx.data(|d| d.get_temp::<Vec2>(id.with("size"))).unwrap_or(
                 if control.style == Style::Icon {

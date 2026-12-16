@@ -1,7 +1,56 @@
 //! Shared controls for drop-down menus and persistent movable menu windows.
 use super::*;
 
+/// Placement controls stay outside this scroll area, so a long menu never
+/// hides its pin or dock actions. Callers reserve space for their own chrome.
+pub(super) fn menu_body(
+    ui: &mut egui::Ui,
+    id: impl std::hash::Hash,
+    reserved_height: f32,
+    reset_scroll: bool,
+    contents: impl FnOnce(&mut egui::Ui),
+) {
+    let height = (ui.ctx().content_rect().height() - reserved_height).max(40.);
+    let mut scroll = egui::ScrollArea::vertical().id_salt(id).max_height(height);
+    if reset_scroll {
+        scroll = scroll.vertical_scroll_offset(0.);
+    }
+    scroll.show(ui, contents);
+}
+
+pub(super) fn menu_pin(ui: &mut egui::Ui, pinned: bool) -> egui::Response {
+    let (glyph, label) = if pinned {
+        (Glyph::Unpin, "Unpin menu")
+    } else {
+        (Glyph::Pin, "Pin menu open")
+    };
+    design::icon_button(ui, glyph, label)
+}
+
 impl UiState {
+    pub(super) fn project_identity<'a>(
+        &'a self,
+        document: &'a Document,
+    ) -> (&'a str, &'static str, &'a str) {
+        let project_path = if document.has_saved_path() {
+            document.current_path()
+        } else {
+            &self.path
+        };
+        let project_name = std::path::Path::new(project_path)
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("Untitled project");
+        let save_state = if !document.has_saved_path() {
+            "Not saved"
+        } else if document.is_dirty() {
+            "Modified"
+        } else {
+            "Saved"
+        };
+        (project_name, save_state, project_path)
+    }
+
     /// File operations stay reachable even when the rest of the toolbar is compact.
     pub(super) fn project_menu(
         &mut self,
@@ -21,6 +70,12 @@ impl UiState {
         commands: &mut Vec<Command>,
     ) {
         search::mark_destination(ui, "project");
+        if Self::short_workspace(ui.ctx()) {
+            let (project_name, save_state, project_path) = self.project_identity(document);
+            ui.label(format!("{project_name} · {save_state}"))
+                .on_hover_text(project_path);
+            ui.separator();
+        }
         for (glyph, label, action) in [
             (Glyph::New, "New sphere", Action::New),
             (Glyph::Open, "Open…", Action::Open),
@@ -192,11 +247,9 @@ impl UiState {
                 ui.set_min_width(280.);
                 self.menu_placement_controls(ui, menu, false);
                 ui.separator();
-                egui::ScrollArea::vertical()
-                    .max_height((ui.ctx().content_rect().height() - 180.).max(120.))
-                    .show(ui, |ui| {
-                        self.builtin_menu_contents(menu, ui, document, camera, commands)
-                    });
+                menu_body(ui, ("builtin_dropdown", menu), 180., false, |ui| {
+                    self.builtin_menu_contents(menu, ui, document, camera, commands)
+                });
             },
         );
         if clicked && !self.mesh_busy {
@@ -222,17 +275,7 @@ impl UiState {
         let mut unpin = false;
         ui.horizontal(|ui| {
             ui.weak("Panel");
-            if design::icon_button(
-                ui,
-                if pinned { Glyph::Unpin } else { Glyph::Pin },
-                if pinned {
-                    "Unpin menu"
-                } else {
-                    "Pin menu open"
-                },
-            )
-            .clicked()
-            {
+            if menu_pin(ui, pinned).clicked() {
                 if pinned {
                     unpin = true;
                 } else {
@@ -284,12 +327,9 @@ impl UiState {
                     // Placement controls must stay reachable when the menu body scrolls.
                     unpin = self.menu_placement_controls(ui, pinned.menu, true);
                     ui.separator();
-                    egui::ScrollArea::vertical()
-                        .id_salt(("pinned_menu_body", pinned.menu))
-                        .max_height((max_height - 80.).max(40.))
-                        .show(ui, |ui| {
-                            self.builtin_menu_contents(pinned.menu, ui, document, camera, commands);
-                        });
+                    menu_body(ui, ("pinned_menu_body", pinned.menu), 160., false, |ui| {
+                        self.builtin_menu_contents(pinned.menu, ui, document, camera, commands);
+                    });
                 });
             if let Some(response) = response {
                 self.search_placement_drag(
