@@ -937,6 +937,8 @@ impl UiState {
                 .id(egui::Id::new("restore_shape_workflow"))
                 .collapsible(false)
                 .resizable(false)
+                .vscroll(true)
+                .max_height((rect.height() - 48.).max(40.))
                 .default_width(240.)
                 .constrain_to(rect)
                 .default_pos(egui::pos2(
