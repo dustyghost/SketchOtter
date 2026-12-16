@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "summary": "PR249 scalar material painting: focused QA passed at1076ea7; follow-up changes only empty-library wording and adds reviewed evidence. Final-head remote CI remains required.",
+  "acceptance": [
+    "Roughness and Metallic authoring, capture, Fill and sampling address only the selected property.",
+    "Real Paint widgets and viewport stroke complete with exact Undo/Redo and fallback.",
+    "Scalar PNG/EXR retain linear numeric values and precision; lit appearance changes while unlit colour stays unchanged."
+  ],
+  "base_commit": "009fd2f035ad7026c2994aed6c23509d350606ef",
+  "fingerprint": "ab162b09c1d9d5f1f6874b29df3d337f6f37cb295b1ba759cbc07c446ebfc6c6",
+  "files": [
+    "docs/guide/materials.md",
+    "docs/guide/textures.md",
+    "docs/validation/scalar-qa-2026-12-16/README.md",
+    "docs/validation/scalar-qa-2026-12-16/baseline-test-binary.sha256",
+    "docs/validation/scalar-qa-2026-12-16/blender.log",
+    "docs/validation/scalar-qa-2026-12-16/capture-gpu_scalar_texture_edits_change_lit_material_not_unlit_colour.log",
+    "docs/validation/scalar-qa-2026-12-16/capture-only.patch",
+    "docs/validation/scalar-qa-2026-12-16/capture-paint_target_scope_inspection_offscreen_review.log",
+    "docs/validation/scalar-qa-2026-12-16/capture-results.json",
+    "docs/validation/scalar-qa-2026-12-16/captures/Metallic-lit-after.png",
+    "docs/validation/scalar-qa-2026-12-16/captures/Metallic-lit-before.png",
+    "docs/validation/scalar-qa-2026-12-16/captures/Metallic-unlit-after.png",
+    "docs/validation/scalar-qa-2026-12-16/captures/Roughness-lit-after.png",
+    "docs/validation/scalar-qa-2026-12-16/captures/Roughness-lit-before.png",
+    "docs/validation/scalar-qa-2026-12-16/captures/Roughness-unlit-after.png",
+    "docs/validation/scalar-qa-2026-12-16/captures/scalar-unlit-before.png",
+    "docs/validation/scalar-qa-2026-12-16/compile-captures.json",
+    "docs/validation/scalar-qa-2026-12-16/compile-captures.log",
+    "docs/validation/scalar-qa-2026-12-16/compile-scalar.json",
+    "docs/validation/scalar-qa-2026-12-16/compile-scalar.log",
+    "docs/validation/scalar-qa-2026-12-16/exports/metallic.exr",
+    "docs/validation/scalar-qa-2026-12-16/exports/roughness.png",
+    "docs/validation/scalar-qa-2026-12-16/external_texture_reload_preserves_identity_checks_conflicts_and_keeps_last_valid_image.log",
+    "docs/validation/scalar-qa-2026-12-16/focused-results.json",
+    "docs/validation/scalar-qa-2026-12-16/gpu_scalar_texture_edits_change_lit_material_not_unlit_colour.log",
+    "docs/validation/scalar-qa-2026-12-16/paint_target_scope_inspection_offscreen_review.log",
+    "docs/validation/scalar-qa-2026-12-16/qa249-metallic-target.png",
+    "docs/validation/scalar-qa-2026-12-16/qa249-roughness-painted.png",
+    "docs/validation/scalar-qa-2026-12-16/qa249-roughness-target.png",
+    "docs/validation/scalar-qa-2026-12-16/texture_bake_is_one_undo_and_rejects_stale_background_results.log",
+    "docs/validation/scalar-qa-2026-12-16/texture_setup_preserves_surface_and_cancel_keeps_document.log",
+    "docs/validation/scalar-qa-2026-12-16/uv_texture_controls_offscreen_review.log",
+    "docs/validation/scalar-qa-2026-12-16/working_file_relink_preserves_pixels_and_conflict_baseline.log",
+    "docs/validation/scalar-textures-2026-12-08/README.md",
+    "scripts/review-scalar-textures.py",
+    "src/app.rs",
+    "src/app/tests/guide_captures.rs",
+    "src/app/textures.rs",
+    "src/sculpt/texture.rs",
+    "src/ui/paint.rs",
+    "src/ui/uv.rs",
+    "src/ui/uv/library.rs",
+    "src/viewport/gpu/tests.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "Feature acceptance, no reported defect reproduction.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "passed",
+      "reason": "Passed assigned-image Paint tasks at1400x1000 with real pointer events; broader device/compact creation flow excluded.",
+      "reviewer": "/root and /root/qa249_ux",
+      "evidence": [
+        "Real target/inspection/sample/stroke/history/fallback interaction passed; capture UI inspected.",
+        "docs/validation/scalar-qa-2026-12-16/README.md",
+        "Follow-up wording reviewed against prior evidence: generic images includes colour and scalar channels. No geometry, widget behavior or rendered material code changed."
+      ]
+    },
+    "visual": {
+      "status": "passed",
+      "reason": "Passed controlled planar lit/unlit rendering and inspected scalar Paint layout within synthetic Mesa Vulkan scope.",
+      "reviewer": "/root and /root/qa249_ux",
+      "evidence": [
+        "Three Paint and seven GPU images actually viewed; capture-only patch retained separately and reversed.",
+        "docs/validation/scalar-qa-2026-12-16/README.md",
+        "Follow-up wording reviewed against prior evidence: generic images includes colour and scalar channels. No geometry, widget behavior or rendered material code changed."
+      ]
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Complete source diff and raw runtime evidence independently reviewed; no blocking findings.",
+      "reviewer": "/root/qa249_pr",
+      "evidence": [
+        "Eight focused tests passed at1076ea7; the subsequent source delta is one empty-state string literal.",
+        "CI49891785724 and native49891785756 succeeded at1076ea7 before the copy-only follow-up; final-head runs pending.",
+        "docs/validation/scalar-qa-2026-12-16/README.md",
+        "Follow-up wording reviewed against prior evidence: generic images includes colour and scalar channels. No geometry, widget behavior or rendered material code changed."
+      ]
+    },
+    "mesh": {
+      "status": "passed",
+      "reason": "Texture channels/history contracts passed within focused scope; no geometry mutation intended.",
+      "reviewer": "/root and /root/qa249_pr",
+      "evidence": [
+        "Numeric capture/Fill with complete unchanged other channels; exact Undo/Redo; cancellation/stale/reload checks.",
+        "Fresh PNG16/EXR32 Blender Non-Color values and socket bindings passed; scalar project roundtrip/shared acceptance excluded.",
+        "docs/validation/scalar-qa-2026-12-16/README.md"
+      ]
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "No solver behavior changed.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Substantial UI and texture/history change reviewed by separate agents.",
+    "reviewer": "/root/qa249_pr; /root/qa249_ux",
+    "evidence": [
+      "Independent full-diff/raw-log review and actual image inspection; no blocking findings.",
+      "docs/validation/scalar-qa-2026-12-16/README.md"
+    ]
+  },
+  "findings": [
+    {
+      "id": "QA249-COPY1",
+      "blocking": false,
+      "status": "resolved",
+      "impact": "Empty-library wording mentions only colour although scalar authoring is supported.",
+      "evidence": "src/ui/uv/library.rs90: No colour images yet.",
+      "action": "Use No images yet for the empty project-image library.",
+      "resolution": "Changed the empty-state label to No images yet. Create or import one below.",
+      "verification": "Reviewed one-line literal replacement in the existing assets.is_empty branch; no control flow, layout structure or scalar behavior changed."
+    }
+  ]
+}

@@ -197,11 +197,13 @@ Geometric normal maps from a detailed source use the separate [Bake details revi
 
 ### Reuse a texture-set export recipe
 
-In **Texture library → Export texture set**, name one or more outputs and choose
+Choose **Textures → Export model textures…** to export the active model’s assigned images. Select the available maps, choose a parent folder and a new export-folder name, and review the files before exporting. Selecting a thumbnail in the library does not change these sources. New map outputs default to PNG for integer images and EXR for float images.
+
+Open **Advanced output settings** to name individual outputs and choose
 **Base colour**, **Roughness**, **Metallic**, or **Packed data (RGBA)**. An
 individual map needs a matching assigned image on the active model. Packed
 channels can read the red value of a roughness or metallic image or use a
-constant from 0 to 1; source coverage is not applied. Use same-sized assigned
+constant from 0 to 1; source coverage is not applied. For Native resolution, use same-sized assigned
 images for packed data. Export does not implicitly resize, composite with
 vertex values, or bake a missing image.
 
@@ -216,8 +218,7 @@ Cancellation removes the incomplete output; the editable project is untouched.
 
 This recipe exports assigned paint images for a single 0–1 tile. To include
 normal and displacement from the same target, complete and inspect a
-[Bake details](detail-baking.md) candidate, then choose **Export bake + texture
-set…** there. The set retains the complete detail package in `detail/`;
+[Bake details](detail-baking.md) candidate, then choose **Export bake maps + textures** there. The set retains the complete detail package in `detail/`;
 `detail/bake.json` records normal orientation, validity, reference geometry
 and displacement units. The top-level `textures.json` is the completion
 marker for the full set.
@@ -231,6 +232,6 @@ Open **Textures** from the toolbar. The same workspace can open directly on **UV
 - **UVs** lays out the active model's surface. Use **Automatic unwrap** for a starting layout or unwrap marked seams.
 - **Paint & images** creates, assigns and paints base-colour, roughness and metallic images. **Copy vertex … to image** transfers that property into an assigned map, not geometric detail.
 - **Bake maps** asks for an explicit detailed source and uses the active model as the receiving target. It previews normal, displacement and optional AO maps without modifying your scene, material or paint images.
-- **Export** sends the reviewed baked maps, the authored texture recipe, or both. **Export baked maps…** never requires a base-colour image. The last completed bake export has an **Open folder** button.
+- **Export** sends the reviewed baked maps, the authored texture recipe, or both. **Export bake maps only** never requires a base-colour image. The last completed bake export has an **Open folder** button.
 
 You can switch between pages without discarding a completed bake. Escape closes the 3D comparison first; **Discard bake** is deliberate. If the scene or bake setup changes, preview again before exporting a stale result.

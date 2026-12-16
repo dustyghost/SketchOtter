@@ -213,3 +213,81 @@ mod tests {
         assert!(result(0, b"", b"").is_err());
     }
 }
+
+/// Select an existing parent folder; the exporter creates a new child folder.
+pub(super) fn spawn_folder(
+    initial: PathBuf,
+    ctx: egui::Context,
+) -> Result<mpsc::Receiver<Selection>, String> {
+    let (send, receive) = mpsc::channel();
+    std::thread::Builder::new()
+        .name("texture-export-folder-dialog".into())
+        .spawn(move || {
+            if send.send(choose_folder(&initial)).is_ok() {
+                ctx.request_repaint();
+            }
+        })
+        .map_err(|error| format!("Could not start the folder chooser: {error}"))?;
+    Ok(receive)
+}
+
+#[cfg(any(target_os = "windows", target_os = "macos"))]
+fn choose_folder(initial: &Path) -> Selection {
+    Ok(rfd::FileDialog::new()
+        .set_title("Choose a parent folder for the new export")
+        .set_directory(initial)
+        .pick_folder())
+}
+
+#[cfg(target_os = "linux")]
+fn choose_folder(initial: &Path) -> Selection {
+    if std::env::var_os("DISPLAY").is_none() && std::env::var_os("WAYLAND_DISPLAY").is_none() {
+        return Err("No graphical desktop is available. Enter the export path manually.".into());
+    }
+    let helpers = if std::env::var("XDG_CURRENT_DESKTOP")
+        .is_ok_and(|s| s.split(':').any(|n| n.eq_ignore_ascii_case("KDE")))
+    {
+        ["kdialog", "zenity"]
+    } else {
+        ["zenity", "kdialog"]
+    };
+    let mut errors = Vec::new();
+    for helper in helpers {
+        let mut command = std::process::Command::new(helper);
+        if helper == "zenity" {
+            command
+                .args([
+                    "--file-selection",
+                    "--directory",
+                    "--title",
+                    "Choose a parent folder for the new export",
+                    "--filename",
+                ])
+                .arg(chooser_start(initial, false));
+        } else {
+            command
+                .args([
+                    "--title",
+                    "Choose a parent folder for the new export",
+                    "--getexistingdirectory",
+                ])
+                .arg(initial);
+        }
+        match command.output() {
+            Ok(output) => match linux_selection(helper, output) {
+                Ok(selection) => return Ok(selection),
+                Err(error) => errors.push(error),
+            },
+            Err(error) => errors.push(format!("{helper}: {error}")),
+        }
+    }
+    Err(format!(
+        "Could not open the folder chooser ({}). Enter the export path manually, or install Zenity/KDialog.",
+        errors.join("; ")
+    ))
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+fn choose_folder(_initial: &Path) -> Selection {
+    Err("Enter the export path manually; a folder chooser is unavailable on this platform.".into())
+}

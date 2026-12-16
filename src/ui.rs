@@ -13,6 +13,7 @@ mod appearance;
 mod cameras;
 mod design;
 pub(crate) mod detail_bake;
+mod export_destination;
 mod material;
 mod operation_status;
 mod sculpt_layers;
@@ -937,6 +938,8 @@ impl UiState {
                 .id(egui::Id::new("restore_shape_workflow"))
                 .collapsible(false)
                 .resizable(false)
+                .vscroll(true)
+                .max_height((rect.height() - 48.).max(40.))
                 .default_width(240.)
                 .constrain_to(rect)
                 .default_pos(egui::pos2(

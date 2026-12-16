@@ -1,0 +1,59 @@
+--- a/src/app/tests/guide_captures.rs
++++ b/src/app/tests/guide_captures.rs
+@@ -5399,6 +5399,7 @@
+     click_guide_label(&mut g, "Roughness image · Roughness");
+     assert_eq!(g.app.document.texture_paint, Some(Channel::Roughness));
+     assert_eq!(g.app.ui.preferences.paint_inspection, InspectionMode::Lit);
++    g.save("qa249-roughness-target");
+     click_paint_control(&mut g, "Sample roughness");
+     let point = g.frame(vec![]).0.center();
+     g.frame(vec![
+@@ -5432,6 +5433,7 @@
+     g.frame(vec![egui::Event::PointerMoved(end)]);
+     g.frame(vec![primary_event(end, false)]);
+     let after_stroke = g.app.document.geometry_snapshot();
++    g.save("qa249-roughness-painted");
+     assert_ne!(after_stroke, before_stroke);
+     assert_eq!(g.app.document.history_counts().0, history + 1);
+     for channel in [Channel::Color, Channel::Metallic] {
+@@ -5459,6 +5461,7 @@
+     click_paint_control(&mut g, "Roughness image · Roughness");
+     click_guide_label(&mut g, "Metallic image · Metallic");
+     assert_eq!(g.app.document.texture_paint, Some(Channel::Metallic));
++    g.save("qa249-metallic-target");
+     click_paint_control(&mut g, "Metallic image · Metallic");
+     click_guide_label(&mut g, "Vertices");
+     click_paint_control(&mut g, "Whole material");
+--- a/src/viewport/gpu/tests.rs
++++ b/src/viewport/gpu/tests.rs
+@@ -2007,7 +2007,13 @@
+         );
+         gpu.read()
+     };
++    let captures = std::path::Path::new("/tmp/sketchotter-qa-249/evidence/captures");
++    std::fs::create_dir_all(captures).unwrap();
++    let save = |name: &str, pixels: &[u8]| {
++        image::save_buffer(captures.join(format!("{name}.png")), pixels, 128, 128, image::ColorType::Rgba8).unwrap();
++    };
+     let colour_before = render(&mut gpu, &params, InspectionMode::Color);
++    save("scalar-unlit-before", &colour_before);
+     let center = (64 * 128 + 64) * 4;
+     for (channel, value) in [(Channel::Roughness, 0.38), (Channel::Metallic, 1.)] {
+         // A frontal key exposes the roughness highlight. An off-axis key
+@@ -2019,6 +2025,7 @@
+         }
+         gpu.upload(&display);
+         let before = render(&mut gpu, &params, InspectionMode::Lit);
++        save(&format!("{channel:?}-lit-before"), &before);
+         let mut edited = mesh.clone();
+         let image = &mut edited.uv.textures[channel.index()];
+         for i in 0..256 {
+@@ -2029,6 +2036,8 @@
+         let updated = Arc::new(display.with_texture_updates(&doc).unwrap());
+         gpu.upload(&updated);
+         let after = render(&mut gpu, &params, InspectionMode::Lit);
++        save(&format!("{channel:?}-lit-after"), &after);
++        save(&format!("{channel:?}-unlit-after"), &render(&mut gpu, &params, InspectionMode::Color));
+         let delta = before[center..center + 3]
+             .iter()
+             .zip(&after[center..center + 3])

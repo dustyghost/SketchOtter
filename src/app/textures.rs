@@ -907,6 +907,52 @@ mod tests {
         app.finish_texture_exchange_for_test(&egui::Context::default());
     }
     #[test]
+    fn texture_set_command_exports_snapshot_without_editing_project() {
+        let mut app = App::default();
+        let mesh = crate::sculpt::texture::tests::sheets();
+        app.document
+            .replace_geometry(crate::sculpt::Geometry::new(mesh))
+            .unwrap();
+        let before = app.document.geometry_snapshot();
+        let history = app.document.history_counts();
+        let path = std::env::temp_dir().join(format!("sketchotter-textures-{}", Texture::new_id()));
+        let ctx = egui::Context::default();
+        app.dispatch(
+            Command::Texture(TextureCommand::ExportSet(
+                path.to_string_lossy().into_owned(),
+            )),
+            &ctx,
+        );
+        assert!(app.ui.uv.texture_set_busy, "{}", app.ui.status);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
+        while app.ui.uv.texture_set_busy && std::time::Instant::now() < deadline {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            app.poll_texture_set_export(&ctx);
+        }
+        assert!(
+            app.ui.uv.texture_set_notice.contains("complete"),
+            "{}",
+            app.ui.uv.texture_set_notice
+        );
+        let manifest = std::fs::read(path.join("textures.json")).unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&manifest).unwrap();
+        assert_eq!(json["complete"], true);
+        let file = json["outputs"][0]["file"].as_str().unwrap();
+        let image =
+            persistence::texture::load(path.join(file).to_str().unwrap(), Channel::Color).unwrap();
+        assert_eq!(image.pixels, before.mesh.uv.textures[0].pixels);
+        assert_eq!(app.document.geometry_snapshot(), before);
+        assert_eq!(app.document.history_counts(), history);
+        let saved = serde_json::to_vec(&app.ui.preferences).unwrap();
+        let restored: crate::preferences::Preferences = serde_json::from_slice(&saved).unwrap();
+        assert_eq!(
+            restored.texture_set_preset,
+            app.ui.preferences.texture_set_preset
+        );
+        std::fs::remove_dir_all(path).unwrap();
+    }
+
+    #[test]
     fn scalar_texture_authoring_capture_fill_history_and_export_preserve_other_channels() {
         use crate::sculpt::{Geometry, Material};
         let mut app = App::default();
@@ -1000,53 +1046,6 @@ mod tests {
             std::fs::remove_file(path).unwrap();
         }
     }
-
-    #[test]
-    fn texture_set_command_exports_snapshot_without_editing_project() {
-        let mut app = App::default();
-        let mesh = crate::sculpt::texture::tests::sheets();
-        app.document
-            .replace_geometry(crate::sculpt::Geometry::new(mesh))
-            .unwrap();
-        let before = app.document.geometry_snapshot();
-        let history = app.document.history_counts();
-        let path = std::env::temp_dir().join(format!("sketchotter-textures-{}", Texture::new_id()));
-        let ctx = egui::Context::default();
-        app.dispatch(
-            Command::Texture(TextureCommand::ExportSet(
-                path.to_string_lossy().into_owned(),
-            )),
-            &ctx,
-        );
-        assert!(app.ui.uv.texture_set_busy, "{}", app.ui.status);
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(8);
-        while app.ui.uv.texture_set_busy && std::time::Instant::now() < deadline {
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            app.poll_texture_set_export(&ctx);
-        }
-        assert!(
-            app.ui.uv.texture_set_notice.contains("complete"),
-            "{}",
-            app.ui.uv.texture_set_notice
-        );
-        let manifest = std::fs::read(path.join("textures.json")).unwrap();
-        let json: serde_json::Value = serde_json::from_slice(&manifest).unwrap();
-        assert_eq!(json["complete"], true);
-        let file = json["outputs"][0]["file"].as_str().unwrap();
-        let image =
-            persistence::texture::load(path.join(file).to_str().unwrap(), Channel::Color).unwrap();
-        assert_eq!(image.pixels, before.mesh.uv.textures[0].pixels);
-        assert_eq!(app.document.geometry_snapshot(), before);
-        assert_eq!(app.document.history_counts(), history);
-        let saved = serde_json::to_vec(&app.ui.preferences).unwrap();
-        let restored: crate::preferences::Preferences = serde_json::from_slice(&saved).unwrap();
-        assert_eq!(
-            restored.texture_set_preset,
-            app.ui.preferences.texture_set_preset
-        );
-        std::fs::remove_dir_all(path).unwrap();
-    }
-
     #[test]
     fn hdr_sampling_paints_float_colour_and_bounds_vertex_materials() {
         let mut app = App::default();

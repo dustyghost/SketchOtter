@@ -358,10 +358,10 @@ impl UiState {
         commands: &mut Vec<Command>,
         inline_export: bool,
     ) {
+        let mut edit_texture_outputs = false;
         search::mark_destination(ui, "bake_maps");
         let state = &mut self.detail_bake;
         state.check_source_identity(document);
-        let page = &mut self.uv.page;
         let mesh_busy = self.mesh_busy;
         let preset = &self.preferences.texture_set_preset;
         let ctx = ui.ctx().clone();
@@ -493,9 +493,9 @@ impl UiState {
                 state.comparison_open = true;
             }
             if inline_export {
-                baked_export_controls(state, ui, document, preset, commands);
+                edit_texture_outputs = baked_export_controls(state, ui, document, preset, commands);
             } else if ui.button("Continue to Export…").clicked() {
-                *page = super::uv::TexturePage::Export;
+                edit_texture_outputs = true;
                 state.comparison_open = false;
             }
 
@@ -608,6 +608,9 @@ impl UiState {
         {
             commands.push(Command::DetailBake(BakeCommand::Cancel));
         }
+        if edit_texture_outputs {
+            self.open_texture_set_export(document);
+        }
     }
 
     pub(super) fn bake_export_page(
@@ -616,10 +619,11 @@ impl UiState {
         document: &Document,
         commands: &mut Vec<Command>,
     ) {
+        let mut edit_texture_outputs = false;
         ui.heading("Baked maps");
         let state = &mut self.detail_bake;
         if state.candidate.is_some() {
-            baked_export_controls(
+            edit_texture_outputs = baked_export_controls(
                 state,
                 ui,
                 document,
@@ -639,6 +643,10 @@ impl UiState {
             }
         }
         completed_bake_controls(state, ui, commands);
+        if edit_texture_outputs {
+            self.open_texture_set_export(document);
+            self.uv.focus_texture_outputs = true;
+        }
     }
 }
 
@@ -648,40 +656,76 @@ fn baked_export_controls(
     document: &Document,
     preset: &crate::persistence::texture_set::Preset,
     commands: &mut Vec<Command>,
-) {
+) -> bool {
     let Some(map) = &state.candidate else {
-        return;
+        return false;
     };
+    let mut edit_texture_outputs = false;
     ui.separator();
-    ui.label("Export to a new directory (existing directories are preserved)");
-    ui.text_edit_singleline(&mut state.export_directory);
+    let destination_ready = super::export_destination::controls(
+        ui,
+        &mut state.export_directory,
+        state.busy || state.exporting,
+        true,
+        commands,
+    );
+    ui.strong("Bake maps");
+    ui.label("Normal, displacement, validity and reference geometry");
+    if map.ambient.is_some() {
+        ui.label("Ambient occlusion · separate 16-bit grayscale map");
+    }
     if ui
         .add_enabled(
-            !state.busy && !state.exporting && !state.export_directory.trim().is_empty(),
-            egui::Button::new("Export baked maps…"),
+            !state.busy && !state.exporting && destination_ready,
+            egui::Button::new("Export bake maps only"),
+        )
+        .on_disabled_hover_text(
+            "Wait for the current operation and choose a new destination folder.",
         )
         .clicked()
     {
         commands.push(Command::DetailBake(BakeCommand::Export));
     }
-    ui.weak("Export baked maps works without a base-colour or other paint image. It includes the normal map, signed height, validity and exact reference.");
-    if map.ambient.is_some() {
-        ui.weak("Also exports ambient-occlusion.png: 16-bit linear grayscale, white open and black occluded.");
-    }
     let model = document.model(document.active_model_index()).unwrap();
     let recipe = preset.plan(model.name, &model.mesh.uv.textures);
-    if let Err(reason) = &recipe {
-        ui.weak(format!(
-            "Only required when adding the painted set: {reason}"
-        ));
+    ui.strong(format!("Add assigned textures for {}", model.name));
+    match &recipe {
+        Ok(files) => {
+            for file in files {
+                ui.label(format!(
+                    "{} · {} × {}",
+                    file.file, file.dimensions[0], file.dimensions[1]
+                ));
+            }
+        }
+        Err(error) => {
+            ui.label(error);
+        }
     }
-    if ui.add_enabled(!state.busy && !state.exporting && !state.export_directory.trim().is_empty() && recipe.is_ok(), egui::Button::new("Export bake + texture set…"))
-        .on_hover_text("Use the current recipe from Export → Export texture set; preserve detail conventions in detail/bake.json.")
-        .on_disabled_hover_text(recipe.err().unwrap_or_else(|| "Wait for the current operation and enter a new output directory".into()))
+    if ui
+        .add_enabled(
+            !state.busy && !state.exporting,
+            egui::Button::new("Edit texture outputs…"),
+        )
+        .clicked()
+    {
+        edit_texture_outputs = true;
+    }
+    if ui
+        .add_enabled(
+            !state.busy && !state.exporting && destination_ready && recipe.is_ok(),
+            egui::Button::new("Export bake maps + textures"),
+        )
+        .on_disabled_hover_text(recipe.err().unwrap_or_else(|| {
+            "Wait for the current operation and choose a new destination folder".into()
+        }))
         .clicked()
     {
         commands.push(Command::DetailBake(BakeCommand::ExportWithTextureSet));
     }
+    ui.weak("Bake maps keep the reviewed normal orientation, displacement units and resolution. Textures use the outputs shown above.");
+
+    edit_texture_outputs
 }
 
 fn completed_bake_controls(state: &mut Controls, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
@@ -858,7 +902,7 @@ mod tests {
             .iter()
             .find_map(|s| match &s.shape {
                 egui::Shape::Text(t)
-                    if t.galley.text() == "Export bake candidate…"
+                    if t.galley.text() == "Export bake maps only"
                         && s.clip_rect.contains(t.pos + t.galley.size() * 0.5) =>
                 {
                     Some(t.pos + t.galley.size() * 0.5)

@@ -1,11 +1,11 @@
 {
   "version": 1,
-  "summary": "Refresh the Textures workspace against current texture/AO and scalar-paint dependencies, preserving source identity and one child-comparison Escape handler.",
+  "summary": "Integrate current main and complete usable Textures workspace navigation and export flow.",
   "acceptance": [
-    "All seven original workspace commits remain in history.",
-    "Shared comparison Escape handling appears once; explicit source selection, compact tabs and baked-only export remain intact.",
-    "Current-main and dependency changes are integrated without silently merging an unaccepted draft into main.",
-    "The PR stays explicitly dependency-held until feature dependencies land, and CI is checked on the resulting head."
+    "Current main integrated while retaining original workspace history and accepted246 export controls.",
+    "Four reachable workspace tabs at full/compact widths; source and active target explicit.",
+    "All export entries prepare assigned maps; output edit route visibly navigates to editor.",
+    "Bake preview/export cancellation and comparison Escape preserve scene/history; bake-only export requires no painted image."
   ],
   "base_commit": "5fb07ace4cd31080c9495bbf1624f2c81aaf23db",
   "fingerprint": "9c5e2124f175996334c69bac286cf7fb05fe384adcfbf3dbdbc749ebe1772750",
@@ -40,28 +40,26 @@
       "evidence": []
     },
     "ux": {
-      "status": "blocked",
-      "reason": "Fresh integrated control/task, rendered output or preservation checks await execution; source review alone does not establish this acceptance.",
+      "status": "pending",
+      "reason": "Fresh integrated usability and regression checks underway.",
       "reviewer": "",
       "evidence": []
     },
     "visual": {
-      "status": "blocked",
-      "reason": "Fresh integrated control/task, rendered output or preservation checks await execution; source review alone does not establish this acceptance.",
+      "status": "pending",
+      "reason": "Fresh integrated usability and regression checks underway.",
       "reviewer": "",
       "evidence": []
     },
     "pr": {
       "status": "pending",
-      "reason": "Independent source integration review passed; resulting-head CI is pending.",
-      "reviewer": "/root/review_texture_prs",
-      "evidence": [
-        "Atb27ba33 all seven workspace commits and current dependencies remain ancestors; source identity and one child Escape handler survive; main layer/theme samples unchanged."
-      ]
+      "reason": "Fresh integrated usability and regression checks underway.",
+      "reviewer": "",
+      "evidence": []
     },
     "mesh": {
-      "status": "blocked",
-      "reason": "Fresh integrated control/task, rendered output or preservation checks await execution; source review alone does not establish this acceptance.",
+      "status": "pending",
+      "reason": "Fresh integrated usability and regression checks underway.",
       "reviewer": "",
       "evidence": []
     },
@@ -73,15 +71,13 @@
     }
   },
   "independence": {
-    "status": "passed",
-    "reason": "Independent read-only review of original workspace versus prepared dependency integration.",
-    "reviewer": "/root/review_texture_prs",
-    "evidence": [
-      "Reviewed workspace files byte-identical to original252; sampled Sculpt Layers/shape snapshots/theme files byte-identical to current main; duplicate Escape regression owned only by dependencies."
-    ]
+    "status": "required",
+    "reason": "Substantial UI merge and usability fixes require independent reviewers.",
+    "reviewer": "",
+    "evidence": []
   },
   "findings": [],
-  "dependency_hold": "Keep draft and do not merge into temporary integration base. Retarget to main only after246 and249 are accepted and merged; validate resulting head.",
+  "dependency_hold": "Dependencies246 and249 merged; retarget to main. No merge authorized.",
   "ci": {
     "status": "pending",
     "reason": "Fresh resulting-head CI will be triggered after publishing integration."

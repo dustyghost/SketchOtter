@@ -56,6 +56,7 @@ pub(crate) enum Command {
     Request(PendingAction),
     Save,
     BrowseProject(bool),
+    BrowseTextureExportFolder(bool),
     BrowseAsset(AssetKind),
     NavigateProjectFiles(String),
     AcceptProjectFile(bool),

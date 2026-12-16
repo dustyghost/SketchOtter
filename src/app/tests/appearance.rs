@@ -863,22 +863,27 @@ fn bake_maps_visible_entries_open_setup_in_full_and_compact_workspaces() {
 fn texture_workspace_tabs_keep_model_and_image_destinations_unchanged() {
     use crate::ui::uv::TexturePage;
     for size in [[1400, 900], [700, 555]] {
-        let mut h = AppearanceHarness::new(size, false);
+        let mut h =
+            AppearanceHarness::new(size, std::env::var_os("CLAY_APPEARANCE_REVIEW").is_some());
         let before = h.app.document.geometry_snapshot();
         let history = h.app.document.history_counts();
         h.open(Action::OpenUv);
+        h.save("workspace-uv");
         assert_eq!(h.app.ui.uv.page, TexturePage::Uv);
         h.click("Paint & images");
         assert_eq!(h.app.ui.uv.page, TexturePage::Paint);
+        h.save("workspace-paint");
         assert!(
             h.point("Start texture painting: this model needs current UVs.")
                 .is_some()
         );
         h.click("Bake maps");
         assert_eq!(h.app.ui.uv.page, TexturePage::Bake);
+        h.save("workspace-bake");
         assert!(h.point("Open UV layout…").is_some());
         h.click("Export");
         assert_eq!(h.app.ui.uv.page, TexturePage::Export);
+        h.save("workspace-export");
         assert!(
             h.point("Nothing has been baked for this target yet.")
                 .is_some()
@@ -888,5 +893,113 @@ fn texture_workspace_tabs_keep_model_and_image_destinations_unchanged() {
         assert_eq!(h.app.document.geometry_snapshot(), before);
         assert_eq!(h.app.document.history_counts(), history);
         assert!(h.app.document.texture_paint.is_none());
+    }
+}
+
+#[test]
+fn texture_workspace_export_prepares_scalar_sources_and_keeps_custom_recipe() {
+    use crate::{
+        persistence::texture_set::{Preset, Source},
+        ui::uv::TexturePage,
+    };
+    let mut h = AppearanceHarness::new([700, 555], false);
+    let mut mesh = crate::sculpt::texture::tests::sheets();
+    mesh.uv.textures[0].channel = Channel::Roughness;
+    h.app
+        .document
+        .replace_geometry(Geometry::new(mesh))
+        .unwrap();
+    let before = h.app.document.geometry_snapshot();
+    let history = h.app.document.history_counts();
+    h.open(Action::OpenUv);
+    h.click("Export");
+    assert_eq!(h.app.ui.uv.page, TexturePage::Export);
+    assert_eq!(h.app.ui.preferences.texture_set_preset.outputs.len(), 1);
+    assert_eq!(
+        h.app.ui.preferences.texture_set_preset.outputs[0].source,
+        Source::Image {
+            channel: Channel::Roughness
+        }
+    );
+    h.app.ui.preferences.texture_set_preset.filename = "custom_{map}".into();
+    let custom = h.app.ui.preferences.texture_set_preset.clone();
+    h.click("UVs");
+    h.click("Export");
+    assert_eq!(h.app.ui.preferences.texture_set_preset, custom);
+    assert_ne!(custom, Preset::default());
+    assert_eq!(h.app.document.geometry_snapshot(), before);
+    assert_eq!(h.app.document.history_counts(), history);
+}
+
+#[test]
+fn texture_workspace_bake_to_export_and_output_edit_are_reachable() {
+    use crate::{
+        document::ProjectionSource,
+        sculpt::detail_bake::tests::plane,
+        ui::{detail_bake::BakeCommand, uv::TexturePage},
+    };
+    for size in [[1400, 900], [700, 555]] {
+        let mut h =
+            AppearanceHarness::new(size, std::env::var_os("CLAY_APPEARANCE_REVIEW").is_some());
+        h.app
+            .document
+            .replace_geometry(Geometry::new(plane(0.)))
+            .unwrap();
+        h.app.document.preserve_projection_reference().unwrap();
+        let before = h.app.document.geometry_snapshot();
+        let history = h.app.document.history_counts();
+        h.open(Action::OpenBakeMaps);
+        assert!(h.app.ui.detail_bake.source.is_none());
+        h.click("Choose a detailed source");
+        let source_name = h.app.document.model(1).unwrap().name.to_owned();
+        h.click(&source_name);
+        assert_eq!(
+            h.app.ui.detail_bake.source,
+            Some(ProjectionSource::Submodel(1))
+        );
+        h.app.ui.detail_bake.options.capture.size = 16;
+        h.click("Bake detail preview");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while h.app.ui.detail_bake.busy {
+            h.app.poll_detail_bake(&h.ctx);
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert!(h.app.ui.detail_bake.candidate.is_some());
+        h.frame(vec![]);
+        h.click("Continue to Export…");
+        assert_eq!(h.app.ui.uv.page, TexturePage::Export);
+        h.save("workspace-reviewed-bake-export");
+        h.click("Edit texture outputs…");
+        for _ in 0..15 {
+            h.frame(vec![]);
+        }
+        assert!(
+            h.point("Model textures and packed outputs").is_some(),
+            "edit route scrolls to editor"
+        );
+        h.save("workspace-output-editor");
+        let directory = std::env::temp_dir().join(format!(
+            "sketchotter-workspace-{}-{}",
+            std::process::id(),
+            crate::sculpt::texture::Texture::new_id()
+        ));
+        h.app.ui.detail_bake.export_directory = directory.display().to_string();
+        h.click("Export bake maps only");
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while h.app.ui.detail_bake.exporting {
+            h.app.poll_detail_bake(&h.ctx);
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert!(
+            directory.join("bake.json").is_file(),
+            "baked-only export completes without paint images"
+        );
+        assert_eq!(h.app.document.geometry_snapshot(), before);
+        assert_eq!(h.app.document.history_counts(), history);
+        h.app.detail_bake_command(BakeCommand::Cancel).unwrap();
+        assert!(h.app.ui.detail_bake.candidate.is_none());
+        std::fs::remove_dir_all(directory).unwrap();
     }
 }

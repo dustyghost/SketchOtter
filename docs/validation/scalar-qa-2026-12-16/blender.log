@@ -1,0 +1,21 @@
+/tmp/sketchotter-qa-249/source/scripts/review-scalar-textures.py:9: DeprecationWarning: 'Material.use_nodes' is expected to be removed in Blender 6.0
+  material.use_nodes = True
+{
+  "roughness": {
+    "images": "roughness.png",
+    "socket": "Roughness",
+    "linear_sample": 0.809994637966156,
+    "maximum_error": 5.362033844047431e-06,
+    "opaque_count": 1024
+  },
+  "metallic": {
+    "images": "metallic.exr",
+    "socket": "Metallic",
+    "linear_sample": 0.6100000739097595,
+    "maximum_error": 1.3351440431019768e-07,
+    "opaque_count": 1024
+  }
+}
+Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-13 07:25:00)
+
+Blender quit

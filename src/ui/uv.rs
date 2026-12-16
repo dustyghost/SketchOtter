@@ -38,7 +38,8 @@ pub(crate) struct UvControls {
     pub page: TexturePage,
     pub(crate) texture_set_busy: bool,
     pub(crate) texture_set_notice: String,
-    texture_set_path: String,
+    pub(crate) texture_set_path: String,
+    pub(super) focus_texture_outputs: bool,
     pub channel: crate::sculpt::texture::Channel,
     pub image_path: String,
     pub export_overwrite: Option<String>,
@@ -233,10 +234,18 @@ impl UiState {
                 }
                 TexturePage::Bake => self.bake_map_contents(ui, document, commands, false),
                 TexturePage::Export => {
-                    self.bake_export_page(ui, document, commands);
+                    ui.push_id("baked_map_export", |ui| {
+                        self.bake_export_page(ui, document, commands);
+                    });
                     ui.separator();
-                    ui.heading("Paint images and packed outputs");
-                    self.texture_set_controls(ui, document, commands);
+                    let heading = ui.heading("Model textures and packed outputs");
+                    if self.uv.focus_texture_outputs {
+                        heading.scroll_to_me(Some(egui::Align::Min));
+                        self.uv.focus_texture_outputs = false;
+                    }
+                    ui.push_id("model_texture_export", |ui| {
+                        self.texture_set_controls(ui, document, commands);
+                    });
                 }
             });
     }
@@ -254,6 +263,8 @@ impl UiState {
                 {
                     if page == TexturePage::Bake {
                         commands.push(Command::Action(Action::OpenBakeMaps));
+                    } else if page == TexturePage::Export {
+                        self.open_texture_set_export(document);
                     } else {
                         self.uv.show_page(page);
                     }
@@ -369,6 +380,12 @@ impl UiState {
         document: &Document,
         commands: &mut Vec<Command>,
     ) {
+        if ui.button("Export model textures…").clicked() {
+            self.open_texture_set_export(document);
+        }
+        ui.weak("Export the active model’s assigned maps. Selecting a library image does not change these sources.");
+        ui.separator();
+
         let uv = &document.mesh().uv;
 
         use crate::app::textures::TextureCommand as T;
