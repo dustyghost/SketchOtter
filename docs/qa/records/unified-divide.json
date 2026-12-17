@@ -9,7 +9,7 @@
     "Focused geometry and rendered interaction review, independent QA and resulting-head CI before merge."
   ],
   "base_commit": "c825a2eb46f85ea6e4e0b47f59041bbfd3f7b4f2",
-  "fingerprint": "9f4be5c5b255e0a0421ba44368aaf002b876d81c742b1fc614e6f358ab8ebc00",
+  "fingerprint": "54a69e0c8b15fee6efb4e78720a48c6572b0cb552f6d0644f536586e4f51db8e",
   "files": [
     "AGENTS.md",
     "Cargo.toml",
@@ -92,7 +92,8 @@
       "evidence": [
         "docs/qa/evidence/unified-divide/README.md",
         "docs/qa/evidence/unified-divide/cpu.txt",
-        "Follow-up AGENTS.md proportional QA rule and deterministic legal/inputs.json update inspected by /root; only manifest hash changes, identical 303 notices; check-notices.py passed. Geometry/UI source unchanged from reviewed tests."
+        "Follow-up AGENTS.md proportional QA rule and deterministic legal/inputs.json update inspected by /root; only manifest hash changes, identical 303 notices; check-notices.py passed. Geometry/UI source unchanged from reviewed tests.",
+        "Windows job logs 154652847497 and 154652847540 identified missing Linux guard on manual UiCapture test. Added cfg(target_os=\"linux\") matching viewport export; no production/Linux behavior change. Platform validation delegated to CI; local app remains open."
       ]
     },
     "mesh": {

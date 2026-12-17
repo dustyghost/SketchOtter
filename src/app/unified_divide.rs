@@ -277,6 +277,7 @@ fn unified_divide_hidden_face_policy_uses_effective_smoothing_amount() {
     assert!(app.document.mesh_settings().smooth_levels.is_empty());
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 #[ignore = "requires Vulkan; clicks Smooth and the shared Divide control, then inspects levels"]
 fn unified_divide_controls_review() {
