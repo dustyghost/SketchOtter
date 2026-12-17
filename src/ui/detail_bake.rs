@@ -121,10 +121,37 @@ impl Controls {
         };
         let light = Vec3(self.light.cos(), self.light.sin(), 0.8).norm();
         let size = map.review_size();
+        let scalar_ranges = [&map.curvature, &map.thickness].map(|map| {
+            map.as_ref().map_or(1., |map| {
+                map.pixels
+                    .iter()
+                    .zip(&map.valid)
+                    .filter(|(_, valid)| **valid)
+                    .fold(1e-6_f32, |m, (v, _)| m.max(v.abs()))
+            })
+        });
         let pixels = (0..size * size)
             .map(|r| {
                 let i = map.review_index(r);
                 let status = &map.status[i];
+                if self.view == 7 || self.view == 8 {
+                    if let Some(values) = if self.view == 7 {
+                        &map.curvature
+                    } else {
+                        &map.thickness
+                    } {
+                        if let Some(value) = values.sample(i, map.options.capture.size as usize) {
+                            let range = scalar_ranges[usize::from(self.view == 8)];
+                            let display = if self.view == 7 {
+                                0.5 + 0.5 * value / range
+                            } else {
+                                value / range
+                            };
+                            return Color32::from_gray((display.clamp(0., 1.) * 255.) as u8);
+                        }
+                    }
+                    return Color32::from_gray(24);
+                }
                 if self.view == 0 {
                     let p = map.pixels[i];
                     return Color32::from_rgb(
@@ -137,7 +164,9 @@ impl Controls {
                     && let Some(ambient) = &map.ambient
                     && (*status == SampleStatus::Valid || map.padding_mask[i])
                 {
-                    return Color32::from_gray((ambient.pixels[i] >> 8) as u8);
+                    return Color32::from_gray(
+                        (ambient.sample(i, map.options.capture.size as usize) >> 8) as u8,
+                    );
                 }
                 if *status != SampleStatus::Valid || self.view == 1 {
                     return match status {
@@ -165,10 +194,9 @@ impl Controls {
                 }
                 let n = map.review[r][usize::from(self.view == 3 || self.view == 6)];
                 let indirect = if self.view == 6 {
-                    let visibility = map
-                        .ambient
-                        .as_ref()
-                        .map_or(1., |a| f32::from(a.pixels[i]) / 65535.);
+                    let visibility = map.ambient.as_ref().map_or(1., |a| {
+                        f32::from(a.sample(i, map.options.capture.size as usize)) / 65535.
+                    });
                     1. - self.ambient_preview_strength.unwrap_or(1.) * (1. - visibility)
                 } else {
                     1.
@@ -422,9 +450,20 @@ impl UiState {
     egui::ComboBox::from_label("Resolution").selected_text(state.options.capture.size.to_string()).show_ui(ui, |ui| {
         for size in [64, 128, 256, 512, 1024, 2048, 4096] { ui.selectable_value(&mut state.options.capture.size, size, size.to_string()); }
     });
+    ui.horizontal_wrapped(|ui| {
+        ui.checkbox(&mut state.options.masks.curvature, "Curvature mask");
+        ui.checkbox(&mut state.options.masks.thickness, "Thickness mask (closed source)");
+    });
+    if state.options.masks.curvature || state.options.masks.thickness {
+        egui::ComboBox::from_label("Mask resolution").selected_text(state.options.masks.resolution.to_string()).show_ui(ui, |ui| { for size in [64,128,256,512,1024] {ui.selectable_value(&mut state.options.masks.resolution,size,size.to_string());} });
+    }
     let ambient = &mut state.options.ambient;
     ui.checkbox(&mut ambient.enabled, "Include ambient occlusion (AO)");
     if ambient.enabled {
+        egui::ComboBox::from_label("AO resolution").selected_text(if ambient.resolution == 0 { "Match bake, up to1024".into() } else { format!("{} × {}", ambient.resolution, ambient.resolution) }).show_ui(ui, |ui| {
+            ui.selectable_value(&mut ambient.resolution, 0, "Match bake, up to1024");
+            for size in [64,128,256,512,1024] { ui.selectable_value(&mut ambient.resolution,size,format!("{size} × {size}")); }
+        });
         ui.weak("Soft darkening from nearby geometry blocking indirect light. Exported separately; it never changes base colour.");
         ui.horizontal_wrapped(|ui| {
             ui.label("AO distance (model units)");
@@ -516,11 +555,17 @@ impl UiState {
                     "Signed height",
                     "AO grayscale",
                     "AO shaded",
+                    "Curvature",
+                    "Thickness",
                 ]
                 .iter()
                 .enumerate()
                 {
-                    if view < 5 || map.ambient.is_some() {
+                    if view < 5
+                        || (view <= 6 && map.ambient.is_some())
+                        || (view == 7 && map.curvature.is_some())
+                        || (view == 8 && map.thickness.is_some())
+                    {
                         changed |= ui.selectable_value(&mut state.view, view, *label).changed();
                     }
                 }
@@ -623,46 +668,9 @@ impl UiState {
             self.open_texture_set_export(document);
         }
     }
-
-    pub(super) fn bake_export_page(
-        &mut self,
-        ui: &mut egui::Ui,
-        document: &Document,
-        commands: &mut Vec<Command>,
-    ) {
-        let mut edit_texture_outputs = false;
-        ui.heading("Baked maps");
-        let state = &mut self.detail_bake;
-        if let Some(map) = state.candidate.clone() {
-            saved_map_controls(state, &map, ui, commands);
-            edit_texture_outputs = baked_export_controls(
-                state,
-                ui,
-                document,
-                &self.preferences.texture_set_preset,
-                commands,
-            );
-        } else {
-            ui.label("Nothing has been baked for this target yet.");
-            if ui.button("Go to Bake maps").clicked() {
-                commands.push(Command::Action(Action::OpenBakeMaps));
-            }
-        }
-        if state.exporting {
-            ui.spinner();
-            if ui.button("Cancel baked-map export").clicked() {
-                commands.push(Command::DetailBake(BakeCommand::Stop));
-            }
-        }
-        completed_bake_controls(state, ui, commands);
-        if edit_texture_outputs {
-            self.open_texture_set_export(document);
-            self.uv.focus_texture_outputs = true;
-        }
-    }
 }
 
-fn saved_map_controls(
+pub(crate) fn saved_map_controls(
     state: &mut Controls,
     map: &NormalMap,
     ui: &mut egui::Ui,
@@ -673,26 +681,58 @@ fn saved_map_controls(
         normal: true,
         displacement: true,
         ambient_occlusion: true,
+        curvature: true,
+        thickness: true,
     });
     ui.strong("Keep baked images in this project");
     ui.add_enabled_ui(!state.busy && !state.exporting, |ui| {
         ui.horizontal_wrapped(|ui| {
             design::checkbox(ui, &mut selection.normal, "Normal");
             design::checkbox(ui, &mut selection.displacement, "Displacement");
+            let mut curvature_selected = selection.curvature && map.curvature.is_some();
+            if ui
+                .add_enabled(
+                    map.curvature.is_some(),
+                    egui::Checkbox::new(&mut curvature_selected, "Curvature"),
+                )
+                .changed()
+            {
+                selection.curvature = curvature_selected;
+            }
+            let mut thickness_selected = selection.thickness && map.thickness.is_some();
+            if ui
+                .add_enabled(
+                    map.thickness.is_some(),
+                    egui::Checkbox::new(&mut thickness_selected, "Thickness"),
+                )
+                .changed()
+            {
+                selection.thickness = thickness_selected;
+            }
             let mut ambient_selected = selection.ambient_occlusion && map.ambient.is_some();
-            ui.add_enabled_ui(map.ambient.is_some(), |ui| {
-                if design::checkbox(ui, &mut ambient_selected, "Ambient occlusion").changed() {
-                    selection.ambient_occlusion = ambient_selected;
-                }
-            });
+            if ui
+                .add_enabled(
+                    map.ambient.is_some(),
+                    egui::Checkbox::new(&mut ambient_selected, "Ambient occlusion"),
+                )
+                .changed()
+            {
+                selection.ambient_occlusion = ambient_selected;
+            }
         });
         let available = Selection {
             ambient_occlusion: selection.ambient_occlusion && map.ambient.is_some(),
+            curvature: selection.curvature && map.curvature.is_some(),
+            thickness: selection.thickness && map.thickness.is_some(),
             ..*selection
         };
         if ui
             .add_enabled(
-                available.normal || available.displacement || available.ambient_occlusion,
+                available.normal
+                    || available.displacement
+                    || available.ambient_occlusion
+                    || available.curvature
+                    || available.thickness,
                 egui::Button::new("Add baked maps to library"),
             )
             .on_disabled_hover_text("Choose at least one available map.")

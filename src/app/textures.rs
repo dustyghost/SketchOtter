@@ -23,7 +23,10 @@ pub(crate) enum TextureCommand {
     UnassignAsset(u64),
     DeleteAsset(u64),
     ExportAsset(u64, String, bool),
+    #[allow(dead_code)]
+    // Retained for the legacy standalone exporter and controller regression hooks.
     ExportSet(String),
+    #[allow(dead_code)] // Legacy standalone cancellation; unified UI uses CancelTextureMapsExport.
     CancelExportSet,
     #[cfg(test)]
     Create(Channel, u32, Precision),
@@ -95,8 +98,8 @@ impl App {
         path: String,
         detail: Option<crate::persistence::texture_set::DetailBundle>,
     ) -> Result<(), String> {
-        if self.texture_set_export.is_some() {
-            return Err("Wait for or cancel the current texture-set export.".into());
+        if self.texture_set_export.is_some() || self.map_export.is_some() {
+            return Err("Wait for or cancel the current texture export.".into());
         }
         let model = self
             .document
@@ -141,6 +144,7 @@ impl App {
     }
 
     pub(super) fn cancel_combined_texture_set_export(&mut self) {
+        self.cancel_map_export();
         if let Some(job) = &self.texture_set_export
             && job.includes_detail
         {
@@ -179,6 +183,7 @@ impl App {
                 Some(Channel::Color) => PaintChannels::Color,
                 Some(Channel::Roughness) => PaintChannels::Roughness,
                 Some(Channel::Metallic) => PaintChannels::Metallic,
+                Some(Channel::Emission | Channel::Opacity) => PaintChannels::Material,
                 None => brush.paint_channels,
             }
         };

@@ -12,6 +12,8 @@ pub enum BakedImageKind {
     Normal,
     Displacement,
     AmbientOcclusion,
+    Curvature,
+    Thickness,
 }
 impl BakedImageKind {
     pub fn label(self) -> &'static str {
@@ -19,6 +21,8 @@ impl BakedImageKind {
             Self::Normal => "Normal",
             Self::Displacement => "Displacement",
             Self::AmbientOcclusion => "Ambient occlusion",
+            Self::Curvature => "Curvature",
+            Self::Thickness => "Thickness",
         }
     }
 }
@@ -33,6 +37,46 @@ pub struct BakedImage {
 impl BakedImage {
     pub fn label(&self) -> &'static str {
         self.kind.label()
+    }
+    pub fn units(&self) -> Option<&'static str> {
+        match self.kind {
+            BakedImageKind::Displacement | BakedImageKind::Thickness => Some("model units"),
+            BakedImageKind::Curvature => Some("inverse model units"),
+            _ => None,
+        }
+    }
+    pub fn meaning(&self) -> &'static str {
+        match self.kind {
+            BakedImageKind::Normal => {
+                "Tangent-space normal; retain the recorded normal orientation"
+            }
+            BakedImageKind::Displacement => {
+                "Signed distance along the reference normal; decode using the recorded encoding"
+            }
+            BakedImageKind::AmbientOcclusion => {
+                "Ambient visibility: 1 open, 0 occluded; indirect lighting only"
+            }
+            BakedImageKind::Curvature => "Signed mean curvature: positive convex, negative concave",
+            BakedImageKind::Thickness => {
+                "Inward normal-ray distance to the next opposite surface of the closed detailed source"
+            }
+        }
+    }
+    pub fn validate_storage(&self, pixels: &Pixels) -> Result<(), String> {
+        let float = match self.kind {
+            BakedImageKind::Curvature | BakedImageKind::Thickness => true,
+            BakedImageKind::Displacement => {
+                self.displacement
+                    .ok_or("Missing displacement settings")?
+                    .precision
+                    != displacement::Precision::Integer16
+            }
+            _ => false,
+        };
+        if float != (pixels.precision() == super::Precision::Float32) {
+            return Err("Baked pixels do not match their saved encoding".into());
+        }
+        Ok(())
     }
     pub fn validate(&self) -> Result<(), String> {
         if self.target.is_empty()
@@ -55,6 +99,8 @@ impl BakedImage {
             }
             BakedImageKind::Displacement => self.displacement.unwrap().validate(),
             BakedImageKind::AmbientOcclusion
+            | BakedImageKind::Curvature
+            | BakedImageKind::Thickness
                 if self.normal_orientation.is_some() || self.displacement.is_some() =>
             {
                 Err("Invalid ambient occlusion metadata".into())
@@ -68,6 +114,8 @@ pub struct Selection {
     pub normal: bool,
     pub displacement: bool,
     pub ambient_occlusion: bool,
+    pub curvature: bool,
+    pub thickness: bool,
 }
 impl Default for Selection {
     fn default() -> Self {
@@ -75,6 +123,8 @@ impl Default for Selection {
             normal: true,
             displacement: true,
             ambient_occlusion: true,
+            curvature: true,
+            thickness: true,
         }
     }
 }
@@ -102,11 +152,13 @@ pub fn images(
         && map.ambient.is_none()
         && !selection.normal
         && !selection.displacement
+        && !selection.curvature
+        && !selection.thickness
     {
         return Err("This bake has no ambient occlusion map".into());
     }
     let mut result = Vec::new();
-    let mut add = |kind, pixels, orientation, displacement| -> Result<(), String> {
+    let mut add = |kind, pixels, orientation, displacement, side| -> Result<(), String> {
         let metadata = BakedImage {
             kind,
             target: target.to_owned(),
@@ -126,8 +178,8 @@ pub fn images(
             ),
             channel: Channel::Color,
             baked: Some(metadata),
-            width: size,
-            height: size,
+            width: side,
+            height: side,
             pixels,
         };
         asset.validate()?;
@@ -140,6 +192,7 @@ pub fn images(
             Pixels::U16(Arc::new(map.pixels.iter().flatten().copied().collect())),
             Some(map.options.orientation),
             None,
+            size,
         )?;
     }
     if selection.displacement {
@@ -159,12 +212,18 @@ pub fn images(
             }
             Pixels::Float32(Arc::new(values))
         };
-        add(BakedImageKind::Displacement, pixels, None, Some(settings))?;
+        add(
+            BakedImageKind::Displacement,
+            pixels,
+            None,
+            Some(settings),
+            size,
+        )?;
     }
     if selection.ambient_occlusion
         && let Some(ambient) = &map.ambient
     {
-        if ambient.pixels.len() != count {
+        if ambient.pixels.len() != (ambient.size as usize).pow(2) {
             return Err("Invalid ambient occlusion image".into());
         }
         add(
@@ -178,7 +237,31 @@ pub fn images(
             )),
             None,
             None,
+            ambient.size,
         )?;
+    }
+    for (selected, kind, map) in [
+        (
+            selection.curvature,
+            BakedImageKind::Curvature,
+            map.curvature.as_ref(),
+        ),
+        (
+            selection.thickness,
+            BakedImageKind::Thickness,
+            map.thickness.as_ref(),
+        ),
+    ] {
+        if selected && let Some(map) = map {
+            let pixels = Pixels::Float32(Arc::new(
+                map.pixels
+                    .iter()
+                    .zip(&map.valid)
+                    .flat_map(|(&v, &valid)| [v, v, v, if valid { 1. } else { 0. }])
+                    .collect(),
+            ));
+            add(kind, pixels, None, None, map.size)?;
+        }
     }
     if result.is_empty() {
         return Err("Choose at least one baked map".into());
@@ -212,6 +295,8 @@ mod tests {
                 normal: true,
                 displacement: true,
                 ambient_occlusion: false,
+                curvature: false,
+                thickness: false,
             },
         )
         .unwrap();
@@ -264,6 +349,8 @@ mod tests {
             normal: false,
             displacement: true,
             ambient_occlusion: false,
+            curvature: false,
+            thickness: false,
         };
         let asset = images(&map, settings, "Target", "Source", selection)
             .unwrap()
@@ -285,7 +372,9 @@ mod tests {
                 Selection {
                     normal: false,
                     displacement: false,
-                    ambient_occlusion: false
+                    ambient_occlusion: false,
+                    curvature: false,
+                    thickness: false
                 }
             )
             .is_err()
@@ -321,6 +410,8 @@ mod compatibility_tests {
                 normal: false,
                 displacement: false,
                 ambient_occlusion: true,
+                curvature: false,
+                thickness: false,
             },
         )
         .unwrap()

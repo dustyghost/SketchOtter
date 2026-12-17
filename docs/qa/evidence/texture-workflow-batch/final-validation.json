@@ -1,0 +1,9 @@
+{
+  "command": [
+    "python3",
+    "/tmp/sketchotter-texture-batch/run-final.py"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 66.02
+}

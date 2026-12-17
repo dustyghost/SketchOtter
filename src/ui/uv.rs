@@ -40,7 +40,6 @@ pub(crate) struct UvControls {
     pub(crate) texture_set_busy: bool,
     pub(crate) texture_set_notice: String,
     pub(crate) texture_set_path: String,
-    pub(super) focus_texture_outputs: bool,
     pub channel: crate::sculpt::texture::Channel,
     pub image_path: String,
     pub export_overwrite: Option<String>,
@@ -98,6 +97,9 @@ impl UvControls {
     pub(super) fn set_channel(&mut self, channel: crate::sculpt::texture::Channel) {
         if self.channel != channel {
             self.channel = channel;
+            if channel == crate::sculpt::texture::Channel::Emission {
+                self.precision = crate::sculpt::texture::Precision::Float32;
+            }
             self.reload_conflict = false;
             self.bake_replace = None;
             self.export_overwrite = None;
@@ -235,18 +237,7 @@ impl UiState {
                 }
                 TexturePage::Bake => self.bake_map_contents(ui, document, commands, false),
                 TexturePage::Export => {
-                    ui.push_id("baked_map_export", |ui| {
-                        self.bake_export_page(ui, document, commands);
-                    });
-                    ui.separator();
-                    let heading = ui.heading("Model textures and packed outputs");
-                    if self.uv.focus_texture_outputs {
-                        heading.scroll_to_me(Some(egui::Align::Min));
-                        self.uv.focus_texture_outputs = false;
-                    }
-                    ui.push_id("model_texture_export", |ui| {
-                        self.texture_set_controls(ui, document, commands);
-                    });
+                    self.texture_export_controls(ui, document, commands);
                 }
             });
     }
@@ -440,6 +431,8 @@ impl UiState {
             Channel::Color => "Paint colour into this image without changing material settings.",
             Channel::Roughness => "0 is smooth and glossy; 1 is rough and matte. Paint changes image pixels, not the material slider.",
             Channel::Metallic => "0 is non-metal; 1 is metal. Paint changes image pixels, not the material slider.",
+            Channel::Emission => "Emitted light colour. Use float EXR for HDR emission.",
+            Channel::Opacity => "0 is cut out; 1 is opaque. The viewport cutoff is 0.5; paint coverage remains separate.",
         });
         let has_image = uv.textures.iter().any(|t| t.channel == self.uv.channel);
         if !has_image {
@@ -530,16 +523,22 @@ impl UiState {
             Channel::Color => "Copy vertex colour to image",
             Channel::Roughness => "Copy vertex roughness to image",
             Channel::Metallic => "Copy vertex metallic to image",
+            Channel::Emission => "Copy vertex emission to image",
+            Channel::Opacity => "Copy vertex opacity to image",
         };
         let capture_label = match channel {
             Channel::Color => "Capture vertex colour",
             Channel::Roughness => "Capture vertex roughness",
             Channel::Metallic => "Capture vertex metallic",
+            Channel::Emission => "Capture vertex emission",
+            Channel::Opacity => "Capture vertex opacity",
         };
         let replace_label = match channel {
             Channel::Color => "Replace colour image",
             Channel::Roughness => "Replace roughness image",
             Channel::Metallic => "Replace metallic image",
+            Channel::Emission => "Replace emission image",
+            Channel::Opacity => "Replace opacity image",
         };
         egui::CollapsingHeader::new(capture_title).id_salt(("vertex_capture", channel.index(), has_image)).default_open(!has_image).show(ui, |ui| {
             ui.checkbox(&mut self.uv.bake_override, "Override image size and precision");
@@ -643,7 +642,7 @@ impl UiState {
             }
             egui::CollapsingHeader::new("External painting").open(search::requested_section(ui.ctx(), "external_paint")).show(ui, |ui| {
             ui.label(format!("Assigned image: {}", texture.name));
-            if channel != Channel::Color {
+            if !channel.is_colour() {
                 ui.weak("Export this map as PNG or EXR. Edit it as Non-Color data, then link the file and reload its saved pixels. Layered colour documents are not used for scalar maps.");
                 ui.horizontal_wrapped(|ui| {
                     if ui.add_enabled(!self.uv.exchange_busy, egui::Button::new("Choose PNG / EXR working file…")).clicked() {

@@ -21,6 +21,7 @@ impl UiState {
         }
     }
 
+    #[allow(dead_code)] // Retained legacy standalone editor; the workspace uses the unified panel.
     pub(in crate::ui) fn texture_set_controls(
         &mut self,
         ui: &mut egui::Ui,
@@ -56,14 +57,14 @@ impl UiState {
                     };
                     if ui
                         .add_enabled(
-                            included || (image.is_some() && preset.outputs.len() < 8),
+                            included || (image.is_some() && preset.outputs.len() < 32),
                             egui::Checkbox::new(&mut included, label),
                         )
                         .changed()
                     {
                         if included {
                             if let Some(t) = image
-                                && preset.outputs.len() < 8
+                                && preset.outputs.len() < 32
                             {
                                 preset.outputs.push(assigned_output(t));
                             }
@@ -83,7 +84,7 @@ impl UiState {
                     .clicked()
                 {
                     for t in &model.mesh.uv.textures {
-                        if preset.outputs.len() < 8
+                        if preset.outputs.len() < 32
                             && !preset
                                 .outputs
                                 .iter()
@@ -150,7 +151,7 @@ impl UiState {
                 ui.text_edit_singleline(&mut preset.filename).on_hover_text("Use {model} and {map}. For example, {model}_{map}.");
                 for (index, output) in preset.outputs.iter_mut().enumerate() {
                     ui.push_id(index, |ui| {
-                        ui.collapsing(format!("{} · {}", output.name, match output.source { Source::Image { channel } => channel.label(), Source::Packed { .. } => "Packed RGBA" }), |ui| {
+                        ui.collapsing(format!("{} · {}", output.name, match output.source { Source::Image { channel } => channel.label(), Source::Packed { .. } => "Packed RGBA", Source::Asset { .. } | Source::RawAsset { .. } => "Saved library image" }), |ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.label("Map name");
                             ui.add(egui::TextEdit::singleline(&mut output.name).desired_width(105.));
@@ -161,6 +162,7 @@ impl UiState {
                         let kind = match output.source {
                             Source::Image { channel } => channel.label(),
                             Source::Packed { .. } => "Packed data (RGBA)",
+                            Source::Asset { .. } | Source::RawAsset { .. } => "Saved library image",
                         };
                         ui.label("Source");
                         egui::ComboBox::from_id_salt("export_map_kind")
@@ -214,6 +216,7 @@ impl UiState {
                                             Component::Roughness => "Roughness",
                                             Component::Metallic => "Metallic",
                                             Component::Constant { .. } => "Constant",
+                                            Component::Image { .. } => "Image channel",
                                         })
                                         .show_ui(ui, |ui| {
                                             ui.selectable_value(component, Component::Roughness, "Roughness");
@@ -235,7 +238,7 @@ impl UiState {
                 if let Some(index) = remove {
                     preset.outputs.remove(index);
                 }
-                if ui.add_enabled(preset.outputs.len() < 8, egui::Button::new("Add export output")).clicked() {
+                if ui.add_enabled(preset.outputs.len() < 32, egui::Button::new("Add export output")).clicked() {
                     preset.outputs.push(Output {
                         name: format!("map_{}", preset.outputs.len() + 1),
                         source: Source::Image { channel: Channel::Color },
@@ -258,6 +261,8 @@ fn assigned_output(texture: &crate::sculpt::texture::Texture) -> Output {
             Channel::Color => "base_colour",
             Channel::Roughness => "roughness",
             Channel::Metallic => "metallic",
+            Channel::Emission => "emission",
+            Channel::Opacity => "opacity",
         }
         .into(),
         source: Source::Image {

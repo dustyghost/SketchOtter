@@ -56,7 +56,7 @@ pub fn load(path: &str, channel: Channel) -> Result<Texture, String> {
         Pixels::Float32(Arc::new(pixels))
     } else {
         let mut pixels = image.to_rgba16().into_raw();
-        if channel == Channel::Color && !profile.is_empty() {
+        if channel.is_colour() && !profile.is_empty() {
             pixels = convert_profile(&pixels, &profile, true)?;
         }
         Pixels::U16(Arc::new(pixels))
@@ -116,7 +116,7 @@ fn validate_exr(bytes: &[u8], channel: Channel) -> Result<(), String> {
             "Import a non-deep RGB/RGBA EXR; arbitrary AOV channels are not supported".into(),
         );
     }
-    if channel == Channel::Color
+    if channel.is_colour()
         && let Some(c) = header.shared_attributes.chromaticities
     {
         let actual = [
@@ -186,13 +186,18 @@ pub fn png(texture: &Texture) -> Result<Vec<u8>, String> {
 pub fn save(path: &Path, texture: &Texture) -> Result<(), String> {
     save_impl(path, texture, false)
 }
+/// Generated map channels use independent alpha (opacity, glossiness or data),
+/// not associated paint coverage. Colour encoding remains unchanged.
+pub(crate) fn save_straight(path: &Path, texture: &Texture) -> Result<(), String> {
+    save_impl(path, texture, true)
+}
 /// GIMP's native EXR loader reads straight RGB, while its GEGL exporter writes
 /// associated RGB. Keep this adaptation confined to outgoing GIMP exchanges.
 #[cfg(test)]
 pub(crate) fn save_gimp(path: &Path, texture: &Texture) -> Result<(), String> {
     save_impl(path, texture, true)
 }
-fn save_impl(path: &Path, texture: &Texture, gimp_straight: bool) -> Result<(), String> {
+fn save_impl(path: &Path, texture: &Texture, straight_alpha: bool) -> Result<(), String> {
     let is_exr = path
         .extension()
         .is_some_and(|e| e.eq_ignore_ascii_case("exr"));
@@ -203,7 +208,7 @@ fn save_impl(path: &Path, texture: &Texture, gimp_straight: bool) -> Result<(), 
     let mut pixels = Vec::with_capacity(texture.pixels.len());
     for i in 0..texture.pixels.len() / 4 {
         let mut p = texture.linear_pixel(i);
-        if texture.baked.is_none() && !gimp_straight && p[3] > 0. {
+        if texture.baked.is_none() && !straight_alpha && p[3] > 0. {
             for c in 0..3 {
                 p[c] *= p[3];
             }

@@ -2,6 +2,8 @@
 pub(crate) mod baked_image;
 pub mod detail_bake;
 pub(crate) mod gimp;
+pub(crate) mod map_conventions;
+pub(crate) mod map_export;
 pub mod material_export;
 mod obj;
 pub mod object_brushes;

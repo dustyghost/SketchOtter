@@ -1,0 +1,8 @@
+
+running 3 tests
+test persistence::map_conventions::tests::map_conventions_normal_roundtrip_preserves_padding_and_alpha ... ok
+test persistence::map_conventions::tests::map_conventions_pack_distinct_channels_and_keep_opacity_separate ... ok
+test persistence::map_conventions::tests::map_conventions_specular_endpoints_and_diffuse_energy_match_oracle ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1876 filtered out; finished in 0.00s
+

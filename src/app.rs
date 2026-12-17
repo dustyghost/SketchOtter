@@ -24,6 +24,7 @@ mod files;
 mod fusion;
 mod instances;
 mod jobs;
+mod map_export;
 mod masking;
 mod native_project_dialog;
 mod panels;
@@ -66,6 +67,7 @@ pub struct App {
     mesh_job: Option<MeshJob>,
     texture_exchange: Option<textures::ExchangeJob>,
     texture_set_export: Option<textures::SetExportJob>,
+    map_export: Option<map_export::Job>,
     detail_bake: detail_bake::State,
     export_job: Option<
         crate::background_job::BackgroundJob<(
@@ -177,6 +179,7 @@ impl Default for App {
             mesh_job: None,
             texture_exchange: None,
             texture_set_export: None,
+            map_export: None,
             detail_bake: Default::default(),
             export_job: None,
             recovery: None,
@@ -1606,6 +1609,7 @@ impl eframe::App for App {
         self.poll_export(ctx);
         self.poll_texture_exchange(ctx);
         self.poll_texture_set_export(ctx);
+        self.poll_map_export(ctx);
         self.poll_detail_bake(ctx);
         if self.texture_exchange.is_some() && !self.ui.uv.open {
             let mut cancel = false;

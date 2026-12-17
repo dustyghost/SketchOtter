@@ -82,9 +82,10 @@ fn save_with(
             "kind": bake.kind, "source": bake.source, "target": bake.target,
             "normal_orientation": bake.normal_orientation,
             "displacement": bake.displacement,
-            "distance_units": if bake.displacement.is_some() { Some("model units") } else { None },
+            "units": bake.units(), "value_meaning": bake.meaning(),
+            "distance_units": if matches!(bake.kind, crate::sculpt::texture::baked::BakedImageKind::Displacement | crate::sculpt::texture::baked::BakedImageKind::Thickness) { Some("model units") } else { None },
             "displacement_decode": bake.displacement.map(|s| if s.precision == crate::sculpt::detail_bake::displacement::Precision::Integer16 { "distance = (sample - midlevel) * scale" } else { "distance = sample" }),
-            "numeric_alpha": "normal validity coverage; padding may contain RGB at zero alpha; do not premultiply numeric channels",
+            "numeric_alpha": "normal/scalar validity; zero is invalid. Normal padding may retain RGB at zero alpha; do not premultiply numeric channels",
         });
         super::write_bytes(
             &staged_metadata,

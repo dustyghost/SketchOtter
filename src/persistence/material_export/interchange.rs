@@ -106,7 +106,7 @@ pub fn prepare_export(
             maps.push(Map {
                 channel,
                 path: format!("{name}/{filename}"),
-                linear: channel != Channel::Color || extension == "exr",
+                linear: !channel.is_colour() || extension == "exr",
             });
         }
     }
@@ -196,6 +196,8 @@ fn channel_name(channel: Channel) -> &'static str {
         Channel::Color => "color",
         Channel::Roughness => "roughness",
         Channel::Metallic => "metallic",
+        Channel::Emission => "emission",
+        Channel::Opacity => "opacity",
     }
 }
 fn value(material: &Material, channel: Channel) -> [f32; 3] {
@@ -203,6 +205,8 @@ fn value(material: &Material, channel: Channel) -> [f32; 3] {
         Channel::Color => material.base_color,
         Channel::Roughness => [material.roughness; 3],
         Channel::Metallic => [material.metallic; 3],
+        Channel::Emission => material.emission.map(|v| v * material.emission_strength),
+        Channel::Opacity => [material.opacity; 3],
     }
 }
 fn preview_texture(
@@ -217,8 +221,24 @@ fn preview_texture(
         t.profile.clear(); // Working U16 colour samples are already sRGB.
         t
     } else {
-        Texture::new(channel, 1024, &mesh.material(0))?
+        Texture::new_with_precision(
+            channel,
+            1024,
+            &mesh.material(0),
+            if channel == Channel::Emission {
+                Precision::Float32
+            } else {
+                Precision::U16
+            },
+        )?
     };
+    if channel == Channel::Emission && texture.pixels.precision() == Precision::U16 {
+        texture.pixels = crate::sculpt::texture::Pixels::Float32(std::sync::Arc::new(
+            (0..texture.width as usize * texture.height as usize)
+                .flat_map(|i| texture.linear_pixel(i))
+                .collect(),
+        ));
+    }
     // Preserve opaque HDR values even outside islands; avoid treating coverage as opacity.
     for i in 0..texture.pixels.len() / 4 {
         if i % 65536 == 0 {
@@ -253,7 +273,7 @@ fn preview_texture(
                     if let Some(p) = painted {
                         pixel[c] = pixel[c] * (1. - p[3]) + p[c] * p[3];
                     }
-                    if channel == Channel::Color && texture.pixels.precision() == Precision::U16 {
+                    if channel.is_colour() && texture.pixels.precision() == Precision::U16 {
                         pixel[c] = crate::sculpt::material::linear_to_srgb(pixel[c]);
                     }
                 }
@@ -340,6 +360,18 @@ fn usd(
             "float",
             array(materials, |m| m.metallic.to_string()),
         ),
+        (
+            "emission",
+            "color3f",
+            array(materials, |m| {
+                tuple(m.emission.map(|v| v * m.emission_strength))
+            }),
+        ),
+        (
+            "opacity",
+            "float",
+            array(materials, |m| m.opacity.to_string()),
+        ),
     ] {
         writeln!(
             out,
@@ -397,18 +429,16 @@ fn usd(
         }
         check(cancel)?;
         let path = format!("/Model/Materials/{name}");
-        writeln!(out, "        def Material \"{name}\" {{\n            token outputs:surface.connect = <{path}/Surface.outputs:surface>\n            def Shader \"Surface\" {{\n                uniform token info:id = \"UsdPreviewSurface\"\n                float inputs:opacity = 1\n                token outputs:surface").unwrap();
+        writeln!(out, "        def Material \"{name}\" {{\n            token outputs:surface.connect = <{path}/Surface.outputs:surface>\n            def Shader \"Surface\" {{\n                uniform token info:id = \"UsdPreviewSurface\"\n                float inputs:opacityThreshold = 0.5\n                token outputs:surface").unwrap();
         for (channel, ty, input) in [
             (Channel::Color, "color3f", "diffuseColor"),
             (Channel::Roughness, "float", "roughness"),
             (Channel::Metallic, "float", "metallic"),
+            (Channel::Emission, "color3f", "emissiveColor"),
+            (Channel::Opacity, "float", "opacity"),
         ] {
             let output = if textured {
-                if channel == Channel::Color {
-                    "rgb"
-                } else {
-                    "r"
-                }
+                if channel.is_colour() { "rgb" } else { "r" }
             } else {
                 "result"
             };
@@ -430,6 +460,8 @@ fn usd(
                 (Channel::Color, "float3", "displayColor"),
                 (Channel::Roughness, "float", "roughness"),
                 (Channel::Metallic, "float", "metallic"),
+                (Channel::Emission, "float3", "emission"),
+                (Channel::Opacity, "float", "opacity"),
             ] {
                 writeln!(out, "            def Shader \"{}\" {{\n                uniform token info:id = \"UsdPrimvarReader_{ty}\"\n                string inputs:varname = \"{primvar}\"\n                {ty} outputs:result\n            }}", channel_name(channel)).unwrap();
             }

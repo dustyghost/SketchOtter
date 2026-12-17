@@ -15,6 +15,7 @@ use super::{
 pub mod ambient;
 pub mod displacement;
 pub mod normals;
+pub mod scalar_maps;
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct DetailBakeOptions {

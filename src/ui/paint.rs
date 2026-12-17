@@ -100,6 +100,9 @@ impl UiState {
             ui.label("Image painting is unavailable: generate current UVs with Set up texture painting below.");
         }
         if let Some(texture) = texture {
+            if let Err(error) = texture.validate_paint_brush(brush) {
+                ui.colored_label(Color32::YELLOW, error);
+            }
             let precision = match texture.pixels.precision() {
                 Precision::U16 => "16-bit integer",
                 Precision::Float32 => "32-bit float",
@@ -220,6 +223,31 @@ impl UiState {
             )
             .on_hover_text("0 = non-metal; 1 = metal")
             .changed();
+        }
+        if paint_target == Some(Channel::Emission) {
+            ui.label("Emission: scene-linear RGB and intensity (float EXR retains HDR)");
+            for c in 0..3 {
+                changed |= ui
+                    .add(
+                        egui::DragValue::new(&mut material.emission[c])
+                            .prefix(["R ", "G ", "B "][c])
+                            .range(0. ..=1.),
+                    )
+                    .changed();
+            }
+            changed |= ui
+                .add(
+                    egui::DragValue::new(&mut material.emission_strength)
+                        .prefix("Emission strength ")
+                        .range(0. ..=100.),
+                )
+                .changed();
+        }
+        if paint_target == Some(Channel::Opacity) {
+            changed |= ui
+                .add(egui::Slider::new(&mut material.opacity, 0. ..=1.).text("Brush opacity"))
+                .changed();
+            ui.weak("Viewport cutout: samples below 0.5 are hidden. Image paint coverage controls blending, independently of this value.");
         }
         if changed {
             brush.material = material.unlinked();

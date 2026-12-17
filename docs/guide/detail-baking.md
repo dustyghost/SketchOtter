@@ -90,11 +90,7 @@ compression finish their current bounded stage before observing cancellation.
 
 ## Export and reuse
 
-Choose a parent folder and a new export-folder name, then choose **Export bake maps only**. Existing
-directories are never overwritten. After a successful export, **Last completed
-export (this session)** shows the final folder and **Open folder** opens it on
-request. Changing the export path or cancelling a later run does not change
-that completed destination. A completed export contains:
+Choose **Continue to Export…**, select the maps in the unified checklist, choose a new destination folder and **Export selected maps**. Enable **Include current bake reference geometry and validity package** in advanced settings for the complete reviewed package below, stored in `detail/`. Existing directories are never overwritten. The full reference package contains:
 
 - `normal.png`: linear RGB UNORM16, with alpha 65535 only for valid samples.
   Padding copies RGB while keeping alpha zero. Ignore alpha for normal shading;
@@ -160,14 +156,22 @@ described in the
 
 ## Optional ambient occlusion
 
-In **Bake Details**, enable **Include ambient occlusion (AO)** when you want nearby geometry to darken indirect lighting. Bake at 256² to start (AO currently supports up to 1024²; turn it off for 2K/4K normal and displacement). Set the maximum ray distance in model units. A distance smaller than a gap leaves it unoccluded. More rays reduce sampling variation but cost more; use 16 for checks and try 32 or 64 for the final map. At high resolutions or on dense geometry, the job can hit its work budget; reduce distance, samples or resolution, or exclude nearby meshes.
+In **Bake Details**, enable **Include ambient occlusion (AO)** when you want nearby geometry to darken indirect lighting. Start with AO at 256². AO has an independent resolution up to 1024², so it can accompany 2K/4K normal and displacement. Set the maximum ray distance in model units. A distance smaller than a gap leaves it unoccluded. More rays reduce sampling variation but cost more; use 16 for checks and try 32 or 64 for the final map. At high resolutions or on dense geometry, the job can hit its work budget; reduce distance, samples or resolution, or exclude nearby meshes.
 
 With **Include other visible models** off, only the detailed source casts occlusion, even if it is a hidden reference copy. Turn it on for nearby visible editable meshes. The receiving target, projection cage, hidden faces and hidden unrelated models are excluded. Unapplied instances are not occluders. Finish or remove any Thickness preview on an included model before baking.
 
 Use **AO grayscale** to inspect visibility independently of lighting. White is open, black is fully occluded, and invalid samples keep their coverage colours. **AO shaded** shows how the map affects the indirect contribution under a simple preview light. Its strength slider changes only the preview. Neither the bake nor the review edits your base-colour image.
 
-Both export actions include **ambient-occlusion.png** when the candidate includes AO. It is linear grayscale UNORM16 in the same top-left image convention and UV layout as the normal and height maps. Uncovered and invalid texels are neutral white except in padded uncovered areas; check **validity.png** to tell valid results from padding and failures. Load the image as **Non-Color**. Use it as a visibility multiplier on an indirect lighting contribution, rather than treating it as base colour, shadow from a particular light or a displacement input. The bake manifest records ray distance and count, exclusion rules and map interpretation. When using **Export bake maps + textures**, these files live under the set's **detail/** folder.
+Select AO in the unified Export checklist to write it at its own resolution. It is linear grayscale UNORM16 in the same top-left image convention and UV layout as normal and height. Uncovered and invalid texels are neutral white except in padded uncovered areas. Load it as **Non-Color**, and use it as a multiplier on indirect light rather than base colour or a directional shadow. The optional full reference package also includes `ambient-occlusion.png` and validity information under `detail/`. Its manifest records ray distance, count, exclusion rules and map interpretation.
 
 ## Keep a bake in the project
 
-Use **Add baked maps to library** to keep selected normal, displacement and AO images without exporting a package first. Saved maps appear in **Project image library**, survive project save/reopen, and can be inspected or exported individually with their interpretation settings. The entire saved batch is one Undo step. See [Keep baked maps as project images](textures.md#keep-baked-maps-as-project-images).
+Use **Add baked maps to library** to keep selected normal, displacement, AO, curvature and thickness images without exporting a package first. Saved maps appear in **Project image library**, survive project save/reopen, and can be inspected or exported individually with their interpretation settings. The entire saved batch is one Undo step. See [Keep baked maps as project images](textures.md#keep-baked-maps-as-project-images).
+
+### AO and geometry masks
+
+AO has its own resolution: **Match bake, up to1024** preserves small-bake behavior and caps AO separately for larger normal/height maps. A lower AO resolution reduces ray work. The library and exported AO file retain that actual resolution.
+
+**Curvature mask** stores signed cotangent mean curvature of the detailed source, interpolated onto target UVs. With outward winding, convex regions are positive; values use inverse model units. **Thickness mask** stores the nearest exit distance along the inward geometric source normal, in model units. Thickness requires a closed source with two incident triangles per indexed edge; open or non-manifold input is refused. It is a local ray measurement rather than a global minimum thickness or a guarantee for intersecting shells. Transparent pixels mark unavailable measurements.
+
+Mask resolution supports16–1024 pixels and sources up to500,000 vertices/triangles, with bounded search and cancellation. Their EXR images preserve signed/raw numeric values; previews normalize contrast for inspection only. Selected masks can be kept in the project library with the rest of the bake.

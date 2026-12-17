@@ -71,6 +71,15 @@ impl Mesh {
             let width = preserved.map_or(options.size, |t| t.width);
             let height = preserved.map_or(options.size, |t| t.height);
             let precision = preserved.map_or(options.precision, |t| t.pixels.precision());
+            if channel == Channel::Emission
+                && precision == Precision::U16
+                && self
+                    .materials
+                    .iter()
+                    .any(|m| m.emission.iter().any(|v| v * m.emission_strength > 1.))
+            {
+                return Err("Choose float precision / EXR to capture HDR emission.".into());
+            }
             if source.is_some_and(|t| t.pixels.precision() == Precision::Float32)
                 && precision != Precision::Float32
             {
@@ -109,6 +118,10 @@ impl Mesh {
                         Channel::Color => material.base_color,
                         Channel::Roughness => [material.roughness; 3],
                         Channel::Metallic => [material.metallic; 3],
+                        Channel::Emission => {
+                            material.emission.map(|v| v * material.emission_strength)
+                        }
+                        Channel::Opacity => [material.opacity; 3],
                     }
                 });
                 raster_cancellable(
@@ -126,7 +139,7 @@ impl Mesh {
                             if let Some(paint) = painted {
                                 p[c] = paint[c] * paint[3] + p[c] * (1. - paint[3]);
                             }
-                            if channel == Channel::Color && precision == Precision::U16 {
+                            if channel.is_colour() && precision == Precision::U16 {
                                 p[c] = super::super::material::linear_to_srgb(p[c]);
                             }
                         }
@@ -323,7 +336,7 @@ mod tests {
         let maps = mesh
             .bake_material_textures(true, 64, Precision::Float32, &|| false)
             .unwrap();
-        assert_eq!(maps.len(), 3);
+        assert_eq!(maps.len(), Channel::ALL.len());
         assert_eq!(maps[0].id, old_id);
         assert!((maps[0].linear_pixel(i)[0] - (0.5 + material.base_color[0] * 0.75)).abs() < 1e-6);
         assert!((maps[1].linear_pixel(i)[0] - 0.3).abs() < 1e-6);
@@ -345,5 +358,41 @@ mod tests {
         let pixel = gradient[0].linear_pixel(i);
         assert!((pixel[0] - 0.51953125).abs() < 1e-6);
         assert!((pixel[1] - 0.49131945).abs() < 1e-6);
+    }
+}
+
+#[cfg(all(test, not(feature = "focused-retopology")))]
+mod emission_opacity_tests {
+    use super::*;
+    #[test]
+    fn emission_opacity_storage_and_material_roundtrip_preserve_other_channels() {
+        let material = crate::sculpt::Material {
+            emission: [1., 0.25, 0.125],
+            emission_strength: 4.,
+            opacity: 0.2,
+            ..Default::default()
+        };
+        let emission =
+            Texture::new_with_precision(Channel::Emission, 16, &material, Precision::Float32)
+                .unwrap();
+        assert_eq!(emission.linear_pixel(0), [4., 1., 0.5, 1.]);
+        let opacity = Texture::new(Channel::Opacity, 16, &material).unwrap();
+        assert!((opacity.linear_pixel(0)[0] - 0.2).abs() < 0.00002);
+        assert_eq!(
+            opacity.linear_pixel(0)[3],
+            1.,
+            "opacity is independent of paint coverage"
+        );
+        let loaded: crate::sculpt::Material =
+            serde_json::from_slice(&serde_json::to_vec(&material).unwrap()).unwrap();
+        assert_eq!(loaded, material);
+        assert_eq!(
+            crate::sculpt::Material::from_values(material.values()).opacity,
+            0.2
+        );
+        let old: crate::sculpt::Material =
+            serde_json::from_str(r#"{"base_color":[0.1,0.2,0.3],"roughness":0.5,"metallic":0.0}"#)
+                .unwrap();
+        assert_eq!(old.opacity, 1.);
     }
 }

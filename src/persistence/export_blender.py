@@ -41,6 +41,8 @@ labels = ['Base · ' + p for p in properties]
 for i in range(3):
     labels.extend([f'Layer {i+1} · ' + p for p in properties + ['Weight', 'Add (0 = Mix)']])
 
+labels.append('Opacity')
+
 def group(c):
     return 0 if c < 3 else 1 if c == 3 else 2 if c == 4 else 3
 
@@ -109,7 +111,7 @@ def attribute(name, values):
 
 def math_node(operation, a, b, label=''):
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        return {'ADD':lambda:a+b, 'SUBTRACT':lambda:a-b, 'MULTIPLY':lambda:a*b, 'MINIMUM':lambda:min(a,b), 'MAXIMUM':lambda:max(a,b)}[operation]()
+        return {'ADD':lambda:a+b, 'SUBTRACT':lambda:a-b, 'MULTIPLY':lambda:a*b, 'MINIMUM':lambda:min(a,b), 'MAXIMUM':lambda:max(a,b), 'LESS_THAN':lambda:float(a<b)}[operation]()
     if operation == 'MULTIPLY':
         if isinstance(a, (int,float)) and a == 0 or isinstance(b, (int,float)) and b == 0: return 0.
         if isinstance(a, (int,float)) and a == 1: return b
@@ -144,7 +146,7 @@ for asset in data['assets']:
     weights = [attribute(f"clay_weight_{asset['id']}_{g}", [w[g] for w in asset['weights']]) for g in range(4)]
     assets.append((instance, weights))
 
-needed = set(range(16))
+needed = set(range(16)) | {70}
 for i in live_layers: needed.update(range(16+i*18, 34+i*18))
 channels = {}
 for c, values in enumerate(data['channels']):
@@ -189,7 +191,7 @@ if data.get('uv'):
         coverage = n.outputs['Fac']
     for texture in data.get('textures', []):
         image = bpy.data.images.load(str((Path(input_path).parent / texture['path']).resolve()), check_existing=False)
-        image.colorspace_settings.name = 'Non-Color' if texture['channel'] != 'Color' else 'Linear Rec.709' if texture['linear'] else 'sRGB'
+        image.colorspace_settings.name = 'Non-Color' if texture['channel'] not in ('Color', 'Emission') else 'Linear Rec.709' if texture['linear'] else 'sRGB'
         image.alpha_mode = 'PREMUL' if texture['linear'] and texture['path'].endswith('.exr') else 'STRAIGHT'
         image.pack()
         image.filepath = '//'+Path(texture['path']).name
@@ -209,9 +211,17 @@ def image_over(value, name):
     connect(alpha,n.inputs[0]); connect(value,n.inputs[1]); connect(colour,n.inputs[2])
     return n.outputs[0]
 
+def emission_radiance(offset):
+    values = [math_node('MULTIPLY', channels[offset+7+i], channels[offset+10]) for i in range(3)]
+    if all(isinstance(v, (int,float)) for v in values): return tuple(values)+(1.,)
+    n = node('ShaderNodeCombineColor', 'Emission radiance', -1)
+    n.mode = 'RGB'
+    for i, value in enumerate(values): connect(value,n.inputs[i])
+    return n.outputs[0]
+
 def surface(offset, label):
     n = node('ShaderNodeBsdfPrincipled', label, 1)
-    for name, value in [('Base Color', image_over(rgb(offset),'Color')), ('Roughness',image_over(channels[offset+3],'Roughness')), ('Metallic',image_over(channels[offset+4],'Metallic')), ('IOR',channels[offset+5]), ('Specular IOR Level',channels[offset+6]), ('Emission Color',rgb(offset+7)), ('Emission Strength',channels[offset+10]), ('Subsurface Weight',channels[offset+11]), ('Subsurface Radius',rgb(offset+12)), ('Subsurface Scale',channels[offset+15])]:
+    for name, value in [('Base Color', image_over(rgb(offset),'Color')), ('Roughness',image_over(channels[offset+3],'Roughness')), ('Metallic',image_over(channels[offset+4],'Metallic')), ('IOR',channels[offset+5]), ('Specular IOR Level',channels[offset+6]), ('Emission Color',image_over(emission_radiance(offset),'Emission') if offset == 0 else emission_radiance(offset)), ('Emission Strength',1.), ('Subsurface Weight',channels[offset+11]), ('Subsurface Radius',rgb(offset+12)), ('Subsurface Scale',channels[offset+15])]:
         connect(value,n.inputs[name])
     return n.outputs['BSDF']
 
@@ -230,9 +240,23 @@ for i in live_layers:
     connect(weighted(shader,base_weight,f'Layer {i+1} base weight'),n.inputs[0])
     connect(weighted(surface(offset,f'Layer {i+1} surface'),weight,f'Layer {i+1} weight'),n.inputs[1])
     shader = n.outputs[0]
-output = node('NodeGroupOutput' if complex_material else 'ShaderNodeOutputMaterial', column=4 if complex_material else 2)
+# Opacity image R is independent of its paint-coverage alpha. Keep the
+# viewport's exact threshold: values below 0.5 remove the surface.
+opacity = image_over(channels[70], 'Opacity')
+if not isinstance(opacity, (int,float)):
+    split = node('ShaderNodeSeparateColor', 'Opacity value (R)', 3)
+    split.mode = 'RGB'
+    connect(opacity, split.inputs[0])
+    opacity = split.outputs[0]
+cutout = math_node('LESS_THAN', opacity, 0.5, 'Cutout below 0.5')
+if not isinstance(cutout,(int,float)) or cutout != 0.:
+    transparent = node('ShaderNodeBsdfTransparent', 'Cutout', 3)
+    mix = node('ShaderNodeMixShader', 'Opacity cutout at 0.5', 4)
+    connect(cutout,mix.inputs[0]); connect(shader,mix.inputs[1]); connect(transparent.outputs[0],mix.inputs[2])
+    shader = mix.outputs[0]
+output = node('NodeGroupOutput'  if complex_material else 'ShaderNodeOutputMaterial', column=4 if complex_material else 2)
 connect(shader,output.inputs['Surface'])
-material['clay_mapping'] = 'Linear painted values; packed vertex fields; only active unlinked layers. Image alpha is paint coverage, not surface transparency. Edit named shared definition groups inside Clay layered surface.'
+material['clay_mapping'] = 'Linear painted values; packed vertex fields; only active unlinked layers. Image alpha is paint coverage; Opacity R cuts out below 0.5. Emission RGB is radiance. Edit named shared definition groups inside Clay layered surface.'
 # A neutral scene and fitted camera make the exported model immediately inspectable.
 scene = bpy.context.scene
 scene.world.color = (0.12, 0.12, 0.12)

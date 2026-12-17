@@ -911,6 +911,15 @@ impl Scene {
                 (material.roughness * (1. - maps[1][3]) + maps[1][0] * maps[1][3]).clamp(0., 1.);
             material.metallic =
                 (material.metallic * (1. - maps[2][3]) + maps[2][0] * maps[2][3]).clamp(0., 1.);
+            let emission = self.geometry.sample_texture(corners[1][2] as usize, uv);
+            for c in 0..3 {
+                material.emission[c] =
+                    material.emission[c] * material.emission_strength * (1. - emission[3])
+                        + emission[c] * emission[3];
+            }
+            material.emission_strength = 1.;
+            let opacity = self.geometry.sample_texture(corners[2][2] as usize, uv);
+            material.opacity = material.opacity * (1. - opacity[3]) + opacity[0] * opacity[3];
         }
         Some(material)
     }
@@ -1456,6 +1465,8 @@ mod tests {
                     Channel::Color => [0., 0., 10., 0.],
                     Channel::Roughness => [0.25, 0.25, 0.25, 0.5],
                     Channel::Metallic => [0.75, 0.75, 0.75, 1.],
+                    Channel::Emission => [1., 0., 0., 1.],
+                    Channel::Opacity => [0., 0., 0., 1.],
                 };
                 texture.pixels.set_pixel(i, value);
             }

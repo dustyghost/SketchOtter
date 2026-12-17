@@ -46,6 +46,7 @@ pub struct NormalBakeOptions {
     pub antialiasing: u32,
     pub source_normals: SourceNormals,
     pub ambient: ambient::Settings,
+    pub masks: super::scalar_maps::Settings,
 }
 impl Default for NormalBakeOptions {
     fn default() -> Self {
@@ -60,6 +61,7 @@ impl Default for NormalBakeOptions {
             antialiasing: 1,
             source_normals: SourceNormals::Smooth,
             ambient: Default::default(),
+            masks: Default::default(),
         }
     }
 }
@@ -79,8 +81,9 @@ impl NormalBakeOptions {
         } else {
             96
         };
-        source_triangles
-            .saturating_mul(source_stride)
+        self.masks
+            .working_bytes(source_vertices, source_triangles)
+            .saturating_add(source_triangles.saturating_mul(source_stride))
             .saturating_add(source_vertices.saturating_mul(24))
             .saturating_add(target_triangles.saturating_mul(160))
             .saturating_add(target_vertices.saturating_mul(32))
@@ -113,6 +116,7 @@ impl NormalBakeOptions {
     pub fn validate(self) -> Result<(), String> {
         self.capture.validate()?;
         self.ambient.validate(self.capture.size)?;
+        self.masks.validate()?;
         // Bound candidate + raw capture + review images on the supported laptop.
         if self.padding > 32 || ![1, 2].contains(&self.antialiasing) {
             return Err(
@@ -132,6 +136,8 @@ pub struct NormalMap {
     /// Signed model-unit displacement along the reference normal.
     pub heights: Vec<f32>,
     pub ambient: Option<ambient::AmbientMap>,
+    pub curvature: Option<super::scalar_maps::ScalarMap>,
+    pub thickness: Option<super::scalar_maps::ScalarMap>,
     pub(crate) cage_positions: Option<Vec<Vec3>>,
     pub status: Vec<SampleStatus>,
     pub report: DetailBakeReport,
@@ -289,8 +295,64 @@ impl Mesh {
         occluders: &[Mesh],
         mut options: NormalBakeOptions,
         cancel: &impl Fn() -> bool,
-        progress: &impl Fn(f32),
+        progress: &dyn Fn(f32),
     ) -> Result<NormalMap, String> {
+        if options.ambient.enabled
+            && options.ambient.resolved_size(options.capture.size) != options.capture.size
+        {
+            options.validate()?;
+            let original = options;
+            let mut normal_options = options;
+            normal_options.ambient.enabled = false;
+            let mut ao_estimate = options;
+            ao_estimate.masks = Default::default();
+            ao_estimate.capture.size = options.ambient.resolved_size(options.capture.size);
+            let peak = normal_options
+                .working_bytes(
+                    self.vertices.len(),
+                    self.triangles.len(),
+                    source.vertices.len(),
+                    source.triangles.len(),
+                )
+                .saturating_add(ao_estimate.working_bytes(
+                    self.vertices.len(),
+                    self.triangles.len(),
+                    source.vertices.len(),
+                    source.triangles.len(),
+                ));
+            let peak = peak.saturating_add(
+                occluders
+                    .iter()
+                    .map(|mesh| {
+                        mesh.vertices
+                            .len()
+                            .saturating_mul(64)
+                            .saturating_add(mesh.triangles.len().saturating_mul(128))
+                    })
+                    .sum::<usize>(),
+            );
+            if peak > 768 * 1024 * 1024 {
+                return Err("Combined normal and AO passes exceed the768MiB budget. Reduce AO or normal resolution.".into());
+            }
+            let mut normal =
+                self.bake_detail_bundle(source, cage, &[], normal_options, cancel, &|p| {
+                    progress(p * 0.65)
+                })?;
+            let mut ao_options = options;
+            ao_options.capture.size = options.ambient.resolved_size(options.capture.size);
+            ao_options.masks = Default::default();
+            ao_options.ambient.resolution = ao_options.capture.size;
+            let ao =
+                self.bake_detail_bundle(source, cage, occluders, ao_options, cancel, &|p| {
+                    progress(0.65 + p * 0.35)
+                })?;
+            normal.ambient = ao.ambient;
+            normal.options = NormalBakeOptions {
+                capture: normal.options.capture,
+                ..original
+            };
+            return Ok(normal);
+        }
         self.validate()?;
         source.validate()?;
         if let Some(cage) = cage {
@@ -542,8 +604,12 @@ impl Mesh {
             options.padding,
             cancel,
         )?;
+        let (curvature, thickness) =
+            super::scalar_maps::bake(self, source, cage, options.capture, options.masks, cancel)?;
         progress(1.);
         Ok(NormalMap {
+            curvature,
+            thickness,
             target_signature: tangents.signature(),
             options,
             pixels,
@@ -551,6 +617,7 @@ impl Mesh {
             ambient: settings
                 .zip(ambient_pixels)
                 .map(|(settings, pixels)| ambient::AmbientMap {
+                    size: options.capture.size,
                     settings,
                     pixels,
                     other_meshes: others.len(),

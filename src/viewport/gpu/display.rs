@@ -237,7 +237,7 @@ impl DisplayMesh {
             let encoding = if matches!(texture.pixels, crate::sculpt::texture::Pixels::Float32(_)) {
                 2
             } else {
-                u32::from(texture.channel == crate::sculpt::texture::Channel::Color)
+                u32::from(texture.channel.is_colour())
             };
             if info[0] != texture.width || info[1] != texture.height || info[3] != encoding {
                 return None;
@@ -704,7 +704,7 @@ impl DisplayMesh {
                     .extend((0..surface.vertices.len()).map(|i| surface.material(i)));
             }
             let uv_current = surface.uv.current(surface);
-            let mut texture_channels = [0.; 3];
+            let mut texture_channels = [0.; 5];
             if uv_current {
                 for texture in &surface.uv.textures {
                     let id = *texture_ids.entry(texture.id).or_insert_with(|| {
@@ -718,7 +718,7 @@ impl DisplayMesh {
                             {
                                 2
                             } else {
-                                u32::from(texture.channel == crate::sculpt::texture::Channel::Color)
+                                u32::from(texture.channel.is_colour())
                             }),
                         ]);
                         texture_pixels.append(texture);
@@ -807,7 +807,12 @@ impl DisplayMesh {
                 uv_corners.push(if uv_current && surface.uv.mapped(face) {
                     std::array::from_fn(|c| {
                         let q = surface.uv.corners[face][c];
-                        [q[0], q[1], 1., texture_channels[c]]
+                        [
+                            q[0],
+                            q[1],
+                            if c == 0 { 1. } else { texture_channels[c + 2] },
+                            texture_channels[c],
+                        ]
                     })
                 } else {
                     [[0.; 4]; 3]

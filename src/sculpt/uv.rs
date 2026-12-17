@@ -247,7 +247,7 @@ impl UvMap {
         {
             return Err("Invalid UV data".into());
         }
-        if self.textures.len() > 3 {
+        if self.textures.len() > super::texture::Channel::ALL.len() {
             return Err("A model supports one texture per channel".into());
         }
         let mut channels = std::collections::BTreeSet::new();

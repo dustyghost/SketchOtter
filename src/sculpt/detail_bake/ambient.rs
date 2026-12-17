@@ -5,6 +5,8 @@ use super::{Hit, Mesh, Surface, Vec3};
 #[serde(default)]
 pub struct Settings {
     pub enabled: bool,
+    /// Zero matches the main bake up to the AO limit.
+    pub resolution: u32,
     pub distance: f32,
     pub samples: u32,
     pub include_others: bool,
@@ -14,6 +16,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             enabled: false,
+            resolution: 0,
             distance: 0.1,
             samples: 16,
             include_others: false,
@@ -22,12 +25,19 @@ impl Default for Settings {
 }
 
 impl Settings {
+    pub fn resolved_size(self, capture_size: u32) -> u32 {
+        if self.resolution == 0 {
+            capture_size.min(1024)
+        } else {
+            self.resolution
+        }
+    }
     pub(crate) fn validate(self, size: u32) -> Result<(), String> {
         if !self.enabled {
             return Ok(());
         }
-        if size > 1024 {
-            return Err("Ambient occlusion currently supports up to 1024². Disable it for 2K/4K normal and height maps.".into());
+        if !(16..=1024).contains(&self.resolved_size(size)) {
+            return Err("Ambient occlusion resolution must be16–1024 pixels.".into());
         }
         if !self.distance.is_finite()
             || !(0.000001..=1000.).contains(&self.distance)
@@ -40,6 +50,7 @@ impl Settings {
 }
 
 pub struct AmbientMap {
+    pub size: u32,
     pub settings: Settings,
     /// Linear visibility: 1 white/open, 0 black/fully occluded.
     /// Uncovered/unpadded and failed pixels are neutral white; see validity.
@@ -125,5 +136,18 @@ impl Sampler {
             clear += u32::from(!covered);
         }
         Ok(clear as f32 / self.settings.samples as f32)
+    }
+}
+
+impl AmbientMap {
+    pub fn sample(&self, index: usize, reference_size: usize) -> u16 {
+        if reference_size == 0 || self.size == 0 {
+            return u16::MAX;
+        }
+        let x = index % reference_size;
+        let y = index / reference_size;
+        let side = self.size as usize;
+        self.pixels[((2 * y + 1) * side / (2 * reference_size)).min(side - 1) * side
+            + ((2 * x + 1) * side / (2 * reference_size)).min(side - 1)]
     }
 }

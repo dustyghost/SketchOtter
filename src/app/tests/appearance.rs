@@ -884,11 +884,8 @@ fn texture_workspace_tabs_keep_model_and_image_destinations_unchanged() {
         h.click("Export");
         assert_eq!(h.app.ui.uv.page, TexturePage::Export);
         h.save("workspace-export");
-        assert!(
-            h.point("Nothing has been baked for this target yet.")
-                .is_some()
-        );
-        h.click("Go to Bake maps");
+        assert!(h.point("Export textures for Model").is_some());
+        h.click("Bake maps…");
         assert_eq!(h.app.ui.uv.page, TexturePage::Bake);
         assert_eq!(h.app.document.geometry_snapshot(), before);
         assert_eq!(h.app.document.history_counts(), history);
@@ -970,32 +967,45 @@ fn texture_workspace_bake_to_export_and_output_edit_are_reachable() {
         h.click("Continue to Export…");
         assert_eq!(h.app.ui.uv.page, TexturePage::Export);
         h.save("workspace-reviewed-bake-export");
-        h.click("Edit texture outputs…");
-        for _ in 0..15 {
-            h.frame(vec![]);
-        }
         assert!(
-            h.point("Model textures and packed outputs").is_some(),
-            "edit route scrolls to editor"
+            h.app
+                .ui
+                .texture_export
+                .recipe
+                .as_ref()
+                .unwrap()
+                .maps
+                .iter()
+                .any(|m| m.enabled
+                    && matches!(m.source, crate::persistence::map_export::Source::Current(_)))
         );
-        h.save("workspace-output-editor");
         let directory = std::env::temp_dir().join(format!(
-            "sketchotter-workspace-{}-{}",
-            std::process::id(),
+            "sketchotter-workspace-{}",
             crate::sculpt::texture::Texture::new_id()
         ));
-        h.app.ui.detail_bake.export_directory = directory.display().to_string();
-        h.click("Export bake maps only");
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while h.app.ui.detail_bake.exporting {
-            h.app.poll_detail_bake(&h.ctx);
+        h.app.ui.uv.texture_set_path = directory.display().to_string();
+        h.click("Export selected maps");
+        assert!(h.app.ui.texture_export.busy, "{}", h.app.ui.status);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while h.app.ui.texture_export.busy {
+            h.app.poll_map_export(&h.ctx);
             assert!(std::time::Instant::now() < deadline);
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
         assert!(
-            directory.join("bake.json").is_file(),
-            "baked-only export completes without paint images"
+            directory.join("textures.json").is_file(),
+            "{}",
+            h.app.ui.status
         );
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(directory.join("textures.json")).unwrap())
+                .unwrap();
+        assert_eq!(
+            manifest["outputs"].as_array().unwrap().len(),
+            2,
+            "normal and height export without paint images"
+        );
+        assert!(h.app.ui.detail_bake.candidate.is_some());
         assert_eq!(h.app.document.geometry_snapshot(), before);
         assert_eq!(h.app.document.history_counts(), history);
         h.app.detail_bake_command(BakeCommand::Cancel).unwrap();
@@ -1103,5 +1113,157 @@ fn baked_library_controls_add_inspect_and_export_in_full_and_compact_windows() {
             std::fs::remove_file(crate::persistence::baked_image::metadata_path(&path)).unwrap();
             std::fs::remove_file(path).unwrap();
         }
+    }
+}
+
+#[test]
+fn texture_bundle_mixed_sources_precision_repair_and_renderer_task() {
+    use crate::{
+        document::ProjectionSource,
+        persistence::{
+            map_conventions::ExportTarget,
+            map_export::{OutputFormat, Role, Source},
+        },
+        sculpt::{
+            detail_bake::tests::plane,
+            texture::{
+                Texture,
+                baked::{BakedImageKind, Selection},
+            },
+        },
+        ui::detail_bake::BakeCommand,
+    };
+    for size in [[1400, 900], [700, 555]] {
+        let mut h =
+            AppearanceHarness::new(size, std::env::var_os("CLAY_APPEARANCE_REVIEW").is_some());
+        let mut mesh = plane(0.);
+        for channel in Channel::ALL {
+            mesh.uv.textures.push(
+                Texture::new_with_precision(
+                    channel,
+                    16,
+                    &Material::default(),
+                    if channel == Channel::Roughness {
+                        Precision::Float32
+                    } else {
+                        Precision::U16
+                    },
+                )
+                .unwrap(),
+            );
+        }
+        h.app
+            .document
+            .replace_geometry(Geometry::new(mesh))
+            .unwrap();
+        h.app.document.preserve_projection_reference().unwrap();
+        h.open(Action::OpenBakeMaps);
+        h.app.ui.detail_bake.source = Some(ProjectionSource::Submodel(1));
+        h.app.ui.detail_bake.options.capture.size = 16;
+        h.app.ui.detail_bake.options.ambient.enabled = true;
+        h.app.ui.detail_bake.options.ambient.resolution = 16;
+        h.app.ui.detail_bake.options.masks.curvature = true;
+        h.app.ui.detail_bake.options.masks.resolution = 16;
+        h.app.detail_bake_command(BakeCommand::Preview).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(15);
+        while h.app.ui.detail_bake.busy {
+            h.app.poll_detail_bake(&h.ctx);
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert!(
+            h.app.ui.detail_bake.candidate.is_some(),
+            "{}",
+            h.app.ui.status
+        );
+        h.app
+            .detail_bake_command(BakeCommand::AddToLibrary(Selection::default()))
+            .unwrap();
+        let normal = h
+            .app
+            .document
+            .texture_assets()
+            .iter()
+            .find(|t| {
+                t.baked
+                    .as_ref()
+                    .is_some_and(|b| b.kind == BakedImageKind::Normal)
+            })
+            .unwrap()
+            .id;
+        h.click("Export");
+        {
+            let r = h.app.ui.texture_export.recipe.as_mut().unwrap();
+            r.surface_size = 16;
+            for row in &mut r.maps {
+                if row.role == Role::Bake(BakedImageKind::Normal) {
+                    row.source = Source::Saved(normal);
+                    row.enabled = true;
+                }
+                if row.role == Role::Paint(Channel::Roughness) {
+                    row.format = OutputFormat::Png16;
+                }
+            }
+        }
+        let before = h.app.document.geometry_snapshot();
+        let history = h.app.document.history_counts();
+        h.frame(vec![]);
+        h.click("Use EXR");
+        assert_eq!(
+            h.app
+                .ui
+                .texture_export
+                .recipe
+                .as_ref()
+                .unwrap()
+                .maps
+                .iter()
+                .find(|m| m.role == Role::Paint(Channel::Roughness))
+                .unwrap()
+                .format,
+            OutputFormat::Exr32
+        );
+        h.reach("Add baked maps to library");
+        assert!(
+            h.point("Ambient occlusion").is_some(),
+            "saved AO choice stays readable"
+        );
+        h.save("bundle-saved-chooser");
+        h.reach("Choose maps and sources");
+        h.save("bundle-checklist");
+        h.click("Separate maps");
+        h.click("glTF metallic / roughness");
+        assert_eq!(
+            h.app.ui.texture_export.recipe.as_ref().unwrap().target,
+            ExportTarget::Gltf
+        );
+        let path = std::env::temp_dir().join(format!("sketchotter-mixed-ui-{}", Texture::new_id()));
+        h.app.ui.uv.texture_set_path = path.display().to_string();
+        h.reach("Export selected maps");
+        h.save("bundle-file-plan");
+        h.click("Export selected maps");
+        assert!(h.app.ui.texture_export.busy, "{}", h.app.ui.status);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while h.app.ui.texture_export.busy {
+            h.app.poll_map_export(&h.ctx);
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let manifest: serde_json::Value = serde_json::from_slice(
+            &std::fs::read(path.join("textures.json")).expect(&h.app.ui.status),
+        )
+        .unwrap();
+        let outputs = manifest["outputs"].as_array().unwrap();
+        assert!(
+            outputs
+                .iter()
+                .any(|o| o["file"].as_str().is_some_and(|p| p.contains("orm")))
+        );
+        for output in outputs {
+            assert!(path.join(output["file"].as_str().unwrap()).is_file());
+        }
+        assert_eq!(h.app.document.geometry_snapshot(), before);
+        assert_eq!(h.app.document.history_counts(), history);
+        std::fs::remove_dir_all(path).unwrap();
     }
 }

@@ -1,0 +1,22 @@
+[
+  {
+    "stage": "cpu",
+    "exit": 0,
+    "seconds": 16.96
+  },
+  {
+    "stage": "gpu",
+    "exit": 0,
+    "seconds": 22.55
+  },
+  {
+    "stage": "ui",
+    "exit": 0,
+    "seconds": 22.01
+  },
+  {
+    "stage": "blender",
+    "exit": 0,
+    "seconds": 3.77
+  }
+]

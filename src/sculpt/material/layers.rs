@@ -2,8 +2,8 @@ use super::{Material, linear_to_srgb};
 use crate::sculpt::Vec3;
 use serde::{Deserialize, Serialize};
 
-pub const VALUE_COUNT: usize = 70;
-pub const VERTEX_STRIDE: usize = 77;
+pub const VALUE_COUNT: usize = 71;
+pub const VERTEX_STRIDE: usize = 78;
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

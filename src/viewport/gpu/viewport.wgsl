@@ -26,6 +26,7 @@ struct Surface {
  @location(11) @interpolate(linear) wire_bary: vec3f,
  @location(9) uv: vec3f,
  @location(10) @interpolate(flat) texture_ids:vec3u,
+ @location(12) @interpolate(flat) extra_texture_ids:vec2u,
  @builtin(position) clip: vec4f,
  @location(0) normal: vec3f, @location(1) color: vec3f, @location(2) position: vec3f,
  @location(6) material: vec2f,
@@ -37,8 +38,8 @@ struct Surface {
  let p=vec3f(vertices[i],vertices[i+1u],vertices[i+2u]);
  let mask=vertices[i+9u];
  var out: Surface;
- out.uv=uv_corners[index].xyz;
- let uv_face=index/3u*3u;out.texture_ids=vec3u(u32(uv_corners[uv_face].w),u32(uv_corners[uv_face+1u].w),u32(uv_corners[uv_face+2u].w));
+ out.uv=vec3f(uv_corners[index].xy,uv_corners[index/3u*3u].z);
+ let uv_face=index/3u*3u;out.extra_texture_ids=vec2u(u32(uv_corners[uv_face+1u].z),u32(uv_corners[uv_face+2u].z));out.texture_ids=vec3u(u32(uv_corners[uv_face].w),u32(uv_corners[uv_face+1u].w),u32(uv_corners[uv_face+2u].w));
  let face=index/3u*3u; out.ids=vec3u(indices[face],indices[face+1u],indices[face+2u]);
  out.bary=vec3f(select(0.,1.,index%3u==0u),select(0.,1.,index%3u==1u),select(0.,1.,index%3u==2u));
  out.clip=project(p); out.position=p;
@@ -130,7 +131,7 @@ fn surface_lighting(base: vec3f, roughness: f32, metallic: f32, ior: f32, specul
  return result;
 }
 fn channel(v: Surface, offset: u32) -> f32 {
- if u.material_info.x==12. {if offset==12u {return 1.5;} if offset==13u {return 0.5;} return 0.;}
+ if u.material_info.x==12. {if offset==12u {return 1.5;} if offset==13u {return 0.5;} if offset==77u {return 1.;} return 0.;}
  let stride=u32(u.material_info.x);
  return dot(vec3f(vertices[v.ids.x*stride+offset],vertices[v.ids.y*stride+offset],vertices[v.ids.z*stride+offset]),v.bary);
 }
@@ -163,8 +164,9 @@ fn shade_surface(v: Surface) -> vec4f {
  }
  let shade=0.25+0.75*max(dot(normal,light),0.);
  let eye=normalize(u.view.xyz-v.position*u.perspective.x);
+ let emission_map=texture_sample(v.extra_texture_ids.x,v.uv.xy);let opacity_map=texture_sample(v.extra_texture_ids.y,v.uv.xy);
  let colour_map=texture_sample(v.texture_ids.x,v.uv.xy);let rough_map=texture_sample(v.texture_ids.y,v.uv.xy);let metal_map=texture_sample(v.texture_ids.z,v.uv.xy);
- var linear=surface_lighting(mix(v.color,colour_map.rgb,colour_map.a),clamp(mix(v.material.x,rough_map.r,rough_map.a),0.,1.),clamp(mix(v.material.y,metal_map.r,metal_map.a),0.,1.),channel(v,12u),channel(v,13u),channel(v,18u),channels(v,19u),channel(v,22u),normal,eye,v.position)+channels(v,14u)*channel(v,17u);
+ var linear=surface_lighting(mix(v.color,colour_map.rgb,colour_map.a),clamp(mix(v.material.x,rough_map.r,rough_map.a),0.,1.),clamp(mix(v.material.y,metal_map.r,metal_map.a),0.,1.),channel(v,12u),channel(v,13u),channel(v,18u),channels(v,19u),channel(v,22u),normal,eye,v.position)+mix(channels(v,14u)*channel(v,17u),emission_map.rgb,emission_map.a);
  for(var i=0u;i<3u;i++) {
   let start=23u+i*18u; let weight=channel(v,start+16u); let add=channel(v,start+17u);
   if weight>0. {
@@ -182,6 +184,7 @@ fn shade_surface(v: Surface) -> vec4f {
  // Derivatives must be evaluated uniformly, before per-fragment conditions.
  var widths: array<f32,32>;
  for(var i=0u;i<u32(u.right.w);i++) { widths[i]=fwidth(dot(v.position-u.guide_center.xyz,u.guide_normals[i].xyz)); }
+ if mix(channel(v,77u),opacity_map.r,opacity_map.a)<0.5 { discard; }
  if u.flags.z==1. { return vec4f(rgb,u.flags.w); }
  if v.is_active>0.5 {
   for(var i=0u;i<u32(u.right.w);i++) {

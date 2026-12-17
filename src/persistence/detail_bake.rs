@@ -10,7 +10,7 @@ use std::{
     path::Path,
 };
 
-pub(crate) const EXPORT_FILES: [&str; 10] = [
+pub(crate) const EXPORT_FILES: [&str; 12] = [
     "normal.png",
     "validity.png",
     "target.obj",
@@ -21,6 +21,8 @@ pub(crate) const EXPORT_FILES: [&str; 10] = [
     "displaced-preview.obj",
     "cage.obj",
     "ambient-occlusion.png",
+    "curvature.exr",
+    "thickness.exr",
 ];
 
 pub fn export_normal_candidate(
@@ -57,7 +59,7 @@ pub fn export_candidate(
         || map
             .ambient
             .as_ref()
-            .is_some_and(|a| a.pixels.len() != count)
+            .is_some_and(|a| a.pixels.len() != (a.size as usize).pow(2))
         || map.report.valid == 0
     {
         return Err("Bake a candidate with valid samples before exporting".into());
@@ -158,14 +160,14 @@ pub fn export_candidate(
             image::codecs::png::PngEncoder::new(&file)
                 .write_image(
                     bytemuck::cast_slice(&ambient.pixels),
-                    size,
-                    size,
+                    ambient.size,
+                    ambient.size,
                     image::ExtendedColorType::L16,
                 )
                 .map_err(|e| e.to_string())?;
             file.sync_all().map_err(|e| e.to_string())?;
             Some(serde_json::json!({
-                "file": "ambient-occlusion.png", "encoding": "grayscale UNORM16",
+                "file": "ambient-occlusion.png", "size": ambient.size, "encoding": "grayscale UNORM16",
                 "colour_space": "linear data; disable sRGB", "image_origin": "top-left",
                 "meaning": "cosine-weighted ambient visibility; 1 open, 0 fully occluded; indirect lighting only",
                 "distance": ambient.settings.distance, "distance_units": "model units",
@@ -177,6 +179,31 @@ pub fn export_candidate(
         } else {
             None
         };
+        if map.curvature.is_some() || map.thickness.is_some() {
+            use crate::sculpt::texture::baked::{self, Selection};
+            for image in baked::images(
+                map,
+                settings,
+                "Target",
+                source_description,
+                Selection {
+                    normal: false,
+                    displacement: false,
+                    ambient_occlusion: false,
+                    curvature: true,
+                    thickness: true,
+                },
+            )? {
+                let file = format!(
+                    "{}.exr",
+                    image.baked.as_ref().unwrap().kind.label().to_lowercase()
+                );
+                super::texture::save(&directory.join(file), &image)?;
+                if cancel() {
+                    return Err("Mask export cancelled".into());
+                }
+            }
+        }
         let report = &map.report;
         let mut metadata = serde_json::json!({
             "schema": "sketchotter.detail-bake.v2", "complete": true,
@@ -192,6 +219,12 @@ pub fn export_candidate(
             "report":{"valid":report.valid,"uncovered":report.uncovered,"missed":report.missed,"opposed":report.opposed,"ambiguous":report.ambiguous,"overlapping_uv":report.overlapping_uv,"invalid_direction":report.invalid_direction,"height_range_model_units":report.height_range,"max_encode_decode_normal_vector_error":map.max_normal_error},
             "limits":"Normal/bump change shading only; displacement uses the explicit triangulated reference and changes geometry. Preview OBJ is diagnostic; invalid/folded triangles retain the original reference positions."
         });
+        if let Some(values) = &map.curvature {
+            metadata["curvature"] = serde_json::json!({"file":"curvature.exr","size":values.size,"units":"inverse model units","meaning":"signed cotangent mean curvature; positive convex with outward winding","alpha":"1 valid;0 unavailable"});
+        }
+        if let Some(values) = &map.thickness {
+            metadata["thickness"] = serde_json::json!({"file":"thickness.exr","size":values.size,"units":"model units","meaning":"nearest exit distance along inward geometric source normal; closed source required","alpha":"1 valid;0 unavailable"});
+        }
         if let Some(ambient) = ambient {
             metadata["ambient_occlusion"] = ambient;
         }

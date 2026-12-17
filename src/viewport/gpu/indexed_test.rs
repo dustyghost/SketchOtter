@@ -155,7 +155,10 @@ fn gpu_indexed_surfaces_match_general_pixels_and_split_buffers() {
     document.replace_geometry(extended).unwrap();
     let extended = Arc::new(DisplayMesh::new(&document));
     gpu.upload(&extended);
-    assert_eq!(gpu.vertex_stride, 77);
+    assert_eq!(
+        gpu.vertex_stride,
+        crate::sculpt::material::layers::VERTEX_STRIDE
+    );
     assert!(!gpu.basic_surface_eligible(&Preview::default()));
     let camera = Camera {
         perspective: true,

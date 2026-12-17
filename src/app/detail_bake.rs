@@ -110,6 +110,29 @@ impl App {
             displacement: self.ui.detail_bake.displacement,
         })
     }
+    pub(super) fn checked_map_export_bundle(
+        &self,
+    ) -> Result<crate::persistence::texture_set::DetailBundle, String> {
+        if self.detail_bake.key.is_none() || self.detail_bake.key != self.normal_bake_key() {
+            return Err(
+                "The current bake is stale. Bake again or choose a saved image source.".into(),
+            );
+        }
+        Ok(crate::persistence::texture_set::DetailBundle {
+            target: self.document.mesh().clone(),
+            map: self
+                .ui
+                .detail_bake
+                .candidate
+                .clone()
+                .ok_or("Bake a preview or choose saved map sources first.")?,
+            settings: self.ui.detail_bake.displacement,
+            source_description: crate::ui::detail_bake::source_label(
+                &self.document,
+                self.ui.detail_bake.source,
+            ),
+        })
+    }
     pub(super) fn detail_bake_command(&mut self, command: BakeCommand) -> Result<(), String> {
         let result = self.execute_detail_bake_command(command);
         if let Err(error) = &result {
@@ -972,6 +995,8 @@ mod tests {
             normal: false,
             displacement: false,
             ambient_occlusion: false,
+            curvature: false,
+            thickness: false,
         };
         assert!(
             app.detail_bake_command(BakeCommand::AddToLibrary(empty))

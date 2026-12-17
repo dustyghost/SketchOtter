@@ -1,18 +1,23 @@
 {
   "version": 1,
-  "summary": "Unified Textures workspace with persistent, selectable baked normal/displacement/AO library images and precision-preserving individual export.",
+  "summary": "Complete the approved texture workflow batch: unified export, independent AO/packing, renderer presets, emission/opacity maps, curvature/thickness and specular/glossiness compatibility.",
   "acceptance": [
     "Current main integrated while retaining original workspace history and accepted246 export controls.",
     "Four reachable workspace tabs at full/compact widths; source and active target explicit.",
-    "All export entries prepare assigned maps; output edit route visibly navigates to editor.",
+    "All export entries prepare assigned maps; unified checklist replaces the former output-edit navigation.",
     "Bake preview/export cancellation and comparison Escape preserve scene/history; bake-only export requires no painted image.",
     "Add selected baked normal/displacement/AO maps as independent named library images without assigning or changing mesh/material/paint state.",
     "One Undo/Redo adds/removes the entire saved batch; actual project save/reopen retains pixels and bake metadata.",
     "Normal orientation, signed/encoded displacement and AO data survive individual image export; data assets cannot be painted or silently relabeled as colour.",
-    "Saving a batch preserves the checked bake candidate and explicit source; later scene edits still invalidate it."
+    "Saving a batch preserves the checked bake candidate and explicit source; later scene edits still invalidate it.",
+    "One export checklist and destination combines assigned paint, checked current bake and explicit saved images; shared file plan matches encoded outputs; preserve custom recipes and repair float/PNG choices without source mutation.",
+    "AO independently captures at bounded resolution, retaining native dimensions in preview, library, export and numeric channel packs.",
+    "Blender, glTF, Unreal and Unity URP map presets declare channel layout, colour encoding, normal Y and export-copy conversions; EXR packs preserve independent alpha.",
+    "Emission and opacity support real creation/capture/paint/assignment/rendering/project persistence/export; opacity cutout is separate from paint coverage and HDR cannot silently clip.",
+    "Curvature and thickness bakes have analytic geometry/scale/winding/invalid/cancellation/budget oracles; raw numeric units are retained; specular/glossiness compatibility has explicit F0 and conversion assumptions."
   ],
   "base_commit": "87073ea36d60ac3ded305cf0f353cb6387e728a8",
-  "fingerprint": "7d0cc6ff49c54b3d16f7a5a0babdd3c69eaac6bf1905044fe0b46b510b39b1a6",
+  "fingerprint": "9c63f5c856b49ac980be4aad6d10a76f9f75cccae69f685734b039e89f3125a4",
   "files": [
     "docs/guide/detail-baking.md",
     "docs/guide/textures.md",
@@ -33,6 +38,52 @@
     "docs/qa/evidence/baked-map-library/regressions.json",
     "docs/qa/evidence/baked-map-library/uv-gpu-interaction.txt",
     "docs/qa/evidence/baked-map-library/workspace-navigation.txt",
+    "docs/qa/evidence/texture-workflow-batch/blender/emission-cutout.png",
+    "docs/qa/evidence/texture-workflow-batch/blender/emission.png",
+    "docs/qa/evidence/texture-workflow-batch/blender/input.json",
+    "docs/qa/evidence/texture-workflow-batch/blender/opacity.png",
+    "docs/qa/evidence/texture-workflow-batch/blender/step-0.txt",
+    "docs/qa/evidence/texture-workflow-batch/blender/step-1.txt",
+    "docs/qa/evidence/texture-workflow-batch/blender/verification.json",
+    "docs/qa/evidence/texture-workflow-batch/blender/verify.py",
+    "docs/qa/evidence/texture-workflow-batch/final-blender.txt",
+    "docs/qa/evidence/texture-workflow-batch/final-cpu.txt",
+    "docs/qa/evidence/texture-workflow-batch/final-focused-build.json",
+    "docs/qa/evidence/texture-workflow-batch/final-focused-build.txt",
+    "docs/qa/evidence/texture-workflow-batch/final-gpu.txt",
+    "docs/qa/evidence/texture-workflow-batch/final-results.json",
+    "docs/qa/evidence/texture-workflow-batch/final-ui.txt",
+    "docs/qa/evidence/texture-workflow-batch/final-validation.json",
+    "docs/qa/evidence/texture-workflow-batch/focused-0-map_conventions-tests.txt",
+    "docs/qa/evidence/texture-workflow-batch/focused-1-unified_asset_sources_.txt",
+    "docs/qa/evidence/texture-workflow-batch/focused-10-texture_workspace_.txt",
+    "docs/qa/evidence/texture-workflow-batch/focused-11-blender_snapshot_preserves_.txt",
+    "docs/qa/evidence/texture-workflow-batch/focused-2-unified_numeric_pack_.txt",
+    "docs/qa/evidence/texture-workflow-batch/focused-3-texture_set_raw_asset_exr_.txt",
+    "docs/qa/evidence/texture-workflow-batch/focused-4-sculpt-detail_bake-scalar_maps-tests.txt",
+    "docs/qa/evidence/texture-workflow-batch/focused-5-independent_ao_resolution_.txt",
+    "docs/qa/evidence/texture-workflow-batch/focused-6-emission_constructor_.txt",
+    "docs/qa/evidence/texture-workflow-batch/focused-7-emission_opacity_storage_.txt",
+    "docs/qa/evidence/texture-workflow-batch/focused-8-emission_hdr_paint_.txt",
+    "docs/qa/evidence/texture-workflow-batch/focused-9-baked_library_.txt",
+    "docs/qa/evidence/texture-workflow-batch/focused-results.json",
+    "docs/qa/evidence/texture-workflow-batch/gpu-results.json",
+    "docs/qa/evidence/texture-workflow-batch/gpu/viewport-before.png",
+    "docs/qa/evidence/texture-workflow-batch/gpu/viewport-cutout.png",
+    "docs/qa/evidence/texture-workflow-batch/gpu/viewport-emission.png",
+    "docs/qa/evidence/texture-workflow-batch/gpu_composite_preserves_dpi_clipping_and_srgb.txt",
+    "docs/qa/evidence/texture-workflow-batch/gpu_emission_opacity_maps_change_light_and_remove_fragments.txt",
+    "docs/qa/evidence/texture-workflow-batch/gpu_material_channels_match_linear_reference_and_survive_batching.txt",
+    "docs/qa/evidence/texture-workflow-batch/gpu_offscreen_depth_wireframe_and_cache.txt",
+    "docs/qa/evidence/texture-workflow-batch/gpu_uv_texture_pixels_and_checker_survive_batching.txt",
+    "docs/qa/evidence/texture-workflow-batch/interchange-regression.json",
+    "docs/qa/evidence/texture-workflow-batch/interchange-regression.txt",
+    "docs/qa/evidence/texture-workflow-batch/ui/bundle-checklist-1400x900.png",
+    "docs/qa/evidence/texture-workflow-batch/ui/bundle-checklist-700x555.png",
+    "docs/qa/evidence/texture-workflow-batch/ui/bundle-file-plan-1400x900.png",
+    "docs/qa/evidence/texture-workflow-batch/ui/bundle-file-plan-700x555.png",
+    "docs/qa/evidence/texture-workflow-batch/ui/bundle-saved-chooser-1400x900.png",
+    "docs/qa/evidence/texture-workflow-batch/ui/bundle-saved-chooser-700x555.png",
     "docs/qa/evidence/textures-workspace/assigned-export-snapshot.txt",
     "docs/qa/evidence/textures-workspace/bake-controller.txt",
     "docs/qa/evidence/textures-workspace/bake-entry-navigation.txt",
@@ -47,24 +98,47 @@
     "docs/qa/evidence/textures-workspace/workspace-output-editor-700x555.png",
     "docs/qa/evidence/textures-workspace/workspace-reviewed-bake-export-1400x900.png",
     "docs/validation/baked-map-library-2026-12-17.md",
+    "docs/validation/renderer-conventions-2026-12-17.md",
+    "docs/validation/texture-workflow-batch-2026-12-17.md",
     "docs/validation/textures-workspace-usability-2026-12-16.md",
     "src/action.rs",
     "src/app.rs",
     "src/app/actions.rs",
+    "src/app/commands.rs",
     "src/app/detail_bake.rs",
     "src/app/files.rs",
+    "src/app/map_export.rs",
     "src/app/policy.rs",
+    "src/app/sculpt_layers.rs",
     "src/app/tests/appearance.rs",
     "src/app/tests/viewport_controls.rs",
     "src/app/textures.rs",
+    "src/command.rs",
     "src/document.rs",
     "src/document/baked_images.rs",
+    "src/document/paint.rs",
     "src/document/uv.rs",
     "src/persistence.rs",
     "src/persistence/baked_image.rs",
+    "src/persistence/detail_bake.rs",
+    "src/persistence/export_blender.py",
+    "src/persistence/map_conventions.rs",
+    "src/persistence/map_export.rs",
+    "src/persistence/material_export/interchange.rs",
     "src/persistence/texture.rs",
+    "src/persistence/texture_set.rs",
+    "src/preferences.rs",
+    "src/sculpt/detail_bake.rs",
+    "src/sculpt/detail_bake/ambient.rs",
+    "src/sculpt/detail_bake/normals.rs",
+    "src/sculpt/detail_bake/normals/tests.rs",
+    "src/sculpt/detail_bake/scalar_maps.rs",
+    "src/sculpt/material.rs",
+    "src/sculpt/material/layers.rs",
     "src/sculpt/texture.rs",
+    "src/sculpt/texture/bake.rs",
     "src/sculpt/texture/baked.rs",
+    "src/sculpt/uv.rs",
     "src/ui.rs",
     "src/ui/detail_bake.rs",
     "src/ui/menus.rs",
@@ -74,10 +148,17 @@
     "src/ui/search/catalog.rs",
     "src/ui/search/reveal.rs",
     "src/ui/search/settings.rs",
+    "src/ui/texture_export.rs",
     "src/ui/uv.rs",
     "src/ui/uv/library.rs",
     "src/ui/uv/tests.rs",
-    "src/ui/uv/texture_set.rs"
+    "src/ui/uv/texture_set.rs",
+    "src/viewport/gpu/display.rs",
+    "src/viewport/gpu/indexed_test.rs",
+    "src/viewport/gpu/tests.rs",
+    "src/viewport/gpu/upload.rs",
+    "src/viewport/gpu/viewport.wgsl",
+    "src/viewport/scene.rs"
   ],
   "reviews": {
     "reproduction": {
@@ -88,37 +169,39 @@
     },
     "ux": {
       "status": "passed",
-      "reason": "Independent actual capture and task review; compact/full mouse interactions execute Add, automatic landing, all map selections and individual export.",
-      "reviewer": "/root/baked_library_review",
+      "reason": "Fresh scoped execution, actual capture inspection and independent reassessment cover the approved five-part batch; device/importer limits are recorded.",
+      "reviewer": "/root/texture_batch_review with execution and inspection by /root",
       "evidence": [
-        "docs/qa/evidence/baked-map-library/final-baked-library.txt:9passed; includes actual full/compact controls and selected exports for all three maps. Selected tile asserted visible without manual scroll.",
-        "docs/qa/evidence/baked-map-library/baked-library-project-images-700x555.png; baked-library-inspect-normal-700x555.png; baked-library-inspect-displacement-700x555.png; baked-library-inspect-ao-700x555.png."
+        "docs/qa/evidence/texture-workflow-batch/final-ui.txt: actual Use EXR, glTF preset and Export clicks at 1400\u00d7900 and 700\u00d7555 completed mixed-source output without project/history mutation. Saved source and destination were configured programmatically.",
+        "docs/qa/evidence/texture-workflow-batch/ui/bundle-saved-chooser-700x555.png; ui/bundle-file-plan-700x555.png: inspected readable wrapped saved AO and reachable export action; full-size equivalents inspected."
       ]
     },
     "visual": {
       "status": "passed",
-      "reason": "Independent inspection of actual full/compact captured layouts and numeric image previews. No mesh shading or production renderer quality claim.",
-      "reviewer": "/root/baked_library_review and /root",
+      "reason": "Fresh scoped execution, actual capture inspection and independent reassessment cover the approved five-part batch; device/importer limits are recorded.",
+      "reviewer": "/root/texture_batch_review with execution and inspection by /root",
       "evidence": [
-        "docs/qa/evidence/baked-map-library/baked-library-add-700x555.png and project-images captures show usable controls and visible new tiles; inspector captures show normal RGB, grayscale height/AO and interpretation labels."
+        "docs/qa/evidence/texture-workflow-batch/gpu-results.json and gpu/viewport-before.png, viewport-emission.png, viewport-cutout.png: actual software-Vulkan render assertions and inspected baseline/emission/cutout.",
+        "docs/qa/evidence/texture-workflow-batch/blender/verification.json; blender/emission-cutout.png: Blender5.3.1 native export/reopen/link checks and synthetic render inspected; left alpha0/right emissive alpha1.",
+        "docs/qa/evidence/texture-workflow-batch/ui/: all six fresh full/compact checklist, saved chooser and file-plan captures inspected after label fix."
       ]
     },
     "pr": {
       "status": "passed",
-      "reason": "Independent complete source review of workspace extension and fresh targeted/nearby regressions. Configured resulting-head CI remains a separate merge gate.",
-      "reviewer": "/root/baked_library_review",
+      "reason": "Fresh scoped execution, actual capture inspection and independent reassessment cover the approved five-part batch; device/importer limits are recorded.",
+      "reviewer": "/root/texture_batch_review with execution and inspection by /root",
       "evidence": [
-        "Reviewed entire added scope versus fdac411 including new untracked files; numeric color/alpha bypass, assignment/replacement guards, candidate key refresh and portable staged exporter.",
-        "docs/qa/evidence/baked-map-library/final-baked-library.txt and regressions.json:34focused tests passed total; one unrelated manual Blender fixture ignored."
+        "docs/qa/evidence/texture-workflow-batch/final-focused-build.txt: six encoded output tests passed; focused-results.json:29 focused checks passed; gpu-results.json:5 GPU checks passed; final-ui.txt:1 task at two sizes; interchange-regression.txt:2 passed,1 unrelated manual fixture ignored.",
+        "docs/qa/evidence/texture-workflow-batch/final-results.json and final-validation.json: all serialized CPU/GPU/UI/Blender stages exited0, memory guard did not stop execution. Independent source fixes reassessed and raw results inspected."
       ]
     },
     "mesh": {
       "status": "passed",
-      "reason": "History/persistence contracts apply to saved library assets; bake/mesh solver algorithms unchanged. Geometry/model assignments preserved while library batch commits once.",
-      "reviewer": "/root with independent /root/baked_library_review",
+      "reason": "Fresh scoped execution, actual capture inspection and independent reassessment cover the approved five-part batch; device/importer limits are recorded.",
+      "reviewer": "/root/texture_batch_review with execution and inspection by /root",
       "evidence": [
-        "docs/qa/evidence/baked-map-library/final-baked-library.txt: exact mesh/submodel preservation, one Undo/Redo for batch, disk project save/load into a fresh App, numeric pixels/settings, stale/empty rejection, candidate retention.",
-        "docs/qa/evidence/baked-map-library/existing-library.txt:6prior sharing/history/budget tests passed; bake-controller.txt preserves cancellation/invalidation and comparison Escape contracts."
+        "docs/qa/evidence/texture-workflow-batch/focused-4-sculpt-detail_bake-scalar_maps-tests.txt: six actual geometry/prepass tests passed, including UV slab scale/validity/winding, opposing shell orientation, curvature oracles, cancellation and memory bounds.",
+        "docs/qa/evidence/texture-workflow-batch/focused-5-independent_ao_resolution_.txt; focused-8-emission_hdr_paint_.txt; focused-9-baked_library_.txt: independent AO size, rejected HDR Paint/Fill history isolation, batch Undo/Redo and actual disk save/reopen passed."
       ]
     },
     "solver": {
@@ -130,10 +213,11 @@
   },
   "independence": {
     "status": "passed",
-    "reason": "Independent read-only reviewer inspected source, raw final evidence and actual rendered output; implementation agents excluded from independent accounting.",
-    "reviewer": "/root/baked_library_review",
+    "reason": "Independent read-only reviewer inspected the complete working change and final raw results/captures, then reassessed all reported defects. Implementing agents excluded.",
+    "reviewer": "/root/texture_batch_review",
     "evidence": [
-      "Identified portable-export recovery and post-add scroll findings; verified fixes against source, final nine passing tests and fresh automatic-landing capture. /root/baked_library_model and /root/baked_library_ui implemented and are not independent reviewers."
+      "Independent final reassessment: source fixes for HDR painting, Blender channel parity and per-component winding; all fresh UI/GPU/native Blender images viewed; no remaining confirmed blocker within stated scope.",
+      "docs/validation/texture-workflow-batch-2026-12-17.md; docs/qa/evidence/texture-workflow-batch/final-results.json"
     ]
   },
   "findings": [
@@ -196,18 +280,80 @@
       "status": "resolved",
       "resolution": "Repeat library-open and selected-tile focus across eight settling frames.",
       "verification": "docs/qa/evidence/baked-map-library/final-baked-library.txt: selected normal tile visible after settling without manual scroll at both sizes; fresh project-images captures inspected."
+    },
+    {
+      "id": "TEXTURE-1",
+      "impact": "Geometry mask preparation lacked cancellation/work bounds and conservative peak accounting.",
+      "evidence": "Independent source review of initial geometry prepass.",
+      "action": "Bounded cancellable preparation, conservative memory estimate and actual UV slab/scale/cancellation oracles.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Bounded cancellable preparation, conservative memory estimate and actual UV slab/scale/cancellation oracles.",
+      "verification": "docs/qa/evidence/texture-workflow-batch/focused-4-sculpt-detail_bake-scalar_maps-tests.txt"
+    },
+    {
+      "id": "TEXTURE-2",
+      "impact": "Generated EXR packs could premultiply RGB by independent glossiness/smoothness alpha.",
+      "evidence": "Independent source review traced generic associated-alpha writer.",
+      "action": "RawAsset unassociated export/resampling with alpha0 and nontrivial-alpha encoded-output oracles.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "RawAsset unassociated export/resampling with alpha0 and nontrivial-alpha encoded-output oracles.",
+      "verification": "docs/qa/evidence/texture-workflow-batch/final-focused-build.txt"
+    },
+    {
+      "id": "TEXTURE-3",
+      "impact": "Integer emission constructors, capture, painting and Fill All could silently clip HDR radiance.",
+      "evidence": "Independent source review extended rejection to subtract/inverted real document paths.",
+      "action": "Preflight integer range validation before source/history mutation; actionable float-image guidance.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Preflight integer range validation before source/history mutation; actionable float-image guidance.",
+      "verification": "docs/qa/evidence/texture-workflow-batch/focused-8-emission_hdr_paint_.txt"
+    },
+    {
+      "id": "TEXTURE-4",
+      "impact": "Native Blender export embedded new maps but ignored them and misclassified emission colour space.",
+      "evidence": "Independent export_blender.py source review.",
+      "action": "Connected base emission radiance and separate opacity cutout at0.5; correct colour/data encoding; retained layer behavior.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Connected base emission radiance and separate opacity cutout at0.5; correct colour/data encoding; retained layer behavior.",
+      "verification": "docs/qa/evidence/texture-workflow-batch/blender/verification.json"
+    },
+    {
+      "id": "TEXTURE-5",
+      "impact": "Aggregate shell volume could hide a smaller inward-wound component in thickness input.",
+      "evidence": "Independent multi-component winding review.",
+      "action": "Per-component union/volume validation plus opposing-shell rejection oracle.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Per-component union/volume validation plus opposing-shell rejection oracle.",
+      "verification": "docs/qa/evidence/texture-workflow-batch/focused-4-sculpt-detail_bake-scalar_maps-tests.txt"
+    },
+    {
+      "id": "TEXTURE-6",
+      "impact": "Saved map chooser clipped Ambient occlusion after adding five roles.",
+      "evidence": "Independent actual full-size capture inspection.",
+      "action": "Wrapped native checkbox without overflowing nested child UI; actual label readability asserted both sizes.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Wrapped native checkbox without overflowing nested child UI; actual label readability asserted both sizes.",
+      "verification": "docs/qa/evidence/texture-workflow-batch/ui/bundle-saved-chooser-1400x900.png"
     }
   ],
   "dependency_hold": "Dependencies246 and249 merged; retarget to main. No merge authorized.",
   "ci": {
     "status": "pending",
-    "reason": "Fresh resulting-head full CI and native packages required before merge. Local checks are focused coverage."
+    "reason": "Require final resulting-head CI after the complete batch."
   },
   "limitations": [
     "Physical pen, native file chooser, screen-reader and cross-platform desktop interaction remain manual acceptance; software Vulkan controls/captures exercised here.",
-    "Production bake quality/independent-renderer material acceptance remains separate. This change stores existing bake output, rather than changing the solver.",
-    "Half-displacement values are half-quantized then stored/exported as float32, retaining original precision metadata. Individual export companion JSON records interpretation."
+    "Half-displacement values are half-quantized then stored/exported as float32, retaining original precision metadata. Individual export companion JSON records interpretation.",
+    "Renderer map presets export image sets and instructions, not complete glTF/Unreal/Unity scenes. Native importer acceptance remains separate.",
+    "New mixed-source UI task configures Saved source/destination programmatically; it verifies actual format repair, renderer selection, scrolling and export clicks, not native dialogs or every source picker.",
+    "Native Blender5.3.1 validation covers one simple base material; layered parity is source-reviewed, not a broad importer/rendering acceptance campaign."
   ],
-  "story": "https://github.com/dustyghost/SketchOtter/issues/254",
-  "tested_source": "Final working source included in this change; committed fingerprint checked after staging. No production source changes after the final targeted and nearby regression runs."
+  "story": "https://github.com/dustyghost/SketchOtter/issues/254; batch #255\u2013259",
+  "tested_source": "Final working snapshot after HDR, winding, native Blender and saved-AO-label fixes; 43 focused Rust checks and synthetic native Blender scenario executed. Fingerprint refreshed only after independent reassessment."
 }

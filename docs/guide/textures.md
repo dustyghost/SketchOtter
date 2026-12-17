@@ -68,11 +68,11 @@ Preview textures combine base vertex paint with image coverage, keeping the mesh
 
 Arrange islands inside 0–1 before export. Overlapping islands share the same preview pixels; where their underlying vertex materials differ, the last face rasterized wins. Removed UV mappings keep their geometry, receive zero UV coordinates and use the untextured base material. OpenUSD uses vertex primvars for that material; FBX retains vertex colours and uses averaged base material values for untextured faces. Some FBX importers require reconnecting the supplied roughness and metallic maps.
 
-The companion `clay_metadata.json` retains original UV corners, painted UV masks, seam pairs, removed-mapping flags and material definitions. USD also exposes masks and mapped flags as primvars; FBX points to the metadata through a custom object property. Other DCCs do **not** automatically turn this metadata into editing locks or seam tools. Layered BSDFs, subsurface, emission and scene lighting are not translated by these base PBR exporters. Save **`.clay` as the editing master**; use the Blender export for editable layered material definitions. Native Maya/Cinema 4D import behavior should be checked in the versions used by your production.
+The companion `clay_metadata.json` retains original UV corners, painted UV masks, seam pairs, removed-mapping flags and material definitions. USD also exposes masks and mapped flags as primvars; FBX points to the metadata through a custom object property. Other DCCs do **not** automatically turn this metadata into editing locks or seam tools. OpenUSD also exports emission and fixed-threshold opacity; native importer behavior still needs checking. Layered BSDFs, subsurface and scene lighting are not fully translated by these base PBR exporters. Save **`.clay` as the editing master**; use the Blender export for editable layered material definitions. Native Maya/Cinema 4D import behavior should be checked in the versions used by your production.
 
 ## Paint an image
 
-The **Texture library** can author **Base colour**, **Roughness**, or **Metallic** independently. An image varies that one property across UVs; **Materials** changes the model's underlying material. **Paint → Target → Vertices** edits vertex values instead.
+The **Texture library** can author **Base colour**, **Roughness**, **Metallic**, **Emission** and **Opacity** independently. An image varies that one property across UVs; **Materials** changes the model's underlying material. **Paint → Target → Vertices** edits vertex values instead.
 
 For roughness or metallic, start in **Texture library → Active model image workflow** and choose the property. **Create from model surface** can start from existing vertex values, a transparent image, or a solid brush value. **Create & paint on model** makes that image the current Paint target. **Capture vertex roughness** or **Capture vertex metallic** copies only that property into its image; an assigned image is replaced only after confirmation. Undo restores the prior image. Shared-image edits affect every model using that image; **Make independent** first to paint only one model.
 
@@ -197,48 +197,38 @@ Geometric normal maps from a detailed source use the separate [Bake details revi
 
 ### Reuse a texture-set export recipe
 
-Choose **Textures → Export model textures…** to export the active model’s assigned images. Select the available maps, choose a parent folder and a new export-folder name, and review the files before exporting. Selecting a thumbnail in the library does not change these sources. New map outputs default to PNG for integer images and EXR for float images.
+Open **Textures → Export model textures…** for one checklist, destination and file plan. Choose assigned paint images, a current reviewed bake, or explicit saved library images. A library thumbnail alone does not select an export source. You can include base colour, roughness, metallic, emission, opacity, normal, displacement, AO, curvature and thickness when available.
 
-Open **Advanced output settings** to name individual outputs and choose
-**Base colour**, **Roughness**, **Metallic**, or **Packed data (RGBA)**. An
-individual map needs a matching assigned image on the active model. Packed
-channels can read the red value of a roughness or metallic image or use a
-constant from 0 to 1; source coverage is not applied. For Native resolution, use same-sized assigned
-images for packed data. Export does not implicitly resize, composite with
-vertex values, or bake a missing image.
+Separate maps keep their source dimensions. **Capture current material surface** combines vertex material and paint coverage at **Surface / renderer capture size**. Renderer presets also capture those material values at that size; baked maps keep their own resolution. Export creates copies and leaves project sources unchanged.
 
-The filename pattern accepts `{model}` and `{map}` and the current recipe is
-retained in Preferences. Preview the resolved names, dimensions and encoding,
-then enter a new output folder. PNG stores 16-bit samples; choose EXR for a
-32-bit float source. Set packed and scalar channels to **Non-Color** when
-loading in a renderer; interpret packed alpha as a separate data channel.
-An existing folder is never overwritten. A successful set contains
-`textures.json`, which records the encoding and source for each output.
-Cancellation removes the incomplete output; the editable project is untouched.
+**Automatic** format uses PNG16 for integer sources and EXR32 for float sources. **Use EXR** repairs an incompatible float/PNG choice without changing the source. **PNG16 copy** is an explicit conversion restricted to 0–1 values, so signed or HDR data cannot be silently clipped. Curvature, thickness and displacement can instead use an explicit black/white range to create a normalized mask copy; the manifest records that intentional clipping.
 
-This recipe exports assigned paint images for a single 0–1 tile. To include
-normal and displacement from the same target, complete and inspect a
-[Bake details](detail-baking.md) candidate, then choose **Export bake maps + textures** there. The set retains the complete detail package in `detail/`;
-`detail/bake.json` records normal orientation, validity, reference geometry
-and displacement units. The top-level `textures.json` is the completion
-marker for the full set.
+Choose a **Renderer preset** for Blender, glTF, Unreal, Unity URP Lit or specular/glossiness compatibility. Review the shown import instructions and files. glTF/Unreal pack AO, roughness and metallic into R/G/B. Unity places metallic in R and smoothness in alpha, with a separate occlusion map in G. Normal green is inverted only in export copies when required by the destination. Packed data and normal/height maps are **Non-Color**; colour PNGs use sRGB and colour EXRs use linear values.
 
-Set each recipe output to **Native resolution** to keep its assigned image dimensions, or **Custom resolution** and enter width and height. Custom sizes allow 16–4096 pixels per side and up to 4,194,304 pixels total (2048²); larger already-authored images can still export at Native resolution. When shrinking, the exporter averages a texel's source footprint; when enlarging, it interpolates the nearest source pixels. Assigned images filter in linear light with paint coverage, so hidden colour does not bleed into the result. Packed channels ignore coverage and filter their numeric values independently; use Custom when source images have different dimensions or when packing only constants. The preview and manifest show the actual output dimensions. The project keeps its original images. A bundled normal, height, validity or AO map always retains its reviewed bake resolution.
+Under **Advanced output settings**, retain separate scalar maps, set packed output size, add custom RGBA packs and preserve earlier custom recipe outputs. Packed channels sample numeric values independently of alpha. Resampling averages source footprints when shrinking and interpolates when enlarging. The filename pattern accepts `{model}` and `{map}`; Preferences retain the recipe.
+
+Choose a parent folder and a new export-folder name, then **Export selected maps**. Existing folders are preserved. A completed set contains `textures.json`, recording source provenance, formats, dimensions and conversions. Cancellation removes the incomplete set. To retain the full reviewed bake, enable **Include current bake reference geometry and validity package**; `detail/bake.json` then describes the additional geometry, validity and displacement interpretation.
+
+### Emission, opacity and specular maps
+
+**Paint & images** supports **Emission** and **Opacity** as well as the original three paint channels. Emission stores linear light output; use float/EXR for values above one. Opacity is a separate scalar map: below 0.5 cuts out the surface in the viewport. Paint coverage alpha controls how an image blends with the underlying material; it is not this cutout value. This is a fixed cutout threshold, not transparent glass or layered blending.
+
+A specular map describes reflection colour/strength. In metallic/roughness workflows, base colour, metallic and dielectric reflectance already describe that response, so a separate specular image is optional. The compatibility preset converts these values to diffuse plus specular RGB and glossiness in alpha. Glossiness is one minus roughness. Default dielectric F0 is 0.04, corresponding to IOR 1.5; change it only to match the intended material. This conversion cannot represent every layered material. [Renderer convention sources](../validation/renderer-conventions-2026-12-17.md) document the assumptions. UDIM, full colour-management workflows and paint layers are separate future work.
 
 ## Where to find texture work
 
 Open **Textures** from the toolbar. The same workspace can open directly on **UVs** from **UV layout**, or on **Bake maps** from **Textures → Bake maps…** or Search. On narrow screens, the toolbar items are under **More tools**.
 
 - **UVs** lays out the active model's surface. Use **Automatic unwrap** for a starting layout or unwrap marked seams.
-- **Paint & images** creates, assigns and paints base-colour, roughness and metallic images. **Copy vertex … to image** transfers that property into an assigned map, not geometric detail.
-- **Bake maps** asks for an explicit detailed source and uses the active model as the receiving target. It previews normal, displacement and optional AO maps without modifying your scene, material or paint images.
-- **Export** sends the reviewed baked maps, the authored texture recipe, or both. **Export bake maps only** never requires a base-colour image. The last completed bake export has an **Open folder** button.
+- **Paint & images** creates, assigns and paints base-colour, roughness, metallic, emission and opacity images. **Copy vertex … to image** transfers that property into an assigned map, not geometric detail.
+- **Bake maps** asks for an explicit detailed source and uses the active model as the receiving target. It previews normal, displacement and optional AO, curvature and thickness maps without modifying your scene, material or paint images.
+- **Export** combines chosen paint images, current bake maps and explicit saved library maps in one set. Bake-only selections never require a base-colour image.
 
 You can switch between pages without discarding a completed bake. Escape closes the 3D comparison first; **Discard bake** is deliberate. If the scene or bake setup changes, preview again before exporting a stale result.
 
 ### Keep baked maps as project images
 
-After **Bake detail preview**, choose **Normal**, **Displacement** and, when available, **Ambient occlusion**, then **Add baked maps to library**. The action is available on both **Bake maps** and **Export**. It opens **Project image library** with a saved map selected. The batch is one Undo step, and its images are embedded when you save the project.
+After **Bake detail preview**, choose **Normal**, **Displacement** and, when available, **Ambient occlusion**, **Curvature** and **Thickness**, then **Add baked maps to library**. The action is available on both **Bake maps** and **Export**. It opens **Project image library** with a saved map selected. The batch is one Undo step, and its images are embedded when you save the project.
 
 Select an image to inspect it, rename or duplicate it, or expand **Export selected image**. **Export selected pixels** writes the image and a companion settings file, such as `normal.png.json`. Keep that settings file with the image: it records normal orientation or displacement decoding and model units. Normal and AO images retain 16-bit numeric samples. Signed displacement uses EXR; integer displacement uses the chosen 16-bit encoding. Half-precision bakes keep their quantized values in a float image. Height thumbnails adjust contrast for inspection; exported samples retain their stored values.
 

@@ -1,0 +1,5 @@
+00:00.362  blend            | Read blend: "/tmp/sketchotter-texture-batch/evidence/blender/channels.blend"
+00:00.623  render           | Saved: '/tmp/sketchotter-texture-batch/evidence/blender/emission-cutout.png'
+Blender 5.3.1 (hash 6dba84d904e6 built 2026-12-13 07:25:00)
+
+Blender quit

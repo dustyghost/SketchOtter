@@ -1,0 +1,14 @@
+   Compiling sketchotter v0.1.0-alpha.7 (/tmp/sketchotter-texture-batch/source)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 56s
+     Running unittests src/lib.rs (/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e)
+
+running 6 tests
+test persistence::map_export::tests::unified_export_current_bake_reference_bundle_matches_plan_and_cancels_created_output ... ok
+test persistence::map_export::tests::unified_export_gltf_orm_resamples_ao_and_captures_material_under_paint_coverage ... ok
+test persistence::map_export::tests::unified_export_mixed_saved_and_assigned_pixels_collision_cancel_and_plan ... ok
+test persistence::map_export::tests::unified_export_packed_exr_retains_independent_alpha_and_zero_alpha_rgb ... ok
+test persistence::map_export::tests::unified_export_specular_glossiness_matches_independent_conversion_values ... ok
+test persistence::map_export::tests::unified_export_unreal_flips_only_export_normal_and_default_surface_recipe_repairs_precision ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1873 filtered out; finished in 0.03s
+

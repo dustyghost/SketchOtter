@@ -196,6 +196,15 @@ impl UiState {
             if let Some(orientation) = baked.normal_orientation {
                 ui.label(format!("Normal orientation: {}", orientation.label()));
             }
+            match baked.kind {
+                crate::sculpt::texture::baked::BakedImageKind::Curvature => {
+                    ui.label("Signed mean curvature · inverse model units; convex positive.");
+                }
+                crate::sculpt::texture::baked::BakedImageKind::Thickness => {
+                    ui.label("Interior thickness · model units; transparent texels have no valid thickness.");
+                }
+                _ => (),
+            }
             if let Some(settings) = baked.displacement {
                 if settings.precision
                     == crate::sculpt::detail_bake::displacement::Precision::Integer16
@@ -208,7 +217,7 @@ impl UiState {
                     ui.label("Signed displacement in model units; zero is the reference surface.");
                 }
             }
-        } else if texture.channel != Channel::Color {
+        } else if !texture.is_colour() {
             ui.weak(format!("{} image · linear data", texture.channel.label()));
         }
         ui.label(format!(
@@ -217,7 +226,7 @@ impl UiState {
             texture.height,
             match (texture.channel, texture.pixels.precision()) {
                 (_, Precision::Float32) => "32-bit float / linear",
-                (Channel::Color, Precision::U16) if texture.is_colour() => "16-bit colour",
+                (_, Precision::U16) if texture.is_colour() => "16-bit colour",
                 (_, Precision::U16) => "16-bit linear data",
             }
         ));
@@ -238,8 +247,8 @@ impl UiState {
             let scale = (ui.available_width().min(320.) / source.x).min(240. / source.y);
             ui.image((preview, source * scale));
             ui.weak("Image pixels only. UV layout belongs to each model, not to this asset.");
-            if texture.baked.as_ref().is_some_and(|b| b.kind == crate::sculpt::texture::baked::BakedImageKind::Displacement) {
-                ui.weak("Height contrast is normalized for this preview only. Export keeps the stored displacement values.");
+            if texture.baked.as_ref().is_some_and(|b| matches!(b.kind, crate::sculpt::texture::baked::BakedImageKind::Displacement | crate::sculpt::texture::baked::BakedImageKind::Curvature | crate::sculpt::texture::baked::BakedImageKind::Thickness)) {
+                ui.weak("Scalar contrast is normalized for this preview only. Export keeps the stored numeric values.");
             }
         });
         if texture.is_paintable() {
@@ -401,13 +410,24 @@ impl UiState {
             let displacement_range = texture
                 .baked
                 .as_ref()
-                .filter(|b| b.kind == crate::sculpt::texture::baked::BakedImageKind::Displacement)
+                .filter(|b| {
+                    matches!(
+                        b.kind,
+                        crate::sculpt::texture::baked::BakedImageKind::Displacement
+                            | crate::sculpt::texture::baked::BakedImageKind::Curvature
+                            | crate::sculpt::texture::baked::BakedImageKind::Thickness
+                    )
+                })
                 .map(|_| {
                     (0..texture.pixels.len() / 4).fold(
                         (f32::INFINITY, f32::NEG_INFINITY),
                         |(lo, hi), i| {
-                            let v = texture.pixels.pixel(i)[0];
-                            (lo.min(v), hi.max(v))
+                            let pixel = texture.pixels.pixel(i);
+                            if pixel[3] > 0. {
+                                (lo.min(pixel[0]), hi.max(pixel[0]))
+                            } else {
+                                (lo, hi)
+                            }
                         },
                     )
                 });
@@ -425,7 +445,7 @@ impl UiState {
                         p = [value, value, value, p[3]];
                     } else if texture.baked.as_ref().is_some_and(|b| {
                         b.kind == crate::sculpt::texture::baked::BakedImageKind::AmbientOcclusion
-                    }) || (texture.baked.is_none() && texture.channel != Channel::Color)
+                    }) || (texture.baked.is_none() && !texture.channel.is_colour())
                     {
                         p = [p[0], p[0], p[0], p[3]];
                     } else if texture.is_colour()

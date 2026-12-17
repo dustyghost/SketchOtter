@@ -42,6 +42,8 @@ pub(crate) enum Command {
     Camera(CameraCommand),
     Instances(InstanceCommand),
     Texture(crate::app::textures::TextureCommand),
+    ExportTextureMaps(crate::persistence::map_export::Recipe, String),
+    CancelTextureMapsExport,
     UvUnwrap(bool, f32),
     UvSeams(bool),
     UvPack(f32),

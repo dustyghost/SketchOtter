@@ -20,6 +20,7 @@ mod sculpt_layers;
 pub(crate) mod search;
 mod shape_snapshots;
 mod startup;
+pub(crate) mod texture_export;
 pub(crate) mod uv;
 use design::Glyph;
 pub(crate) mod context_menu;
@@ -64,6 +65,7 @@ pub(crate) struct UiState {
     pub(crate) search_blocks_frame: bool,
     pub instances: instances::Controls,
     pub uv: uv::UvControls,
+    pub texture_export: texture_export::Controls,
     pub detail_bake: detail_bake::Controls,
     pub viewport_controls: viewport_controls::ControlsState,
     pub(crate) cameras: cameras::Controls,
@@ -173,6 +175,7 @@ impl Default for UiState {
             viewport_controls: Default::default(),
             cameras: Default::default(),
             uv: Default::default(),
+            texture_export: Default::default(),
             detail_bake: Default::default(),
             viewport_menu: Default::default(),
             icons: Default::default(),
