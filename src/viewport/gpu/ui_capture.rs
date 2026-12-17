@@ -221,7 +221,7 @@ impl Gpu {
                 .unwrap()
                 .transparency
                 .as_ref()
-                .map_or(&self.target.as_ref().unwrap().color, |t| &t.color),
+                .map_or(&self.target.as_ref().unwrap().color, |t| &t._color),
         )
     }
     pub(super) fn sample(&self, x: usize, y: usize) -> [u8; 4] {

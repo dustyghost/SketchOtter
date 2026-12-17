@@ -11,7 +11,7 @@
     "Per-model Cutout/Transparent mode defaults legacy projects to Cutout and supports continuous opacity, order-independent overlapping surfaces, opaque depth, 0/1 endpoints, persistence/history and matching export intent."
   ],
   "base_commit": "87073ea36d60ac3ded305cf0f353cb6387e728a8",
-  "fingerprint": "a1cb77b9254f5e75be2349d37c5f67b0e290ff34e0d62fdf518357d2c93fa865",
+  "fingerprint": "a071b3f59f00cc14abb454ab6abe6112e9202a352afcf24d38b391bc4b392cbd",
   "files": [
     "AGENTS.md",
     "Cargo.toml",
@@ -658,6 +658,16 @@
       "status": "resolved",
       "resolution": "Emission strength uses an accessible separate label and bounded slider width; Sample emission and Sample opacity match targets.",
       "verification": "Fresh ui-final.txt pass and all six actual final capture inspections by root and independent reviewer."
+    },
+    {
+      "id": "OPACITY-RELEASE-WARNING",
+      "impact": "Resolved texture ownership field is read directly only by test capture, producing a production dead-code warning and failing warnings-as-errors CI.",
+      "evidence": "First optimized release compiler output on f9ac626.",
+      "action": "Name the ownership field _color and update the test readback accessor.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Ownership retained with the conventional underscore field name; no warning suppression or rendering change.",
+      "verification": "Independent source reassessment; final build/CI compile the renamed field. Existing rendered campaign remains applicable."
     }
   ],
   "stories": [

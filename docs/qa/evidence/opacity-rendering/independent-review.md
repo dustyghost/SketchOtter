@@ -7,3 +7,5 @@ Verdict: PR, mesh/history, usability and visual review pass; no confirmed blocke
 The rendered review found cramped emission strength and misleading Sample metallic labels; these were fixed and fresh UI evidence reassessed. No duplicate GPU campaign was required after UI-only fixes.
 
 Limits: overlap colour is approximate; existing LDR display policy remains; no refraction. Native importer execution is unperformed. Final-head CI and user acceptance remain required before merge.
+
+Follow-up: reviewer inspected the production ownership field rename to `_color` and matching test readback accessor. Allocation, lifetime and rendering are unchanged; existing pixel/UI evidence remains valid. Compile/lint must confirm the warning is cleared; no repeated rendered campaign is needed.
