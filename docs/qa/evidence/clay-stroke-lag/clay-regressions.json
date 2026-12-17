@@ -1,0 +1,9 @@
+{
+  "command": [
+    "python3",
+    "/tmp/sketchotter-clay-lag/run-regressions.py"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 36.01
+}

@@ -1,0 +1,4 @@
+{"filter": "sculpt::sculpt_faces::tests::", "exit": 0, "passed": 3, "log": "regression-0.txt"}
+{"filter": "sculpt::overlap::tests::", "exit": 0, "passed": 4, "log": "regression-1.txt"}
+{"filter": "document::stroke::tests::flatten_", "exit": 0, "passed": 3, "log": "regression-2.txt"}
+{"filter": "app::tests::clay::", "exit": 0, "passed": 4, "log": "regression-3.txt"}

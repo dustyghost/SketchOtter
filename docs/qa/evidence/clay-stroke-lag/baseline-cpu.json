@@ -1,0 +1,9 @@
+{
+  "command": [
+    "/tmp/sketchotter-clay-lag/baseline-profile",
+    "/tmp/sketchotter-clay-lag/evidence/baseline.csv"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 30.01
+}

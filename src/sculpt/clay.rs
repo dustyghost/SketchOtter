@@ -2,15 +2,108 @@
 
 use super::{Dab, Mesh, Vec3};
 
+#[derive(Default)]
+struct PlaneSample {
+    center: Vec3,
+    direction: Vec3,
+    total: f32,
+}
+impl PlaneSample {
+    fn add(&mut self, mesh: &Mesh, dab: &Dab, vertices: &[usize]) {
+        // Keep the original dab-relative arithmetic and corner order: changing
+        // the cross-product origin changes rounding and symmetry at seams.
+        let count = vertices.len() as f32;
+        let mut offset = Vec3::default();
+        let mut cross = Vec3::default();
+        let mut mask = 0.;
+        for (a, b) in vertices
+            .iter()
+            .copied()
+            .zip(vertices.iter().copied().cycle().skip(1))
+        {
+            let pa = mesh.vertices[a] - dab.center;
+            let pb = mesh.vertices[b] - dab.center;
+            offset = offset + pa * (1. / count);
+            cross = cross + pa.cross(pb);
+            mask += mesh.mask[a] / count;
+        }
+        let r2 = offset.dot(offset) / (dab.radius * dab.radius);
+        if r2 >= 1. {
+            return;
+        }
+        let area = cross.len();
+        if area <= 1e-12 || cross.dot(dab.normal) <= area * 0.25 {
+            return;
+        }
+        let mobility = 1. - mask;
+        let weight = (1. - r2).powi(2) * mobility;
+        self.center = self.center + offset * (area * weight);
+        self.direction = self.direction + cross * weight;
+        self.total += area * weight;
+    }
+    fn finish(self, dab: &Dab) -> (Vec3, Vec3) {
+        if self.total > 1e-12 && self.direction.len() > 1e-12 {
+            (
+                dab.center + self.center * (1. / self.total),
+                self.direction.norm(),
+            )
+        } else {
+            // A footprint smaller than a face still needs to lay down clay.
+            (dab.center, dab.normal)
+        }
+    }
+}
 impl Mesh {
-    /// Sample a whole patch instead of following the tiny ridge under the cursor.
-    /// Area weighting keeps adaptive triangle density from biasing the plane;
-    /// a smooth spatial taper avoids jumps when triangles enter the footprint.
+    /// Sample a whole logical-face patch instead of following the tiny ridge
+    /// under the cursor. Pure visible topology needs no polygon reconstruction.
     pub(crate) fn surface_planes(&self, dabs: &[Dab]) -> Vec<(Vec3, Vec3)> {
+        #[cfg(all(test, not(feature = "focused-retopology")))]
+        if tests::LEGACY_PLANES.get() {
+            return tests::reference_planes(self, dabs);
+        }
+        let direct = !self.has_hidden_faces()
+            && (self.quads.is_empty() || self.quads.len() * 2 == self.triangles.len());
+        // Mixed/hidden surfaces retain visible logical polygons, built once for
+        // the entire symmetry batch rather than once for each dab.
+        let polygons = (!direct).then(|| self.polygons());
+        dabs.iter()
+            .map(|dab| {
+                let mut sample = PlaneSample::default();
+                if let Some(polygons) = &polygons {
+                    for polygon in polygons.iter().filter(|p| p.visible) {
+                        sample.add(self, dab, &polygon.vertices);
+                    }
+                } else {
+                    for face in self.sculpt_faces() {
+                        sample.add(self, dab, face.vertices());
+                    }
+                }
+                sample.finish(dab)
+            })
+            .collect()
+    }
+}
+
+#[cfg(all(test, not(feature = "focused-retopology")))]
+mod tests {
+    use crate::sculpt::{Brush, Dab, Kind, Mesh, Primitive, PrimitiveKind, Vec3};
+
+    thread_local! { pub(super) static LEGACY_PLANES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+    fn legacy<T>(f: impl FnOnce() -> T) -> T {
+        struct Reset(bool);
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                LEGACY_PLANES.set(self.0);
+            }
+        }
+        let _reset = Reset(LEGACY_PLANES.replace(true));
+        f()
+    }
+    pub(super) fn reference_planes(mesh: &Mesh, dabs: &[Dab]) -> Vec<(Vec3, Vec3)> {
         // Sample logical faces, not rendering triangles. A quad's arbitrary
         // diagonal need not be mirrored even when its surface and corners are.
         // Triangle-centroid quadrature then gives the two sides different planes.
-        let polygons = self.polygons();
+        let polygons = mesh.polygons();
         dabs.iter()
             .map(|dab| {
                 let mut center = Vec3::default();
@@ -25,11 +118,11 @@ impl Mesh {
                     let mut cross = Vec3::default();
                     let mut mask = 0.;
                     for (a, b) in polygon.edges() {
-                        let pa = self.vertices[a] - dab.center;
-                        let pb = self.vertices[b] - dab.center;
+                        let pa = mesh.vertices[a] - dab.center;
+                        let pb = mesh.vertices[b] - dab.center;
                         offset = offset + pa * (1. / count);
                         cross = cross + pa.cross(pb);
-                        mask += self.mask[a] / count;
+                        mask += mesh.mask[a] / count;
                     }
                     let r2 = offset.dot(offset) / (dab.radius * dab.radius);
                     if r2 >= 1. {
@@ -54,12 +147,6 @@ impl Mesh {
             })
             .collect()
     }
-}
-
-#[cfg(all(test, not(feature = "focused-retopology")))]
-mod tests {
-    use crate::sculpt::{Brush, Dab, Kind, Mesh, Primitive, PrimitiveKind, Vec3};
-
     fn plane() -> Mesh {
         let mut primitive = Primitive::for_kind(PrimitiveKind::Plane);
         primitive.divisions = [40, 40, 1];
@@ -295,5 +382,193 @@ mod tests {
             peak > 0.05 && peak <= dab().radius * 0.21,
             "stamp overshot its clay layer: {peak}"
         );
+    }
+    fn equivalence_fixtures() -> Vec<Mesh> {
+        let mut primitive = Primitive::for_kind(PrimitiveKind::Cube);
+        primitive.divisions = [4; 3];
+        let mut quads = primitive.mesh().unwrap();
+        for p in &mut quads.vertices {
+            *p = p.norm();
+        }
+        let mut triangles = quads.clone();
+        triangles.quads.clear();
+        let mut mixed = quads.clone();
+        mixed.quads.truncate(mixed.quads.len() / 2);
+        let mut reordered = quads.clone();
+        reordered.triangles.reverse();
+        for t in &mut reordered.triangles {
+            t.rotate_left(1);
+        }
+        let mut alternate = quads.clone();
+        alternate.triangles = alternate
+            .quads
+            .iter()
+            .flat_map(|&[a, b, c, d]| [[a, b, d], [b, c, d]])
+            .collect();
+        vec![quads, triangles, mixed, reordered, alternate]
+    }
+    fn visibility_case(mut mesh: Mesh, case: usize) -> Mesh {
+        mesh.mask = (0..mesh.vertices.len())
+            .map(|i| if i % 7 == 0 { 1. } else { (i % 3) as f32 * 0.2 })
+            .collect();
+        if case == 1 {
+            mesh.hidden_faces = vec![false; mesh.triangles.len()];
+            // Hide a contributing front triangle, rather than an irrelevant
+            // back face. Its still-visible sibling must not restore the quad.
+            let front = mesh
+                .triangles
+                .iter()
+                .enumerate()
+                .max_by(|(_, a), (_, b)| {
+                    let z = |t: &[usize; 3]| t.iter().map(|&i| mesh.vertices[i].2).sum::<f32>();
+                    z(a).total_cmp(&z(b))
+                })
+                .unwrap()
+                .0;
+            mesh.hidden_faces[front] = true;
+        } else if case == 2 {
+            let group = mesh
+                .create_vertex_group("Hidden".into(), 0.5, true)
+                .unwrap();
+            mesh.vertex_groups[group].visible = false;
+            mesh.polygroups = (0..mesh.triangles.len())
+                .map(|i| if (i / 2) % 3 == 0 { group + 1 } else { 0 })
+                .collect();
+        }
+        mesh.validate().unwrap();
+        mesh
+    }
+    fn plane_bits(planes: &[(Vec3, Vec3)]) -> Vec<[u32; 6]> {
+        planes
+            .iter()
+            .map(|(p, n)| {
+                [
+                    p.0.to_bits(),
+                    p.1.to_bits(),
+                    p.2.to_bits(),
+                    n.0.to_bits(),
+                    n.1.to_bits(),
+                    n.2.to_bits(),
+                ]
+            })
+            .collect()
+    }
+    #[test]
+    fn clay_sample_planes_match_legacy_for_topology_visibility_masks_and_tiny_radius() {
+        use crate::sculpt::Symmetry;
+        for (fixture, mesh) in equivalence_fixtures().into_iter().enumerate() {
+            for visibility in 0..3 {
+                let mesh = visibility_case(mesh.clone(), visibility);
+                for radius in [1e-6, 0.18, 0.6, 2.] {
+                    let normal = Vec3(0.2, 0.23, 1.).norm();
+                    let dabs = Symmetry {
+                        enabled: true,
+                        ..Default::default()
+                    }
+                    .dabs(Dab {
+                        center: normal,
+                        normal,
+                        radius,
+                        ..dab()
+                    });
+                    if fixture == 0 && visibility != 0 && radius == 0.6 {
+                        let clear = visibility_case(equivalence_fixtures().remove(0), 0);
+                        assert_ne!(
+                            plane_bits(&reference_planes(&mesh, &dabs)),
+                            plane_bits(&reference_planes(&clear, &dabs)),
+                            "hidden geometry must actually contribute to this reference sample"
+                        );
+                    }
+                    assert_eq!(
+                        plane_bits(&mesh.surface_planes(&dabs)),
+                        plane_bits(&reference_planes(&mesh, &dabs)),
+                        "fixture{fixture} visibility{visibility} radius{radius}"
+                    );
+                }
+            }
+        }
+    }
+    #[test]
+    fn clay_and_flatten_strokes_preserve_exact_legacy_geometry_and_attributes() {
+        use crate::sculpt::Symmetry;
+        let mut meaningful = 0;
+        for (fixture, mesh) in equivalence_fixtures().into_iter().enumerate() {
+            for visibility in 0..3 {
+                let mesh = visibility_case(mesh.clone(), visibility);
+                for kind in [Kind::Clay, Kind::Flatten] {
+                    for symmetry in [false, true] {
+                        let mut actual = mesh.clone();
+                        let mut expected = mesh.clone();
+                        let brush = Brush::new(kind);
+                        for step in 0..3 {
+                            let normal = Vec3(0.1 + step as f32 * 0.025, 0.2, 1.).norm();
+                            let dabs = Symmetry {
+                                enabled: symmetry,
+                                ..Default::default()
+                            }
+                            .dabs(Dab {
+                                center: normal,
+                                normal,
+                                radius: 0.6,
+                                ..dab()
+                            });
+                            let old_changed = legacy(|| expected.stamp_many(&brush, &dabs));
+                            let changed = actual.stamp_many(&brush, &dabs);
+                            meaningful += usize::from(changed);
+                            assert_eq!(changed, old_changed);
+                            let bits = |m: &Mesh| {
+                                m.vertices
+                                    .iter()
+                                    .map(|p| [p.0.to_bits(), p.1.to_bits(), p.2.to_bits()])
+                                    .collect::<Vec<_>>()
+                            };
+                            assert_eq!(
+                                bits(&actual),
+                                bits(&expected),
+                                "fixture{fixture} visibility{visibility} {kind:?} symmetry{symmetry} step{step}"
+                            );
+                            assert_eq!(
+                                actual, expected,
+                                "all attributes and topology remain identical"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert!(
+            meaningful > 0,
+            "successful edits, rather than only no-op agreement"
+        );
+    }
+    #[test]
+    fn clay_pure_visible_faces_avoid_reconstruction_and_fallback_is_once_per_batch() {
+        use crate::sculpt::Symmetry;
+        for (fixture, mesh) in equivalence_fixtures().into_iter().enumerate() {
+            for visibility in 0..3 {
+                let mesh = visibility_case(mesh.clone(), visibility);
+                let normal = Vec3(0.2, 0.23, 1.).norm();
+                let dabs = Symmetry {
+                    enabled: true,
+                    ..Default::default()
+                }
+                .dabs(Dab {
+                    center: normal,
+                    normal,
+                    radius: 0.6,
+                    ..dab()
+                });
+                assert!(dabs.len() > 1);
+                let before = Mesh::polygon_build_count();
+                let planes = mesh.surface_planes(&dabs);
+                assert_eq!(planes.len(), dabs.len());
+                let expected = usize::from(visibility != 0 || fixture == 2);
+                assert_eq!(
+                    Mesh::polygon_build_count() - before,
+                    expected,
+                    "fixture{fixture} visibility{visibility}: no repeated topology build for symmetry"
+                );
+            }
+        }
     }
 }

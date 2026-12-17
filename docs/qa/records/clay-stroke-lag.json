@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "summary": "Remove redundant Clay surface-plane topology reconstruction on fully visible pure-quad/triangle meshes while preserving exact brush geometry and hidden/mixed fallback.",
+  "acceptance": [
+    "Reproduce CPU Clay slowdown on the reported 301,058-vertex level-4 New sphere against Standard; retain matched release timings and output fingerprints.",
+    "Skip general polygon reconstruction for fully visible pure quads/triangles; retain once-per-batch reconstruction for mixed, hidden and group-hidden geometry.",
+    "Preserve exact area/centroid/mask arithmetic, face order, masks, symmetry, alternative/reordered diagonals, tiny-radius fallback and actual Clay/Flatten output.",
+    "Verify geometry/history/no-op contracts with focused regressions and independent source/mesh review; retain pixel/memory/solver budgets and require resulting-head CI."
+  ],
+  "base_commit": "b5dae694768c84ad894ebc9a816abb09767b8005",
+  "fingerprint": "e89ccce9e9f3a68e1628907020ac19b9846b1a83400b41c9f7ac83eb8eaf813b",
+  "files": [
+    "docs/qa/evidence/clay-stroke-lag/baseline-cpu.json",
+    "docs/qa/evidence/clay-stroke-lag/baseline-cpu.txt",
+    "docs/qa/evidence/clay-stroke-lag/baseline-provenance.json",
+    "docs/qa/evidence/clay-stroke-lag/baseline.csv",
+    "docs/qa/evidence/clay-stroke-lag/clay-equivalence-pinned.json",
+    "docs/qa/evidence/clay-stroke-lag/clay-equivalence-pinned.txt",
+    "docs/qa/evidence/clay-stroke-lag/clay-regressions.json",
+    "docs/qa/evidence/clay-stroke-lag/clay-regressions.txt",
+    "docs/qa/evidence/clay-stroke-lag/clay-visibility-strengthened.json",
+    "docs/qa/evidence/clay-stroke-lag/clay-visibility-strengthened.txt",
+    "docs/qa/evidence/clay-stroke-lag/comparison.json",
+    "docs/qa/evidence/clay-stroke-lag/optimized-cpu.json",
+    "docs/qa/evidence/clay-stroke-lag/optimized-cpu.txt",
+    "docs/qa/evidence/clay-stroke-lag/optimized-provenance.json",
+    "docs/qa/evidence/clay-stroke-lag/optimized-release-build.json",
+    "docs/qa/evidence/clay-stroke-lag/optimized-release-build.txt",
+    "docs/qa/evidence/clay-stroke-lag/optimized.csv",
+    "docs/qa/evidence/clay-stroke-lag/regressions.json",
+    "docs/qa/evidence/clay-stroke-lag/review.md",
+    "examples/clay_profile.rs",
+    "src/sculpt/clay.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "passed",
+      "reason": "Actual release CPU slowdown reproduced on matching synthetic level4sphere with mesh/document paths, symmetry variants and Standard control; rendering excluded.",
+      "reviewer": "/root",
+      "evidence": [
+        "docs/qa/evidence/clay-stroke-lag/review.md and baseline.csv/optimized.csv: matched 32 CPU cases, all geometry fingerprints identical; level-4 document Clay 305.85 to 18.55 ms without symmetry and 310.80 to 31.06 ms with symmetry; same PC without reboot, memory guard did not stop either run."
+      ]
+    },
+    "ux": {
+      "status": "not_applicable",
+      "reason": "No control, label, gesture or task-flow changes; user manual latency acceptance remains after CPU diagnosis/fix.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "not_applicable",
+      "reason": "No rendering/appearance change intended; exact legacy plane/geometry comparison is required. Rendering/UI code remains unchanged; CPU timing does not certify native input/display latency.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Independent source, performance and geometry-contract review passed after strengthening visibility coverage; exact output retained across topology/mask/symmetry/history cases.",
+      "reviewer": "/root/texture_batch_review",
+      "evidence": [
+        "docs/qa/evidence/clay-stroke-lag/review.md: independent read-only review of full source diff, original-body oracle, all 32 matching CSV cases and actual logs for 23 unique focused tests; strengthened contributing hidden-triangle/polygroup assertions passed in clay-visibility-strengthened.txt. No remaining blocking findings."
+      ]
+    },
+    "mesh": {
+      "status": "passed",
+      "reason": "Independent source, performance and geometry-contract review passed after strengthening visibility coverage; exact output retained across topology/mask/symmetry/history cases.",
+      "reviewer": "/root/texture_batch_review",
+      "evidence": [
+        "docs/qa/evidence/clay-stroke-lag/review.md: independent read-only review of full source diff, original-body oracle, all 32 matching CSV cases and actual logs for 23 unique focused tests; strengthened contributing hidden-triangle/polygroup assertions passed in clay-visibility-strengthened.txt. No remaining blocking findings."
+      ]
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "No retopology solver change.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Read-only independent reviewer did not implement the Clay change; reviewed raw evidence, requested a stronger visibility oracle and reassessed its actual passing result.",
+    "reviewer": "/root/texture_batch_review",
+    "evidence": [
+      "docs/qa/evidence/clay-stroke-lag/review.md: independent read-only review of full source diff, original-body oracle, all 32 matching CSV cases and actual logs for 23 unique focused tests; strengthened contributing hidden-triangle/polygroup assertions passed in clay-visibility-strengthened.txt. No remaining blocking findings."
+    ]
+  },
+  "findings": [
+    {
+      "id": "CLAY-PERF-1",
+      "impact": "Level4Clay CPU dab latency around300ms before rendering prevents responsive strokes.",
+      "evidence": "Actual release baseline profile on301058vertices; Clay does general polygon reconstruction for every dab batch.",
+      "action": "Use existing logical-face enumeration on fully visible pure topology, retaining exact sample arithmetic and conservative fallback.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Avoid general reconstruction on fully visible pure topology. Matched release CPU medians improve 16.49x/10.01x; exact output fingerprints and legacy contract tests pass. Hidden/mixed fallback remains once per batch.",
+      "verification": "comparison.json, all 23 focused checks and independent /root/texture_batch_review final review."
+    }
+  ],
+  "story": "https://github.com/dustyghost/SketchOtter/issues/260",
+  "limitations": [
+    "CPU mesh/document timings exclude native input scheduling, GPU rendering and presentation.",
+    "Original user screenshot/project stay local; committed fixtures/results are synthetic.",
+    "Native responsiveness still needs user acceptance; full configured resulting-head CI is required before merge."
+  ]
+}
