@@ -9,7 +9,7 @@
     "Focused geometry and rendered interaction review, independent QA and resulting-head CI before merge."
   ],
   "base_commit": "c825a2eb46f85ea6e4e0b47f59041bbfd3f7b4f2",
-  "fingerprint": "54a69e0c8b15fee6efb4e78720a48c6572b0cb552f6d0644f536586e4f51db8e",
+  "fingerprint": "343862951a8c70fb76236b6ac723f0591567af1949bd7d82e16cfdaae314c881",
   "files": [
     "AGENTS.md",
     "Cargo.toml",
@@ -42,6 +42,7 @@
     "src/app/unified_divide.rs",
     "src/document/diagnostics.rs",
     "src/document/mesh.rs",
+    "src/document/shape_snapshots/tests.rs",
     "src/document/transform.rs",
     "src/history.rs",
     "src/mesh_job.rs",
@@ -93,7 +94,8 @@
         "docs/qa/evidence/unified-divide/README.md",
         "docs/qa/evidence/unified-divide/cpu.txt",
         "Follow-up AGENTS.md proportional QA rule and deterministic legal/inputs.json update inspected by /root; only manifest hash changes, identical 303 notices; check-notices.py passed. Geometry/UI source unchanged from reviewed tests.",
-        "Windows job logs 154652847497 and 154652847540 identified missing Linux guard on manual UiCapture test. Added cfg(target_os=\"linux\") matching viewport export; no production/Linux behavior change. Platform validation delegated to CI; local app remains open."
+        "Windows job logs 154652847497 and 154652847540 identified missing Linux guard on manual UiCapture test. Added cfg(target_os=\"linux\") matching viewport export; no production/Linux behavior change. Platform validation delegated to CI; local app remains open.",
+        "CI 50153471891:1699 default tests passed; one existing snapshot test incorrectly equated its format with maximum Project::VERSION after smooth format13 was added. Assertion now explicitly requires INDEPENDENT_SNAPSHOT_VERSION12; production version selection unchanged. CI reruns that check; no extra local broad compilation."
       ]
     },
     "mesh": {

@@ -33,7 +33,7 @@ fn restore_shape_snapshots_build_toward_the_target_on_only_the_armed_layer() {
     doc.end_stroke();
     let frozen = doc.mesh().vertices.clone();
     let target = capture(&mut doc, "Original detail");
-    assert_eq!(doc.project().version, Project::VERSION);
+    assert_eq!(doc.project().version, Project::INDEPENDENT_SNAPSHOT_VERSION);
     doc.edit_native_layers(LayerCommand::Visible(0, false))
         .unwrap();
     doc.edit_native_layers(LayerCommand::Create("Restore paint".into()))
