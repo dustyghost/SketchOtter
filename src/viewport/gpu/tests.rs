@@ -296,7 +296,9 @@ fn gpu_4k_texture_workflow_keeps_precision_and_bounded_buffers() {
     let mut mesh = Primitive::for_kind(PrimitiveKind::Plane).mesh().unwrap();
     mesh.uv = mesh.unwrap_uv(true, 0.02, &|| false).unwrap();
     let material = Material::from_srgb([0.05, 0.1, 0.2], 0.7, 0.);
-    for channel in Channel::ALL {
+    // Three 4K images fill the existing 48M unique-pixel budget.
+    // All five paint channels are exercised at smaller sizes separately.
+    for channel in [Channel::Color, Channel::Roughness, Channel::Metallic] {
         mesh.uv.textures.push(
             Texture::new_with_precision(
                 channel,
@@ -313,6 +315,18 @@ fn gpu_4k_texture_workflow_keeps_precision_and_bounded_buffers() {
     }
     let mut doc = Document::default();
     doc.replace_geometry(Geometry::new(mesh)).unwrap();
+    let history = doc.history_counts();
+    assert!(
+        doc.assign_texture(Texture::new(Channel::Opacity, 16, &material).unwrap())
+            .unwrap_err()
+            .contains("Texture budget exceeded")
+    );
+    assert_eq!(doc.mesh().uv.textures.len(), 3);
+    assert_eq!(
+        doc.history_counts(),
+        history,
+        "rejected extra image does not change history"
+    );
     doc.texture_paint = Some(Channel::Color);
     doc.set_symmetry(crate::sculpt::Symmetry {
         enabled: false,

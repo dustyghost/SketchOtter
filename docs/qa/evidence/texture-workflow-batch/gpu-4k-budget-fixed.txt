@@ -1,0 +1,23 @@
+   Compiling sketchotter v0.1.0-alpha.7 (/tmp/sketchotter-texture-batch/source)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 55s
+     Running unittests src/lib.rs (/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e)
+
+running 1 test
+test viewport::gpu::tests::gpu_4k_texture_workflow_keeps_precision_and_bounded_buffers ... FAILED
+
+failures:
+
+---- viewport::gpu::tests::gpu_4k_texture_workflow_keeps_precision_and_bounded_buffers stdout ----
+wgpu adapter: AdapterInfo { name: "llvmpipe (LLVM 23.1.5, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, driver: "llvmpipe", driver_info: "Mesa 26.3.2-arch1.1 (LLVM 23.1.5)", backend: Vulkan }
+
+thread 'viewport::gpu::tests::gpu_4k_texture_workflow_keeps_precision_and_bounded_buffers' (1083744) panicked at src/viewport/gpu/tests.rs:375:78:
+called `Result::unwrap()` on an `Err` value: "Disk quota exceeded (os error 122)"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    viewport::gpu::tests::gpu_4k_texture_workflow_keeps_precision_and_bounded_buffers
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1879 filtered out; finished in 96.47s
+
+error: test failed, to rerun pass `--lib`

@@ -1,0 +1,29 @@
+2026-12-17T14:44:34.2516425Z thread 'app::textures::tests::texture_bake_is_one_undo_and_rejects_stale_background_results' (5632) panicked at src/app/textures.rs:1268:9:
+2026-12-17T14:44:34.2517336Z assertion `left == right` failed: Texture capture complete. Use Paint on model to continue. Undo restores the previous image.
+2026-12-17T14:44:34.2517906Z   left: 5
+2026-12-17T14:44:34.2518107Z  right: 3
+2026-12-17T14:44:34.2518428Z note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+2026-12-17T14:44:34.2518757Z 
+2026-12-17T14:44:34.2519113Z ---- sculpt::material::equality::tests::material_slice_equality_checks_every_surface_layer_and_link_value stdout ----
+2026-12-17T14:44:34.2519627Z 
+2026-12-17T14:44:34.2520478Z thread 'sculpt::material::equality::tests::material_slice_equality_checks_every_surface_layer_and_link_value' (6356) panicked at src/sculpt/material/equality.rs:132:9:
+2026-12-17T14:44:34.2521205Z assertion `left == right` failed
+2026-12-17T14:44:34.2521463Z   left: true
+2026-12-17T14:44:34.2521895Z  right: false
+2026-12-17T14:44:34.2522033Z 
+2026-12-17T14:44:34.2522414Z ---- sculpt::material::equality::tests::snapshot_material_equality_checks_bits_in_all_channels_layers_and_links stdout ----
+2026-12-17T14:44:34.2522887Z 
+2026-12-17T14:44:34.2523419Z thread 'sculpt::material::equality::tests::snapshot_material_equality_checks_bits_in_all_channels_layers_and_links' (6359) panicked at src/sculpt/material/equality.rs:99:13:
+2026-12-17T14:44:34.2524130Z channel 70
+2026-12-17T14:44:34.2524239Z 
+2026-12-17T14:44:34.2524243Z 
+2026-12-17T14:44:34.2524330Z failures:
+2026-12-17T14:44:34.2524678Z     app::textures::tests::texture_bake_is_one_undo_and_rejects_stale_background_results
+2026-12-17T14:44:34.2525492Z     sculpt::material::equality::tests::material_slice_equality_checks_every_surface_layer_and_link_value
+2026-12-17T14:44:34.2526208Z     sculpt::material::equality::tests::snapshot_material_equality_checks_bits_in_all_channels_layers_and_links
+2026-12-17T14:44:34.2526618Z 
+2026-12-17T14:44:34.2526911Z test result: FAILED. 1654 passed; 3 failed; 222 ignored; 0 measured; 0 filtered out; finished in 520.53s
+2026-12-17T14:44:34.2527295Z 
+2026-12-17T14:44:34.2762580Z error: test failed, to rerun pass `--lib`
+2026-12-17T14:44:34.2927493Z ##[error]The operation was canceled.
+2026-12-17T14:44:34.3103280Z Post job cleanup.

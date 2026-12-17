@@ -1267,7 +1267,7 @@ mod tests {
         finish_exchange(&mut app);
         assert_eq!(
             app.document.mesh().uv.textures.len(),
-            3,
+            Channel::ALL.len(),
             "{}",
             app.ui.status
         );

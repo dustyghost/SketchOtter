@@ -1,0 +1,16 @@
+{
+  "command": [
+    "env",
+    "TMPDIR=/home/mark/source/sketchotter/target/qa-texture-batch-4k",
+    "CLAY_GPU_SOFTWARE=1",
+    "WGPU_BACKEND=vulkan",
+    "LP_NUM_THREADS=2",
+    "/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e",
+    "gpu_4k_texture_workflow_keeps_precision_and_bounded_buffers",
+    "--ignored",
+    "--test-threads=1"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 120.03
+}

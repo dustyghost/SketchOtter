@@ -199,7 +199,7 @@ Geometric normal maps from a detailed source use the separate [Bake details revi
 
 Open **Textures → Export model textures…** for one checklist, destination and file plan. Choose assigned paint images, a current reviewed bake, or explicit saved library images. A library thumbnail alone does not select an export source. You can include base colour, roughness, metallic, emission, opacity, normal, displacement, AO, curvature and thickness when available.
 
-Separate maps keep their source dimensions. **Capture current material surface** combines vertex material and paint coverage at **Surface / renderer capture size**. Renderer presets also capture those material values at that size; baked maps keep their own resolution. Export creates copies and leaves project sources unchanged.
+The existing per-project image budget accommodates three 4K images or all five paint maps at 2K; saved library images share that budget. Separate maps keep their source dimensions. **Capture current material surface** combines vertex material and paint coverage at **Surface / renderer capture size**. Renderer presets also capture those material values at that size; baked maps keep their own resolution. Export creates copies and leaves project sources unchanged.
 
 **Automatic** format uses PNG16 for integer sources and EXR32 for float sources. **Use EXR** repairs an incompatible float/PNG choice without changing the source. **PNG16 copy** is an explicit conversion restricted to 0–1 values, so signed or HDR data cannot be silently clipped. Curvature, thickness and displacement can instead use an explicit black/white range to create a normalized mask copy; the manifest records that intentional clipping.
 
