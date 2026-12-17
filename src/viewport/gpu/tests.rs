@@ -2109,7 +2109,7 @@ fn gpu_emission_opacity_maps_change_light_and_remove_fragments() {
     mesh.uv
         .textures
         .push(Texture::new(Channel::Opacity, 16, &transparent).unwrap());
-    doc.replace_geometry(Geometry::new(mesh)).unwrap();
+    doc.replace_geometry(Geometry::new(mesh.clone())).unwrap();
     gpu.upload(&Arc::new(DisplayMesh::new(&doc)));
     let cut = render(&mut gpu);
     if let Some(directory) = std::env::var_os("CLAY_EMISSION_REVIEW") {
@@ -2140,4 +2140,50 @@ fn gpu_emission_opacity_maps_change_light_and_remove_fragments() {
         &emitted[center..center + 3],
         "cutout removes surface fragments"
     );
+    // Extended material inspections use the fast indexed vertex path too.
+    // Test both opaque and fully cut-out vertex opacity with no image override.
+    mesh.uv.textures.clear();
+    for opacity in [0., 1.] {
+        mesh.materials = vec![
+            Material {
+                opacity,
+                ..emissive.clone()
+            };
+            mesh.vertices.len()
+        ];
+        doc.replace_geometry(Geometry::new(mesh.clone())).unwrap();
+        gpu.upload(&Arc::new(DisplayMesh::new(&doc)));
+        for inspection in [
+            InspectionMode::Color,
+            InspectionMode::Roughness,
+            InspectionMode::Metallic,
+        ] {
+            let mut expected = None;
+            for general in [false, true] {
+                gpu.force_general_surface = general;
+                gpu.paint(
+                    &params,
+                    [128, 128],
+                    false,
+                    WireMode::Visible,
+                    false,
+                    &Preview {
+                        inspection,
+                        ..Default::default()
+                    },
+                );
+                let pixels = gpu.read();
+                assert_eq!(
+                    pixels[center..center + 3] == params.background,
+                    opacity == 0.,
+                    "vertex opacity={opacity} inspection={inspection:?} general={general}"
+                );
+                if let Some(expected) = &expected {
+                    assert_eq!(&pixels, expected, "indexed/general opacity must agree");
+                } else {
+                    expected = Some(pixels);
+                }
+            }
+        }
+    }
 }

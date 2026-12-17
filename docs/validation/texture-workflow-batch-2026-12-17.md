@@ -14,7 +14,7 @@ Renderer image presets document normal Y, numeric versus colour encoding, indepe
 
 ## Focused evidence
 
-**43 focused Rust checks passed:** 6 encoded-export tests, 29 focused CPU/history/persistence/control regressions, 5 software-Vulkan GPU checks, 1 new rendered UI task at two sizes, and 2 nearby interchange checks. One unrelated manual interoperability fixture remained ignored. A separate Blender 5.3.1 scenario exported, reopened, checked shader links and rendered emission/cutout with numeric alpha assertions. Raw results are retained under `docs/qa/evidence/texture-workflow-batch/`; the change-specific record is `docs/qa/records/textures-workspace-integration.json`.
+**44 focused Rust checks passed:** 6 encoded-export tests, 29 focused CPU/history/persistence/control regressions, 6 software-Vulkan GPU checks, 1 new rendered UI task at two sizes, and 2 nearby interchange checks. One unrelated manual interoperability fixture remained ignored. A separate Blender 5.3.1 scenario exported, reopened, checked shader links and rendered emission/cutout with numeric alpha assertions. Raw results are retained under `docs/qa/evidence/texture-workflow-batch/`; the change-specific record is `docs/qa/records/textures-workspace-integration.json`.
 
 The synthetic controls harness configures assigned/current/saved source inputs and destination programmatically, then clicks Use EXR, the glTF preset and Export at 1400×900 and 700×555. This establishes those controls and task completion; it does not establish native folder-dialog or every source-picker interaction. Physical pen, screen-reader and all-platform desktop acceptance require matching devices.
 
@@ -32,3 +32,11 @@ See [renderer convention sources](renderer-conventions-2026-12-17.md) for primar
 Independent `/root/texture_batch_review` read the final raw evidence, inspected all changed UI/GPU/native Blender captures and reassessed the fixes. Scoped PR, mesh, usability and visual reviews passed with the stated limitations. No implementation agent was counted as independent. The reviewer found no remaining blocker in the reviewed snapshot. Full resulting-head CI and user acceptance remain separate.
 
 The native Blender fixture is a simple base material, 128×128 Cycles render at eight samples, not broad layered-material or cross-renderer quality acceptance. GPU captures demonstrate the baseline, an emission-driven colour change and full cutout; CPU/GPU tests assert stored/rendered values and original material/depth/clipping behavior.
+
+## Resulting-head CI finding
+
+The first broader CI run at `5e85f4e` caught an extended-material inspection regression beyond the original focused checks. The basic indexed vertex path did not populate the barycentric fields used by the new opacity lookup; opaque extended surfaces were discarded in fast Color/Roughness/Metallic inspection. The existing indexed/general comparison failed its independent nonempty-depth assertion.
+
+The exact failure was reproduced locally. Opacity now travels as a per-vertex varying through both vertex paths, including wire drawing; the cutout threshold and texture mixing are unchanged. The indexed regression passed after the fix. Five related GPU checks were rerun successfully, and the emission/cutout test now also asserts opaque/transparent vertex opacity and full indexed/general pixel agreement in all three inspection modes. Fresh captures were inspected, and the independent reviewer cleared the affected correction. Raw before/after evidence is in `indexed-*` and `opacity-shader-regressions.*`.
+
+The unchanged CPU, UI and native Blender evidence was reassessed for this shader-only fix. Final new-head CI remains required; the failed first run is historical evidence, not a passing result.

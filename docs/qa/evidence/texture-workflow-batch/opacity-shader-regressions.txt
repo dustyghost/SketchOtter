@@ -1,0 +1,5 @@
+{"filter": "gpu_emission_opacity_maps_change_light_and_remove_fragments", "exit": 0, "passed": true}
+{"filter": "gpu_material_channels_match_linear_reference_and_survive_batching", "exit": 0, "passed": true}
+{"filter": "gpu_uv_texture_pixels_and_checker_survive_batching", "exit": 0, "passed": true}
+{"filter": "gpu_composite_preserves_dpi_clipping_and_srgb", "exit": 0, "passed": true}
+{"filter": "gpu_offscreen_depth_wireframe_and_cache", "exit": 0, "passed": true}

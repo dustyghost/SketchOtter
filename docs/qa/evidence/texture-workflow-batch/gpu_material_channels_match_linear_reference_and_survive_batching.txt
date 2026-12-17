@@ -2,5 +2,5 @@
 running 1 test
 test viewport::gpu::tests::gpu_material_channels_match_linear_reference_and_survive_batching ... ok
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1878 filtered out; finished in 4.19s
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1878 filtered out; finished in 4.37s
 
