@@ -215,7 +215,7 @@ fn shade_surface(v: Surface) -> vec4f {
 @fragment fn surface_fragment(v: Surface) -> @location(0) vec4f {
  let surface=shade_surface(v);
  if v.transparent>0.5 && (surface.a<0.999999 || u.flags.z==1.) { discard; }
- return vec4f(surface.rgb,1.);
+ return surface;
 }
 @fragment fn wire_surface_fragment(v: Surface) -> @location(0) vec4f {
  let dx=dpdx(v.wire_bary);
@@ -225,7 +225,7 @@ fn shade_surface(v: Surface) -> vec4f {
  let coverage=1.-smoothstep(0.1,0.9,edge);
  let surface=shade_surface(v);
  if v.transparent>0.5 && surface.a<0.999999 { discard; }
- return vec4f(surface.rgb*(1.-0.43*coverage),1.);
+ return vec4f(surface.rgb*(1.-0.43*coverage),surface.a);
 }
 struct Transparency { @location(0) accumulated:vec4f, @location(1) reveal:vec4f }
 fn accumulate(v:Surface,colour:vec4f)->Transparency {

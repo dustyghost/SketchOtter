@@ -9,3 +9,5 @@ The rendered review found cramped emission strength and misleading Sample metall
 Limits: overlap colour is approximate; existing LDR display policy remains; no refraction. Native importer execution is unperformed. Final-head CI and user acceptance remain required before merge.
 
 Follow-up: reviewer inspected the production ownership field rename to `_color` and matching test readback accessor. Allocation, lifetime and rendering are unchanged; existing pixel/UI evidence remains valid. Compile/lint must confirm the warning is cleared; no repeated rendered campaign is needed.
+
+Final shader reassessment: reviewer read the actual existing backface pass (7.42s) and opacity pixel campaign pass (6.75s), both without a guard stop, after preserving legacy surface alpha. No remaining blocker. The prior controls/layout review is unaffected; final-head CI remains required.

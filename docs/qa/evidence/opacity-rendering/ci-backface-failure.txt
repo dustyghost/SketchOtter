@@ -1,0 +1,463 @@
+﻿2026-12-17T22:26:41.2785563Z Current runner version: '2.338.2'
+2026-12-17T22:26:41.2805646Z ##[group]Runner Image Provisioner
+2026-12-17T22:26:41.2806183Z Hosted Compute Agent
+2026-12-17T22:26:41.2806627Z Version: 20261207.648
+2026-12-17T22:26:41.2807036Z Commit: 28fb6ac5947595b6550f32bd231881ac121b6eb5
+2026-12-17T22:26:41.2807546Z Build Date: 2026-12-07T12:11:09Z
+2026-12-17T22:26:41.2807960Z Worker ID: {b8b8291c-a950-4dfe-a43e-53f3e8682bce}
+2026-12-17T22:26:41.2808372Z Region: centralus
+2026-12-17T22:26:41.2808755Z Cloud: Azure
+2026-12-17T22:26:41.2809089Z ##[endgroup]
+2026-12-17T22:26:41.2809935Z ##[group]Operating System
+2026-12-17T22:26:41.2810311Z Ubuntu
+2026-12-17T22:26:41.2810629Z 26.04.1
+2026-12-17T22:26:41.2810972Z LTS
+2026-12-17T22:26:41.2811286Z ##[endgroup]
+2026-12-17T22:26:41.2811695Z ##[group]Runner Image
+2026-12-17T22:26:41.2812065Z Image: ubuntu-26.04
+2026-12-17T22:26:41.2812410Z Version: 20261214.36.1
+2026-12-17T22:26:41.2813456Z Included Software: https://github.com/actions/runner-images/blob/ubuntu26/20261214.36/images/ubuntu/Ubuntu2604-Readme.md
+2026-12-17T22:26:41.2814405Z Image Release: https://github.com/actions/runner-images/releases/tag/ubuntu26%2F20261214.36
+2026-12-17T22:26:41.2814981Z ##[endgroup]
+2026-12-17T22:26:41.2815648Z ##[group]GITHUB_TOKEN Permissions
+2026-12-17T22:26:41.2817100Z Contents: read
+2026-12-17T22:26:41.2817488Z Metadata: read
+2026-12-17T22:26:41.2817876Z ##[endgroup]
+2026-12-17T22:26:41.2819286Z Secret source: Actions
+2026-12-17T22:26:41.2819892Z Cache mode: write
+2026-12-17T22:26:41.2820505Z Prepare workflow directory
+2026-12-17T22:26:41.3113844Z Prepare all required actions
+2026-12-17T22:26:41.3159378Z Getting action download info
+2026-12-17T22:26:41.6241002Z Download action repository 'actions/checkout@v4' (SHA:11d5960a326750d5838078e36cf38b85af677262)
+2026-12-17T22:26:41.7244527Z Download action repository 'Swatinem/rust-cache@v2' (SHA:d1527c8f67ef9af357290475d4af4b0fab8f12e0)
+2026-12-17T22:26:42.1675690Z Download action repository 'actions/upload-artifact@v4' (SHA:ea165f8d65b6e75b540449e92b4886f43607fa02)
+2026-12-17T22:26:42.3467180Z Complete job name: GPU / core
+2026-12-17T22:26:42.4109378Z ##[group]Run actions/checkout@v4
+2026-12-17T22:26:42.4110011Z with:
+2026-12-17T22:26:42.4110416Z   repository: dustyghost/SketchOtter
+2026-12-17T22:26:42.4112780Z   token: ***
+2026-12-17T22:26:42.4113313Z   ssh-strict: true
+2026-12-17T22:26:42.4113659Z   ssh-user: git
+2026-12-17T22:26:42.4114024Z   persist-credentials: true
+2026-12-17T22:26:42.4114444Z   clean: true
+2026-12-17T22:26:42.4114794Z   sparse-checkout-cone-mode: true
+2026-12-17T22:26:42.4115222Z   fetch-depth: 1
+2026-12-17T22:26:42.4115575Z   fetch-tags: false
+2026-12-17T22:26:42.4115913Z   show-progress: true
+2026-12-17T22:26:42.4116351Z   lfs: false
+2026-12-17T22:26:42.4116805Z   submodules: false
+2026-12-17T22:26:42.4117301Z   set-safe-directory: true
+2026-12-17T22:26:42.4117692Z   allow-unsafe-pr-checkout: false
+2026-12-17T22:26:42.4118217Z env:
+2026-12-17T22:26:42.4118628Z   CARGO_TERM_COLOR: always
+2026-12-17T22:26:42.4118993Z   CLAY_GPU_SOFTWARE: 1
+2026-12-17T22:26:42.4119405Z   WGPU_BACKEND: vulkan
+2026-12-17T22:26:42.4119851Z   LP_NUM_THREADS: 2
+2026-12-17T22:26:42.4120240Z ##[endgroup]
+2026-12-17T22:26:42.4875718Z Syncing repository: dustyghost/SketchOtter
+2026-12-17T22:26:42.4877804Z ##[group]Getting Git version info
+2026-12-17T22:26:42.4878643Z Working directory is '/home/runner/work/SketchOtter/SketchOtter'
+2026-12-17T22:26:42.4879519Z [command]/usr/bin/git version
+2026-12-17T22:26:42.4880100Z git version 2.56.1
+2026-12-17T22:26:42.4881369Z ##[endgroup]
+2026-12-17T22:26:42.4890042Z Temporarily overriding HOME='/home/runner/work/_temp/2c1af268-8aff-4bea-a370-029c3309f025' before making global git config changes
+2026-12-17T22:26:42.4891342Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-17T22:26:42.4893640Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SketchOtter/SketchOtter
+2026-12-17T22:26:42.4949866Z Deleting the contents of '/home/runner/work/SketchOtter/SketchOtter'
+2026-12-17T22:26:42.4952357Z ##[group]Initializing the repository
+2026-12-17T22:26:42.4955375Z [command]/usr/bin/git init /home/runner/work/SketchOtter/SketchOtter
+2026-12-17T22:26:42.5052958Z hint: Using 'master' as the name for the initial branch. This default branch name
+2026-12-17T22:26:42.5054324Z hint: will change to "main" in Git 3.0. To configure the initial branch name
+2026-12-17T22:26:42.5055129Z hint: to use in all of your new repositories, which will suppress this warning,
+2026-12-17T22:26:42.5055793Z hint: call:
+2026-12-17T22:26:42.5056152Z hint:
+2026-12-17T22:26:42.5056629Z hint: 	git config --global init.defaultBranch <name>
+2026-12-17T22:26:42.5057136Z hint:
+2026-12-17T22:26:42.5057678Z hint: Names commonly chosen instead of 'master' are 'main', 'trunk' and
+2026-12-17T22:26:42.5058580Z hint: 'development'. The just-created branch can be renamed via this command:
+2026-12-17T22:26:42.5059374Z hint:
+2026-12-17T22:26:42.5059896Z hint: 	git branch -m <name>
+2026-12-17T22:26:42.5060406Z hint:
+2026-12-17T22:26:42.5061220Z hint: Disable this message with "git config set advice.defaultBranchName false"
+2026-12-17T22:26:42.5062465Z Initialized empty Git repository in /home/runner/work/SketchOtter/SketchOtter/.git/
+2026-12-17T22:26:42.5074538Z [command]/usr/bin/git remote add origin https://github.com/dustyghost/SketchOtter
+2026-12-17T22:26:42.5126025Z ##[endgroup]
+2026-12-17T22:26:42.5126872Z ##[group]Disabling automatic garbage collection
+2026-12-17T22:26:42.5129301Z [command]/usr/bin/git config --local gc.auto 0
+2026-12-17T22:26:42.5161284Z ##[endgroup]
+2026-12-17T22:26:42.5161929Z ##[group]Setting up auth
+2026-12-17T22:26:42.5166482Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-17T22:26:42.5196864Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-17T22:26:42.5590248Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-17T22:26:42.5622264Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-17T22:26:42.5861099Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-17T22:26:42.5893836Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-17T22:26:42.6133472Z [command]/usr/bin/git config --local http.https://github.com/.extraheader AUTHORIZATION: basic ***
+2026-12-17T22:26:42.6171418Z ##[endgroup]
+2026-12-17T22:26:42.6172155Z ##[group]Fetching the repository
+2026-12-17T22:26:42.6178448Z [command]/usr/bin/git -c protocol.version=2 fetch --no-tags --prune --no-recurse-submodules --depth=1 origin +e2835ce59d1c6cf4f1059c8d20cea86aa0f2d541:refs/remotes/pull/267/merge
+2026-12-17T22:26:46.8645888Z From https://github.com/dustyghost/SketchOtter
+2026-12-17T22:26:46.8646495Z  * [new ref]         e2835ce59d1c6cf4f1059c8d20cea86aa0f2d541 -> pull/267/merge
+2026-12-17T22:26:46.8648913Z ##[endgroup]
+2026-12-17T22:26:46.8649336Z ##[group]Determining the checkout info
+2026-12-17T22:26:46.8650951Z ##[endgroup]
+2026-12-17T22:26:46.8655334Z [command]/usr/bin/git sparse-checkout disable
+2026-12-17T22:26:46.8781992Z [command]/usr/bin/git config --local --unset-all extensions.worktreeConfig
+2026-12-17T22:26:46.8874968Z ##[group]Checking out the ref
+2026-12-17T22:26:46.8878123Z [command]/usr/bin/git checkout --progress --force refs/remotes/pull/267/merge
+2026-12-17T22:26:47.3773287Z Note: switching to 'refs/remotes/pull/267/merge'.
+2026-12-17T22:26:47.3773926Z 
+2026-12-17T22:26:47.3774119Z You are in 'detached HEAD' state. You can look around, make experimental
+2026-12-17T22:26:47.3774617Z changes and commit them, and you can discard any commits you make in this
+2026-12-17T22:26:47.3775091Z state without impacting any branches by switching back to a branch.
+2026-12-17T22:26:47.3775951Z 
+2026-12-17T22:26:47.3776170Z If you want to create a new branch to retain commits you create, you may
+2026-12-17T22:26:47.3776615Z do so (now or later) by using -c with the switch command. Example:
+2026-12-17T22:26:47.3776845Z 
+2026-12-17T22:26:47.3776953Z   git switch -c <new-branch-name>
+2026-12-17T22:26:47.3777105Z 
+2026-12-17T22:26:47.3777192Z Or undo this operation with:
+2026-12-17T22:26:47.3777295Z 
+2026-12-17T22:26:47.3777348Z   git switch -
+2026-12-17T22:26:47.3777471Z 
+2026-12-17T22:26:47.3777596Z Turn off this advice by setting config variable advice.detachedHead to false
+2026-12-17T22:26:47.3777776Z 
+2026-12-17T22:26:47.3777972Z HEAD is now at e2835ce Merge 1170dea2a3caca79373576023033189d3398f763 into 87073ea36d60ac3ded305cf0f353cb6387e728a8
+2026-12-17T22:26:47.4103960Z ##[endgroup]
+2026-12-17T22:26:47.4149553Z [command]/usr/bin/git log -1 --format=%H
+2026-12-17T22:26:47.4174922Z e2835ce59d1c6cf4f1059c8d20cea86aa0f2d541
+2026-12-17T22:26:47.4391949Z ##[group]Run rustup show
+2026-12-17T22:26:47.4392220Z [36;1mrustup show[0m
+2026-12-17T22:26:47.4428252Z shell: /usr/bin/bash -e {0}
+2026-12-17T22:26:47.4428436Z env:
+2026-12-17T22:26:47.4428561Z   CARGO_TERM_COLOR: always
+2026-12-17T22:26:47.4428710Z   CLAY_GPU_SOFTWARE: 1
+2026-12-17T22:26:47.4428845Z   WGPU_BACKEND: vulkan
+2026-12-17T22:26:47.4429007Z   LP_NUM_THREADS: 2
+2026-12-17T22:26:47.4429130Z ##[endgroup]
+2026-12-17T22:26:47.5397907Z Default host: x86_64-unknown-linux-gnu
+2026-12-17T22:26:47.5398246Z rustup home:  /home/runner/.rustup
+2026-12-17T22:26:47.5398370Z 
+2026-12-17T22:26:47.5414123Z info: syncing channel updates for 1.99.0-x86_64-unknown-linux-gnu
+2026-12-17T22:26:47.8658524Z info: latest update on 2026-10-01 for version 1.99.0 (b940084d7 2026-09-28)
+2026-12-17T22:26:47.8659386Z info: downloading 5 components
+2026-12-17T22:26:55.3056750Z warn: the missing active toolchain `1.99.0-x86_64-unknown-linux-gnu` has been auto-installed
+2026-12-17T22:26:55.3057176Z installed toolchains
+2026-12-17T22:26:55.3057327Z --------------------
+2026-12-17T22:26:55.3057497Z stable-x86_64-unknown-linux-gnu (default)
+2026-12-17T22:26:55.3057630Z 
+2026-12-17T22:26:55.3057713Z active toolchain
+2026-12-17T22:26:55.3057862Z ----------------
+2026-12-17T22:26:55.3058023Z name: 1.99.0-x86_64-unknown-linux-gnu
+2026-12-17T22:26:55.3058289Z active because: overridden by '/home/runner/work/SketchOtter/SketchOtter/rust-toolchain.toml'
+2026-12-17T22:26:55.3058554Z installed targets:
+2026-12-17T22:26:55.3059053Z warn: auto-installation is deprecated for most `rustup` commands
+2026-12-17T22:26:55.3059603Z warn: scripts relying on this behavior in `rustup` may stop working in the future
+2026-12-17T22:26:55.3060057Z warn: to install the active toolchain, use `rustup install` instead
+2026-12-17T22:26:55.3060425Z warn: see <https://github.com/rust-lang/rustup/issues/4836> for more info
+2026-12-17T22:26:55.3192266Z   x86_64-unknown-linux-gnu
+2026-12-17T22:26:55.3489378Z ##[group]Run Swatinem/rust-cache@v2
+2026-12-17T22:26:55.3489566Z with:
+2026-12-17T22:26:55.3489700Z   prefix-key: v0-rust
+2026-12-17T22:26:55.3489829Z   add-job-id-key: true
+2026-12-17T22:26:55.3489972Z   add-rust-environment-hash-key: true
+2026-12-17T22:26:55.3490128Z   cache-targets: true
+2026-12-17T22:26:55.3490255Z   cache-all-crates: false
+2026-12-17T22:26:55.3490396Z   cache-workspace-crates: false
+2026-12-17T22:26:55.3490540Z   save-if: true
+2026-12-17T22:26:55.3490663Z   cache-provider: github
+2026-12-17T22:26:55.3490793Z   cache-bin: true
+2026-12-17T22:26:55.3490909Z   lookup-only: false
+2026-12-17T22:26:55.3491030Z   cmd-format: {0}
+2026-12-17T22:26:55.3491198Z env:
+2026-12-17T22:26:55.3491312Z   CARGO_TERM_COLOR: always
+2026-12-17T22:26:55.3491448Z   CLAY_GPU_SOFTWARE: 1
+2026-12-17T22:26:55.3491575Z   WGPU_BACKEND: vulkan
+2026-12-17T22:26:55.3491695Z   LP_NUM_THREADS: 2
+2026-12-17T22:26:55.3491812Z ##[endgroup]
+2026-12-17T22:26:55.8115746Z ##[group]Cache Configuration
+2026-12-17T22:26:55.8116253Z Cache Provider:
+2026-12-17T22:26:55.8117043Z     github
+2026-12-17T22:26:55.8117240Z Workspaces:
+2026-12-17T22:26:55.8117463Z     /home/runner/work/SketchOtter/SketchOtter
+2026-12-17T22:26:55.8117747Z Cache Paths:
+2026-12-17T22:26:55.8117959Z     /home/runner/.cargo/bin
+2026-12-17T22:26:55.8118222Z     /home/runner/.cargo/.crates.toml
+2026-12-17T22:26:55.8118479Z     /home/runner/.cargo/.crates2.json
+2026-12-17T22:26:55.8118743Z     /home/runner/.cargo/registry
+2026-12-17T22:26:55.8118980Z     /home/runner/.cargo/git
+2026-12-17T22:26:55.8119264Z     /home/runner/work/SketchOtter/SketchOtter/target
+2026-12-17T22:26:55.8119558Z Restore Key:
+2026-12-17T22:26:55.8120001Z     v0-rust-graphics-tests-Linux-x64-370524fc
+2026-12-17T22:26:55.8120303Z Cache Key:
+2026-12-17T22:26:55.8120578Z     v0-rust-graphics-tests-Linux-x64-370524fc-849c53fa
+2026-12-17T22:26:55.8120958Z .. Prefix:
+2026-12-17T22:26:55.8121206Z   - v0-rust-graphics-tests-Linux-x64
+2026-12-17T22:26:55.8121529Z .. Environment considered:
+2026-12-17T22:26:55.8121808Z   - Rust Versions:
+2026-12-17T22:26:55.8122194Z     - 1.100.1 x86_64-unknown-linux-gnu 20ddd01716a87c0fcf06ae4752d85a4abc15bcdf
+2026-12-17T22:26:55.8122730Z     - 1.99.0 x86_64-unknown-linux-gnu b940084d7eb6a299eb4bfeb8e34901bc051e7ac4
+2026-12-17T22:26:55.8123275Z   - CARGO_INCREMENTAL
+2026-12-17T22:26:55.8123493Z   - CARGO_TERM_COLOR
+2026-12-17T22:26:55.8123745Z .. Lockfiles considered:
+2026-12-17T22:26:55.8124060Z   - /home/runner/work/SketchOtter/SketchOtter/Cargo.lock
+2026-12-17T22:26:55.8124502Z   - /home/runner/work/SketchOtter/SketchOtter/Cargo.toml
+2026-12-17T22:26:55.8124936Z   - /home/runner/work/SketchOtter/SketchOtter/rust-toolchain.toml
+2026-12-17T22:26:55.8125546Z ##[endgroup]
+2026-12-17T22:26:55.8125703Z 
+2026-12-17T22:26:55.8136971Z ... Restoring cache ...
+2026-12-17T22:26:55.9583422Z Cache hit for: v0-rust-graphics-tests-Linux-x64-370524fc-849c53fa
+2026-12-17T22:26:57.1306100Z Received 117440512 of 441684105 (26.6%), 111.9 MBs/sec
+2026-12-17T22:26:58.1346142Z Received 310378496 of 441684105 (70.3%), 147.8 MBs/sec
+2026-12-17T22:26:58.7674929Z Received 441684105 of 441684105 (100.0%), 159.8 MBs/sec
+2026-12-17T22:26:58.7693520Z Cache Size: ~421 MB (441684105 B)
+2026-12-17T22:26:58.7733912Z [command]/usr/bin/tar -xf /home/runner/work/_temp/65ffedc3-7b27-4cbd-ac6d-5a83ceb71977/cache.tzst -P -C /home/runner/work/SketchOtter/SketchOtter --use-compress-program unzstd
+2026-12-17T22:27:04.6688782Z Cache restored successfully
+2026-12-17T22:27:04.6883602Z Restored from cache key "v0-rust-graphics-tests-Linux-x64-370524fc-849c53fa" full match: true.
+2026-12-17T22:27:04.7174208Z ##[group]Run sudo apt-get update
+2026-12-17T22:27:04.7174473Z [36;1msudo apt-get update[0m
+2026-12-17T22:27:04.7174801Z [36;1msudo apt-get install --yes libwayland-dev libxkbcommon-dev libvulkan1 mesa-vulkan-drivers[0m
+2026-12-17T22:27:04.7206630Z shell: /usr/bin/bash -e {0}
+2026-12-17T22:27:04.7206805Z env:
+2026-12-17T22:27:04.7206953Z   CARGO_TERM_COLOR: always
+2026-12-17T22:27:04.7207104Z   CLAY_GPU_SOFTWARE: 1
+2026-12-17T22:27:04.7207262Z   WGPU_BACKEND: vulkan
+2026-12-17T22:27:04.7207395Z   LP_NUM_THREADS: 2
+2026-12-17T22:27:04.7207530Z   CACHE_ON_FAILURE: false
+2026-12-17T22:27:04.7207687Z   CARGO_INCREMENTAL: 0
+2026-12-17T22:27:04.7207833Z ##[endgroup]
+2026-12-17T22:27:04.7915730Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+2026-12-17T22:27:04.8357540Z Hit:2 http://azure.archive.ubuntu.com/ubuntu resolute InRelease
+2026-12-17T22:27:04.8388857Z Get:3 http://azure.archive.ubuntu.com/ubuntu resolute-updates InRelease [137 kB]
+2026-12-17T22:27:04.8674183Z Get:6 https://packages.microsoft.com/ubuntu/26.04/prod resolute InRelease [3964 B]
+2026-12-17T22:27:04.9072801Z Get:4 http://azure.archive.ubuntu.com/ubuntu resolute-backports InRelease [137 kB]
+2026-12-17T22:27:04.9084721Z Get:5 http://azure.archive.ubuntu.com/ubuntu resolute-security InRelease [137 kB]
+2026-12-17T22:27:04.9403449Z Get:7 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 Packages [1021 kB]
+2026-12-17T22:27:04.9407069Z Get:14 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main arm64 Packages [213 kB]
+2026-12-17T22:27:04.9604696Z Get:8 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main Translation-en [228 kB]
+2026-12-17T22:27:04.9683242Z Get:9 http://azure.archive.ubuntu.com/ubuntu resolute-updates/universe amd64v3 Packages [822 kB]
+2026-12-17T22:27:04.9715137Z Get:21 https://packages.microsoft.com/ubuntu/26.04/prod resolute/main amd64 Packages [228 kB]
+2026-12-17T22:27:04.9779752Z Get:10 http://azure.archive.ubuntu.com/ubuntu resolute-updates/universe Translation-en [186 kB]
+2026-12-17T22:27:04.9977609Z Get:11 http://azure.archive.ubuntu.com/ubuntu resolute-updates/restricted Translation-en [147 kB]
+2026-12-17T22:27:05.0074998Z Get:12 http://azure.archive.ubuntu.com/ubuntu resolute-updates/multiverse amd64v3 Packages [34.5 kB]
+2026-12-17T22:27:05.0376396Z Get:13 http://azure.archive.ubuntu.com/ubuntu resolute-updates/multiverse Translation-en [6780 B]
+2026-12-17T22:27:05.0482329Z Get:15 http://azure.archive.ubuntu.com/ubuntu resolute-security/main amd64v3 Packages [864 kB]
+2026-12-17T22:27:05.0578647Z Get:16 http://azure.archive.ubuntu.com/ubuntu resolute-security/main Translation-en [188 kB]
+2026-12-17T22:27:05.0680034Z Get:17 http://azure.archive.ubuntu.com/ubuntu resolute-security/universe amd64v3 Packages [628 kB]
+2026-12-17T22:27:05.1197343Z Get:18 http://azure.archive.ubuntu.com/ubuntu resolute-security/universe Translation-en [127 kB]
+2026-12-17T22:27:05.1278097Z Get:19 http://azure.archive.ubuntu.com/ubuntu resolute-security/multiverse amd64v3 Packages [44.6 kB]
+2026-12-17T22:27:05.1281396Z Get:20 http://azure.archive.ubuntu.com/ubuntu resolute-security/multiverse Translation-en [8320 B]
+2026-12-17T22:27:08.4287753Z Fetched 5161 kB in 0s (12.3 MB/s)
+2026-12-17T22:27:09.0335209Z Reading package lists...
+2026-12-17T22:27:09.0629874Z Reading package lists...
+2026-12-17T22:27:09.2518303Z Building dependency tree...
+2026-12-17T22:27:09.2524375Z Reading state information...
+2026-12-17T22:27:09.2894583Z libvulkan1 is already the newest version (1.4.341.0-1).
+2026-12-17T22:27:09.2895007Z libvulkan1 set to manually installed.
+2026-12-17T22:27:09.3534169Z Solving dependencies...
+2026-12-17T22:27:09.4638096Z The following additional packages will be installed:
+2026-12-17T22:27:09.4647239Z   libdisplay-info3 libwayland-bin libwayland-server0
+2026-12-17T22:27:09.4658179Z Suggested packages:
+2026-12-17T22:27:09.4658421Z   libwayland-doc
+2026-12-17T22:27:09.4885693Z The following NEW packages will be installed:
+2026-12-17T22:27:09.4891316Z   libdisplay-info3 libwayland-bin libwayland-dev libwayland-server0
+2026-12-17T22:27:09.4894425Z   libxkbcommon-dev mesa-vulkan-drivers
+2026-12-17T22:27:09.5141064Z 0 upgraded, 6 newly installed, 0 to remove and 45 not upgraded.
+2026-12-17T22:27:09.5141512Z Need to get 23.4 MB of archives.
+2026-12-17T22:27:09.5141762Z After this operation, 141 MB of additional disk space will be used.
+2026-12-17T22:27:09.5142040Z Get:1 file:/etc/apt/apt-mirrors.txt Mirrorlist [144 B]
+2026-12-17T22:27:09.5328772Z Get:2 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libdisplay-info3 amd64 0.3.0-1 [87.6 kB]
+2026-12-17T22:27:09.5590118Z Get:3 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libwayland-server0 amd64 1.24.0-2 [36.0 kB]
+2026-12-17T22:27:09.5602432Z Get:4 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libxkbcommon-dev amd64 1.13.1-1 [63.9 kB]
+2026-12-17T22:27:09.6186161Z Get:5 http://azure.archive.ubuntu.com/ubuntu resolute-updates/main amd64v3 mesa-vulkan-drivers amd64 26.2.4-1ubuntu1~26.04.1 [23.1 MB]
+2026-12-17T22:27:10.9896254Z Get:6 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libwayland-bin amd64 1.24.0-2 [22.0 kB]
+2026-12-17T22:27:10.9908535Z Get:7 http://azure.archive.ubuntu.com/ubuntu resolute/main amd64v3 libwayland-dev amd64 1.24.0-2 [75.8 kB]
+2026-12-17T22:27:11.2531332Z Fetched 23.4 MB in 1s (15.7 MB/s)
+2026-12-17T22:27:11.2801189Z Selecting previously unselected package libdisplay-info3:amd64.
+2026-12-17T22:27:11.2999116Z (Reading database ... 
+2026-12-17T22:27:11.2999635Z (Reading database ... 5%
+2026-12-17T22:27:11.2999865Z (Reading database ... 10%
+2026-12-17T22:27:11.3000015Z (Reading database ... 15%
+2026-12-17T22:27:11.3000218Z (Reading database ... 20%
+2026-12-17T22:27:11.3000441Z (Reading database ... 25%
+2026-12-17T22:27:11.3000675Z (Reading database ... 30%
+2026-12-17T22:27:11.3000908Z (Reading database ... 35%
+2026-12-17T22:27:11.3001103Z (Reading database ... 40%
+2026-12-17T22:27:11.3001596Z (Reading database ... 45%
+2026-12-17T22:27:11.3001800Z (Reading database ... 50%
+2026-12-17T22:27:11.3847651Z (Reading database ... 55%
+2026-12-17T22:27:11.4826544Z (Reading database ... 60%
+2026-12-17T22:27:11.5064210Z (Reading database ... 65%
+2026-12-17T22:27:11.5308960Z (Reading database ... 70%
+2026-12-17T22:27:11.5549977Z (Reading database ... 75%
+2026-12-17T22:27:11.6828919Z (Reading database ... 80%
+2026-12-17T22:27:11.8301181Z (Reading database ... 85%
+2026-12-17T22:27:12.0338636Z (Reading database ... 90%
+2026-12-17T22:27:12.1897342Z (Reading database ... 95%
+2026-12-17T22:27:12.1897735Z (Reading database ... 100%
+2026-12-17T22:27:12.1898078Z (Reading database ... 214874 files and directories currently installed.)
+2026-12-17T22:27:12.1939527Z Preparing to unpack .../0-libdisplay-info3_0.3.0-1_amd64v3.deb ...
+2026-12-17T22:27:12.1966181Z Unpacking libdisplay-info3:amd64 (0.3.0-1) ...
+2026-12-17T22:27:12.2209460Z Selecting previously unselected package libwayland-server0:amd64.
+2026-12-17T22:27:12.2323287Z Preparing to unpack .../1-libwayland-server0_1.24.0-2_amd64v3.deb ...
+2026-12-17T22:27:12.2331115Z Unpacking libwayland-server0:amd64 (1.24.0-2) ...
+2026-12-17T22:27:12.2549598Z Selecting previously unselected package libxkbcommon-dev:amd64.
+2026-12-17T22:27:12.2666946Z Preparing to unpack .../2-libxkbcommon-dev_1.13.1-1_amd64v3.deb ...
+2026-12-17T22:27:12.2675016Z Unpacking libxkbcommon-dev:amd64 (1.13.1-1) ...
+2026-12-17T22:27:12.3090945Z Selecting previously unselected package mesa-vulkan-drivers:amd64.
+2026-12-17T22:27:12.3207761Z Preparing to unpack .../3-mesa-vulkan-drivers_26.2.4-1ubuntu1~26.04.1_amd64v3.deb ...
+2026-12-17T22:27:12.3216513Z Unpacking mesa-vulkan-drivers:amd64 (26.2.4-1ubuntu1~26.04.1) ...
+2026-12-17T22:27:13.1997504Z Selecting previously unselected package libwayland-bin.
+2026-12-17T22:27:13.2115500Z Preparing to unpack .../4-libwayland-bin_1.24.0-2_amd64v3.deb ...
+2026-12-17T22:27:13.2123252Z Unpacking libwayland-bin (1.24.0-2) ...
+2026-12-17T22:27:13.2382687Z Selecting previously unselected package libwayland-dev:amd64.
+2026-12-17T22:27:13.2498551Z Preparing to unpack .../5-libwayland-dev_1.24.0-2_amd64v3.deb ...
+2026-12-17T22:27:13.2505356Z Unpacking libwayland-dev:amd64 (1.24.0-2) ...
+2026-12-17T22:27:13.2892131Z Setting up libwayland-server0:amd64 (1.24.0-2) ...
+2026-12-17T22:27:13.2912739Z Setting up libdisplay-info3:amd64 (0.3.0-1) ...
+2026-12-17T22:27:13.2932241Z Setting up libxkbcommon-dev:amd64 (1.13.1-1) ...
+2026-12-17T22:27:13.2950816Z Setting up libwayland-bin (1.24.0-2) ...
+2026-12-17T22:27:13.2969308Z Setting up mesa-vulkan-drivers:amd64 (26.2.4-1ubuntu1~26.04.1) ...
+2026-12-17T22:27:13.2987050Z Setting up libwayland-dev:amd64 (1.24.0-2) ...
+2026-12-17T22:27:13.3008804Z Processing triggers for libc-bin (2.43-2ubuntu2.8) ...
+2026-12-17T22:27:13.9380601Z 
+2026-12-17T22:27:13.9381124Z Running kernel seems to be up-to-date.
+2026-12-17T22:27:13.9381315Z 
+2026-12-17T22:27:13.9381377Z Restarting services...
+2026-12-17T22:27:13.9457946Z 
+2026-12-17T22:27:13.9458431Z Service restarts being deferred:
+2026-12-17T22:27:13.9460447Z  systemctl restart hosted-compute-agent.service
+2026-12-17T22:27:13.9460679Z 
+2026-12-17T22:27:13.9461383Z No containers need to be restarted.
+2026-12-17T22:27:13.9461557Z 
+2026-12-17T22:27:13.9461639Z No user sessions are running outdated binaries.
+2026-12-17T22:27:13.9461761Z 
+2026-12-17T22:27:13.9461878Z No VM guests are running outdated hypervisor (qemu) binaries on this host.
+2026-12-17T22:27:14.9958033Z ##[group]Run python3 scripts/run-gpu-ci.py 'core'
+2026-12-17T22:27:14.9958289Z [36;1mpython3 scripts/run-gpu-ci.py 'core'[0m
+2026-12-17T22:27:14.9989358Z shell: /usr/bin/bash -e {0}
+2026-12-17T22:27:14.9989514Z env:
+2026-12-17T22:27:14.9989637Z   CARGO_TERM_COLOR: always
+2026-12-17T22:27:14.9989783Z   CLAY_GPU_SOFTWARE: 1
+2026-12-17T22:27:14.9989914Z   WGPU_BACKEND: vulkan
+2026-12-17T22:27:14.9990037Z   LP_NUM_THREADS: 2
+2026-12-17T22:27:14.9990162Z   CACHE_ON_FAILURE: false
+2026-12-17T22:27:14.9990302Z   CARGO_INCREMENTAL: 0
+2026-12-17T22:27:14.9990432Z ##[endgroup]
+2026-12-17T22:27:15.0831272Z [1m[92m    Updating[0m crates.io index
+2026-12-17T22:27:16.6470878Z [1m[92m   Compiling[0m sketchotter v0.1.0-alpha.7 (/home/runner/work/SketchOtter/SketchOtter)
+2026-12-17T22:27:16.6484225Z [1m[92m   Compiling[0m clay-retopology v0.1.0 (/home/runner/work/SketchOtter/SketchOtter/crates/clay-retopology)
+2026-12-17T22:28:44.2070090Z [1m[92m    Finished[0m `test` profile [unoptimized + debuginfo] target(s) in 1m 29s
+2026-12-17T22:28:44.2346804Z GPU selection audit: interactions-a=33, interactions-b=33, core=36
+2026-12-17T22:28:44.2348369Z ##[group]viewport::gpu::backfaces_test::gpu_backfaces_are_faint_depth_tested_and_do_not_modify_geometry
+2026-12-17T22:28:44.2376464Z 
+2026-12-17T22:28:44.2376880Z running 1 test
+2026-12-17T22:28:52.8419551Z test viewport::gpu::backfaces_test::gpu_backfaces_are_faint_depth_tested_and_do_not_modify_geometry ... FAILED
+2026-12-17T22:28:52.8419849Z 
+2026-12-17T22:28:52.8419905Z failures:
+2026-12-17T22:28:52.8419972Z 
+2026-12-17T22:28:52.8420182Z ---- viewport::gpu::backfaces_test::gpu_backfaces_are_faint_depth_tested_and_do_not_modify_geometry stdout ----
+2026-12-17T22:28:52.8420739Z wgpu adapter: AdapterInfo { name: "llvmpipe (LLVM 22.1.2, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, driver: "llvmpipe", driver_info: "Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)", backend: Vulkan }
+2026-12-17T22:28:52.8421108Z 
+2026-12-17T22:28:52.8421412Z thread 'viewport::gpu::backfaces_test::gpu_backfaces_are_faint_depth_tested_and_do_not_modify_geometry' (2913) panicked at src/viewport/gpu/backfaces_test.rs:72:9:
+2026-12-17T22:28:52.8421791Z back surface is present but faint
+2026-12-17T22:28:52.8422011Z note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+2026-12-17T22:28:52.8422179Z 
+2026-12-17T22:28:52.8422182Z 
+2026-12-17T22:28:52.8422232Z failures:
+2026-12-17T22:28:52.8422452Z     viewport::gpu::backfaces_test::gpu_backfaces_are_faint_depth_tested_and_do_not_modify_geometry
+2026-12-17T22:28:52.8422652Z 
+2026-12-17T22:28:52.8422803Z test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1936 filtered out; finished in 8.60s
+2026-12-17T22:28:52.8423252Z 
+2026-12-17T22:28:52.9098145Z viewport::gpu::backfaces_test::gpu_backfaces_are_faint_depth_tested_and_do_not_modify_geometry: 8.67s
+2026-12-17T22:28:52.9098963Z ##[endgroup]
+2026-12-17T22:28:52.9477828Z Traceback (most recent call last):
+2026-12-17T22:28:52.9479562Z   File "/home/runner/work/SketchOtter/SketchOtter/scripts/run-gpu-ci.py", line 106, in <module>
+2026-12-17T22:28:52.9479976Z     main()
+2026-12-17T22:28:52.9480155Z     ~~~~^^
+2026-12-17T22:28:52.9480463Z   File "/home/runner/work/SketchOtter/SketchOtter/scripts/run-gpu-ci.py", line 92, in main
+2026-12-17T22:28:52.9480836Z     result.check_returncode()
+2026-12-17T22:28:52.9481052Z     ~~~~~~~~~~~~~~~~~~~~~~~^^
+2026-12-17T22:28:52.9481340Z   File "/usr/lib/python3.14/subprocess.py", line 509, in check_returncode
+2026-12-17T22:28:52.9481761Z     raise CalledProcessError(self.returncode, self.args, self.stdout,
+2026-12-17T22:28:52.9482072Z                              self.stderr)
+2026-12-17T22:28:52.9483332Z subprocess.CalledProcessError: Command '['/home/runner/work/SketchOtter/SketchOtter/target/debug/deps/sketchotter-295ce883e0125f99', 'viewport::gpu::backfaces_test::gpu_backfaces_are_faint_depth_tested_and_do_not_modify_geometry', '--exact', '--ignored', '--test-threads=1']' returned non-zero exit status 101.
+2026-12-17T22:28:52.9641747Z ##[error]Process completed with exit code 1.
+2026-12-17T22:28:52.9701903Z ##[group]Run actions/upload-artifact@v4
+2026-12-17T22:28:52.9702217Z with:
+2026-12-17T22:28:52.9702337Z   name: gpu-timings-core
+2026-12-17T22:28:52.9702506Z   path: /home/runner/work/_temp/gpu-review/timings-*.json
+2026-12-17T22:28:52.9702689Z   if-no-files-found: ignore
+2026-12-17T22:28:52.9702822Z   retention-days: 7
+2026-12-17T22:28:52.9702946Z   compression-level: 6
+2026-12-17T22:28:52.9703360Z   overwrite: false
+2026-12-17T22:28:52.9703486Z   include-hidden-files: false
+2026-12-17T22:28:52.9703619Z env:
+2026-12-17T22:28:52.9703733Z   CARGO_TERM_COLOR: always
+2026-12-17T22:28:52.9703869Z   CLAY_GPU_SOFTWARE: 1
+2026-12-17T22:28:52.9703994Z   WGPU_BACKEND: vulkan
+2026-12-17T22:28:52.9704112Z   LP_NUM_THREADS: 2
+2026-12-17T22:28:52.9704228Z   CACHE_ON_FAILURE: false
+2026-12-17T22:28:52.9704357Z   CARGO_INCREMENTAL: 0
+2026-12-17T22:28:52.9704483Z ##[endgroup]
+2026-12-17T22:28:53.0905779Z (node:2921) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-17T22:28:53.0906208Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-17T22:28:53.0944231Z With the provided path, there will be 1 file uploaded
+2026-12-17T22:28:53.0947244Z Artifact name is valid!
+2026-12-17T22:28:53.0947631Z Root directory input is valid!
+2026-12-17T22:28:53.3572853Z Beginning upload of artifact content to blob storage
+2026-12-17T22:28:53.3682217Z (node:2921) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.
+2026-12-17T22:28:53.4947909Z Uploaded bytes 275
+2026-12-17T22:28:53.5378142Z Finished uploading artifact content to blob storage!
+2026-12-17T22:28:53.5378624Z SHA256 digest of uploaded artifact zip is e5283b0202a5c944729f49ae0a7e1fe831a402269a20bd27059d1d80a69faf00
+2026-12-17T22:28:53.5379243Z Finalizing artifact upload
+2026-12-17T22:28:54.1348339Z Artifact gpu-timings-core.zip successfully finalized. Artifact ID 17171778005
+2026-12-17T22:28:54.1349101Z Artifact gpu-timings-core has been successfully uploaded! Final size is 275 bytes. Artifact ID is 17171778005
+2026-12-17T22:28:54.1354065Z Artifact download URL: https://github.com/dustyghost/SketchOtter/actions/runs/50172658801/artifacts/17171778005
+2026-12-17T22:28:54.1496832Z ##[group]Run actions/upload-artifact@v4
+2026-12-17T22:28:54.1497109Z with:
+2026-12-17T22:28:54.1497319Z   name: editable-path-ring-controls-core
+2026-12-17T22:28:54.1498698Z   path: /tmp/clay-ring-editable-panel.png
+/tmp/clay-automatic-path-settings.png
+/home/runner/work/_temp/gpu-review/native_retopology_controls_offscreen_review/integer-grid-controls.png
+/home/runner/work/_temp/gpu-review/native_retopology_controls_offscreen_review/selected-guides-before-preview.png
+/home/runner/work/_temp/gpu-review/native_retopology_controls_offscreen_review/native-preview.png
+
+2026-12-17T22:28:54.1500056Z   if-no-files-found: ignore
+2026-12-17T22:28:54.1500285Z   retention-days: 7
+2026-12-17T22:28:54.1500509Z   compression-level: 6
+2026-12-17T22:28:54.1500711Z   overwrite: false
+2026-12-17T22:28:54.1500914Z   include-hidden-files: false
+2026-12-17T22:28:54.1501149Z env:
+2026-12-17T22:28:54.1501332Z   CARGO_TERM_COLOR: always
+2026-12-17T22:28:54.1501552Z   CLAY_GPU_SOFTWARE: 1
+2026-12-17T22:28:54.1501800Z   WGPU_BACKEND: vulkan
+2026-12-17T22:28:54.1502074Z   LP_NUM_THREADS: 2
+2026-12-17T22:28:54.1502275Z   CACHE_ON_FAILURE: false
+2026-12-17T22:28:54.1502494Z   CARGO_INCREMENTAL: 0
+2026-12-17T22:28:54.1502691Z ##[endgroup]
+2026-12-17T22:28:54.2641508Z (node:2935) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+2026-12-17T22:28:54.2642133Z (Use `node --trace-deprecation ...` to show where the warning was created)
+2026-12-17T22:28:54.2678176Z Multiple search paths detected. Calculating the least common ancestor of all paths
+2026-12-17T22:28:54.2680170Z The least common ancestor is /. This will be the root directory of the artifact
+2026-12-17T22:28:54.2681221Z No files were found with the provided path: /tmp/clay-ring-editable-panel.png
+2026-12-17T22:28:54.2681645Z /tmp/clay-automatic-path-settings.png
+2026-12-17T22:28:54.2682053Z /home/runner/work/_temp/gpu-review/native_retopology_controls_offscreen_review/integer-grid-controls.png
+2026-12-17T22:28:54.2682528Z /home/runner/work/_temp/gpu-review/native_retopology_controls_offscreen_review/selected-guides-before-preview.png
+2026-12-17T22:28:54.2683296Z /home/runner/work/_temp/gpu-review/native_retopology_controls_offscreen_review/native-preview.png. No artifacts will be uploaded.
+2026-12-17T22:28:54.2859563Z Post job cleanup.
+2026-12-17T22:28:54.3461866Z [command]/usr/bin/git version
+2026-12-17T22:28:54.3497548Z git version 2.56.1
+2026-12-17T22:28:54.3523740Z Temporarily overriding HOME='/home/runner/work/_temp/b5aeef4c-94e7-4ea8-9204-8b5f5b763b1e' before making global git config changes
+2026-12-17T22:28:54.3524870Z Adding repository directory to the temporary git global config as a safe directory
+2026-12-17T22:28:54.3528467Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/SketchOtter/SketchOtter
+2026-12-17T22:28:54.3567442Z [command]/usr/bin/git config --local --name-only --get-regexp core\.sshCommand
+2026-12-17T22:28:54.3599158Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'core\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :"
+2026-12-17T22:28:54.3846505Z [command]/usr/bin/git config --local --name-only --get-regexp http\.https\:\/\/github\.com\/\.extraheader
+2026-12-17T22:28:54.3873478Z http.https://github.com/.extraheader
+2026-12-17T22:28:54.3882364Z [command]/usr/bin/git config --local --unset-all http.https://github.com/.extraheader
+2026-12-17T22:28:54.3915066Z [command]/usr/bin/git submodule foreach --recursive sh -c "git config --local --name-only --get-regexp 'http\.https\:\/\/github\.com\/\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :"
+2026-12-17T22:28:54.4154039Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\.gitdir:
+2026-12-17T22:28:54.4186106Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url
+2026-12-17T22:28:54.4543732Z Cleaning up orphan processes
+2026-12-17T22:28:54.4817537Z ##[warning]Node.js 20 is deprecated. The following actions target Node.js 20 but are being forced to run on Node.js 24: actions/checkout@v4, actions/upload-artifact@v4. For more information see: https://github.blog/changelog/2025-09-19-deprecation-of-node-20-on-github-actions-runners/

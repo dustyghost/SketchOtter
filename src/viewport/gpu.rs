@@ -1750,7 +1750,11 @@ mod upload;
 #[cfg(all(test, target_os = "linux", not(feature = "focused-retopology")))]
 mod wire_test;
 pub(crate) use display::DisplayMesh;
-#[cfg(all(test, target_os = "linux", not(feature = "focused-retopology")))]
+#[cfg(all(
+    test,
+    target_os = "linux",
+    any(not(feature = "focused-retopology"), feature = "qa-divide")
+))]
 mod backfaces_test;
 #[cfg(all(test, target_os = "linux", not(feature = "focused-retopology")))]
 mod custom_ui_test;

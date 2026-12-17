@@ -1,0 +1,18 @@
+{
+  "command": [
+    "env",
+    "CLAY_GPU_SOFTWARE=1",
+    "WGPU_BACKEND=vulkan",
+    "LP_NUM_THREADS=2",
+    "MALLOC_ARENA_MAX=2",
+    "CLAY_OPACITY_REVIEW=/home/mark/source/sketchotter/target/transparency-artifacts/captures",
+    "/home/mark/source/sketchotter/target/debug/deps/sketchotter-eacf7eaea275efaf",
+    "opacity_gpu_blending_matches_linear_pixels_and_retains_cutout",
+    "--ignored",
+    "--nocapture",
+    "--test-threads=1"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 7.0
+}

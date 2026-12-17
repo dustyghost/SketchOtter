@@ -11,7 +11,7 @@
     "Per-model Cutout/Transparent mode defaults legacy projects to Cutout and supports continuous opacity, order-independent overlapping surfaces, opaque depth, 0/1 endpoints, persistence/history and matching export intent."
   ],
   "base_commit": "87073ea36d60ac3ded305cf0f353cb6387e728a8",
-  "fingerprint": "a071b3f59f00cc14abb454ab6abe6112e9202a352afcf24d38b391bc4b392cbd",
+  "fingerprint": "b307edaa4fb3678fb518543f63334e35eec398010d9b4202c5c1d2d3237f8464",
   "files": [
     "AGENTS.md",
     "Cargo.toml",
@@ -68,6 +68,11 @@
     "docs/qa/evidence/detail-release-artifacts/render.json",
     "docs/qa/evidence/detail-release-artifacts/render.txt",
     "docs/qa/evidence/opacity-rendering/README.md",
+    "docs/qa/evidence/opacity-rendering/backface-fix-compile.json",
+    "docs/qa/evidence/opacity-rendering/backface-fix-compile.txt",
+    "docs/qa/evidence/opacity-rendering/backface-fixed.json",
+    "docs/qa/evidence/opacity-rendering/backface-fixed.txt",
+    "docs/qa/evidence/opacity-rendering/ci-backface-failure.txt",
     "docs/qa/evidence/opacity-rendering/emission-1280-picker.png",
     "docs/qa/evidence/opacity-rendering/emission-900-picker.png",
     "docs/qa/evidence/opacity-rendering/focused-final.json",
@@ -78,6 +83,8 @@
     "docs/qa/evidence/opacity-rendering/opacity-1280-transparent.png",
     "docs/qa/evidence/opacity-rendering/opacity-900-cutout.png",
     "docs/qa/evidence/opacity-rendering/opacity-900-transparent.png",
+    "docs/qa/evidence/opacity-rendering/opacity-backface-fixed.json",
+    "docs/qa/evidence/opacity-rendering/opacity-backface-fixed.txt",
     "docs/qa/evidence/opacity-rendering/opaque-behind.png",
     "docs/qa/evidence/opacity-rendering/opaque-front.png",
     "docs/qa/evidence/opacity-rendering/overlap.png",
@@ -369,7 +376,9 @@
         "docs/qa/evidence/opacity-rendering/independent-review.md",
         "docs/qa/evidence/opacity-rendering/focused-final.txt",
         "docs/qa/evidence/opacity-rendering/rendered-final.txt",
-        "docs/qa/evidence/opacity-rendering/ui-final.txt"
+        "docs/qa/evidence/opacity-rendering/ui-final.txt",
+        "docs/qa/evidence/opacity-rendering/backface-fixed.txt",
+        "docs/qa/evidence/opacity-rendering/opacity-backface-fixed.txt"
       ]
     },
     "pr": {
@@ -388,7 +397,9 @@
         "docs/qa/evidence/opacity-rendering/independent-review.md",
         "docs/qa/evidence/opacity-rendering/focused-final.txt",
         "docs/qa/evidence/opacity-rendering/rendered-final.txt",
-        "docs/qa/evidence/opacity-rendering/ui-final.txt"
+        "docs/qa/evidence/opacity-rendering/ui-final.txt",
+        "docs/qa/evidence/opacity-rendering/backface-fixed.txt",
+        "docs/qa/evidence/opacity-rendering/opacity-backface-fixed.txt"
       ]
     },
     "mesh": {
@@ -407,7 +418,9 @@
         "docs/qa/evidence/opacity-rendering/independent-review.md",
         "docs/qa/evidence/opacity-rendering/focused-final.txt",
         "docs/qa/evidence/opacity-rendering/rendered-final.txt",
-        "docs/qa/evidence/opacity-rendering/ui-final.txt"
+        "docs/qa/evidence/opacity-rendering/ui-final.txt",
+        "docs/qa/evidence/opacity-rendering/backface-fixed.txt",
+        "docs/qa/evidence/opacity-rendering/opacity-backface-fixed.txt"
       ]
     },
     "solver": {
@@ -668,6 +681,16 @@
       "status": "resolved",
       "resolution": "Ownership retained with the conventional underscore field name; no warning suppression or rendering change.",
       "verification": "Independent source reassessment; final build/CI compile the renamed field. Existing rendered campaign remains applicable."
+    },
+    {
+      "id": "OPACITY-CUTOUT-BACKFACE",
+      "impact": "CI existing faint-backface regression fails because new opaque fragment entry points force alpha1 even for legacy Cutout ghost surfaces.",
+      "evidence": "docs/qa/evidence/opacity-rendering/ci-backface-failure.txt, existing gpu_backfaces_are_faint_depth_tested_and_do_not_modify_geometry assertion.",
+      "action": "Retain shade_surface alpha in ordinary and wire fragment returns while keeping partial Transparent routing.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Ordinary fragment returns the surface unchanged; wire retains surface.a. Existing faint-backface regression passes without weakening assertions.",
+      "verification": "docs/qa/evidence/opacity-rendering/backface-fixed.txt; shared opacity pixel campaign after fix and independent reassessment."
     }
   ],
   "stories": [
