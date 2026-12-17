@@ -8,7 +8,7 @@
     "Verify geometry/history/no-op contracts with focused regressions and independent source/mesh review; retain pixel/memory/solver budgets and require resulting-head CI."
   ],
   "base_commit": "b5dae694768c84ad894ebc9a816abb09767b8005",
-  "fingerprint": "e89ccce9e9f3a68e1628907020ac19b9846b1a83400b41c9f7ac83eb8eaf813b",
+  "fingerprint": "50e87102766fe192f6e6c3deafba0e33ebf2697e299605082e2885088a704e3e",
   "files": [
     "docs/qa/evidence/clay-stroke-lag/baseline-cpu.json",
     "docs/qa/evidence/clay-stroke-lag/baseline-cpu.txt",
@@ -27,6 +27,10 @@
     "docs/qa/evidence/clay-stroke-lag/optimized-release-build.json",
     "docs/qa/evidence/clay-stroke-lag/optimized-release-build.txt",
     "docs/qa/evidence/clay-stroke-lag/optimized.csv",
+    "docs/qa/evidence/clay-stroke-lag/regression-0.txt",
+    "docs/qa/evidence/clay-stroke-lag/regression-1.txt",
+    "docs/qa/evidence/clay-stroke-lag/regression-2.txt",
+    "docs/qa/evidence/clay-stroke-lag/regression-3.txt",
     "docs/qa/evidence/clay-stroke-lag/regressions.json",
     "docs/qa/evidence/clay-stroke-lag/review.md",
     "examples/clay_profile.rs",

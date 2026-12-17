@@ -1,0 +1,8 @@
+
+running 3 tests
+test document::stroke::tests::flatten_converges_without_overshoot_and_preserves_protection_and_history ... ok
+test document::stroke::tests::flatten_keeps_its_initial_plane_when_surface_hits_change_and_reverse ... ok
+test document::stroke::tests::flatten_pressure_inversion_and_symmetry_keep_their_meaning ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1880 filtered out; finished in 4.44s
+
