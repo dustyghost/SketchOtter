@@ -332,11 +332,11 @@ fn unified_divide_controls_review() {
             out.shapes
                 .iter()
                 .filter_map(|shape| {
-                    if let egui::Shape::Text(text) = &shape.shape {
-                        if text.galley.text() == label {
-                            let p = text.pos + text.galley.size() * 0.5;
-                            return shape.clip_rect.contains(p).then_some(p);
-                        }
+                    if let egui::Shape::Text(text) = &shape.shape
+                        && text.galley.text() == label
+                    {
+                        let p = text.pos + text.galley.size() * 0.5;
+                        return shape.clip_rect.contains(p).then_some(p);
                     }
                     None
                 })

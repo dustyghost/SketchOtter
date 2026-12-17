@@ -44,7 +44,7 @@ impl Channel {
             Self::Roughness => "Roughness",
             Self::Metallic => "Metallic",
             Self::Emission => "Emission",
-            Self::Opacity => "Opacity / cutout",
+            Self::Opacity => "Opacity",
         }
     }
     pub fn index(self) -> usize {

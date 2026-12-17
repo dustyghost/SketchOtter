@@ -298,8 +298,9 @@ impl Document {
             });
         let version = self
             .snapshot_format_version()
-            .max(Project::version_for_models(
+            .max(Project::version_for_scene(
                 &geometry.settings,
+                &geometry.scene.active_metadata,
                 &geometry.submodels,
             ));
         Project {

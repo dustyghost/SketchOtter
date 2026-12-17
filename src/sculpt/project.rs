@@ -75,8 +75,29 @@ pub enum ThicknessDirection {
     Both,
 }
 
+/// How material opacity is displayed; image alpha remains paint coverage.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum OpacityMode {
+    #[default]
+    Cutout,
+    Transparent,
+}
+impl OpacityMode {
+    pub fn is_cutout(&self) -> bool {
+        *self == Self::Cutout
+    }
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Cutout => "Cutout",
+            Self::Transparent => "Transparent",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ModelMetadata {
+    #[serde(default, skip_serializing_if = "OpacityMode::is_cutout")]
+    pub opacity_mode: OpacityMode,
     #[serde(default, skip_serializing_if = "BooleanRole::is_regular")]
     pub boolean_role: BooleanRole,
     /// Persistent path target identity; zero means no path has bound this model yet.
@@ -109,6 +130,7 @@ pub struct ModelMetadata {
 impl Default for ModelMetadata {
     fn default() -> Self {
         Self {
+            opacity_mode: OpacityMode::Cutout,
             boolean_role: BooleanRole::Regular,
             model_id: 0,
             visible: true,
@@ -224,7 +246,8 @@ impl Project {
         }
     }
 
-    pub const VERSION: u32 = Self::SMOOTH_LEVEL_VERSION;
+    pub const VERSION: u32 = Self::TRANSPARENCY_VERSION;
+    pub(crate) const TRANSPARENCY_VERSION: u32 = 14;
     pub(crate) const SMOOTH_LEVEL_VERSION: u32 = 13;
     pub(crate) const INDEPENDENT_SNAPSHOT_VERSION: u32 = 12;
     pub(crate) const STACK_LINEAGE_VERSION: u32 = 11;
@@ -232,6 +255,21 @@ impl Project {
     const LAYER_VERSION: u32 = 8;
     pub(crate) const UNLAYERED_VERSION: u32 = 7;
 
+    pub(crate) fn version_for_scene(
+        active: &MeshSettings,
+        metadata: &ModelMetadata,
+        submodels: &[Submodel],
+    ) -> u32 {
+        if !metadata.opacity_mode.is_cutout()
+            || submodels
+                .iter()
+                .any(|m| !m.metadata.opacity_mode.is_cutout())
+        {
+            Self::TRANSPARENCY_VERSION
+        } else {
+            Self::version_for_models(active, submodels)
+        }
+    }
     pub(crate) fn version_for_models(active: &MeshSettings, submodels: &[Submodel]) -> u32 {
         if std::iter::once(active)
             .chain(submodels.iter().map(|model| &model.mesh_settings))
@@ -334,9 +372,16 @@ impl Project {
         if !(1..=Self::VERSION).contains(&self.version) {
             return Err("Unsupported project version".into());
         }
-        let expected = Self::version_for_models(&self.mesh_settings, &self.submodels);
+        let expected = Self::version_for_scene(
+            &self.mesh_settings,
+            &self.scene.active_metadata,
+            &self.submodels,
+        );
         if !self.layer_snapshots.is_empty() && self.version < Self::LAYER_SNAPSHOT_VERSION {
             return Err("Sculpt Layer Snapshots require project format 9".into());
+        }
+        if expected == Self::TRANSPARENCY_VERSION && self.version < expected {
+            return Err("Transparent materials require project format 14".into());
         }
         if expected == Self::SMOOTH_LEVEL_VERSION && self.version < expected {
             return Err("Editable smooth subdivision requires project format 13".into());

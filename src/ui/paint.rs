@@ -1,6 +1,36 @@
 use super::*;
 use crate::sculpt::Brush;
 impl UiState {
+    /// This edits the active model, independently of the current paint brush.
+    pub(super) fn opacity_rendering_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        document: &Document,
+        commands: &mut Vec<Command>,
+    ) {
+        use crate::sculpt::OpacityMode;
+        let index = document.active_model_index();
+        let model = document.model(index).unwrap();
+        let mut mode = model.metadata.opacity_mode;
+        let response = egui::ComboBox::from_label("Opacity rendering")
+            .selected_text(mode.label())
+            .show_ui(ui, |ui| {
+                ui.selectable_value(&mut mode, OpacityMode::Cutout, "Cutout");
+                ui.selectable_value(&mut mode, OpacityMode::Transparent, "Transparent");
+            });
+        search::setting_response(response.response, "Opacity rendering")
+            .on_hover_text("Applies to this model. Cutout hides values below 0.5; Transparent blends partial opacity. Transparent regions remain selectable and paintable.");
+        if mode != model.metadata.opacity_mode {
+            let mut metadata = model.metadata.clone();
+            metadata.opacity_mode = mode;
+            commands.push(Command::EditSubmodel(
+                index,
+                model.name.to_owned(),
+                metadata,
+            ));
+        }
+    }
+
     pub(super) fn paint_controls(
         &mut self,
         ui: &mut egui::Ui,
@@ -225,29 +255,45 @@ impl UiState {
             .changed();
         }
         if paint_target == Some(Channel::Emission) {
-            ui.label("Emission: scene-linear RGB and intensity (float EXR retains HDR)");
-            for c in 0..3 {
-                changed |= ui
-                    .add(
-                        egui::DragValue::new(&mut material.emission[c])
-                            .prefix(["R ", "G ", "B "][c])
-                            .range(0. ..=1.),
-                    )
-                    .changed();
-            }
-            changed |= ui
-                .add(
-                    egui::DragValue::new(&mut material.emission_strength)
-                        .prefix("Emission strength ")
-                        .range(0. ..=100.),
+            ui.horizontal(|ui| {
+                ui.label("Emission colour");
+                let picker = search::setting_response(
+                    ui.color_edit_button_rgb(&mut material.emission),
+                    "Emission colour",
                 )
-                .changed();
+                .on_hover_text(
+                    "Colour emitted by future paint strokes; strength controls brightness.",
+                );
+                #[cfg(test)]
+                ui.ctx().data_mut(|d| {
+                    d.insert_temp(egui::Id::new("emission_colour_button"), picker.rect)
+                });
+                changed |= picker.changed();
+            });
+            ui.scope(|ui| {
+                let label=ui.label("Emission strength");
+                ui.spacing_mut().slider_width=(ui.available_width()-64.).clamp(48.,180.);
+                changed |= search::setting_response(
+                    ui.add(egui::Slider::new(&mut material.emission_strength,0. ..=100.)).labelled_by(label.id),
+                    "Emission strength",
+                ).on_hover_text("Brightness of future emission strokes. 0 switches emission off. Use a float image to retain values above one.").changed();
+            });
+        }
+
+        if paint_target == Some(Channel::Opacity)
+            || search::is_requested(ui.ctx(), "setting:Opacity rendering")
+        {
+            self.opacity_rendering_controls(ui, document, commands);
         }
         if paint_target == Some(Channel::Opacity) {
             changed |= ui
                 .add(egui::Slider::new(&mut material.opacity, 0. ..=1.).text("Brush opacity"))
                 .changed();
-            ui.weak("Viewport cutout: samples below 0.5 are hidden. Image paint coverage controls blending, independently of this value.");
+            ui.weak(if document.model(document.active_model_index()).unwrap().metadata.opacity_mode.is_cutout() {
+                "Cutout: values below 0.5 are hidden. Paint coverage is separate from opacity."
+            } else {
+                "Transparent: 0 is invisible, 1 is opaque. Paint coverage is separate from opacity."
+            });
         }
         if changed {
             brush.material = material.unlinked();
@@ -288,10 +334,11 @@ impl UiState {
         } else {
             self.materials.sample_control(
                 ui,
-                if roughness {
-                    "Sample roughness"
-                } else {
-                    "Sample metallic"
+                match paint_target {
+                    Some(Channel::Emission) => "Sample emission",
+                    Some(Channel::Opacity) => "Sample opacity",
+                    _ if roughness => "Sample roughness",
+                    _ => "Sample metallic",
                 },
             );
         }

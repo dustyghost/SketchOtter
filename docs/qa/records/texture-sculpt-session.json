@@ -1,18 +1,21 @@
 {
   "version": 1,
-  "summary": "Combine texture/export workflows, Clay responsiveness, bidirectional subdivision paint conversion, unified Divide and Detail shading fixes into one reviewed PR against main.",
+  "summary": "Complete combined texture/sculpt workflows with emission colour picking and per-model gradual opacity alongside legacy Cutout.",
   "acceptance": [
     "Texture workspace exports assigned and baked/library maps with explicit output conventions and precision; retain AO, emission/opacity, curvature/thickness and material presets.",
     "Retain Clay speed improvement with unchanged output, detailed vertex paint \u2194 image conversion with inherited UVs and ownership, and one editable Divide with Smooth toggle.",
     "Remove false black Detail groove shading teeth on smooth subdivision surfaces while retaining geometry, coarse cage, explicit creases and seams.",
     "Preserve cancellation, history, persistence and bounded memory contracts covered by the constituent changes.",
-    "One combined PR and change-scoped QA record, preserved original commits/evidence, linked stories In progress, final combined-head CI before merge."
+    "One combined PR and change-scoped QA record, preserved original commits/evidence, linked stories In progress, final combined-head CI before merge.",
+    "Emission texture painting uses the existing colour-picker and separate strength pattern; fractional colours remain editable and paint/HDR semantics are retained.",
+    "Per-model Cutout/Transparent mode defaults legacy projects to Cutout and supports continuous opacity, order-independent overlapping surfaces, opaque depth, 0/1 endpoints, persistence/history and matching export intent."
   ],
   "base_commit": "87073ea36d60ac3ded305cf0f353cb6387e728a8",
-  "fingerprint": "cd2d645ee556763a39a01c7ee48258596130787f20a70bef85ec26d96860cdb8",
+  "fingerprint": "a1cb77b9254f5e75be2349d37c5f67b0e290ff34e0d62fdf518357d2c93fa865",
   "files": [
     "AGENTS.md",
     "Cargo.toml",
+    "docs/gpu-rendering.md",
     "docs/guide/detail-baking.md",
     "docs/guide/edges.md",
     "docs/guide/modeling.md",
@@ -64,6 +67,26 @@
     "docs/qa/evidence/detail-release-artifacts/mesh-analysis.json",
     "docs/qa/evidence/detail-release-artifacts/render.json",
     "docs/qa/evidence/detail-release-artifacts/render.txt",
+    "docs/qa/evidence/opacity-rendering/README.md",
+    "docs/qa/evidence/opacity-rendering/emission-1280-picker.png",
+    "docs/qa/evidence/opacity-rendering/emission-900-picker.png",
+    "docs/qa/evidence/opacity-rendering/focused-final.json",
+    "docs/qa/evidence/opacity-rendering/focused-final.txt",
+    "docs/qa/evidence/opacity-rendering/half.png",
+    "docs/qa/evidence/opacity-rendering/independent-review.md",
+    "docs/qa/evidence/opacity-rendering/opacity-1280-cutout.png",
+    "docs/qa/evidence/opacity-rendering/opacity-1280-transparent.png",
+    "docs/qa/evidence/opacity-rendering/opacity-900-cutout.png",
+    "docs/qa/evidence/opacity-rendering/opacity-900-transparent.png",
+    "docs/qa/evidence/opacity-rendering/opaque-behind.png",
+    "docs/qa/evidence/opacity-rendering/opaque-front.png",
+    "docs/qa/evidence/opacity-rendering/overlap.png",
+    "docs/qa/evidence/opacity-rendering/rendered-final.json",
+    "docs/qa/evidence/opacity-rendering/rendered-final.txt",
+    "docs/qa/evidence/opacity-rendering/ui-compile-final.json",
+    "docs/qa/evidence/opacity-rendering/ui-compile-final.txt",
+    "docs/qa/evidence/opacity-rendering/ui-final.json",
+    "docs/qa/evidence/opacity-rendering/ui-final.txt",
     "docs/qa/evidence/paint-subdivision-texture/dense-before-rounding-fix.txt",
     "docs/qa/evidence/paint-subdivision-texture/final-bake-complete.json",
     "docs/qa/evidence/paint-subdivision-texture/final-bake-complete.txt",
@@ -204,6 +227,7 @@
     "docs/validation/textures-workspace-usability-2026-12-16.md",
     "examples/clay_profile.rs",
     "legal/inputs.json",
+    "scripts/gpu-ci-tests.json",
     "src/action.rs",
     "src/app.rs",
     "src/app/actions.rs",
@@ -214,6 +238,7 @@
     "src/app/diagnostics.rs",
     "src/app/files.rs",
     "src/app/map_export.rs",
+    "src/app/opacity_review.rs",
     "src/app/policy.rs",
     "src/app/sculpt_layers.rs",
     "src/app/tests/appearance.rs",
@@ -238,8 +263,10 @@
     "src/persistence/baked_image.rs",
     "src/persistence/detail_bake.rs",
     "src/persistence/export_blender.py",
+    "src/persistence/export_fbx.py",
     "src/persistence/map_conventions.rs",
     "src/persistence/map_export.rs",
+    "src/persistence/material_export.rs",
     "src/persistence/material_export/interchange.rs",
     "src/persistence/texture.rs",
     "src/persistence/texture_set.rs",
@@ -285,9 +312,14 @@
     "src/ui/uv/library.rs",
     "src/ui/uv/tests.rs",
     "src/ui/uv/texture_set.rs",
+    "src/viewport/gpu.rs",
     "src/viewport/gpu/display.rs",
     "src/viewport/gpu/indexed_test.rs",
     "src/viewport/gpu/tests.rs",
+    "src/viewport/gpu/transparency.rs",
+    "src/viewport/gpu/transparency.wgsl",
+    "src/viewport/gpu/transparency/tests.rs",
+    "src/viewport/gpu/ui_capture.rs",
     "src/viewport/gpu/upload.rs",
     "src/viewport/gpu/viewport.wgsl",
     "src/viewport/scene.rs"
@@ -307,19 +339,24 @@
     },
     "ux": {
       "status": "passed",
-      "reason": "Reuse actual texture/export and paint control tasks plus unified Divide compact/full-width control clicks, with independent review.",
+      "reason": "Actual model-mode and emission-picker clicks at 900\u00d7700 and 1280\u00d7900 pass; independently inspected readable labels, reachable controls and fractional colour. Prior combined task evidence retained.",
       "reviewer": "/root/texture_batch_review (combined reassessment; original reviewer identities retained in historical records)",
       "evidence": [
         "docs/qa/evidence/session-consolidation/README.md",
         "docs/qa/evidence/session-consolidation/historical-records/textures-workspace-integration.json",
         "docs/qa/evidence/session-consolidation/historical-records/paint-subdivision-texture.json",
         "docs/qa/evidence/session-consolidation/historical-records/unified-divide.json",
-        "docs/qa/evidence/session-consolidation/independent-review.md"
+        "docs/qa/evidence/session-consolidation/independent-review.md",
+        "docs/qa/evidence/opacity-rendering/README.md",
+        "docs/qa/evidence/opacity-rendering/independent-review.md",
+        "docs/qa/evidence/opacity-rendering/focused-final.txt",
+        "docs/qa/evidence/opacity-rendering/rendered-final.txt",
+        "docs/qa/evidence/opacity-rendering/ui-final.txt"
       ]
     },
     "visual": {
       "status": "passed",
-      "reason": "Reuse actually inspected texture/material/paint captures and the final private Detail legacy/fixed pair; each original record retains scope and limitations.",
+      "reason": "Independent inspection of all six final UI captures shows checker conceal/reveal and open emission picker; Vulkan pixels verify linear blending, depth, endpoints, overlap/order, coverage, wire/backfaces and resizing. Prior combined visual evidence retained.",
       "reviewer": "/root/texture_batch_review (combined reassessment; original reviewer identities retained in historical records)",
       "evidence": [
         "docs/qa/evidence/session-consolidation/README.md",
@@ -327,12 +364,17 @@
         "docs/qa/evidence/session-consolidation/historical-records/paint-subdivision-texture.json",
         "docs/qa/evidence/session-consolidation/historical-records/unified-divide.json",
         "docs/qa/evidence/session-consolidation/historical-records/detail-release-artifacts.json",
-        "docs/qa/evidence/session-consolidation/independent-review.md"
+        "docs/qa/evidence/session-consolidation/independent-review.md",
+        "docs/qa/evidence/opacity-rendering/README.md",
+        "docs/qa/evidence/opacity-rendering/independent-review.md",
+        "docs/qa/evidence/opacity-rendering/focused-final.txt",
+        "docs/qa/evidence/opacity-rendering/rendered-final.txt",
+        "docs/qa/evidence/opacity-rendering/ui-final.txt"
       ]
     },
     "pr": {
       "status": "passed",
-      "reason": "Consolidation preserves the production tree and original commits; review constituent source/evidence and changed tracking/record structure. Final combined-head CI pending.",
+      "reason": "Independent current source/evidence review found no blocker. Four focused CPU checks and Vulkan/control checks pass; previous CI collapsible-if finding fixed without suppressions. Full final-head CI remains required before merge.",
       "reviewer": "/root/texture_batch_review (combined reassessment; original reviewer identities retained in historical records)",
       "evidence": [
         "docs/qa/evidence/session-consolidation/README.md",
@@ -341,12 +383,17 @@
         "docs/qa/evidence/session-consolidation/historical-records/paint-subdivision-texture.json",
         "docs/qa/evidence/session-consolidation/historical-records/unified-divide.json",
         "docs/qa/evidence/session-consolidation/historical-records/detail-release-artifacts.json",
-        "docs/qa/evidence/session-consolidation/independent-review.md"
+        "docs/qa/evidence/session-consolidation/independent-review.md",
+        "docs/qa/evidence/opacity-rendering/README.md",
+        "docs/qa/evidence/opacity-rendering/independent-review.md",
+        "docs/qa/evidence/opacity-rendering/focused-final.txt",
+        "docs/qa/evidence/opacity-rendering/rendered-final.txt",
+        "docs/qa/evidence/opacity-rendering/ui-final.txt"
       ]
     },
     "mesh": {
       "status": "passed",
-      "reason": "Reuse constituent focused contracts for geometry/attributes, UV ownership, conversions, cancellation/history, smoothing references, persistence and shading. No additional geometry change in consolidation.",
+      "reason": "Four focused CPU checks verify per-model mode ownership, unchanged mesh and exact mode Undo/Redo, legacy Cutout defaults, format14 save/reopen and guarded compatibility, bounded target size and export intent; prior combined geometry contracts retained.",
       "reviewer": "/root/texture_batch_review (combined reassessment; original reviewer identities retained in historical records)",
       "evidence": [
         "docs/qa/evidence/session-consolidation/README.md",
@@ -355,7 +402,12 @@
         "docs/qa/evidence/session-consolidation/historical-records/paint-subdivision-texture.json",
         "docs/qa/evidence/session-consolidation/historical-records/unified-divide.json",
         "docs/qa/evidence/session-consolidation/historical-records/detail-release-artifacts.json",
-        "docs/qa/evidence/session-consolidation/independent-review.md"
+        "docs/qa/evidence/session-consolidation/independent-review.md",
+        "docs/qa/evidence/opacity-rendering/README.md",
+        "docs/qa/evidence/opacity-rendering/independent-review.md",
+        "docs/qa/evidence/opacity-rendering/focused-final.txt",
+        "docs/qa/evidence/opacity-rendering/rendered-final.txt",
+        "docs/qa/evidence/opacity-rendering/ui-final.txt"
       ]
     },
     "solver": {
@@ -367,11 +419,12 @@
   },
   "independence": {
     "status": "passed",
-    "reason": "Read-only independent reviewer verified identical archived records and unchanged production tree, reassessed all five constituent scope/evidence records and their actual prior reviews; no additional test campaign.",
+    "reason": "One independent reviewer reassessed current source and raw focused evidence, including actual inspection of all six final UI captures; no confirmed blocker remains.",
     "reviewer": "/root/texture_batch_review",
     "evidence": [
       "docs/qa/evidence/session-consolidation/independent-review.md",
-      "docs/qa/evidence/session-consolidation/verification.json"
+      "docs/qa/evidence/session-consolidation/verification.json",
+      "docs/qa/evidence/opacity-rendering/independent-review.md"
     ]
   },
   "findings": [
@@ -595,6 +648,16 @@
       "status": "resolved",
       "resolution": "Topology-bound smooth-surface policy stored with shading metadata and used by every shading path. Existing smooth descendants migrate on load/install; coarse cage retains its original policy.",
       "verification": "26 focused checks and final saved-model capture passed; root and independent reviewer inspected the final legacy/fixed pair. No geometry alteration."
+    },
+    {
+      "id": "OPACITY-UI-LABELS",
+      "impact": "Emission strength was cramped in compact layout and emission/opacity sampling displayed Sample metallic.",
+      "evidence": "First rendered UI inspection and source labels.",
+      "action": "Separate the strength label from its slider and use target-specific sampling labels.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Emission strength uses an accessible separate label and bounded slider width; Sample emission and Sample opacity match targets.",
+      "verification": "Fresh ui-final.txt pass and all six actual final capture inspections by root and independent reviewer."
     }
   ],
   "stories": [
@@ -607,12 +670,17 @@
     "https://github.com/dustyghost/SketchOtter/issues/260",
     "https://github.com/dustyghost/SketchOtter/issues/262",
     "https://github.com/dustyghost/SketchOtter/issues/264",
-    "https://github.com/dustyghost/SketchOtter/issues/266"
+    "https://github.com/dustyghost/SketchOtter/issues/266",
+    "https://github.com/dustyghost/SketchOtter/issues/268",
+    "https://github.com/dustyghost/SketchOtter/issues/269"
   ],
   "limitations": [
     "Historical per-PR CI passes are not a final combined-head CI pass. Full CI is required before merge.",
     "Private diagnostic artwork/captures remain local. Residual Detail groove ripple is geometry and was not erased; the shading fix relies on Smooth Divide provenance.",
     "Native user acceptance, representative importer/production artwork, physical pen and accessibility coverage remain limited as stated in the archived records.",
-    "Optional dense Divide stress was not run. No extra local test campaign is triggered by consolidation alone."
+    "Optional dense Divide stress was not run. No extra local test campaign is triggered by consolidation alone.",
+    "Weighted blended transparent overlap colour is approximate; no refraction or new HDR tone mapping.",
+    "Actual native importer/render parity for changed export scripts was not executed; focused metadata/USD checks and Python syntax/source review only.",
+    "New renderer pixel coverage ran on software Vulkan; physical GPU/platform coverage is delegated to CI."
   ]
 }

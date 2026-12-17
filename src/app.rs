@@ -1694,3 +1694,10 @@ mod workflow_tests;
 
 #[cfg(all(test, any(not(feature = "focused-retopology"), feature = "qa-divide")))]
 mod detail_release_review;
+
+#[cfg(all(
+    test,
+    target_os = "linux",
+    any(not(feature = "focused-retopology"), feature = "qa-divide")
+))]
+mod opacity_review;

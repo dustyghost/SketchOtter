@@ -111,6 +111,7 @@ impl App {
             .collect::<Result<Vec<_>, _>>()?;
         let snapshot = persistence::map_export::Snapshot {
             model: model.name.to_owned(),
+            opacity_mode: model.metadata.opacity_mode,
             mesh: if capture {
                 mesh.clone()
             } else {

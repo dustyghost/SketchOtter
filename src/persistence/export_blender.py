@@ -30,6 +30,13 @@ obj['clay_exchange_version'] = data['version']
 obj['clay_source_axes'] = 'Y-up; Blender positions are (x, -z, y)'
 material = bpy.data.materials.new('Clay painted surface')
 material.use_nodes = True
+opacity_mode = data.get('opacity_mode', 'Cutout')
+if hasattr(material, 'surface_render_method'):
+    material.surface_render_method = 'DITHERED'
+elif hasattr(material, 'blend_method'):
+    material.blend_method = 'HASHED' if opacity_mode == 'Transparent' else 'CLIP'
+    material.alpha_threshold = 0.5
+material['clay_opacity_mode'] = opacity_mode
 mesh.materials.append(material)
 # Keep unused source fields as metadata, not shader inputs. The former exporter
 # read all 70 fields even for plain clay, exceeding EEVEE's attribute limit.
@@ -241,22 +248,22 @@ for i in live_layers:
     connect(weighted(surface(offset,f'Layer {i+1} surface'),weight,f'Layer {i+1} weight'),n.inputs[1])
     shader = n.outputs[0]
 # Opacity image R is independent of its paint-coverage alpha. Keep the
-# viewport's exact threshold: values below 0.5 remove the surface.
+# selected surface mode; colour and coverage remain independent.
 opacity = image_over(channels[70], 'Opacity')
 if not isinstance(opacity, (int,float)):
     split = node('ShaderNodeSeparateColor', 'Opacity value (R)', 3)
     split.mode = 'RGB'
     connect(opacity, split.inputs[0])
     opacity = split.outputs[0]
-cutout = math_node('LESS_THAN', opacity, 0.5, 'Cutout below 0.5')
+cutout = math_node('SUBTRACT', 1., opacity, 'Transparency') if opacity_mode == 'Transparent' else math_node('LESS_THAN', opacity, 0.5, 'Cutout below 0.5')
 if not isinstance(cutout,(int,float)) or cutout != 0.:
-    transparent = node('ShaderNodeBsdfTransparent', 'Cutout', 3)
-    mix = node('ShaderNodeMixShader', 'Opacity cutout at 0.5', 4)
+    transparent = node('ShaderNodeBsdfTransparent', 'Transparent surface', 3)
+    mix = node('ShaderNodeMixShader', 'Opacity: ' + opacity_mode, 4)
     connect(cutout,mix.inputs[0]); connect(shader,mix.inputs[1]); connect(transparent.outputs[0],mix.inputs[2])
     shader = mix.outputs[0]
 output = node('NodeGroupOutput'  if complex_material else 'ShaderNodeOutputMaterial', column=4 if complex_material else 2)
 connect(shader,output.inputs['Surface'])
-material['clay_mapping'] = 'Linear painted values; packed vertex fields; only active unlinked layers. Image alpha is paint coverage; Opacity R cuts out below 0.5. Emission RGB is radiance. Edit named shared definition groups inside Clay layered surface.'
+material['clay_mapping'] = 'Linear painted values; packed vertex fields; only active unlinked layers. Image alpha is paint coverage; Opacity R follows clay_opacity_mode (Cutout below 0.5 or continuous Transparent). Emission RGB is radiance. Edit named shared definition groups inside Clay layered surface.'
 # A neutral scene and fitted camera make the exported model immediately inspectable.
 scene = bpy.context.scene
 scene.world.color = (0.12, 0.12, 0.12)

@@ -108,6 +108,7 @@ impl App {
             .model(self.document.active_model_index())
             .unwrap();
         let model_name = model.name.to_owned();
+        let opacity_mode = model.metadata.opacity_mode;
         let preset = self.ui.preferences.texture_set_preset.clone();
         let images = model.mesh.uv.textures.clone();
         preset.plan(&model_name, &images)?;
@@ -120,14 +121,24 @@ impl App {
         let worker = crate::background_job::BackgroundJob::start(
             "sketchotter-texture-set",
             move |cancel| {
-                crate::persistence::texture_set::prepare(
+                let mut prepared = crate::persistence::texture_set::prepare(
                     &destination,
                     &model_name,
                     &preset,
                     &images,
                     detail.as_ref(),
                     cancel,
-                )
+                )?;
+                prepared.annotate("opacity_mode", serde_json::json!(opacity_mode));
+                prepared.annotate(
+                    "opacity_cutoff",
+                    serde_json::json!(if opacity_mode.is_cutout() {
+                        Some(0.5)
+                    } else {
+                        None
+                    }),
+                );
+                Ok(prepared)
             },
         )?;
         self.texture_set_export = Some(SetExportJob {

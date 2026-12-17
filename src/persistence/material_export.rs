@@ -133,6 +133,7 @@ fn ply(project: &Project, cancel: &dyn Fn() -> bool) -> Result<Vec<u8>, String> 
 #[derive(serde::Serialize)]
 struct Exchange<'a> {
     version: u32,
+    opacity_mode: crate::sculpt::OpacityMode,
     name: &'a str,
     vertices: Vec<[f32; 3]>,
     faces: &'a Vec<[usize; 3]>,
@@ -190,6 +191,7 @@ fn exchange(
     let mut data = Exchange {
         normals,
         version: 1,
+        opacity_mode: project.scene.active_metadata.opacity_mode,
         name: &project.model_name,
         vertices: mesh.vertices.iter().map(|p| [p.0, p.1, p.2]).collect(),
         faces: &mesh.triangles,
@@ -670,5 +672,56 @@ mod tests {
                 .unwrap_err()
                 .contains("stale")
         );
+    }
+}
+
+#[cfg(all(test, any(not(feature = "focused-retopology"), feature = "qa-divide")))]
+mod opacity_tests {
+    use super::*;
+    #[test]
+    fn opacity_exchange_and_usd_keep_rendering_intent_and_values() {
+        use crate::sculpt::{Geometry, Material, Mesh, OpacityMode, Vec3};
+        let mut doc = crate::document::Document::default();
+        doc.replace_geometry(Geometry::new(Mesh {
+            vertices: vec![Vec3(-1., -1., 0.), Vec3(1., -1., 0.), Vec3(0., 1., 0.)],
+            triangles: vec![[0, 1, 2]],
+            mask: vec![0.; 3],
+            materials: vec![
+                Material {
+                    opacity: 0.37,
+                    ..Default::default()
+                };
+                3
+            ],
+            ..Default::default()
+        }))
+        .unwrap();
+        let directory = std::env::temp_dir().join(format!(
+            "opacity-export-{}",
+            crate::sculpt::texture::Texture::new_id()
+        ));
+        std::fs::create_dir(&directory).unwrap();
+        for mode in [OpacityMode::Cutout, OpacityMode::Transparent] {
+            let mut meta = doc.model(0).unwrap().metadata.clone();
+            meta.opacity_mode = mode;
+            doc.set_model_metadata(0, "Opacity".into(), meta).unwrap();
+            let project = doc.project();
+            let data: serde_json::Value =
+                serde_json::from_slice(&exchange(&project, None, &|| false).unwrap()).unwrap();
+            assert_eq!(data["opacity_mode"], mode.label());
+            assert!((data["channels"][70][0].as_f64().unwrap() - 0.37).abs() < 1e-6);
+            let path = directory.join(format!("{}.usda", mode.label()));
+            prepare_export(&project, ExportFormat::OpenUsd, None, &|| false)
+                .unwrap()
+                .write(&path)
+                .unwrap();
+            let usd = std::fs::read_to_string(path).unwrap();
+            assert!(usd.contains(if mode.is_cutout() {
+                "inputs:opacityThreshold = 0.5"
+            } else {
+                "inputs:opacityThreshold = 0\n"
+            }));
+        }
+        std::fs::remove_dir_all(directory).unwrap();
     }
 }

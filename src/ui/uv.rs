@@ -376,6 +376,7 @@ impl UiState {
             self.open_texture_set_export(document);
         }
         ui.weak("Export the active model’s assigned maps. Selecting a library image does not change these sources.");
+        self.opacity_rendering_controls(ui, document, commands);
         ui.separator();
 
         let uv = &document.mesh().uv;

@@ -393,6 +393,12 @@ pub(super) const SETTINGS: &[(&str, &str, Destination, &str)] = &[
         "Choose which vertex appearance channels future Paint strokes affect. Image painting uses colour.",
     ),
     (
+        "Opacity rendering",
+        "transparency transparent translucent cutout alpha blend model",
+        Destination::Paint,
+        "Choose Cutout or gradual Transparent rendering for the active model without changing its paint.",
+    ),
+    (
         "Paint inspection",
         "inspect lit material unlit colour uv checker",
         Destination::Paint,

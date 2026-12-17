@@ -66,6 +66,7 @@
     "ship_greebles_default_library_offscreen_review",
     "attached_array_controls_offscreen_review",
     "normal_bake_comparison_pixels",
-    "detail_bake_controls_interaction"
+    "detail_bake_controls_interaction",
+    "opacity_controls_and_emission_picker_review"
   ]
 }

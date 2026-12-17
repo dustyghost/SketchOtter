@@ -144,6 +144,7 @@ pub fn prepare_export(
     uv_metadata.textures.clear();
     let metadata = serde_json::json!({
         "version": 1, "name": project.model_name,
+        "opacity_mode": project.scene.active_metadata.opacity_mode,
         "uv": uv_metadata, "materials": materials, "material_assets": project.scene.materials,
         "textures": uv.textures.iter().map(|t| serde_json::json!({
             "id": t.id, "name": t.name, "channel": t.channel,
@@ -167,7 +168,7 @@ pub fn prepare_export(
             "name": project.model_name,
             "vertices": mesh.vertices.iter().map(|p| [p.0,p.1,p.2]).collect::<Vec<_>>(),
             "faces": mesh.triangles, "normals": normals, "uv": uv_metadata,
-            "materials": materials, "maps": maps, "metadata": format!("{name}/clay_metadata.json")
+            "materials": materials, "maps": maps, "opacity_mode": project.scene.active_metadata.opacity_mode, "metadata": format!("{name}/clay_metadata.json")
         });
         std::fs::write(
             &input,
@@ -429,7 +430,7 @@ fn usd(
         }
         check(cancel)?;
         let path = format!("/Model/Materials/{name}");
-        writeln!(out, "        def Material \"{name}\" {{\n            token outputs:surface.connect = <{path}/Surface.outputs:surface>\n            def Shader \"Surface\" {{\n                uniform token info:id = \"UsdPreviewSurface\"\n                float inputs:opacityThreshold = 0.5\n                token outputs:surface").unwrap();
+        writeln!(out, "        def Material \"{name}\" {{\n            token outputs:surface.connect = <{path}/Surface.outputs:surface>\n            def Shader \"Surface\" {{\n                uniform token info:id = \"UsdPreviewSurface\"\n                float inputs:opacityThreshold = {}\n                token outputs:surface", if project.scene.active_metadata.opacity_mode.is_cutout() {0.5} else {0.0}).unwrap();
         for (channel, ty, input) in [
             (Channel::Color, "color3f", "diffuseColor"),
             (Channel::Roughness, "float", "roughness"),

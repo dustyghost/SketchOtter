@@ -216,7 +216,12 @@ impl Gpu {
         read_texture(
             &self.device,
             &self.queue,
-            &self.target.as_ref().unwrap().color,
+            self.target
+                .as_ref()
+                .unwrap()
+                .transparency
+                .as_ref()
+                .map_or(&self.target.as_ref().unwrap().color, |t| &t.color),
         )
     }
     pub(super) fn sample(&self, x: usize, y: usize) -> [u8; 4] {

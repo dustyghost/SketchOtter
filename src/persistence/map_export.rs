@@ -671,6 +671,7 @@ fn plan(recipe: &Recipe, model: &str, infos: &[SourceInfo]) -> Result<Vec<Planne
 
 pub struct Snapshot {
     pub model: String,
+    pub opacity_mode: crate::sculpt::OpacityMode,
     pub mesh: crate::sculpt::Mesh,
     pub assigned: Vec<Texture>,
     pub assets: Vec<Texture>,
@@ -1214,7 +1215,7 @@ pub fn export(
         },
         cancel,
     )?;
-    prepared.annotate("workflow",serde_json::json!({"target":recipe.target,"instructions":recipe.target.instructions(),"dielectric_f0":recipe.dielectric_f0,"sources":provenance,"outputs":outputmeta,"surface_resolution":recipe.surface_size,"opacity_cutoff":0.5,"unchecked_scalar_defaults":{"ambient_occlusion":1,"roughness":1,"metallic":0,"opacity":1}}));
+    prepared.annotate("workflow",serde_json::json!({"target":recipe.target,"instructions":recipe.target.instructions(),"dielectric_f0":recipe.dielectric_f0,"sources":provenance,"outputs":outputmeta,"surface_resolution":recipe.surface_size,"opacity_mode":snapshot.opacity_mode,"opacity_cutoff":if snapshot.opacity_mode.is_cutout() {Some(0.5)} else {None},"unchecked_scalar_defaults":{"ambient_occlusion":1,"roughness":1,"metallic":0,"opacity":1}}));
     check(cancel)?;
     prepared.finish()?;
     Ok(directory.to_path_buf())
@@ -1236,6 +1237,7 @@ mod tests {
         mesh.materials = vec![material; mesh.vertices.len()];
         Snapshot {
             model: "Review".into(),
+            opacity_mode: Default::default(),
             mesh,
             assigned: vec![],
             assets: vec![],

@@ -40,7 +40,8 @@ pub(crate) use geometry::ValidatedGeometry;
 pub use math::Vec3;
 pub use mesh::{Dab, Mesh};
 pub use project::{
-    BooleanMethod, BooleanRole, ModelMetadata, Project, SceneSettings, Submodel, ThicknessDirection,
+    BooleanMethod, BooleanRole, ModelMetadata, OpacityMode, Project, SceneSettings, Submodel,
+    ThicknessDirection,
 };
 pub(crate) use remesh::boolean;
 pub use subdivision::{MeshSettings, SmoothedLevel};

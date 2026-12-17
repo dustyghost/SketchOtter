@@ -43,10 +43,20 @@ materials = data['materials']
 count = len(materials)
 base = bpy.data.materials.new('Clay base surface')
 base.use_nodes = True
+opacity_mode = data.get('opacity_mode', 'Cutout')
+for material in [base]:
+    if hasattr(material, 'surface_render_method'):
+        material.surface_render_method = 'DITHERED'
+    elif hasattr(material, 'blend_method'):
+        material.blend_method = 'HASHED' if opacity_mode == 'Transparent' else 'CLIP'
+        material.alpha_threshold = 0.5
+    material['clay_opacity_mode'] = opacity_mode
 principled = base.node_tree.nodes.get('Principled BSDF')
 principled.inputs['Base Color'].default_value = (*[sum(m['base_color'][c] for m in materials) / count for c in range(3)], 1)
 for prop, socket in [('roughness', 'Roughness'), ('metallic', 'Metallic')]:
     principled.inputs[socket].default_value = sum(m[prop] for m in materials) / count
+alpha = sum(m.get('opacity', 1.) for m in materials) / count
+principled.inputs['Alpha'].default_value = alpha if opacity_mode == 'Transparent' else float(alpha >= 0.5)
 mesh.materials.append(base)
 if data['maps']:
     painted = base.copy()
@@ -60,8 +70,22 @@ if data['maps']:
         texture = tree.nodes.new('ShaderNodeTexImage')
         texture.image = image
         texture.extension = 'EXTEND'
-        socket = {'Color': 'Base Color', 'Roughness': 'Roughness', 'Metallic': 'Metallic'}[source['channel']]
-        tree.links.new(texture.outputs['Color'], principled.inputs[socket])
+        channel = source['channel']
+        socket = {'Color': 'Base Color', 'Roughness': 'Roughness', 'Metallic': 'Metallic', 'Emission': 'Emission Color', 'Opacity': 'Alpha'}[channel]
+        output = texture.outputs['Color']
+        if channel == 'Opacity' and opacity_mode == 'Cutout':
+            threshold = tree.nodes.new('ShaderNodeMath')
+            threshold.operation = 'LESS_THAN'
+            threshold.inputs[1].default_value = 0.5
+            tree.links.new(output, threshold.inputs[0])
+            invert = tree.nodes.new('ShaderNodeMath')
+            invert.operation = 'SUBTRACT'
+            invert.inputs[0].default_value = 1.
+            tree.links.new(threshold.outputs[0], invert.inputs[1])
+            output = invert.outputs[0]
+        if channel == 'Emission':
+            principled.inputs['Emission Strength'].default_value = 1.
+        tree.links.new(output, principled.inputs[socket])
     for f, face in enumerate(mesh.polygons):
         face.material_index = 0 if removed and removed[f] else 1
 

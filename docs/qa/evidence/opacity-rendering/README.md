@@ -1,0 +1,9 @@
+# Emission and gradual opacity review
+
+PR #267, stories #268 and #269. Synthetic geometry only; no private artwork.
+
+`focused-final.txt/json`: four focused CPU checks pass (mode/history/project compatibility, per-model face ownership and muted vertex opacity, bounded targets, export intent/USD threshold). `rendered-final.txt/json`: the Vulkan pixel campaign and actual control interactions pass. Pixel oracles use independent linear-colour expectations, not only implementation output comparisons.
+
+The UI pass found cramped strength controls and misleading sampling labels. After UI-only fixes, `ui-final.txt/json` passes at 1280×900 and 900×700. The fresh six UI captures use a checker backdrop to demonstrate the mode difference and show the actual open emission picker with fractional colour. Root inspected all six. The four small pixel captures belong to the unchanged renderer campaign.
+
+No broad local suite or physical GPU/pen campaign. Weighted blended overlap colour is approximate; no refraction or new HDR tone mapper. Native importer/render parity is unexecuted; export metadata and USD threshold have focused checks, and the Python exporters received syntax/source review. Full final-head CI is required before merge.

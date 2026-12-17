@@ -225,7 +225,11 @@ Choose a parent folder and a new export-folder name, then **Export selected maps
 
 ### Emission, opacity and specular maps
 
-**Paint & images** supports **Emission** and **Opacity** as well as the original three paint channels. Emission stores linear light output; use float/EXR for values above one. Opacity is a separate scalar map: below 0.5 cuts out the surface in the viewport. Paint coverage alpha controls how an image blends with the underlying material; it is not this cutout value. This is a fixed cutout threshold, not transparent glass or layered blending.
+**Paint & images** supports **Emission** and **Opacity** as well as the original three paint channels. For emission painting, choose a colour and adjust **Emission strength**. Emission stores linear light output; use float/EXR for values above one.
+
+Choose **Opacity rendering** for the active model. **Cutout**, the default for existing projects, removes values below 0.5. **Transparent** blends partial values: zero is invisible, one is opaque and intermediate values reveal surfaces behind the model. Overlapping transparent colours use an approximation; refraction is not supported. The mode is saved with the model and included in export metadata. Invisible surfaces remain selectable and paintable.
+
+Opacity is a separate scalar map. Paint coverage alpha controls how the image blends with the underlying material; it is independent of the opacity value.
 
 A specular map describes reflection colour/strength. In metallic/roughness workflows, base colour, metallic and dielectric reflectance already describe that response, so a separate specular image is optional. The compatibility preset converts these values to diffuse plus specular RGB and glossiness in alpha. Glossiness is one minus roughness. Default dielectric F0 is 0.04, corresponding to IOR 1.5; change it only to match the intended material. This conversion cannot represent every layered material. [Renderer convention sources](../validation/renderer-conventions-2026-12-17.md) document the assumptions. UDIM, full colour-management workflows and paint layers are separate future work.
 

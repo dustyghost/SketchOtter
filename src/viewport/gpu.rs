@@ -403,12 +403,20 @@ impl egui_wgpu::CallbackTrait for ViewCallback {
         let gpu = self.gpu.lock().unwrap();
         if let Some(target) = &gpu.target {
             pass.set_pipeline(&gpu.composite);
-            pass.set_bind_group(0, &target.composite, &[]);
+            pass.set_bind_group(
+                0,
+                target
+                    .transparency
+                    .as_ref()
+                    .map_or(&target.composite, |t| &t.composite),
+                &[],
+            );
             pass.draw(0..3, 0..1);
         }
     }
 }
 
+mod transparency;
 const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 struct Target {
@@ -418,6 +426,7 @@ struct Target {
     _depth: wgpu::Texture,
     depth_view: wgpu::TextureView,
     composite: wgpu::BindGroup,
+    transparency: Option<transparency::Target>,
     size: [u32; 2],
 }
 #[repr(C)]
@@ -467,6 +476,8 @@ struct Gpu {
     lines: wgpu::RenderPipeline,
     xray_lines: wgpu::RenderPipeline,
     composite: wgpu::RenderPipeline,
+    transparency: transparency::Pipelines,
+    has_transparency: bool,
     layout: wgpu::BindGroupLayout,
     composite_layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
@@ -667,6 +678,7 @@ impl Gpu {
         let wire_surface = make_pipeline("wire_surface_vertex", false, false, false);
         let lines = make_pipeline("line_vertex", false, false, false);
         let xray_lines = make_pipeline("line_vertex", true, false, false);
+        let transparency = transparency::Pipelines::new(device, &pipeline_layout, &shader);
         let composite_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("viewport composite"),
             entries: &[
@@ -765,6 +777,8 @@ impl Gpu {
             lines,
             xray_lines,
             composite,
+            transparency,
+            has_transparency: false,
             layout,
             composite_layout,
             uniform: uniform(),
@@ -889,6 +903,13 @@ impl Gpu {
                 .is_some_and(|old| Arc::ptr_eq(old, &data.geometry))
         {
             return;
+        }
+        if !self
+            .uploaded
+            .as_ref()
+            .is_some_and(|old| Arc::ptr_eq(&old.poly_colors, &data.poly_colors))
+        {
+            self.has_transparency = data.has_transparency();
         }
         self.upload_meshes(
             data,
@@ -1048,7 +1069,7 @@ impl Gpu {
                     let colors: Vec<[f32; 4]> = data
                         .poly_colors
                         .iter()
-                        .map(|c| c.map(|n| n as f32 / 255.))
+                        .map(display::packed_face_colour)
                         .collect();
                     upload::write_buffer(
                         &self.device,
@@ -1089,7 +1110,7 @@ impl Gpu {
                 let colors: Vec<[f32; 4]> = data
                     .poly_colors
                     .iter()
-                    .map(|c| c.map(|n| n as f32 / 255.))
+                    .map(display::packed_face_colour)
                     .collect();
                 self.meshes = vec![Self::mesh_buffers(
                     &self.device,
@@ -1125,7 +1146,7 @@ impl Gpu {
         let colors: Vec<[f32; 4]> = data
             .poly_colors
             .iter()
-            .map(|c| c.map(|n| n as f32 / 255.))
+            .map(display::packed_face_colour)
             .collect();
         self.meshes.clear();
         let per_batch = (limit / (3 * stride * 4)).max(1);
@@ -1488,6 +1509,7 @@ impl Gpu {
             _depth: depth,
             depth_view,
             composite,
+            transparency: None,
             size,
         });
     }
@@ -1502,7 +1524,8 @@ impl Gpu {
             preview.inspection,
             InspectionMode::Color | InspectionMode::Roughness | InspectionMode::Metallic
         );
-        (self.vertex_stride == 12 || base_channel)
+        !self.has_transparency
+            && (self.vertex_stride == 12 || base_channel)
             && (!preview.show_polygroups || base_channel)
             && !preview.uv_checker
             && preview.inspection != InspectionMode::UvChecker
@@ -1525,7 +1548,20 @@ impl Gpu {
         if size.contains(&0) {
             return;
         }
+        let size = if self.has_transparency {
+            transparency::bounded_size(size, self.device.limits().max_texture_dimension_2d)
+        } else {
+            size
+        };
         self.target(size);
+        if self.has_transparency && self.target.as_ref().unwrap().transparency.is_none() {
+            let oit = self
+                .transparency
+                .target(self, self.target.as_ref().unwrap());
+            self.target.as_mut().unwrap().transparency = Some(oit);
+        } else if !self.has_transparency {
+            self.target.as_mut().unwrap().transparency = None;
+        }
         let surface_wire =
             wire && mode == WireMode::Visible && self.use_wire_surface(triangles, preview);
         let line_wire = wire && !surface_wire;
@@ -1625,7 +1661,45 @@ impl Gpu {
                 pass.set_bind_group(0, &bindings[0], &[]);
             }
         }
+        drop(pass);
+        if self.has_transparency {
+            self.transparency.encode(
+                encoder,
+                target,
+                &self.meshes,
+                &bindings,
+                &back_bindings,
+                surface_wire,
+                !wire || mode != WireMode::Transparent,
+            );
+        }
         if line_wire {
+            let color_view = target
+                .transparency
+                .as_ref()
+                .map_or(&target.color_view, |t| &t.color_view);
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("wire overlay"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: color_view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &target.depth_view,
+                    depth_ops: Some(wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    }),
+                    stencil_ops: None,
+                }),
+                ..Default::default()
+            });
+            pass.set_bind_group(0, &bindings[0], &[]);
             pass.set_pipeline(if mode == WireMode::Visible {
                 &self.lines
             } else {

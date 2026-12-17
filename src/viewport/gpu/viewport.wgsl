@@ -28,6 +28,7 @@ struct Surface {
  @location(10) @interpolate(flat) texture_ids:vec3u,
  @location(12) @interpolate(flat) extra_texture_ids:vec2u,
  @location(13) opacity: f32,
+ @location(14) @interpolate(flat) transparent: f32,
  @builtin(position) clip: vec4f,
  @location(0) normal: vec3f, @location(1) color: vec3f, @location(2) position: vec3f,
  @location(6) material: vec2f,
@@ -49,7 +50,7 @@ struct Surface {
  out.normal=vec3f(vertices[i+3u],vertices[i+4u],vertices[i+5u]);
  out.color=vec3f(vertices[i+6u],vertices[i+7u],vertices[i+8u]);
  out.material=vec2f(vertices[i+10u],vertices[i+11u]);
- out.mask=max(mask,0.); out.is_active=step(0.,mask); out.group=groups[index/3u];
+ out.mask=max(mask,0.); out.is_active=step(0.,mask); out.group=groups[index/3u];out.transparent=step(1.5,out.group.a);out.group.a-=2.*out.transparent;
  return out;
 }
 // Plain surfaces have no per-corner inputs. An indexed draw lets shared
@@ -80,7 +81,7 @@ fn basic_surface(index: u32) -> Surface {
  if u.up.w>0. {
   if index/3u%2u==0u {out.wire_bary.y=1.;} else {out.wire_bary.z=1.;}
  }
- out.group=groups[index/3u];
+ out.group=groups[index/3u];out.transparent=step(1.5,out.group.a);out.group.a-=2.*out.transparent;
  return out;
 }
 // Bilinear R32Float sampling without requiring FLOAT32_FILTERABLE.
@@ -189,8 +190,9 @@ fn shade_surface(v: Surface) -> vec4f {
  // Derivatives must be evaluated uniformly, before per-fragment conditions.
  var widths: array<f32,32>;
  for(var i=0u;i<u32(u.right.w);i++) { widths[i]=fwidth(dot(v.position-u.guide_center.xyz,u.guide_normals[i].xyz)); }
- if mix(v.opacity,opacity_map.r,opacity_map.a)<0.5 { discard; }
- if u.flags.z==1. { return vec4f(rgb,u.flags.w); }
+ let opacity=clamp(mix(v.opacity,opacity_map.r,opacity_map.a),0.,1.);
+ if (v.transparent<0.5 && opacity<0.5) || (v.transparent>0.5 && opacity<=0.) { discard; }
+ if u.flags.z==1. { return vec4f(rgb,u.flags.w*select(1.,opacity,v.transparent>0.5)); }
  if v.is_active>0.5 {
   for(var i=0u;i<u32(u.right.w);i++) {
    let offset=v.position-u.guide_center.xyz;
@@ -208,10 +210,12 @@ fn shade_surface(v: Surface) -> vec4f {
    rgb=mix(rgb,u.brush_color.xyz,opacity);
   }
  }
- return vec4f(rgb,1.);
+ return vec4f(rgb,select(1.,opacity,v.transparent>0.5));
 }
 @fragment fn surface_fragment(v: Surface) -> @location(0) vec4f {
- return shade_surface(v);
+ let surface=shade_surface(v);
+ if v.transparent>0.5 && (surface.a<0.999999 || u.flags.z==1.) { discard; }
+ return vec4f(surface.rgb,1.);
 }
 @fragment fn wire_surface_fragment(v: Surface) -> @location(0) vec4f {
  let dx=dpdx(v.wire_bary);
@@ -220,7 +224,24 @@ fn shade_surface(v: Surface) -> vec4f {
  let edge=min(dist.x,min(dist.y,dist.z));
  let coverage=1.-smoothstep(0.1,0.9,edge);
  let surface=shade_surface(v);
- return vec4f(surface.rgb*(1.-0.43*coverage),surface.a);
+ if v.transparent>0.5 && surface.a<0.999999 { discard; }
+ return vec4f(surface.rgb*(1.-0.43*coverage),1.);
+}
+struct Transparency { @location(0) accumulated:vec4f, @location(1) reveal:vec4f }
+fn accumulate(v:Surface,colour:vec4f)->Transparency {
+ if v.transparent<0.5 || colour.a>=0.999999 { discard; }
+ // Match the viewport's existing LDR exposure/clipping, then blend in linear light.
+ let c=clamp(colour.rgb,vec3f(0.),vec3f(1.));
+ let linear=select(pow((c+0.055)/1.055,vec3f(2.4)),c/12.92,c<=vec3f(0.04045));
+ let near=1.-clamp(v.clip.z,0.,1.);let weight=0.01+8.*near*near*near;
+ var out:Transparency;out.accumulated=vec4f(linear*colour.a,colour.a)*weight;out.reveal=vec4f(colour.a);return out;
+}
+@fragment fn transparent_fragment(v:Surface)->Transparency { return accumulate(v,shade_surface(v)); }
+@fragment fn transparent_wire_fragment(v:Surface)->Transparency {
+ let dx=dpdx(v.wire_bary);let dy=dpdy(v.wire_bary);
+ let dist=v.wire_bary/max(sqrt(dx*dx+dy*dy),vec3f(0.000001));
+ let coverage=1.-smoothstep(0.1,0.9,min(dist.x,min(dist.y,dist.z)));
+ let c=shade_surface(v);return accumulate(v,vec4f(c.rgb*(1.-0.43*coverage),c.a));
 }
 struct Line { @builtin(position) clip: vec4f, @location(0) front: f32, @location(1) color: vec3f }
 @vertex fn line_vertex(@location(0) p: vec3f, @location(1) normal: vec3f, @location(2) other: vec3f, @location(3) color: vec3f) -> Line {
