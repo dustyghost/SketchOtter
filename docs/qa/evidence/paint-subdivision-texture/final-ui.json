@@ -1,0 +1,13 @@
+{
+  "command": [
+    "/home/mark/source/sketchotter/target/debug/deps/sketchotter-46099d1cc3524f5d",
+    "subdivision_paint_capture_controls_offscreen_review",
+    "--ignored",
+    "--test-threads=1",
+    "--nocapture"
+  ],
+  "exit": 0,
+  "passed": 1,
+  "seconds": 28.2,
+  "gpu": true
+}

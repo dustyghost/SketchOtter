@@ -54,7 +54,7 @@ UV operations support Undo/Redo. **Moving or packing UVs changes where existing 
 
 **Remove islands** removes the selected UV mappings while retaining the 3D mesh and images. Unmapped faces display their vertex material and do not paint into the texture. Masked islands must be unmasked first. Undo restores removed mappings, or unwrap again to generate a fresh layout. Masks and removed mappings are saved in `.clay` projects.
 
-Position-only sculpting and transforms retain UVs. Extraction/deletion preserve retained face corners. Topology edits that cannot transfer UVs leave the old mapping inactive; Undo restores it, or unwrap the new surface. Subdivision levels can have different mappings: finish topology and choose the level you intend to paint before unwrapping. Do not enable adaptive topology or remesh after texturing unless you intend to unwrap again. Old seam indices are discarded when unwrapping changed topology.
+Position-only sculpting and transforms retain UVs. Extraction/deletion preserve retained face corners. Topology edits that cannot transfer UVs leave the old mapping inactive; Undo restores it, or unwrap the new surface. Subdivision inherits compatible UV layouts and assigned images. You can unwrap a lower level and capture paint at a detailed level using that layout. Separately unwrapped levels retain independent mappings. Do not enable adaptive topology or remesh after texturing unless you intend to unwrap again. Old seam indices are discarded when unwrapping changed topology.
 
 OBJ import/export retains face-corner UVs without splitting sculpt vertices. Consistent quads stay quads on export. Faces with missing UV corners are treated as unmapped and stay unmapped when exported. UV masks are a native `.clay` feature; OBJ carries mapping and seams through its face corners. OBJ does not import material libraries or image assignments. Save the editable project as `.clay` and export images separately as PNG or EXR.
 
@@ -160,11 +160,25 @@ Existing saved history preferences remain in effect. If the scene cannot fit one
 
 ## Capture vertex colour
 
-In **Textures → Open texture library**, expand **Capture colour to texture** and choose **Capture vertex colour**. This copies the model's vertex colour into the base-colour image. Replacing existing image paint requires confirmation; the confirmation shows the old and new size/precision and the number of linked models affected. Existing colour-image dimensions and precision are preserved unless you explicitly override them. New images use the selected size and precision.
+To turn detailed vertex paint into an image:
 
-Capture requires current, nondegenerate UVs inside 0–1. Arrange overlapping islands first if they need different paint. It uses the active model, includes temporarily hidden faces, adds gutter padding and commits one Undo step. Existing texture identity and linked uses are retained. Roughness and metallic images already in the project are untouched. A running capture exposes progress and Cancel; cancelling preserves the original images. Size conversion uses area filtering when reducing an image and bilinear filtering when enlarging, in linear light with coverage-aware colour.
+1. Create UVs on the model or a lower subdivision level using **Textures → UVs → Automatic unwrap**. UVs can be created before or after painting.
+2. Switch to the subdivision level containing the paint detail you want to capture.
+3. Open **Textures → Paint & images → Copy vertex colour to image**. Check **Paint source** and **UV layout**. An existing lower-level layout is inherited without separately unwrapping the detailed mesh.
+4. Choose the image size and precision under **Create from model surface**, then press **Capture vertex colour**. Replacing an assigned image requires confirmation. Existing image dimensions and precision are retained unless **Override image size and precision** is selected.
+5. The captured image becomes assigned and appears in the project image library. Use **Export** to include it with your other maps. Levels with the same inherited layout share the image; separately unwrapped layouts keep their own assignments.
 
-The generic **Bake material maps** action is hidden for now. The deferred workflows are tracked in [#70: roughness/metallic authoring and preview](https://github.com/dustyghost/SketchOtter/issues/70), [#13: normal, bump and displacement baking](https://github.com/dustyghost/SketchOtter/issues/13), and [#69: AO and texture export sets](https://github.com/dustyghost/SketchOtter/issues/69). Hiding these controls does not remove existing maps or 32-bit colour/EXR support.
+Subdivision carries UV corners, seams, masks, removed faces and image assignments forward. Triangle UVs interpolate along their edges; quad UVs use edge midpoints and the average of the four UV corners at the centre. This preserves the island layout but can change interpolation inside non-rectangular UV quads. A UV or mask discontinuity across a quad's internal rendering diagonal cannot be inherited: triangulate that quad or unwrap its UVs before continuing.
+
+Capture requires mapped, nondegenerate UVs inside 0–1. Arrange overlapping islands first if they need different paint. It uses vertex values from the active level, includes temporarily hidden faces and adds gutter padding. It does not capture lighting or replace vertex paint. Levels with deliberately removed UV faces remain removed.
+
+Inherited UV recovery and image capture commit together as one Undo step. Cancel, failure or edits made while capture runs preserve the current project. Existing image identity and linked uses are retained; other map channels stay unchanged. Undo/Redo and save/reopen retain the captured image and level assignments.
+
+To turn image paint back into vertex paint, select its channel in **Paint & images**, expand **Copy image to vertex paint**, check **Vertex destination** and **Source**, then choose **Apply image to vertices**. This samples the assigned image onto the active subdivision level, including its coverage over existing vertex values. The source image remains in the library; its overlay is removed from levels sharing this layout so it does not apply twice. Other channels remain unchanged, and one Undo restores the vertex values and assignments.
+
+Image detail is limited by the destination vertex density. Choose a detailed level before converting. Joined vertices blend samples where UV seams use different pixels; this does not split the model. Unsupported layered or linked material combinations report a specific repair instead of changing unrelated properties. Cancel, failure and stale background results keep the original project.
+
+Use **Bake maps** for geometric detail such as normal, displacement and AO. Use **Paint & images** to convert between vertex values and paint images, and **Export** to collect the selected maps into one texture set.
 
 ![Vertex-colour capture controls](../images/texture-bake-controls.png)
 

@@ -1,0 +1,8 @@
+
+running 1 test
+test app::textures::subdivision::tests::subdivision_paint_dense_sphere_conversion_review ... vertices=301058,triangles=602112,capture_size=256,prepare_ms=7755.95,total_ms=16961.43
+VmHWM:	  440748 kB
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1909 filtered out; finished in 28.92s
+

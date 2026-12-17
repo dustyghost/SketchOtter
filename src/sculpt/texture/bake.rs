@@ -130,12 +130,18 @@ impl Mesh {
                     height as usize,
                     cancel,
                     |x, y, w| {
+                        // Raster coverage tolerates tiny negative edge weights.
+                        // Interpolate a convex combination so saturated vertex
+                        // values do not create negative or HDR image samples.
+                        let w = w.map(|value| f64::from(value.max(0.)));
+                        let total = w.iter().sum::<f64>();
                         let index = y * width as usize + x;
                         occupied[index] = true;
                         let painted = source.map(|t| resample(t, x, y, width, height));
                         let mut p = [0., 0., 0., 1.];
                         for c in 0..3 {
-                            p[c] = (0..3).map(|k| w[k] * values[k][c]).sum();
+                            p[c] = ((0..3).map(|k| w[k] * f64::from(values[k][c])).sum::<f64>()
+                                / total) as f32;
                             if let Some(paint) = painted {
                                 p[c] = paint[c] * paint[3] + p[c] * (1. - paint[3]);
                             }
@@ -394,5 +400,41 @@ mod emission_opacity_tests {
             serde_json::from_str(r#"{"base_color":[0.1,0.2,0.3],"roughness":0.5,"metallic":0.0}"#)
                 .unwrap();
         assert_eq!(old.opacity, 1.);
+    }
+    #[test]
+    fn captured_vertex_values_stay_bounded_at_tolerated_raster_edges() {
+        let mut mesh = Mesh::starting_sphere();
+        mesh.triangles.truncate(1);
+        mesh.quads.clear();
+        mesh.uv = crate::sculpt::uv::UvMap {
+            topology: mesh.triangles.clone(),
+            corners: vec![[[0., 0.], [0.999999, 0.], [0., 1.]]],
+            ..Default::default()
+        };
+        mesh.materials =
+            vec![crate::sculpt::Material::from_srgb([1., 0., 0.], 1., 0.); mesh.vertices.len()];
+        let i = mesh.triangles[0][1];
+        mesh.materials[i] = crate::sculpt::Material::from_srgb([0., 1., 0.], 0., 1.);
+        let maps = mesh
+            .bake_texture_channels(
+                &[Channel::Color, Channel::Roughness, Channel::Metallic],
+                BakeOptions {
+                    size: 32,
+                    precision: Precision::Float32,
+                    preserve_existing: false,
+                    composite: false,
+                },
+                &|| false,
+                &|_| {},
+            )
+            .unwrap();
+        for image in maps {
+            for i in 0..32 * 32 {
+                assert!(
+                    image.pixels.pixel(i).iter().all(|v| (0. ..=1.).contains(v)),
+                    "edge interpolation escaped the input range"
+                );
+            }
+        }
     }
 }

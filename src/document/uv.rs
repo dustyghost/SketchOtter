@@ -56,10 +56,17 @@ impl Document {
         &mut self,
         textures: Vec<crate::sculpt::texture::Texture>,
     ) -> Result<(), String> {
+        self.assign_texture_capture(textures, None)
+    }
+    pub(crate) fn assign_texture_capture(
+        &mut self,
+        textures: Vec<crate::sculpt::texture::Texture>,
+        layouts: Option<Vec<(usize, crate::sculpt::uv::UvMap)>>,
+    ) -> Result<(), String> {
         self.require_sculpt_mesh()?;
-        if !self.mesh().uv.current(self.mesh()) {
-            return Err("Generate UVs before assigning a texture".into());
-        }
+        let mut candidate = self.texture_capture_candidate(layouts.as_deref())?;
+        let current_level = candidate.settings.level();
+        let total_levels = candidate.settings.levels();
         for texture in &textures {
             if !texture.is_paintable() {
                 return Err("Baked maps are library images for inspection and export, not paint destinations".into());
@@ -67,7 +74,6 @@ impl Document {
             texture.validate()?;
         }
         self.end_stroke();
-        let mut candidate = self.geometry_snapshot();
         for texture in textures {
             texture.validate()?;
             let previous: Vec<_> = std::iter::once(&candidate.mesh)
@@ -101,13 +107,22 @@ impl Document {
                 }
             };
             assign(&mut candidate.mesh);
-            for mesh in candidate
+            for (index, mesh) in candidate
                 .settings
                 .lower
                 .iter_mut()
                 .chain(&mut candidate.settings.upper)
+                .enumerate()
             {
-                if !mesh.uv.corners.is_empty() {
+                let level = if index < current_level - 1 {
+                    index + 1
+                } else {
+                    total_levels - (index - (current_level - 1))
+                };
+                let matching = layouts
+                    .as_ref()
+                    .is_none_or(|maps| maps.iter().any(|(l, _)| *l == level));
+                if matching && !mesh.uv.corners.is_empty() {
                     assign(mesh);
                 }
             }
@@ -125,6 +140,102 @@ impl Document {
             }
         }
         self.commit_texture_library(candidate, "Assign texture")
+    }
+    fn texture_capture_candidate(
+        &self,
+        layouts: Option<&[(usize, crate::sculpt::uv::UvMap)]>,
+    ) -> Result<Geometry, String> {
+        let mut candidate = self.geometry_snapshot();
+        let current_level = candidate.settings.level();
+        let total_levels = candidate.settings.levels();
+        if let Some(layouts) = layouts {
+            if !layouts.iter().any(|(level, _)| *level == current_level) {
+                return Err("Capture is missing the active level's UV layout".into());
+            }
+            for (level, uv) in layouts {
+                if *level == 0 || *level > total_levels {
+                    return Err("Capture UV level no longer exists".into());
+                }
+                let mesh = if *level == current_level {
+                    &mut candidate.mesh
+                } else if *level < current_level && *level > 0 {
+                    candidate
+                        .settings
+                        .lower
+                        .get_mut(*level - 1)
+                        .ok_or("Capture UV level no longer exists")?
+                } else {
+                    let index = candidate
+                        .settings
+                        .upper
+                        .len()
+                        .checked_sub(*level - current_level)
+                        .ok_or("Capture UV level no longer exists")?;
+                    candidate
+                        .settings
+                        .upper
+                        .get_mut(index)
+                        .ok_or("Capture UV level no longer exists")?
+                };
+                if !uv.current(mesh) {
+                    return Err("Capture UV topology no longer matches the model".into());
+                }
+                uv.validate()?;
+                let previous = mesh.uv.textures.clone();
+                mesh.uv = uv.clone();
+                for image in previous {
+                    if !uv.textures.iter().any(|new| new.id == image.id) {
+                        Self::retain_texture(&mut candidate, image);
+                    }
+                }
+            }
+        }
+        if !candidate.mesh.uv.current(&candidate.mesh) {
+            return Err("Generate UVs before assigning a texture".into());
+        }
+        Ok(candidate)
+    }
+    pub(crate) fn apply_texture_vertex_paint(
+        &mut self,
+        materials: Vec<crate::sculpt::Material>,
+        image: crate::sculpt::texture::Texture,
+        layouts: Vec<(usize, crate::sculpt::uv::UvMap)>,
+    ) -> Result<(), String> {
+        self.require_sculpt_mesh()?;
+        let mut candidate = self.texture_capture_candidate(Some(&layouts))?;
+        if materials.len() != candidate.mesh.vertices.len() {
+            return Err("Texture sample count no longer matches the model".into());
+        }
+        for material in &materials {
+            material.validate()?;
+        }
+        candidate.mesh.materials = materials;
+        let active = candidate.settings.level();
+        let total = candidate.settings.levels();
+        candidate
+            .mesh
+            .uv
+            .textures
+            .retain(|texture| texture.id != image.id);
+        for (index, mesh) in candidate
+            .settings
+            .lower
+            .iter_mut()
+            .chain(&mut candidate.settings.upper)
+            .enumerate()
+        {
+            let level = if index < active - 1 {
+                index + 1
+            } else {
+                total - (index - (active - 1))
+            };
+            if layouts.iter().any(|(l, _)| *l == level) {
+                mesh.uv.textures.retain(|texture| texture.id != image.id);
+            }
+        }
+        Self::retain_texture(&mut candidate, image);
+        self.end_stroke();
+        self.commit_texture_library(candidate, "Apply texture to vertex paint")
     }
     pub(crate) fn remove_texture(
         &mut self,

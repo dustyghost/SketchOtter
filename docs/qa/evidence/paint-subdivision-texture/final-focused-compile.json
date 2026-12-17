@@ -1,0 +1,26 @@
+{
+  "command": [
+    "env",
+    "RUSTUP_TOOLCHAIN=1.99.0",
+    "CARGO_TARGET_DIR=/home/mark/source/sketchotter/target",
+    "CARGO_BUILD_JOBS=1",
+    "CARGO_INCREMENTAL=0",
+    "MALLOC_ARENA_MAX=2",
+    "cargo",
+    "test",
+    "--offline",
+    "--locked",
+    "--config",
+    "profile.test.package.sketchotter.debug=0",
+    "--config",
+    "profile.test.package.sketchotter.codegen-units=2048",
+    "--lib",
+    "subdivision::",
+    "-j1",
+    "--",
+    "--test-threads=1"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 161.05
+}

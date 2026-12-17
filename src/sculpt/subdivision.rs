@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 pub(crate) use super::capacity::{max_triangles, max_vertices};
 const MAX_LEVELS: usize = 8;
+mod uv;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -260,8 +261,13 @@ impl Geometry {
                 .push(std::mem::replace(&mut self.mesh, lower));
         }
         while self.settings.level() < level {
-            let mut higher = self.settings.upper.pop().expect("validated level");
+            let mut higher = self.settings.upper.last().expect("validated level").clone();
+            if self.mesh.uv.current(&self.mesh) && !higher.uv.current(&higher) {
+                higher.uv = self.mesh.inherited_texture_uv(&higher, &|| false)?;
+                propagated = true;
+            }
             propagated |= self.mesh.propagate_level_edits(&mut higher)?;
+            self.settings.upper.pop();
             self.settings
                 .lower
                 .push(std::mem::replace(&mut self.mesh, higher));
@@ -543,6 +549,9 @@ impl Mesh {
                 .extend([super::edges::edge(a, m), super::edges::edge(m, b)]);
         }
         result.creases.sort_unstable();
+        if self.uv.current(self) {
+            result.uv = self.inherited_texture_uv(&result, cancel)?;
+        }
         check_cancel(cancel)?;
         result.validate()?;
         check_cancel(cancel)?;

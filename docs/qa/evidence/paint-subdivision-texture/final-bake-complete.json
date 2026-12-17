@@ -1,0 +1,10 @@
+{
+  "command": [
+    "/home/mark/source/sketchotter/target/debug/deps/sketchotter-46099d1cc3524f5d",
+    "sculpt::texture::bake::",
+    "--test-threads=1"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 1.0
+}

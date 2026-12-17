@@ -57,6 +57,7 @@ impl MeshJob {
                 }
                 Operation::UvUnwrap(automatic, padding) => {
                     geometry.mesh.uv = geometry.mesh.unwrap_uv(automatic, padding, &cancel)?;
+                    geometry.propagate_texture_uvs(&cancel)?;
                 }
                 Operation::Edges(edit) => geometry.edit_edges(&edit, &cancel)?,
                 Operation::Mirror(options, quad_bridge, centreline) => {

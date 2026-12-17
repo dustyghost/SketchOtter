@@ -11,6 +11,7 @@ mod padding;
 #[cfg(test)]
 pub(crate) mod profile;
 mod surface;
+mod to_vertices;
 mod upload;
 pub(crate) use surface::PaintScratch;
 pub(crate) use upload::TextureUpload;

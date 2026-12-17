@@ -384,12 +384,26 @@ impl UiState {
         use crate::app::textures::{TextureStart, WorkingFormat};
         use crate::sculpt::texture::{Channel, Precision};
         let ready = uv.current(document.mesh()) && (0..uv.corners.len()).any(|f| uv.mapped(f));
-        if !ready {
+        let paint_level = document.mesh_settings().level();
+        let uv_level = document.mesh_settings().texture_uv_level(document.mesh());
+        let capture_ready = uv_level.is_some();
+        let capture_uv = uv_level
+            .filter(|&level| level < paint_level)
+            .map_or(uv, |level| &document.mesh_settings().lower[level - 1].uv);
+        if !capture_ready {
             ui.label("Start texture painting: this model needs current UVs.");
             if ui.button("Generate UVs for painting").clicked() {
                 commands.push(Command::UvUnwrap(true, 0.01));
             }
             ui.weak("Then choose a starting image and Create & paint on model.");
+        } else if !ready {
+            ui.label(format!(
+                "Capture can use the UV layout from level {} without changing your vertex paint.",
+                uv_level.unwrap()
+            ));
+            ui.weak(
+                "Create from the model surface or capture below to make an assigned paint image.",
+            );
         }
         if self.uv.exchange_busy {
             ui.label(&self.uv.operation);
@@ -464,9 +478,13 @@ impl UiState {
                             ui.selectable_value(&mut self.uv.initial, start, start_label(start));
                         }
                     });
-                let can_create = ready
+                let can_create = (ready
+                    || (capture_ready && self.uv.initial == TextureStart::Surface))
                     && !self.uv.exchange_busy
-                    && !uv.textures.iter().any(|t| t.channel == self.uv.channel);
+                    && !capture_uv
+                        .textures
+                        .iter()
+                        .any(|t| t.channel == self.uv.channel);
                 ui.horizontal_wrapped(|ui| {
                     egui::ComboBox::from_id_salt("texture_resolution")
                         .selected_text(format!("{} × {}", self.uv.size, self.uv.size))
@@ -541,6 +559,16 @@ impl UiState {
             Channel::Opacity => "Replace opacity image",
         };
         egui::CollapsingHeader::new(capture_title).id_salt(("vertex_capture", channel.index(), has_image)).default_open(!has_image).show(ui, |ui| {
+            ui.label(format!("Paint source: active subdivision level {paint_level}"));
+            if let Some(level) = uv_level {
+                ui.label(format!("UV layout: level {level}"));
+                if level < paint_level { ui.weak("Uses the existing lower-level layout; no separate unwrap is needed."); }
+            } else {
+                ui.label("Generate UVs on this model or a lower subdivision level to capture paint.");
+            }
+            if paint_level < document.mesh_settings().levels() {
+                ui.weak("For finer vertex paint, switch to its higher subdivision level before capturing.");
+            }
             ui.checkbox(&mut self.uv.bake_override, "Override image size and precision");
             ui.weak(if self.uv.bake_override {
                 "Capture uses the size and precision in Create from model surface."
@@ -548,8 +576,9 @@ impl UiState {
                 "Capture keeps the current image’s size and precision. A new image uses Create from model surface settings."
             });
             let capture = || Command::Texture(T::Capture(channel, self.uv.size, self.uv.precision));
-            let old = uv.textures.iter().find(|texture| texture.channel == channel);
-            if ui.add_enabled(ready && !self.uv.exchange_busy, egui::Button::new(capture_label)).clicked() {
+            let old = capture_uv.textures.iter().find(|texture| texture.channel == channel);
+            if ui.add_enabled(capture_ready && !self.uv.exchange_busy, egui::Button::new(capture_label))
+                .on_disabled_hover_text(if self.uv.exchange_busy { "Wait for or cancel the current texture operation." } else { "Generate UVs on this model or a lower subdivision level first." }).clicked() {
                 if old.is_some() {
                     self.uv.bake_replace = Some(channel);
                 } else {
@@ -577,6 +606,20 @@ impl UiState {
                 });
             }
         });
+        egui::CollapsingHeader::new("Copy image to vertex paint")
+            .id_salt(("image_to_vertices", channel.index()))
+            .default_open(capture_uv.textures.iter().any(|image| image.channel == channel))
+            .show(ui, |ui| {
+                let image = capture_uv.textures.iter().find(|image| image.channel == channel);
+                ui.label(format!("Vertex destination: active subdivision level {paint_level}"));
+                if let Some(image) = image { ui.label(format!("Source: {} — {}", channel.label(), image.name)); }
+                ui.weak("Samples this image into vertex paint. The image stays in the library; its overlay is removed from levels sharing this layout. Undo restores both.");
+                ui.weak("More vertices retain finer image detail. Joined vertices blend samples at UV seams. Other material channels stay unchanged.");
+                if ui.add_enabled(capture_ready && image.is_some() && !self.uv.exchange_busy, egui::Button::new("Apply image to vertices"))
+                    .on_disabled_hover_text(if self.uv.exchange_busy { "Wait for or cancel the current texture operation." } else { "Assign a paint image for this channel and provide mapped UVs first." }).clicked() {
+                    commands.push(Command::Texture(T::ApplyToVertices(channel)));
+                }
+            });
         if let Some(texture) = uv.textures.iter().find(|t| t.channel == self.uv.channel) {
             if self.uv.export_path == "texture.png"
                 && texture.pixels.precision() == crate::sculpt::texture::Precision::Float32

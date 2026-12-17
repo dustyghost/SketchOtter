@@ -1,0 +1,15 @@
+
+running 10 tests
+test app::textures::tests::colour_capture_preserves_existing_scalar_images_and_float_precision ... ok
+test app::textures::tests::external_texture_reload_preserves_identity_checks_conflicts_and_keeps_last_valid_image ... ok
+test app::textures::tests::hdr_sampling_paints_float_colour_and_bounds_vertex_materials ... ok
+test app::textures::tests::paint_target_keeps_custom_preset_and_leaves_component_selection ... ok
+test app::textures::tests::scalar_texture_authoring_capture_fill_history_and_export_preserve_other_channels ... ok
+test app::textures::tests::texture_bake_is_one_undo_and_rejects_stale_background_results ... ok
+test app::textures::tests::texture_set_command_exports_snapshot_without_editing_project ... ok
+test app::textures::tests::texture_setup_preserves_surface_and_cancel_keeps_document ... ok
+test app::textures::tests::uv_texture_controls_offscreen_review ... ignored, requires Vulkan; clicks UV/texture controls and paints through the viewport
+test app::textures::tests::working_file_relink_preserves_pixels_and_conflict_baseline ... ok
+
+test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 1900 filtered out; finished in 4.55s
+

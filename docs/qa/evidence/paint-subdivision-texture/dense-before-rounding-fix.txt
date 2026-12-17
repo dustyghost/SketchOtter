@@ -1,0 +1,19 @@
+   Compiling sketchotter v0.1.0-alpha.7 (/home/mark/source/sketchotter/target/codex-worktrees/paint-subdivision-texture)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 33s
+     Running unittests src/lib.rs (/home/mark/source/sketchotter/target/debug/deps/sketchotter-46099d1cc3524f5d)
+
+running 1 test
+test app::textures::subdivision::tests::subdivision_paint_dense_sphere_conversion_review ... 
+thread 'app::textures::subdivision::tests::subdivision_paint_dense_sphere_conversion_review' (1303) panicked at src/app/textures/subdivision.rs:479:14:
+called `Result::unwrap()` on an `Err` value: "Vertex colour supports the 0–1 range. Keep the float image assigned to preserve HDR colour"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+FAILED
+
+failures:
+
+failures:
+    app::textures::subdivision::tests::subdivision_paint_dense_sphere_conversion_review
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1906 filtered out; finished in 28.31s
+
+error: test failed, to rerun pass `--lib`

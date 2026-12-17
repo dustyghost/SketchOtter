@@ -1,5 +1,6 @@
 use super::*;
 use crate::sculpt::texture::{Channel, Exchange, Precision, Texture};
+mod subdivision;
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum TextureStart {
     #[default]
@@ -37,6 +38,7 @@ pub(crate) enum TextureCommand {
     #[cfg(test)]
     Bake(bool, u32, Precision),
     Capture(Channel, u32, Precision),
+    ApplyToVertices(Channel),
     CreateAndPaint(Channel, u32, Precision),
     Paint(Option<Channel>),
     Remove(Channel),
@@ -48,7 +50,7 @@ pub(crate) enum TextureCommand {
 
 pub(super) struct ExchangeJob {
     geometry: crate::sculpt::Geometry,
-    worker: crate::background_job::BackgroundJob<Vec<Texture>>,
+    worker: crate::background_job::BackgroundJob<subdivision::CaptureResult>,
     open_in: Option<String>,
     bake: bool,
     resume_paint: Option<Channel>,
@@ -289,7 +291,7 @@ impl App {
         };
         let worker =
             crate::background_job::BackgroundJob::start("clay-paint-exchange", move |cancel| {
-                if create {
+                let textures = if create {
                     persistence::gimp::prepare_working(
                         texture,
                         &uv,
@@ -301,7 +303,12 @@ impl App {
                     .map(|t| vec![t])
                 } else {
                     persistence::gimp::reload(&texture, &executable, cancel).map(|t| vec![t])
-                }
+                }?;
+                Ok(subdivision::CaptureResult {
+                    textures,
+                    layouts: None,
+                    vertex_paint: None,
+                })
             })?;
         self.texture_exchange = Some(ExchangeJob {
             geometry,
@@ -360,23 +367,30 @@ impl App {
         let resume_paint = job.resume_paint;
         let retry = job.retry.clone();
         let cancelled = job.worker.is_cancelled();
-        let result = result.and_then(|textures| {
+        let result = result.and_then(|result| {
+            if cancelled { return Err("Texture operation cancelled; current edits kept".into()); }
             if !self.document.geometry_matches(&job.geometry) {
                 return Err("The document changed while the texture operation was running; current edits kept. Retry when ready".into());
             }
             self.viewport.cancel(&mut self.document);
+            if let Some((materials, image)) = result.vertex_paint {
+                self.document.apply_texture_vertex_paint(materials,image,result.layouts.ok_or("Missing texture UV layouts")?)?;
+                self.document.texture_paint=None;
+                return Ok("Texture applied to vertex paint. The image remains in the library; Undo restores vertex values and assignments.");
+            }
+            let textures = result.textures;
             if let Some(executable) = job.open_in {
                 let texture = &textures[0];
                 let path = texture.exchange.as_ref().and_then(|e| e.layered_path.as_ref()).ok_or("Missing layered working copy")?;
                 let path = path.clone();
                 // Persist the working path even if the chosen editor cannot launch.
-                self.document.assign_textures(textures)?;
+                self.document.assign_texture_capture(textures, result.layouts)?;
                 self.select_assigned_texture(self.ui.uv.channel);
                 persistence::gimp::open(&executable, std::path::Path::new(&path))?;
                 Ok("Working document ready. Save back to it, then Reload. The separate UV guide is excluded automatically.")
             } else {
                 let first_channel = textures.first().map(|texture| texture.channel);
-                self.document.assign_textures(textures)?;
+                self.document.assign_texture_capture(textures, result.layouts)?;
                 if let Some(channel) = first_channel {
                     self.select_assigned_texture(channel);
                 }
@@ -422,14 +436,21 @@ impl App {
             _ => "Capturing texture channels",
         };
         let geometry = self.document.geometry_snapshot();
-        let mesh = self.document.mesh().clone();
+        let capture_geometry = geometry.clone();
         let progress = std::sync::Arc::new(std::sync::atomic::AtomicU32::new(0));
         let worker_progress = progress.clone();
         let worker =
             crate::background_job::BackgroundJob::start("clay-texture-bake", move |cancel| {
-                mesh.bake_texture_channels(&channels, options, cancel, &|value| {
-                    worker_progress
-                        .store((value * 1000.) as u32, std::sync::atomic::Ordering::Relaxed);
+                let (mesh, layouts) = subdivision::prepare_capture(capture_geometry, &cancel)?;
+                let textures =
+                    mesh.bake_texture_channels(&channels, options, cancel, &|value| {
+                        worker_progress
+                            .store((value * 1000.) as u32, std::sync::atomic::Ordering::Relaxed);
+                    })?;
+                Ok(subdivision::CaptureResult {
+                    textures,
+                    layouts: Some(layouts),
+                    vertex_paint: None,
                 })
             })?;
         self.texture_exchange = Some(ExchangeJob {
@@ -448,6 +469,48 @@ impl App {
         self.ui.uv.operation_progress = Some(0.);
         self.ui.uv.retry = None;
         self.ui.status = format!("{description}…");
+        Ok(())
+    }
+
+    fn start_texture_to_vertices(&mut self, channel: Channel) -> Result<(), String> {
+        if self.texture_exchange.is_some() {
+            return Err("Wait for or cancel the current texture operation".into());
+        }
+        let geometry = self.document.geometry_snapshot();
+        let source = geometry.clone();
+        let worker =
+            crate::background_job::BackgroundJob::start("clay-image-to-vertices", move |cancel| {
+                let (mesh, layouts) = subdivision::prepare_capture(source, &cancel)?;
+                let image = mesh
+                    .uv
+                    .textures
+                    .iter()
+                    .find(|image| image.channel == channel)
+                    .ok_or("Assign a paint image for this channel first")?
+                    .clone();
+                let materials = mesh.texture_to_vertex_materials(channel, &cancel)?;
+                Ok(subdivision::CaptureResult {
+                    textures: Vec::new(),
+                    layouts: Some(layouts),
+                    vertex_paint: Some((materials, image)),
+                })
+            })?;
+        self.texture_exchange = Some(ExchangeJob {
+            geometry,
+            worker,
+            open_in: None,
+            bake: false,
+            resume_paint: None,
+            progress: None,
+            description: "Applying texture to vertex paint",
+            retry: TextureCommand::ApplyToVertices(channel),
+        });
+        self.ui.uv.exchange_busy = true;
+        self.ui.uv.completed = false;
+        self.ui.uv.operation = "Applying texture to vertex paint".into();
+        self.ui.uv.operation_progress = None;
+        self.ui.uv.retry = None;
+        self.ui.status = "Applying texture to vertex paint…".into();
         Ok(())
     }
 
@@ -586,6 +649,7 @@ impl App {
                 }
                 self.ui.uv.operation = "Cancelling texture operation…".into();
             }
+            ApplyToVertices(channel) => self.start_texture_to_vertices(channel)?,
             Capture(channel, size, precision) => {
                 self.start_texture_bake(
                     vec![channel],
@@ -622,7 +686,13 @@ impl App {
                 self.texture_command(Start(channel, size, precision, self.ui.uv.initial, true))?;
             }
             Start(channel, size, precision, initial, paint) => {
-                if !self.document.mesh().uv.current(self.document.mesh()) {
+                let inherited_surface = initial == TextureStart::Surface
+                    && self
+                        .document
+                        .mesh_settings()
+                        .texture_uv_level(self.document.mesh())
+                        .is_some();
+                if !self.document.mesh().uv.current(self.document.mesh()) && !inherited_surface {
                     return Err(
                         "Generate UVs using Automatic unwrap below, then start texture painting."
                             .into(),

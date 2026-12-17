@@ -1,0 +1,32 @@
+   Compiling sketchotter v0.1.0-alpha.7 (/home/mark/source/sketchotter/target/codex-worktrees/paint-subdivision-texture)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 26s
+     Running unittests src/lib.rs (/home/mark/source/sketchotter/target/debug/deps/sketchotter-46099d1cc3524f5d)
+
+running 24 tests
+test app::textures::subdivision::tests::subdivision_image_to_vertex_paint_preserves_sources_channels_and_history ... ok
+test app::textures::subdivision::tests::subdivision_image_to_vertices_cancel_and_stale_result_keep_original_project ... ok
+test app::textures::subdivision::tests::subdivision_paint_capture_does_not_restore_intentionally_removed_faces ... ok
+test app::textures::subdivision::tests::subdivision_paint_capture_keeps_independent_layout_and_assignment ... ok
+test app::textures::subdivision::tests::subdivision_paint_capture_recovers_uvs_and_preserves_detail_history_and_export ... ok
+test app::textures::subdivision::tests::subdivision_paint_capture_rejects_cancelled_and_stale_results_atomically ... ok
+test app::textures::subdivision::tests::subdivision_paint_dense_sphere_conversion_review ... ignored, manual bounded level-4 sphere capture and image-to-vertex memory review
+test sculpt::subdivision::cancellation_tests::cancellation_during_subdivision_keeps_the_geometry_and_levels ... ok
+test sculpt::subdivision::tests::coarse_edits_propagate_through_levels_without_losing_high_detail ... ok
+test sculpt::subdivision::tests::direct_level_transfer_matches_reference_for_detail_masks_groups_and_paint ... ok
+test sculpt::subdivision::tests::primitive_quads_survive_subdivision_and_serialization ... ok
+test sculpt::subdivision::tests::saved_stack_rejects_incompatible_topology_and_dynamic_levels ... ok
+test sculpt::subdivision::tests::streamed_subdivision_validation_matches_triangle_quad_and_mixed_layouts ... ok
+test sculpt::subdivision::tests::subdivision_shares_edges_preserves_winding_and_interpolates_masks ... ok
+test sculpt::subdivision::tests::triangle_primitive_option_and_legacy_meshes_are_supported ... ok
+test sculpt::subdivision::uv::tests::current_removed_mapping_remains_owned_and_does_not_fall_back ... ok
+test sculpt::subdivision::uv::tests::existing_stack_restores_uvs_without_changing_detailed_paint_or_geometry ... ok
+test sculpt::subdivision::uv::tests::inherited_quad_uvs_match_reordered_and_alternate_diagonals ... ok
+test sculpt::subdivision::uv::tests::inherited_uvs_follow_face_geometry_and_keep_masks_seams_and_images ... ok
+test sculpt::subdivision::uv::tests::inherited_uvs_reject_quad_internal_discontinuities_and_preserve_triangle_seams ... ok
+test sculpt::subdivision::uv::tests::neighbouring_quads_keep_distinct_face_corner_uvs_at_shared_seam ... ok
+test sculpt::subdivision::uv::tests::nonaffine_quad_uv_uses_four_corner_center_and_edge_midpoints ... ok
+test sculpt::subdivision::uv::tests::removed_lower_layout_blocks_recovery_from_older_mapping ... ok
+test sculpt::subdivision::uv::tests::upper_uv_propagation_preserves_independent_layouts_and_is_atomic ... ok
+
+test result: ok. 23 passed; 0 failed; 1 ignored; 0 measured; 1886 filtered out; finished in 14.20s
+
