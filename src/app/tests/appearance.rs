@@ -1003,3 +1003,105 @@ fn texture_workspace_bake_to_export_and_output_edit_are_reachable() {
         std::fs::remove_dir_all(directory).unwrap();
     }
 }
+
+#[test]
+fn baked_library_controls_add_inspect_and_export_in_full_and_compact_windows() {
+    use crate::{
+        document::ProjectionSource,
+        sculpt::detail_bake::tests::plane,
+        ui::{detail_bake::BakeCommand, uv::TexturePage},
+    };
+    for size in [[1400, 900], [700, 555]] {
+        let mut h =
+            AppearanceHarness::new(size, std::env::var_os("CLAY_APPEARANCE_REVIEW").is_some());
+        h.app
+            .document
+            .replace_geometry(Geometry::new(plane(0.)))
+            .unwrap();
+        h.app.document.preserve_projection_reference().unwrap();
+        let before = h.app.document.geometry_snapshot();
+        let history = h.app.document.history_counts();
+        h.open(Action::OpenBakeMaps);
+        h.app.ui.detail_bake.source = Some(ProjectionSource::Submodel(1));
+        h.app.ui.detail_bake.options.capture.size = 16;
+        h.app.ui.detail_bake.options.ambient.enabled = true;
+        h.app.detail_bake_command(BakeCommand::Preview).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        while h.app.ui.detail_bake.busy {
+            h.app.poll_detail_bake(&h.ctx);
+            assert!(std::time::Instant::now() < deadline);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        h.frame(vec![]);
+        h.reach("Add baked maps to library");
+        h.save("baked-library-add");
+        // Check discovery on Export as well as Bake, then add from Export.
+        h.click("Export");
+        h.click("Add baked maps to library");
+        assert_eq!(h.app.document.texture_assets().len(), 3);
+        assert_eq!(h.app.document.history_counts().0, history.0 + 1);
+        assert_eq!(h.app.document.mesh(), &before.mesh);
+        assert!(h.app.document.mesh().uv.textures.is_empty());
+        assert!(h.app.document.texture_paint.is_none());
+        assert_eq!(h.app.ui.uv.page, TexturePage::Paint);
+        assert!(h.app.ui.detail_bake.candidate.is_some());
+        for _ in 0..12 {
+            h.frame(vec![]);
+        }
+        assert!(
+            h.point("Model — Normal").is_some(),
+            "newly saved image is visible without manual scrolling"
+        );
+        h.save("baked-library-project-images");
+        let selected = h.app.ui.uv.asset_selected.unwrap();
+        assert!(
+            h.app
+                .document
+                .texture_asset(selected)
+                .unwrap()
+                .baked
+                .is_some()
+        );
+        h.click("Inspect selected image");
+        h.reach("Image pixels only. UV layout belongs to each model, not to this asset.");
+        h.save("baked-library-inspect-normal");
+        h.click("Export selected image");
+        let path = std::env::temp_dir().join(format!(
+            "sketchotter-baked-library-ui-{}.png",
+            crate::sculpt::texture::Texture::new_id()
+        ));
+        h.app.ui.uv.asset_export_path = path.display().to_string();
+        h.click("Export selected pixels");
+        assert!(path.is_file(), "{}", h.app.ui.status);
+        assert!(crate::persistence::baked_image::metadata_path(&path).is_file());
+        assert_eq!(h.app.document.mesh(), &before.mesh);
+        assert_eq!(h.app.document.history_counts().0, history.0 + 1);
+        std::fs::remove_file(crate::persistence::baked_image::metadata_path(&path)).unwrap();
+        std::fs::remove_file(path).unwrap();
+        for (label, suffix) in [
+            ("Model — Displacement", "exr"),
+            ("Model — Ambient occlusion", "png"),
+        ] {
+            h.click(label);
+            let id = h.app.ui.uv.asset_selected.unwrap();
+            assert_eq!(h.app.document.texture_asset(id).unwrap().name, label);
+            h.reach("Image pixels only. UV layout belongs to each model, not to this asset.");
+            h.save(if suffix == "exr" {
+                "baked-library-inspect-displacement"
+            } else {
+                "baked-library-inspect-ao"
+            });
+            let path = std::env::temp_dir().join(format!(
+                "sketchotter-baked-library-ui-{}.{}",
+                crate::sculpt::texture::Texture::new_id(),
+                suffix
+            ));
+            h.app.ui.uv.asset_export_path = path.display().to_string();
+            h.click("Export selected pixels");
+            assert!(path.is_file(), "{}", h.app.ui.status);
+            assert!(crate::persistence::baked_image::metadata_path(&path).is_file());
+            std::fs::remove_file(crate::persistence::baked_image::metadata_path(&path)).unwrap();
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+}

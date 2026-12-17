@@ -1,0 +1,8 @@
+
+running 3 tests
+test app::tests::appearance::texture_workspace_bake_to_export_and_output_edit_are_reachable ... ok
+test app::tests::appearance::texture_workspace_export_prepares_scalar_sources_and_keeps_custom_recipe ... ok
+test app::tests::appearance::texture_workspace_tabs_keep_model_and_image_destinations_unchanged ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1852 filtered out; finished in 4.11s
+

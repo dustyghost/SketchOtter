@@ -21,12 +21,14 @@ pub(crate) enum BakeCommand {
     Export,
     ExportWithTextureSet,
     OpenFolder,
+    AddToLibrary(crate::sculpt::texture::baked::Selection),
 }
 #[derive(Default)]
 pub(crate) struct Controls {
     pub open: bool,
     pub(crate) embedded: bool,
     pub source: Option<ProjectionSource>,
+    library_selection: Option<crate::sculpt::texture::baked::Selection>,
     source_identity: Option<u64>,
     selection_target: Option<(u64, usize)>,
     selection_revision: Option<u64>,
@@ -55,6 +57,10 @@ pub(crate) struct Controls {
     pixel_notice: String,
 }
 impl Controls {
+    pub(crate) fn preserve_source_after_library_edit(&mut self, document: &Document) {
+        self.selection_revision = Some(document.display_revision());
+    }
+
     pub(crate) fn clear_source(&mut self) {
         self.source = None;
         self.source_identity = None;
@@ -479,6 +485,7 @@ impl UiState {
                 "Review: {} → {name}",
                 source_label(document, state.source)
             ));
+            saved_map_controls(state, &map, ui, commands);
             let r = &map.report;
             ui.label(format!("Valid {} · missed {} · opposed {} · ambiguous {} · UV overlap {} · invalid direction {} · uncovered {}", r.valid, r.missed, r.opposed, r.ambiguous, r.overlapping_uv, r.invalid_direction, r.uncovered));
             ui.weak(format!(
@@ -626,7 +633,8 @@ impl UiState {
         let mut edit_texture_outputs = false;
         ui.heading("Baked maps");
         let state = &mut self.detail_bake;
-        if state.candidate.is_some() {
+        if let Some(map) = state.candidate.clone() {
+            saved_map_controls(state, &map, ui, commands);
             edit_texture_outputs = baked_export_controls(
                 state,
                 ui,
@@ -652,6 +660,48 @@ impl UiState {
             self.uv.focus_texture_outputs = true;
         }
     }
+}
+
+fn saved_map_controls(
+    state: &mut Controls,
+    map: &NormalMap,
+    ui: &mut egui::Ui,
+    commands: &mut Vec<Command>,
+) {
+    use crate::sculpt::texture::baked::Selection;
+    let selection = state.library_selection.get_or_insert(Selection {
+        normal: true,
+        displacement: true,
+        ambient_occlusion: true,
+    });
+    ui.strong("Keep baked images in this project");
+    ui.add_enabled_ui(!state.busy && !state.exporting, |ui| {
+        ui.horizontal_wrapped(|ui| {
+            design::checkbox(ui, &mut selection.normal, "Normal");
+            design::checkbox(ui, &mut selection.displacement, "Displacement");
+            let mut ambient_selected = selection.ambient_occlusion && map.ambient.is_some();
+            ui.add_enabled_ui(map.ambient.is_some(), |ui| {
+                if design::checkbox(ui, &mut ambient_selected, "Ambient occlusion").changed() {
+                    selection.ambient_occlusion = ambient_selected;
+                }
+            });
+        });
+        let available = Selection {
+            ambient_occlusion: selection.ambient_occlusion && map.ambient.is_some(),
+            ..*selection
+        };
+        if ui
+            .add_enabled(
+                available.normal || available.displacement || available.ambient_occlusion,
+                egui::Button::new("Add baked maps to library"),
+            )
+            .on_disabled_hover_text("Choose at least one available map.")
+            .clicked()
+        {
+            commands.push(Command::DetailBake(BakeCommand::AddToLibrary(available)));
+        }
+    });
+    ui.weak("Save full-resolution images with this project, then inspect or export them individually. Model assignments and paint targets stay unchanged.");
 }
 
 fn baked_export_controls(

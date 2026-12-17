@@ -1,4 +1,5 @@
 //! Filesystem adapter: versioned projects, presets, image alphas, and OBJ import/export.
+pub(crate) mod baked_image;
 pub mod detail_bake;
 pub(crate) mod gimp;
 pub mod material_export;

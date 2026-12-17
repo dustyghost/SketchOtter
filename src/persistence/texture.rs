@@ -72,6 +72,7 @@ pub fn load(path: &str, channel: Channel) -> Result<Texture, String> {
             .take(60)
             .collect(),
         channel,
+        baked: None,
         width,
         height,
         pixels,
@@ -160,14 +161,14 @@ pub fn png(texture: &Texture) -> Result<Vec<u8>, String> {
     if texture.pixels.precision() == Precision::Float32 {
         return Err("Export float textures as .exr to retain HDR and negative values".into());
     }
-    let pixels = if texture.channel == Channel::Color && !texture.profile.is_empty() {
+    let pixels = if texture.is_colour() && !texture.profile.is_empty() {
         convert_profile(texture.pixels.u16(), &texture.profile, false)?
     } else {
         texture.pixels.u16().to_vec()
     };
     let mut bytes = Vec::new();
     let mut encoder = image::codecs::png::PngEncoder::new(&mut bytes);
-    if texture.channel == Channel::Color && !texture.profile.is_empty() {
+    if texture.is_colour() && !texture.profile.is_empty() {
         encoder
             .set_icc_profile(texture.profile.clone())
             .map_err(|e| e.to_string())?;
@@ -202,7 +203,7 @@ fn save_impl(path: &Path, texture: &Texture, gimp_straight: bool) -> Result<(), 
     let mut pixels = Vec::with_capacity(texture.pixels.len());
     for i in 0..texture.pixels.len() / 4 {
         let mut p = texture.linear_pixel(i);
-        if !gimp_straight && p[3] > 0. {
+        if texture.baked.is_none() && !gimp_straight && p[3] > 0. {
             for c in 0..3 {
                 p[c] *= p[3];
             }

@@ -235,3 +235,11 @@ Open **Textures** from the toolbar. The same workspace can open directly on **UV
 - **Export** sends the reviewed baked maps, the authored texture recipe, or both. **Export bake maps only** never requires a base-colour image. The last completed bake export has an **Open folder** button.
 
 You can switch between pages without discarding a completed bake. Escape closes the 3D comparison first; **Discard bake** is deliberate. If the scene or bake setup changes, preview again before exporting a stale result.
+
+### Keep baked maps as project images
+
+After **Bake detail preview**, choose **Normal**, **Displacement** and, when available, **Ambient occlusion**, then **Add baked maps to library**. The action is available on both **Bake maps** and **Export**. It opens **Project image library** with a saved map selected. The batch is one Undo step, and its images are embedded when you save the project.
+
+Select an image to inspect it, rename or duplicate it, or expand **Export selected image**. **Export selected pixels** writes the image and a companion settings file, such as `normal.png.json`. Keep that settings file with the image: it records normal orientation or displacement decoding and model units. Normal and AO images retain 16-bit numeric samples. Signed displacement uses EXR; integer displacement uses the chosen 16-bit encoding. Half-precision bakes keep their quantized values in a float image. Height thumbnails adjust contrast for inspection; exported samples retain their stored values.
+
+Saved baked maps are independent snapshots for inspection and export. Adding them leaves the current bake preview available and does not change the model's appearance or paint assignment. A later bake creates another snapshot batch. Delete unused saved maps when you no longer need them; Undo restores deleted images.

@@ -227,6 +227,56 @@ impl App {
                 }
                 Ok(())
             }
+            BakeCommand::AddToLibrary(selection) => {
+                if self.detail_bake.busy() || self.ui.detail_bake.exporting {
+                    return Err("Wait for or cancel the current bake operation.".into());
+                }
+                if self.detail_bake.key.is_none() || self.detail_bake.key != self.normal_bake_key()
+                {
+                    return Err("Scene or bake settings changed; bake a new candidate before saving images.".into());
+                }
+                let map = self
+                    .ui
+                    .detail_bake
+                    .candidate
+                    .clone()
+                    .ok_or("Bake a preview first.")?;
+                let target = self
+                    .document
+                    .model(self.document.active_model_index())
+                    .unwrap()
+                    .name;
+                let source = crate::ui::detail_bake::source_label(
+                    &self.document,
+                    self.ui.detail_bake.source,
+                );
+                let images = crate::sculpt::texture::baked::images(
+                    &map,
+                    self.ui.detail_bake.displacement,
+                    target,
+                    &source,
+                    selection,
+                )?;
+                let count = images.len();
+                let first = images.first().ok_or("Choose at least one baked map.")?.id;
+                self.document.add_baked_images(images)?;
+                // Saving images changes document history but not the sampled surfaces.
+                // Keep this checked candidate and its explicit source pairing usable.
+                if let Some(key) = &mut self.detail_bake.key {
+                    key.revision = self.document.display_revision();
+                }
+                self.ui
+                    .detail_bake
+                    .preserve_source_after_library_edit(&self.document);
+                self.ui.show_saved_bake_images(&self.document, first);
+                self.ui.detail_bake.notice = format!(
+                    "Added {count} baked maps to Project images. The bake preview is kept."
+                );
+                self.ui.status = format!(
+                    "Added {count} baked maps to Project images. Select an image to inspect or export it; Undo removes this batch."
+                );
+                Ok(())
+            }
             BakeCommand::Export | BakeCommand::ExportWithTextureSet => {
                 if self.detail_bake.busy() || self.ui.detail_bake.exporting {
                     return Err("Wait for the current bake operation".into());
@@ -841,6 +891,103 @@ mod tests {
         finish(&mut app);
         assert!(app.ui.detail_bake.candidate.is_some());
     }
+
+    #[test]
+    fn baked_library_batch_undo_redo_disk_reopen_and_candidate_preservation() {
+        use crate::sculpt::texture::baked::{BakedImageKind, Selection};
+        let mut app = setup();
+        app.detail_bake_command(BakeCommand::Preview).unwrap();
+        finish(&mut app);
+        let before = app.document.geometry_snapshot();
+        let history = app.document.history_counts();
+        let candidate = app.ui.detail_bake.candidate.clone().unwrap();
+        let source = app.ui.detail_bake.source;
+        let paint = app.document.texture_paint;
+        app.detail_bake_command(BakeCommand::AddToLibrary(Selection::default()))
+            .unwrap();
+        let after = app.document.geometry_snapshot();
+        assert_eq!(after.mesh, before.mesh);
+        assert_eq!(after.submodels, before.submodels);
+        assert_eq!(app.document.texture_paint, paint);
+        assert_eq!(after.scene.texture_library.len(), 2);
+        assert_eq!(app.document.history_counts().0, history.0 + 1);
+        assert_eq!(
+            after.scene.texture_library[0].baked.as_ref().unwrap().kind,
+            BakedImageKind::Normal
+        );
+        assert_eq!(
+            after.scene.texture_library[0].pixels.u16(),
+            candidate
+                .pixels
+                .iter()
+                .flatten()
+                .copied()
+                .collect::<Vec<_>>()
+        );
+        assert!(
+            app.document
+                .assign_texture(after.scene.texture_library[0].clone())
+                .is_err()
+        );
+        app.poll_detail_bake(&egui::Context::default());
+        let ctx = egui::Context::default();
+        let _ = ctx.run(Default::default(), |ctx| {
+            app.ui.detail_bake_window(ctx, &app.document);
+        });
+        assert!(Arc::ptr_eq(
+            &candidate,
+            app.ui.detail_bake.candidate.as_ref().unwrap()
+        ));
+        assert_eq!(app.ui.detail_bake.source, source);
+        assert!(app.detail_bake.key == app.normal_bake_key());
+        app.document.undo();
+        assert_eq!(app.document.geometry_snapshot(), before);
+        app.document.redo();
+        assert_eq!(app.document.geometry_snapshot(), after);
+        let path = std::env::temp_dir().join(format!(
+            "sketchotter-baked-library-{}.clay",
+            crate::sculpt::texture::Texture::new_id()
+        ));
+        persistence::save_project(path.to_str().unwrap(), &app.document.project()).unwrap();
+        let loaded = persistence::load_project(path.to_str().unwrap()).unwrap();
+        let mut reopened = App::default();
+        reopened
+            .document
+            .replace_project(loaded, path.to_str().unwrap())
+            .unwrap();
+        assert_eq!(reopened.document.geometry_snapshot(), after);
+        assert_eq!(reopened.document.texture_assets().len(), 2);
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn baked_library_rejects_empty_and_stale_batches_without_history_edits() {
+        use crate::sculpt::texture::baked::Selection;
+        let mut app = setup();
+        app.detail_bake_command(BakeCommand::Preview).unwrap();
+        finish(&mut app);
+        let before = app.document.geometry_snapshot();
+        let history = app.document.history_counts();
+        let empty = Selection {
+            normal: false,
+            displacement: false,
+            ambient_occlusion: false,
+        };
+        assert!(
+            app.detail_bake_command(BakeCommand::AddToLibrary(empty))
+                .is_err()
+        );
+        assert_eq!(app.document.geometry_snapshot(), before);
+        assert_eq!(app.document.history_counts(), history);
+        app.ui.detail_bake.options.padding += 1;
+        assert!(
+            app.detail_bake_command(BakeCommand::AddToLibrary(Selection::default()))
+                .is_err()
+        );
+        assert_eq!(app.document.geometry_snapshot(), before);
+        assert_eq!(app.document.history_counts(), history);
+    }
+
     fn comparison_escape() -> egui::Event {
         egui::Event::Key {
             key: egui::Key::Escape,

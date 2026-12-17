@@ -561,11 +561,17 @@ impl App {
                 {
                     return Err("Export texture to .png (16-bit) or .exr (float)".into());
                 }
-                if file.exists() && !overwrite {
+                let metadata_exists = texture.baked.is_some()
+                    && persistence::baked_image::metadata_path(file).exists();
+                if (file.exists() || metadata_exists) && !overwrite {
                     self.ui.uv.asset_export_pending = Some((id, path));
                     return Ok(());
                 }
-                persistence::texture::save(file, texture)?;
+                if texture.baked.is_some() {
+                    persistence::baked_image::save(file, texture, overwrite)?;
+                } else {
+                    persistence::texture::save(file, texture)?;
+                }
                 self.ui.uv.asset_export_pending = None;
                 self.ui.status = format!("Exported image to {path}");
             }

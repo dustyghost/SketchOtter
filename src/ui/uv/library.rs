@@ -6,6 +6,13 @@ use crate::{
 };
 
 impl UiState {
+    pub(crate) fn show_saved_bake_images(&mut self, document: &Document, id: u64) {
+        self.uv.show_page(TexturePage::Paint);
+        self.uv.select_asset(document, id);
+        // Repeat across the new page’s initial sizing and collapsing animation.
+        self.uv.focus_library = 8;
+    }
+
     pub(in crate::ui) fn texture_library_controls(
         &mut self,
         ui: &mut egui::Ui,
@@ -122,6 +129,11 @@ impl UiState {
                                     &response,
                                     &format!("texture:{}", texture.id),
                                 );
+                                if self.uv.focus_library > 0
+                                    && self.uv.asset_selected == Some(texture.id)
+                                {
+                                    response.scroll_to_me(Some(egui::Align::Center));
+                                }
                                 if response.clicked() {
                                     self.uv.asset_selected = Some(texture.id);
                                     self.uv.asset_replace = None;
@@ -178,7 +190,25 @@ impl UiState {
         let users = document.texture_users(id);
         ui.separator();
         ui.strong(format!("Selected image: {}", texture.name));
-        if texture.channel != Channel::Color {
+        if let Some(baked) = &texture.baked {
+            ui.weak(format!("{} · linear data · saved bake", baked.kind.label()));
+            ui.label(format!("{} → {}", baked.source, baked.target));
+            if let Some(orientation) = baked.normal_orientation {
+                ui.label(format!("Normal orientation: {}", orientation.label()));
+            }
+            if let Some(settings) = baked.displacement {
+                if settings.precision
+                    == crate::sculpt::detail_bake::displacement::Precision::Integer16
+                {
+                    ui.label(format!(
+                        "Distance = (sample − {}) × {} model units",
+                        settings.encoding.midlevel, settings.encoding.scale
+                    ));
+                } else {
+                    ui.label("Signed displacement in model units; zero is the reference surface.");
+                }
+            }
+        } else if texture.channel != Channel::Color {
             ui.weak(format!("{} image · linear data", texture.channel.label()));
         }
         ui.label(format!(
@@ -187,11 +217,13 @@ impl UiState {
             texture.height,
             match (texture.channel, texture.pixels.precision()) {
                 (_, Precision::Float32) => "32-bit float / linear",
-                (Channel::Color, Precision::U16) => "16-bit colour",
+                (Channel::Color, Precision::U16) if texture.is_colour() => "16-bit colour",
                 (_, Precision::U16) => "16-bit linear data",
             }
         ));
-        ui.weak(if users.is_empty() {
+        ui.weak(if texture.baked.is_some() {
+            "Saved bake snapshot · independent of model assignments".into()
+        } else if users.is_empty() {
             "Uses: unassigned — ready to assign".into()
         } else {
             format!(
@@ -206,56 +238,63 @@ impl UiState {
             let scale = (ui.available_width().min(320.) / source.x).min(240. / source.y);
             ui.image((preview, source * scale));
             ui.weak("Image pixels only. UV layout belongs to each model, not to this asset.");
-        });
-        let assigned = model
-            .mesh
-            .uv
-            .textures
-            .iter()
-            .find(|t| t.channel == texture.channel);
-        let current = assigned.is_some_and(|t| t.id == id);
-        let used_on_model = std::iter::once(model.mesh)
-            .chain(&model.settings.lower)
-            .chain(&model.settings.upper)
-            .any(|mesh| mesh.uv.textures.iter().any(|t| t.id == id));
-        let ready = model.mesh.uv.current(model.mesh)
-            && (0..model.mesh.uv.corners.len()).any(|f| model.mesh.uv.mapped(f));
-        if !ready {
-            ui.label("This model needs current UVs before assignment or painting.");
-            if ui.button("Generate UVs for this model").clicked() {
-                commands.push(Command::UvUnwrap(true, 0.01));
-            }
-        }
-        if !current && assigned.is_some() {
-            ui.weak("Assign replaces this model’s image use. The previous image remains in the library.");
-        }
-        ui.horizontal_wrapped(|ui| {
-            if ui
-                .add_enabled(
-                    ready && !current,
-                    egui::Button::new("Assign selected to model"),
-                )
-                .clicked()
-            {
-                commands.push(Command::Texture(T::AssignAsset(id)));
-            }
-            if ui
-                .add_enabled(ready && current, egui::Button::new("Paint assigned image"))
-                .clicked()
-            {
-                commands.push(Command::Texture(T::Paint(Some(texture.channel))));
-            }
-            if ui
-                .add_enabled(used_on_model, egui::Button::new("Unassign selected image"))
-                .clicked()
-            {
-                commands.push(Command::Texture(T::UnassignAsset(id)));
+            if texture.baked.as_ref().is_some_and(|b| b.kind == crate::sculpt::texture::baked::BakedImageKind::Displacement) {
+                ui.weak("Height contrast is normalized for this preview only. Export keeps the stored displacement values.");
             }
         });
-        if !current {
-            ui.weak(
+        if texture.is_paintable() {
+            let assigned = model
+                .mesh
+                .uv
+                .textures
+                .iter()
+                .find(|t| t.channel == texture.channel);
+            let current = assigned.is_some_and(|t| t.id == id);
+            let used_on_model = std::iter::once(model.mesh)
+                .chain(&model.settings.lower)
+                .chain(&model.settings.upper)
+                .any(|mesh| mesh.uv.textures.iter().any(|t| t.id == id));
+            let ready = model.mesh.uv.current(model.mesh)
+                && (0..model.mesh.uv.corners.len()).any(|f| model.mesh.uv.mapped(f));
+            if !ready {
+                ui.label("This model needs current UVs before assignment or painting.");
+                if ui.button("Generate UVs for this model").clicked() {
+                    commands.push(Command::UvUnwrap(true, 0.01));
+                }
+            }
+            if !current && assigned.is_some() {
+                ui.weak("Assign replaces this model’s image use. The previous image remains in the library.");
+            }
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(
+                        ready && !current,
+                        egui::Button::new("Assign selected to model"),
+                    )
+                    .clicked()
+                {
+                    commands.push(Command::Texture(T::AssignAsset(id)));
+                }
+                if ui
+                    .add_enabled(ready && current, egui::Button::new("Paint assigned image"))
+                    .clicked()
+                {
+                    commands.push(Command::Texture(T::Paint(Some(texture.channel))));
+                }
+                if ui
+                    .add_enabled(used_on_model, egui::Button::new("Unassign selected image"))
+                    .clicked()
+                {
+                    commands.push(Command::Texture(T::UnassignAsset(id)));
+                }
+            });
+            if !current {
+                ui.weak(
                 "Assign this image first to make it available as this model’s paint destination.",
             );
+            }
+        } else {
+            ui.weak("Baked maps are read-only image snapshots. Inspect, rename, duplicate or export them here; bake again to create updated maps.");
         }
         if self.uv.asset_name_id != Some(id) || self.uv.asset_name_source != texture.name {
             self.uv.asset_name_id = Some(id);
@@ -286,7 +325,7 @@ impl UiState {
         });
         ui.weak("Duplicate creates an unassigned independent copy; it does not change any model.");
         ui.horizontal_wrapped(|ui| {
-            if ui.button("Replace image pixels…").clicked() {
+            if texture.is_paintable() && ui.button("Replace image pixels…").clicked() {
                 self.uv.asset_replace = Some(id);
             }
             if ui
@@ -324,15 +363,22 @@ impl UiState {
             });
         }
         ui.collapsing("Export selected image", |ui| {
+            if texture.baked.is_some() {
+                ui.weak("Exports the image and a companion .json file with its bake settings. Keep them together when moving the image.");
+            }
             ui.add(egui::TextEdit::singleline(&mut self.uv.asset_export_path).desired_width(ui.available_width()));
-            ui.weak(if texture.channel == Channel::Color {
+            ui.weak(if texture.is_colour() {
                 "PNG: 16-bit display colour. EXR: linear float. Use EXR to retain HDR/negative samples."
             } else {
                 "Non-Color data. PNG is 16-bit; EXR is 32-bit float."
             });
             if ui.button("Export selected pixels").clicked() { commands.push(Command::Texture(T::ExportAsset(id, self.uv.asset_export_path.clone(), false))); }
             if let Some((pending_id, path)) = self.uv.asset_export_pending.clone() {
-                ui.label(format!("Replace existing file {path}?"));
+                ui.label(if texture.baked.is_some() {
+                    format!("Replace the image and companion settings for {path}?")
+                } else {
+                    format!("Replace existing file {path}?")
+                });
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("Overwrite export").clicked() { commands.push(Command::Texture(T::ExportAsset(pending_id, path, true))); }
                     if ui.button("Cancel export").clicked() { self.uv.asset_export_pending = None; }
@@ -352,14 +398,39 @@ impl UiState {
             let width = texture.width.min(320) as usize;
             let height = texture.height.min(320) as usize;
             let mut rgba = Vec::with_capacity(width * height * 4);
+            let displacement_range = texture
+                .baked
+                .as_ref()
+                .filter(|b| b.kind == crate::sculpt::texture::baked::BakedImageKind::Displacement)
+                .map(|_| {
+                    (0..texture.pixels.len() / 4).fold(
+                        (f32::INFINITY, f32::NEG_INFINITY),
+                        |(lo, hi), i| {
+                            let v = texture.pixels.pixel(i)[0];
+                            (lo.min(v), hi.max(v))
+                        },
+                    )
+                });
             for y in 0..height {
                 for x in 0..width {
                     let source = (y * texture.height as usize / height) * texture.width as usize
                         + x * texture.width as usize / width;
                     let mut p = texture.pixels.pixel(source);
-                    if texture.channel != Channel::Color {
+                    if let Some((lo, hi)) = displacement_range {
+                        let value = if hi > lo {
+                            (p[0] - lo) / (hi - lo)
+                        } else {
+                            0.5
+                        };
+                        p = [value, value, value, p[3]];
+                    } else if texture.baked.as_ref().is_some_and(|b| {
+                        b.kind == crate::sculpt::texture::baked::BakedImageKind::AmbientOcclusion
+                    }) || (texture.baked.is_none() && texture.channel != Channel::Color)
+                    {
                         p = [p[0], p[0], p[0], p[3]];
-                    } else if texture.pixels.precision() == Precision::Float32 {
+                    } else if texture.is_colour()
+                        && texture.pixels.precision() == Precision::Float32
+                    {
                         for v in &mut p[..3] {
                             *v = crate::sculpt::material::linear_to_srgb(*v);
                         }

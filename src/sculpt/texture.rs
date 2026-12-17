@@ -5,6 +5,8 @@ use std::sync::Arc;
 pub const MAX_SIZE: u32 = 4096;
 pub const MAX_PIXELS: usize = 3 * 4096 * 4096;
 pub(crate) mod bake;
+pub mod baked;
+pub use baked::BakedImage;
 mod padding;
 #[cfg(test)]
 pub(crate) mod profile;
@@ -50,6 +52,8 @@ pub struct Texture {
     pub id: u64,
     pub name: String,
     pub channel: Channel,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baked: Option<BakedImage>,
     pub width: u32,
     pub height: u32,
     /// RGBA16, straight alpha. Colour pixels are display encoded; data pixels are not.
@@ -57,6 +61,12 @@ pub struct Texture {
     pub pixels: Pixels,
 }
 impl Texture {
+    pub fn is_colour(&self) -> bool {
+        self.baked.is_none() && self.channel == Channel::Color
+    }
+    pub fn is_paintable(&self) -> bool {
+        self.baked.is_none()
+    }
     pub fn new(channel: Channel, size: u32, material: &super::Material) -> Result<Self, String> {
         Self::new_with_precision(channel, size, material, Precision::U16)
     }
@@ -81,6 +91,25 @@ impl Texture {
             || self.pixels.len() != self.width as usize * self.height as usize * 4
         {
             return Err("Invalid texture asset (maximum 4096 × 4096 RGBA)".into());
+        }
+        if let Some(baked) = &self.baked {
+            baked.validate()?;
+            if self.channel != Channel::Color
+                || (baked.kind != baked::BakedImageKind::Displacement
+                    && self.pixels.precision() != Precision::U16)
+            {
+                return Err("Invalid baked image storage".into());
+            }
+            if baked.kind == baked::BakedImageKind::Displacement {
+                let integer = baked.displacement.unwrap().precision
+                    == crate::sculpt::detail_bake::displacement::Precision::Integer16;
+                if integer != (self.pixels.precision() == Precision::U16) {
+                    return Err("Displacement pixels must match their saved encoding".into());
+                }
+            }
+            if !self.profile.is_empty() || self.exchange.is_some() {
+                return Err("Baked maps cannot have colour profiles or painting exchanges".into());
+            }
         }
         if let Pixels::Float32(pixels) = &self.pixels {
             if pixels.iter().any(|v| !v.is_finite())
@@ -131,6 +160,7 @@ impl Texture {
             id: Self::new_id(),
             name: channel.label().into(),
             channel,
+            baked: None,
             width: size,
             height: size,
             pixels,
@@ -139,7 +169,7 @@ impl Texture {
 
     pub fn linear_pixel(&self, index: usize) -> [f32; 4] {
         let mut p = self.pixels.pixel(index);
-        if self.channel == Channel::Color && self.pixels.precision() == Precision::U16 {
+        if self.is_colour() && self.pixels.precision() == Precision::U16 {
             for v in &mut p[..3] {
                 *v = super::material::srgb_to_linear(*v);
             }
@@ -195,6 +225,9 @@ pub(crate) fn validate_library<'a>(
     }
     for mesh in meshes {
         for image in &mesh.uv.textures {
+            if !image.is_paintable() {
+                return Err("Baked library maps cannot be model paint assignments".into());
+            }
             sizes
                 .entry(image.id)
                 .and_modify(|size| {

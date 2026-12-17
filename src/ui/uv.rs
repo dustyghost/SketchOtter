@@ -15,8 +15,9 @@ pub(crate) enum TexturePage {
 #[derive(Default)]
 pub(crate) struct UvControls {
     pub asset_selected: Option<u64>,
+    pub(crate) focus_library: u8,
     pub asset_export_pending: Option<(u64, String)>,
-    asset_export_path: String,
+    pub(crate) asset_export_path: String,
     asset_model: Option<(usize, u64)>,
     asset_assignment: Option<(usize, u64, Option<u64>)>,
     asset_name: String,
@@ -761,11 +762,19 @@ impl UiState {
             }
         }
         ui.separator();
-        egui::CollapsingHeader::new("Project image library")
+        let focus = self.uv.focus_library > 0;
+        let response = egui::CollapsingHeader::new("Project image library")
             .default_open(true)
+            .open(focus.then_some(true))
             .show(ui, |ui| {
                 self.texture_library_controls(ui, document, commands);
             });
+        if focus {
+            response
+                .header_response
+                .scroll_to_me(Some(egui::Align::Min));
+            self.uv.focus_library = self.uv.focus_library.saturating_sub(1);
+        }
     }
 
     fn uv_unwrap_controls(

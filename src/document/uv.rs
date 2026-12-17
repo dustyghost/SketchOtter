@@ -61,6 +61,9 @@ impl Document {
             return Err("Generate UVs before assigning a texture".into());
         }
         for texture in &textures {
+            if !texture.is_paintable() {
+                return Err("Baked maps are library images for inspection and export, not paint destinations".into());
+            }
             texture.validate()?;
         }
         self.end_stroke();
