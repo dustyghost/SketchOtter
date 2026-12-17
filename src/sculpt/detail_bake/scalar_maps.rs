@@ -291,56 +291,58 @@ pub(super) fn bake(
 mod tests {
     use super::*;
     fn octahedron(scale: f32) -> Mesh {
-        let mut mesh = Mesh::default();
-        mesh.vertices = vec![
-            Vec3(scale, 0., 0.),
-            Vec3(-scale, 0., 0.),
-            Vec3(0., scale, 0.),
-            Vec3(0., -scale, 0.),
-            Vec3(0., 0., scale),
-            Vec3(0., 0., -scale),
-        ];
-        mesh.triangles = vec![
-            [0, 2, 4],
-            [2, 1, 4],
-            [1, 3, 4],
-            [3, 0, 4],
-            [2, 0, 5],
-            [1, 2, 5],
-            [3, 1, 5],
-            [0, 3, 5],
-        ];
-        mesh.mask = vec![0.; 6];
-        mesh
+        Mesh {
+            vertices: vec![
+                Vec3(scale, 0., 0.),
+                Vec3(-scale, 0., 0.),
+                Vec3(0., scale, 0.),
+                Vec3(0., -scale, 0.),
+                Vec3(0., 0., scale),
+                Vec3(0., 0., -scale),
+            ],
+            triangles: vec![
+                [0, 2, 4],
+                [2, 1, 4],
+                [1, 3, 4],
+                [3, 0, 4],
+                [2, 0, 5],
+                [1, 2, 5],
+                [3, 1, 5],
+                [0, 3, 5],
+            ],
+            mask: vec![0.; 6],
+            ..Default::default()
+        }
     }
     fn slab(scale: f32, thickness: f32) -> Mesh {
-        let mut mesh = Mesh::default();
-        mesh.vertices = vec![
-            Vec3(-2. * scale, -2. * scale, 0.),
-            Vec3(2. * scale, -2. * scale, 0.),
-            Vec3(2. * scale, 2. * scale, 0.),
-            Vec3(-2. * scale, 2. * scale, 0.),
-            Vec3(-2. * scale, -2. * scale, -thickness),
-            Vec3(2. * scale, -2. * scale, -thickness),
-            Vec3(2. * scale, 2. * scale, -thickness),
-            Vec3(-2. * scale, 2. * scale, -thickness),
-        ];
-        mesh.triangles = vec![
-            [0, 1, 2],
-            [0, 2, 3],
-            [4, 6, 5],
-            [4, 7, 6],
-            [0, 7, 4],
-            [0, 3, 7],
-            [1, 6, 2],
-            [1, 5, 6],
-            [0, 5, 1],
-            [0, 4, 5],
-            [3, 6, 7],
-            [3, 2, 6],
-        ];
-        mesh.mask = vec![0.; 8];
-        mesh
+        Mesh {
+            vertices: vec![
+                Vec3(-2. * scale, -2. * scale, 0.),
+                Vec3(2. * scale, -2. * scale, 0.),
+                Vec3(2. * scale, 2. * scale, 0.),
+                Vec3(-2. * scale, 2. * scale, 0.),
+                Vec3(-2. * scale, -2. * scale, -thickness),
+                Vec3(2. * scale, -2. * scale, -thickness),
+                Vec3(2. * scale, 2. * scale, -thickness),
+                Vec3(-2. * scale, 2. * scale, -thickness),
+            ],
+            triangles: vec![
+                [0, 1, 2],
+                [0, 2, 3],
+                [4, 6, 5],
+                [4, 7, 6],
+                [0, 7, 4],
+                [0, 3, 7],
+                [1, 6, 2],
+                [1, 5, 6],
+                [0, 5, 1],
+                [0, 4, 5],
+                [3, 6, 7],
+                [3, 2, 6],
+            ],
+            mask: vec![0.; 8],
+            ..Default::default()
+        }
     }
     #[test]
     fn mask_thickness_rejects_oppositely_wound_disconnected_shells() {

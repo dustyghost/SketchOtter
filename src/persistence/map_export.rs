@@ -294,10 +294,10 @@ fn renderer(recipe: &Recipe) -> bool {
     recipe.target != ExportTarget::Generic
 }
 fn info(recipe: &Recipe, row: &Choice, infos: &[SourceInfo]) -> Result<SourceInfo, String> {
-    if let Some([lo, hi]) = row.mask_range {
-        if !lo.is_finite() || !hi.is_finite() || lo >= hi {
-            return Err("Mask mapping needs finite black < white values.".into());
-        }
+    if let Some([lo, hi]) = row.mask_range
+        && (!lo.is_finite() || !hi.is_finite() || lo >= hi)
+    {
+        return Err("Mask mapping needs finite black < white values.".into());
     }
     let mut found = infos
         .iter()
@@ -344,10 +344,10 @@ fn action_plan(recipe: &Recipe, infos: &[SourceInfo]) -> Result<Vec<Action>, Str
     );
     for (index, row) in recipe.maps.iter().enumerate().filter(|(_, r)| r.enabled) {
         let found = info(recipe, row, infos)?;
-        if let Some([lo, hi]) = row.mask_range {
-            if !lo.is_finite() || !hi.is_finite() || lo >= hi {
-                return Err("Mask mapping needs finite black < white values.".into());
-            }
+        if let Some([lo, hi]) = row.mask_range
+            && (!lo.is_finite() || !hi.is_finite() || lo >= hi)
+        {
+            return Err("Mask mapping needs finite black < white values.".into());
         }
         if row.format == OutputFormat::Png16 && found.precision == Precision::Float32 {
             return Err(format!(
@@ -925,44 +925,47 @@ pub fn export(
             t.channel = Channel::Opacity;
             t.profile.clear();
         }
-        if let Some(meta) = &mut t.baked {
-            if meta.kind == BakedImageKind::Normal {
-                if let (Some(from), Some(to)) =
-                    (meta.normal_orientation, recipe.target.normal_orientation())
-                {
-                    if from != to {
-                        match &mut t.pixels {
-                            Pixels::U16(p) => {
-                                for (index, px) in Arc::make_mut(p).chunks_exact_mut(4).enumerate()
-                                {
-                                    if index % 1024 == 0 {
-                                        check(cancel)?;
-                                    }
-                                    let value = [px[0], px[1], px[2], px[3]];
-                                    px.copy_from_slice(&super::map_conventions::orient_normal_u16(
-                                        value, from, to,
-                                    ));
-                                }
-                            }
-                            Pixels::Float32(p) => {
-                                for (index, px) in Arc::make_mut(p).chunks_exact_mut(4).enumerate()
-                                {
-                                    if index % 1024 == 0 {
-                                        check(cancel)?;
-                                    }
-                                    let value = [px[0], px[1], px[2], px[3]];
-                                    px.copy_from_slice(
-                                        &super::map_conventions::orient_normal_float(
-                                            value, from, to,
-                                        )?,
-                                    );
-                                }
-                            }
+        if let Some(meta) = &mut t.baked
+            && meta.kind == BakedImageKind::Normal
+            && let (Some(from), Some(to)) =
+                (meta.normal_orientation, recipe.target.normal_orientation())
+            && from != to
+        {
+            match &mut t.pixels {
+                Pixels::U16(p) => {
+                    for (index, px) in Arc::make_mut(p)
+                        .as_chunks_mut::<4>()
+                        .0
+                        .iter_mut()
+                        .enumerate()
+                    {
+                        if index % 1024 == 0 {
+                            check(cancel)?;
                         }
-                        meta.normal_orientation = Some(to);
+                        let value = [px[0], px[1], px[2], px[3]];
+                        px.copy_from_slice(&super::map_conventions::orient_normal_u16(
+                            value, from, to,
+                        ));
+                    }
+                }
+                Pixels::Float32(p) => {
+                    for (index, px) in Arc::make_mut(p)
+                        .as_chunks_mut::<4>()
+                        .0
+                        .iter_mut()
+                        .enumerate()
+                    {
+                        if index % 1024 == 0 {
+                            check(cancel)?;
+                        }
+                        let value = [px[0], px[1], px[2], px[3]];
+                        px.copy_from_slice(&super::map_conventions::orient_normal_float(
+                            value, from, to,
+                        )?);
                     }
                 }
             }
+            meta.normal_orientation = Some(to);
         }
         selected.push((row.role, t));
     }
@@ -1177,17 +1180,17 @@ pub fn export(
             }
             texture_set::Source::Packed { rgba } => {
                 for c in rgba {
-                    if let texture_set::Component::Image { id, .. } = c {
-                        if !pool.iter().any(|t| t.id == id) {
-                            pool.push(
-                                snapshot
-                                    .assets
-                                    .iter()
-                                    .find(|t| t.id == id)
-                                    .ok_or("Custom packed image missing")?
-                                    .clone(),
-                            );
-                        }
+                    if let texture_set::Component::Image { id, .. } = c
+                        && !pool.iter().any(|t| t.id == id)
+                    {
+                        pool.push(
+                            snapshot
+                                .assets
+                                .iter()
+                                .find(|t| t.id == id)
+                                .ok_or("Custom packed image missing")?
+                                .clone(),
+                        );
                     }
                 }
             }
@@ -1279,7 +1282,9 @@ mod tests {
             Pixels::U16(p) => p,
             _ => unreachable!(),
         })
-        .chunks_exact_mut(4)
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
         {
             p[3] = 65535;
         }
@@ -1414,7 +1419,9 @@ mod tests {
             Pixels::U16(p) => p,
             _ => unreachable!(),
         })
-        .chunks_exact_mut(4)
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
         {
             p.copy_from_slice(&[58982, 58982, 58982, 0]);
         }

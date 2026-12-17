@@ -135,20 +135,21 @@ impl Controls {
                 let i = map.review_index(r);
                 let status = &map.status[i];
                 if self.view == 7 || self.view == 8 {
-                    if let Some(values) = if self.view == 7 {
+                    let values = if self.view == 7 {
                         &map.curvature
                     } else {
                         &map.thickness
-                    } {
-                        if let Some(value) = values.sample(i, map.options.capture.size as usize) {
-                            let range = scalar_ranges[usize::from(self.view == 8)];
-                            let display = if self.view == 7 {
-                                0.5 + 0.5 * value / range
-                            } else {
-                                value / range
-                            };
-                            return Color32::from_gray((display.clamp(0., 1.) * 255.) as u8);
-                        }
+                    };
+                    if let Some(values) = values
+                        && let Some(value) = values.sample(i, map.options.capture.size as usize)
+                    {
+                        let range = scalar_ranges[usize::from(self.view == 8)];
+                        let display = if self.view == 7 {
+                            0.5 + 0.5 * value / range
+                        } else {
+                            value / range
+                        };
+                        return Color32::from_gray((display.clamp(0., 1.) * 255.) as u8);
                     }
                     return Color32::from_gray(24);
                 }

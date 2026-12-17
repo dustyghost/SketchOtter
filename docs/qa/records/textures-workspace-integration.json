@@ -17,7 +17,7 @@
     "Curvature and thickness bakes have analytic geometry/scale/winding/invalid/cancellation/budget oracles; raw numeric units are retained; specular/glossiness compatibility has explicit F0 and conversion assumptions."
   ],
   "base_commit": "87073ea36d60ac3ded305cf0f353cb6387e728a8",
-  "fingerprint": "44e60ebe673ac348985b72f618d5523a1198855051af9b54f640d7f3eb4c6922",
+  "fingerprint": "4d3a6812479ab464e50f7814d358aac35b42396f2eaf8f2045e7b998e672354d",
   "files": [
     "docs/guide/detail-baking.md",
     "docs/guide/textures.md",
@@ -39,6 +39,7 @@
     "docs/qa/evidence/baked-map-library/uv-gpu-interaction.txt",
     "docs/qa/evidence/baked-map-library/workspace-navigation.txt",
     "docs/qa/evidence/texture-workflow-batch/4k-ci-excerpt.txt",
+    "docs/qa/evidence/texture-workflow-batch/af-ci-functional-and-lint-summary.txt",
     "docs/qa/evidence/texture-workflow-batch/blender/emission-cutout.png",
     "docs/qa/evidence/texture-workflow-batch/blender/emission.png",
     "docs/qa/evidence/texture-workflow-batch/blender/input.json",
@@ -48,6 +49,8 @@
     "docs/qa/evidence/texture-workflow-batch/blender/verification.json",
     "docs/qa/evidence/texture-workflow-batch/blender/verify.py",
     "docs/qa/evidence/texture-workflow-batch/capture-history-fixed.txt",
+    "docs/qa/evidence/texture-workflow-batch/clippy-reported-fixes.json",
+    "docs/qa/evidence/texture-workflow-batch/clippy-reported-fixes.txt",
     "docs/qa/evidence/texture-workflow-batch/cpu-ci-excerpt.txt",
     "docs/qa/evidence/texture-workflow-batch/final-blender.txt",
     "docs/qa/evidence/texture-workflow-batch/final-cpu.txt",
@@ -90,6 +93,10 @@
     "docs/qa/evidence/texture-workflow-batch/indexed-opacity-fixed.txt",
     "docs/qa/evidence/texture-workflow-batch/interchange-regression.json",
     "docs/qa/evidence/texture-workflow-batch/interchange-regression.txt",
+    "docs/qa/evidence/texture-workflow-batch/lint-fix-export-tests.json",
+    "docs/qa/evidence/texture-workflow-batch/lint-fix-export-tests.txt",
+    "docs/qa/evidence/texture-workflow-batch/lint-fix-scalar-tests.json",
+    "docs/qa/evidence/texture-workflow-batch/lint-fix-scalar-tests.txt",
     "docs/qa/evidence/texture-workflow-batch/opacity-equality-fixed.json",
     "docs/qa/evidence/texture-workflow-batch/opacity-equality-fixed.txt",
     "docs/qa/evidence/texture-workflow-batch/opacity-history-regressions-results.json",
@@ -211,7 +218,7 @@
     },
     "pr": {
       "status": "passed",
-      "reason": "Opacity snapshot comparison and updated capture/4K fixtures passed focused execution and independent reassessment; earlier unaffected evidence retained after review.",
+      "reason": "All known functional and Rust lint findings resolved; targeted execution plus independent semantic/evidence reassessment passed. Full resulting-head CI remains separate.",
       "reviewer": "/root/texture_batch_review with execution and inspection by /root",
       "evidence": [
         "docs/qa/evidence/texture-workflow-batch/final-focused-build.txt: six encoded output tests passed; focused-results.json:29 focused checks passed; gpu-results.json:5 GPU checks passed; final-ui.txt:1 task at two sizes; interchange-regression.txt:2 passed,1 unrelated manual fixture ignored.",
@@ -220,7 +227,10 @@
         "docs/qa/evidence/texture-workflow-batch/opacity-shader-regressions.txt:five related GPU checks passed after correction, including enhanced vertex-opacity inspection assertions; fresh captures inspected.",
         "docs/qa/evidence/texture-workflow-batch/opacity-equality-fixed.txt:5passed, including opacity-only document history/Undo/Redo/project roundtrip and all-channel bitwise/numeric equality.",
         "docs/qa/evidence/texture-workflow-batch/capture-history-fixed.txt and snapshot-library-history-fixed.txt:1capture plus9existinghistory checks passed.",
-        "docs/qa/evidence/texture-workflow-batch/gpu-4k-budget-disk-temp.txt/json: actual4K paint/history/project/EXR/GPU workflow passed with disk-backed temporary storage. Earlier/tmp quota failure retained as environmental, no memory guard stop."
+        "docs/qa/evidence/texture-workflow-batch/gpu-4k-budget-disk-temp.txt/json: actual4K paint/history/project/EXR/GPU workflow passed with disk-backed temporary storage. Earlier/tmp quota failure retained as environmental, no memory guard stop.",
+        "docs/qa/evidence/texture-workflow-batch/clippy-reported-fixes.txt/json: changed library/tests Clippy with-Dwarnings exited0 after actual CI lint findings.",
+        "docs/qa/evidence/texture-workflow-batch/lint-fix-export-tests.txt and lint-fix-scalar-tests.txt:sixencodedexport+sixscalar checks passed again; unique total51 unchanged.",
+        "docs/qa/evidence/texture-workflow-batch/af-ci-functional-and-lint-summary.txt:priorhead mainCPU1658passed, focused93passed; lintfailure recorded as historical, not a new-headpass."
       ]
     },
     "mesh": {
@@ -250,7 +260,8 @@
       "Independent final reassessment: source fixes for HDR painting, Blender channel parity and per-component winding; all fresh UI/GPU/native Blender images viewed; no remaining confirmed blocker within stated scope.",
       "docs/validation/texture-workflow-batch-2026-12-17.md; docs/qa/evidence/texture-workflow-batch/final-results.json",
       "Fresh /root/texture_batch_review reassessment cleared opacity varying correction and enhanced independent opaque/cutout oracles after indexed and allfive related GPU tests passed. Unchanged CPU/UI/native Blender evidence reassessed, not claimed rerun.",
-      "Final /root/texture_batch_review source/raw reassessment cleared opacity comparison, five-channel capture expectation, original three-map4K scope and atomic extra-image rejection after actual focused passes. Earlier unaffected UI/GPU/Blender evidence reassessed."
+      "Final /root/texture_batch_review source/raw reassessment cleared opacity comparison, five-channel capture expectation, original three-map4K scope and atomic extra-image rejection after actual focused passes. Earlier unaffected UI/GPU/Blender evidence reassessed.",
+      "Final /root/texture_batch_review style-only diff audit and actual Clippy/12-test reassessment passed; guards, normal metadata, complete RGBA iteration, fixture values and UI sample fallback preserved. Earlier unaffected visual/history/native evidence retained after reassessment."
     ]
   },
   "findings": [
@@ -403,12 +414,22 @@
       "status": "resolved",
       "resolution": "Capture expectation includes all5; original4K Color/Roughness/Metallic retained, extra16pxOpacity rejected without assignment/history change. Product budget unchanged.",
       "verification": "docs/qa/evidence/texture-workflow-batch/capture-history-fixed.txt; docs/qa/evidence/texture-workflow-batch/gpu-4k-budget-disk-temp.txt/json. Earlier/tmp quota failure retained separately."
+    },
+    {
+      "id": "TEXTURE-10",
+      "impact": "Final combined CI job rejected13Rust style lints after functional/GPU/package checks passed.",
+      "evidence": "docs/qa/evidence/texture-workflow-batch/af-ci-functional-and-lint-summary.txt.",
+      "action": "Use equivalent let-chains, fixed-size array chunks and direct fixture initialization; verify reported lints without weakening warnings.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "No suppressions added. Clippy with warnings denied passes for library/tests;12affected export/geometry tests passed again and independent semantic review cleared changes.",
+      "verification": "docs/qa/evidence/texture-workflow-batch/clippy-reported-fixes.txt; docs/qa/evidence/texture-workflow-batch/lint-fix-export-tests.txt; docs/qa/evidence/texture-workflow-batch/lint-fix-scalar-tests.txt."
     }
   ],
   "dependency_hold": "Dependencies246 and249 merged; retarget to main. No merge authorized.",
   "ci": {
     "status": "pending",
-    "reason": "All known first/second-head CPU/GPU findings fixed and independently verified locally. Require full CI on the final resulting head."
+    "reason": "Priorhead CPUdefault/focused, GPU and allnative packages passed;13style lints fixed and locallyverified. Require complete CI on this final follow-uphead."
   },
   "limitations": [
     "Physical pen, native file chooser, screen-reader and cross-platform desktop interaction remain manual acceptance; software Vulkan controls/captures exercised here.",
@@ -419,5 +440,5 @@
     "The4K local workflow initially hit/tmp disk quota at EXR writing; same compiled test passed with disk-backed TMPDIR, preserving the existing project/image memory cap."
   ],
   "story": "https://github.com/dustyghost/SketchOtter/issues/254; batch #255\u2013259",
-  "tested_source": "51 unique focused Rust checks plus native Blender scenario; opacity comparison and4K fixture repairs independently reassessed. Nine existing library/history checks rerun without double counting. Earlier unchanged UI/GPU/Blender evidence retained after reassessment. Full new-head CI pending."
+  "tested_source": "51 unique focused Rust checks plus native Blender scenario. After functional fixes and actual CI style findings, targeted12export/geometry tests rerun and library/testClippy-Dwarnings passed. Independent reassessment retained earlier unchanged rendering/UI/history evidence. Full final-head CI pending."
 }

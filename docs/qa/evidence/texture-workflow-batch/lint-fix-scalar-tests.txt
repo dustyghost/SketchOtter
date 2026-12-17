@@ -1,0 +1,11 @@
+
+running 6 tests
+test sculpt::detail_bake::scalar_maps::tests::mask_actual_uv_slab_thickness_scale_winding_and_uncovered_oracles ... ok
+test sculpt::detail_bake::scalar_maps::tests::mask_curvature_plane_and_scale_oracles ... ok
+test sculpt::detail_bake::scalar_maps::tests::mask_curvature_sphere_vertices_and_inverse_scale_oracle ... ok
+test sculpt::detail_bake::scalar_maps::tests::mask_prepass_cancellation_and_conservative_budget_oracles ... ok
+test sculpt::detail_bake::scalar_maps::tests::mask_thickness_closed_shell_ray_oracle ... ok
+test sculpt::detail_bake::scalar_maps::tests::mask_thickness_rejects_oppositely_wound_disconnected_shells ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1874 filtered out; finished in 0.06s
+

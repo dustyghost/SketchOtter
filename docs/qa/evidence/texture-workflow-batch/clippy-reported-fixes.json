@@ -1,0 +1,23 @@
+{
+  "command": [
+    "env",
+    "CARGO_TARGET_DIR=/home/mark/source/sketchotter/target",
+    "CARGO_BUILD_JOBS=1",
+    "CARGO_INCREMENTAL=0",
+    "cargo",
+    "clippy",
+    "--offline",
+    "--locked",
+    "--config",
+    "profile.dev.package.sketchotter.debug=0",
+    "--lib",
+    "--tests",
+    "-j1",
+    "--",
+    "-D",
+    "warnings"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 55.01
+}

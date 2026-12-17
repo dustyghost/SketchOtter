@@ -46,3 +46,9 @@ The completed first CPU CI log exposed two snapshot comparison helpers that omit
 The next core GPU run exposed an expanded 4K fixture: `Channel::ALL` now allocated five 4K images, exceeding the unchanged project pixel budget. The original three-map 4K regression remains at three maps and now asserts that adding another image is rejected without assignment/history mutation. Its actual painting, Undo/Redo, project save/reopen, EXR roundtrip and bounded GPU rendering passed with disk-backed `TMPDIR`. The first local attempt reached EXR writing but failed the laptop `/tmp` quota; that environmental failure is retained alongside the passing rerun. No memory or pixel budget was raised. The existing image budget accommodates three 4K maps or all five paint maps at 2K.
 
 Independent review reassessed these comparison/fixture changes and their actual results. Earlier inspected UI, shader and native Blender evidence remains applicable to their unchanged product paths. New resulting-head CI is still pending at record time.
+
+## Lint follow-up
+
+At `af22545`, resulting-head CI passed the default CPU suite (1658 passed, 222 ignored), focused CPU partition (93 passed, 7 ignored), all GPU shards and all six native packages. The final combined job failed only on 13 Rust style lints: collapsible conditions, fixed-size chunk iteration and two fixture initializers. Those conditions and arrays now use equivalent let-chains/array chunks, with unchanged validation, cancellation, pixel order and metadata behavior. An independent diff review confirmed equivalence.
+
+The changed library and tests pass Clippy with warnings denied. All six encoded export tests and six scalar geometry tests passed again; they are already included in the 51 unique checks. Previous inspected UI/rendering/history/native Blender evidence remains applicable after independent reassessment. A fresh complete resulting-head CI run is required after this follow-up.
