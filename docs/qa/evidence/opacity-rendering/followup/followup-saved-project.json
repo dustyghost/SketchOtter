@@ -1,0 +1,19 @@
+{
+  "command": [
+    "env",
+    "CLAY_GPU_SOFTWARE=1",
+    "WGPU_BACKEND=vulkan",
+    "LP_NUM_THREADS=2",
+    "MALLOC_ARENA_MAX=2",
+    "CLAY_OPACITY_PROJECT=/home/mark/source/sketchotter/target/transparency-artifacts/input/untitled.clay",
+    "CLAY_OPACITY_REVIEW=/home/mark/source/sketchotter/target/transparency-artifacts/private-opacity-review",
+    "/home/mark/source/sketchotter/target/debug/deps/sketchotter-eacf7eaea275efaf",
+    "opacity_saved_project_manual_review",
+    "--ignored",
+    "--nocapture",
+    "--test-threads=1"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 111.03
+}

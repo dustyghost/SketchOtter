@@ -227,7 +227,9 @@ Choose a parent folder and a new export-folder name, then **Export selected maps
 
 **Paint & images** supports **Emission** and **Opacity** as well as the original three paint channels. For emission painting, choose a colour and adjust **Emission strength**. Emission stores linear light output; use float/EXR for values above one.
 
-Choose **Opacity rendering** for the active model. **Cutout**, the default for existing projects, removes values below 0.5. **Transparent** blends partial values: zero is invisible, one is opaque and intermediate values reveal surfaces behind the model. Overlapping transparent colours use an approximation; refraction is not supported. The mode is saved with the model and included in export metadata. Invisible surfaces remain selectable and paintable.
+Choose **Opacity rendering** next to the **Opacity image** channel in **Paint & images**, or above **Brush opacity** in the paint controls. This sets the active model’s rendering mode. **Cutout**, the default for existing projects, removes values below 0.5. **Transparent** blends partial values: zero is invisible, one is opaque and intermediate values reveal surfaces behind the model. Overlapping transparent colours use an approximation; refraction is not supported. The mode is saved with the model and included in export metadata. Invisible surfaces remain selectable and paintable.
+
+**Brush opacity** sets the numeric value for future paint or Fill operations; changing it alone does not repaint the image. A blank opacity image has no paint coverage and uses the underlying surface opacity.
 
 Opacity is a separate scalar map. Paint coverage alpha controls how the image blends with the underlying material; it is independent of the opacity value.
 

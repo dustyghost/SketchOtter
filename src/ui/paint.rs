@@ -20,6 +20,11 @@ impl UiState {
             });
         search::setting_response(response.response, "Opacity rendering")
             .on_hover_text("Applies to this model. Cutout hides values below 0.5; Transparent blends partial opacity. Transparent regions remain selectable and paintable.");
+        ui.weak(if mode.is_cutout() {
+            "On/off cutout. Choose Transparent for gradual opacity."
+        } else {
+            "Gradual opacity is enabled for this model."
+        });
         if mode != model.metadata.opacity_mode {
             let mut metadata = model.metadata.clone();
             metadata.opacity_mode = mode;

@@ -376,7 +376,6 @@ impl UiState {
             self.open_texture_set_export(document);
         }
         ui.weak("Export the active model’s assigned maps. Selecting a library image does not change these sources.");
-        self.opacity_rendering_controls(ui, document, commands);
         ui.separator();
 
         let uv = &document.mesh().uv;
@@ -442,12 +441,15 @@ impl UiState {
                 });
         });
         self.uv.set_channel(channel);
+        self.opacity_rendering_controls(ui, document, commands);
         ui.weak(match channel {
             Channel::Color => "Paint colour into this image without changing material settings.",
             Channel::Roughness => "0 is smooth and glossy; 1 is rough and matte. Paint changes image pixels, not the material slider.",
             Channel::Metallic => "0 is non-metal; 1 is metal. Paint changes image pixels, not the material slider.",
             Channel::Emission => "Emitted light colour. Use float EXR for HDR emission.",
-            Channel::Opacity => "0 is cut out; 1 is opaque. The viewport cutoff is 0.5; paint coverage remains separate.",
+            Channel::Opacity if document.model(document.active_model_index()).unwrap().metadata.opacity_mode.is_cutout() =>
+                "Cutout hides values below 0.5. Choose Transparent above to see a gradient. Brush opacity sets the value painted into the image.",
+            Channel::Opacity => "Transparent blends image values: 0 is invisible, 0.5 is partial, 1 is opaque. Brush strength controls paint coverage separately.",
         });
         let has_image = uv.textures.iter().any(|t| t.channel == self.uv.channel);
         if !has_image {
@@ -466,6 +468,7 @@ impl UiState {
                     (Channel::Color, TextureStart::Solid) => "Solid brush colour",
                     (_, TextureStart::Surface) => "Use existing surface / vertex values",
                     (_, TextureStart::Solid) => "Solid brush value",
+                    (Channel::Opacity, TextureStart::Transparent) => "Blank (use surface opacity)",
                     (_, TextureStart::Transparent) => "Blank transparent",
                 };
                 egui::ComboBox::from_id_salt("texture_start")

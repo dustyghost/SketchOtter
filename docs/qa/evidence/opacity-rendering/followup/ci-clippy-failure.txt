@@ -1,0 +1,21 @@
+Prior head 000bf79; run50174349854/job154730585657
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0682706Z error: this function has too many arguments (8/7)
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0684038Z    --> src/viewport/gpu/transparency.rs:224:5
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0684496Z     |
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0684927Z 224 | /     pub(super) fn encode(
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0685442Z 225 | |         &self,
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0688696Z 226 | |         encoder: &mut wgpu::CommandEncoder,
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0689879Z 227 | |         target: &super::Target,
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0690666Z ...   |
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0691106Z 232 | |         draw: bool,
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0691570Z 233 | |     ) {
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0691980Z     | |_____^
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0692337Z     |
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0693520Z     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.99.0/index.html#too_many_arguments
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0694703Z     = note: `-D clippy::too-many-arguments` implied by `-D warnings`
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0695419Z     = help: to override `-D warnings` add `#[allow(clippy::too_many_arguments)]`
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.0695846Z 
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.6508159Z error: could not compile `sketchotter` (lib) due to 1 previous error
+Format, test and lint	Run Clippy	2026-12-17T22:46:56.6508761Z warning: build failed, waiting for other jobs to finish...
+Format, test and lint	Run Clippy	2026-12-17T22:47:06.4587741Z error: could not compile `sketchotter` (lib test) due to 1 previous error
+Format, test and lint	Run Clippy	2026-12-17T22:47:06.4801756Z ##[error]Process completed with exit code 101.

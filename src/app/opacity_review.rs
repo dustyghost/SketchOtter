@@ -277,3 +277,78 @@ fn opacity_controls_and_emission_picker_review() {
         app.viewport.destroy_renderer();
     }
 }
+
+#[test]
+#[ignore = "manual private-project capture; requires CLAY_OPACITY_PROJECT and Vulkan"]
+fn opacity_saved_project_manual_review() {
+    use crate::sculpt::OpacityMode;
+    let source = std::env::var("CLAY_OPACITY_PROJECT").expect("saved project copy");
+    let directory = std::path::PathBuf::from(
+        std::env::var("CLAY_OPACITY_REVIEW").expect("private capture directory"),
+    );
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut app = App::default();
+    app.document
+        .replace_project(crate::persistence::load_project(&source).unwrap(), &source)
+        .unwrap();
+    eprintln!(
+        "saved format {}, models {}, active vertices {}, initial opacity mode {:?}",
+        app.document.project().version,
+        app.document.model_count(),
+        app.document.mesh().vertices.len(),
+        app.document
+            .model(app.document.active_model_index())
+            .unwrap()
+            .metadata
+            .opacity_mode
+    );
+    let size = [900, 800];
+    let mut capture = crate::viewport::UiCapture::new(size);
+    app.viewport.initialize_renderer(&capture.state).unwrap();
+    let ctx = egui::Context::default();
+    let original = app.document.mesh().clone();
+    for mode in [OpacityMode::Cutout, OpacityMode::Transparent] {
+        let index = app.document.active_model_index();
+        let model = app.document.model(index).unwrap();
+        let mut metadata = model.metadata.clone();
+        metadata.opacity_mode = mode;
+        app.document
+            .set_model_metadata(index, model.name.into(), metadata)
+            .unwrap();
+        for frame in 0..3 {
+            let out = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(size[0] as f32, size[1] as f32),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| {
+                    egui::CentralPanel::default().show(ctx, |ui| app.show_viewport(ui));
+                },
+            );
+            let pixels = capture.render(&ctx, out);
+            if frame == 0 {
+                app.dispatch(Command::ResetView, &ctx);
+            }
+            if frame == 2 {
+                capture.save(
+                    directory.join(format!("saved-{}.png", mode.label().to_lowercase())),
+                    &pixels,
+                );
+            }
+        }
+        assert_eq!(
+            app.document.mesh(),
+            &original,
+            "mode must not alter saved paint"
+        );
+    }
+    app.viewport.destroy_renderer();
+    crate::persistence::save_project(
+        directory.join("opacity-review-copy.clay").to_str().unwrap(),
+        &app.document.project(),
+    )
+    .unwrap();
+}

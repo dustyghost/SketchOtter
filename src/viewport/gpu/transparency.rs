@@ -228,8 +228,7 @@ impl Pipelines {
         meshes: &[MeshBuffers],
         bindings: &[wgpu::BindGroup],
         back_bindings: &[wgpu::BindGroup],
-        wire: bool,
-        draw: bool,
+        wire: Option<bool>,
     ) {
         let oit = target.transparency.as_ref().unwrap();
         {
@@ -265,7 +264,7 @@ impl Pipelines {
                 }),
                 ..Default::default()
             });
-            if draw {
+            if let Some(wire) = wire {
                 pass.set_pipeline(if wire { &self.wire } else { &self.surface });
                 for (mesh, bind) in meshes.iter().zip(bindings) {
                     pass.set_bind_group(0, bind, &[]);

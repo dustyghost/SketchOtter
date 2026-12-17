@@ -1669,8 +1669,7 @@ impl Gpu {
                 &self.meshes,
                 &bindings,
                 &back_bindings,
-                surface_wire,
-                !wire || mode != WireMode::Transparent,
+                (!wire || mode != WireMode::Transparent).then_some(surface_wire),
             );
         }
         if line_wire {

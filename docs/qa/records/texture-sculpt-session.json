@@ -8,10 +8,11 @@
     "Preserve cancellation, history, persistence and bounded memory contracts covered by the constituent changes.",
     "One combined PR and change-scoped QA record, preserved original commits/evidence, linked stories In progress, final combined-head CI before merge.",
     "Emission texture painting uses the existing colour-picker and separate strength pattern; fractional colours remain editable and paint/HDR semantics are retained.",
-    "Per-model Cutout/Transparent mode defaults legacy projects to Cutout and supports continuous opacity, order-independent overlapping surfaces, opaque depth, 0/1 endpoints, persistence/history and matching export intent."
+    "Per-model Cutout/Transparent mode defaults legacy projects to Cutout and supports continuous opacity, order-independent overlapping surfaces, opaque depth, 0/1 endpoints, persistence/history and matching export intent.",
+    "Address the follow-up CI argument-count lint without weakening warnings; make model render mode distinct from the opacity image/brush value, and inspect the supplied saved opacity gradient on a copy."
   ],
   "base_commit": "87073ea36d60ac3ded305cf0f353cb6387e728a8",
-  "fingerprint": "b307edaa4fb3678fb518543f63334e35eec398010d9b4202c5c1d2d3237f8464",
+  "fingerprint": "86336d7f7ad2884d82a9a0bff16d99e8e3b90750427f2b21f8a104ecd0fadce5",
   "files": [
     "AGENTS.md",
     "Cargo.toml",
@@ -77,6 +78,23 @@
     "docs/qa/evidence/opacity-rendering/emission-900-picker.png",
     "docs/qa/evidence/opacity-rendering/focused-final.json",
     "docs/qa/evidence/opacity-rendering/focused-final.txt",
+    "docs/qa/evidence/opacity-rendering/followup/README.md",
+    "docs/qa/evidence/opacity-rendering/followup/ci-clippy-failure.txt",
+    "docs/qa/evidence/opacity-rendering/followup/emission-1280-picker.png",
+    "docs/qa/evidence/opacity-rendering/followup/emission-900-picker.png",
+    "docs/qa/evidence/opacity-rendering/followup/followup-clippy.json",
+    "docs/qa/evidence/opacity-rendering/followup/followup-clippy.txt",
+    "docs/qa/evidence/opacity-rendering/followup/followup-compile.json",
+    "docs/qa/evidence/opacity-rendering/followup/followup-compile.txt",
+    "docs/qa/evidence/opacity-rendering/followup/followup-controls.json",
+    "docs/qa/evidence/opacity-rendering/followup/followup-controls.txt",
+    "docs/qa/evidence/opacity-rendering/followup/followup-saved-project.json",
+    "docs/qa/evidence/opacity-rendering/followup/followup-saved-project.txt",
+    "docs/qa/evidence/opacity-rendering/followup/opacity-1280-cutout.png",
+    "docs/qa/evidence/opacity-rendering/followup/opacity-1280-transparent.png",
+    "docs/qa/evidence/opacity-rendering/followup/opacity-900-cutout.png",
+    "docs/qa/evidence/opacity-rendering/followup/opacity-900-transparent.png",
+    "docs/qa/evidence/opacity-rendering/followup/prior-head-checks.json",
     "docs/qa/evidence/opacity-rendering/half.png",
     "docs/qa/evidence/opacity-rendering/independent-review.md",
     "docs/qa/evidence/opacity-rendering/opacity-1280-cutout.png",
@@ -334,19 +352,20 @@
   "reviews": {
     "reproduction": {
       "status": "passed",
-      "reason": "Reuse executed Clay before/after, detailed paint reproduction and exact saved Detail model/camera comparisons; no complete Detail pointer stream replay.",
+      "reason": "Investigated supplied saved project on a copy: stored opacity is fractional; explicit Transparent renders a smooth band while Cutout renders a hard opening, with unchanged mesh/paint. Exact unsaved-session binary behavior was not reproduced; no proven user error or renderer bug. Prior reproduction evidence retained.",
       "reviewer": "/root/texture_batch_review (combined reassessment; original reviewer identities retained in historical records)",
       "evidence": [
         "docs/qa/evidence/session-consolidation/README.md",
         "docs/qa/evidence/session-consolidation/historical-records/clay-stroke-lag.json",
         "docs/qa/evidence/session-consolidation/historical-records/paint-subdivision-texture.json",
         "docs/qa/evidence/session-consolidation/historical-records/detail-release-artifacts.json",
-        "docs/qa/evidence/session-consolidation/independent-review.md"
+        "docs/qa/evidence/session-consolidation/independent-review.md",
+        "docs/qa/evidence/opacity-rendering/followup/README.md"
       ]
     },
     "ux": {
       "status": "passed",
-      "reason": "Actual model-mode and emission-picker clicks at 900\u00d7700 and 1280\u00d7900 pass; independently inspected readable labels, reachable controls and fractional colour. Prior combined task evidence retained.",
+      "reason": "Mode is adjacent to image channel, with visible Cutout/gradual guidance, mode-aware help and explicit blank-image semantics. Actual control interactions pass at two sizes; all refreshed images independently inspected.",
       "reviewer": "/root/texture_batch_review (combined reassessment; original reviewer identities retained in historical records)",
       "evidence": [
         "docs/qa/evidence/session-consolidation/README.md",
@@ -358,12 +377,13 @@
         "docs/qa/evidence/opacity-rendering/independent-review.md",
         "docs/qa/evidence/opacity-rendering/focused-final.txt",
         "docs/qa/evidence/opacity-rendering/rendered-final.txt",
-        "docs/qa/evidence/opacity-rendering/ui-final.txt"
+        "docs/qa/evidence/opacity-rendering/ui-final.txt",
+        "docs/qa/evidence/opacity-rendering/followup/README.md"
       ]
     },
     "visual": {
       "status": "passed",
-      "reason": "Independent inspection of all six final UI captures shows checker conceal/reveal and open emission picker; Vulkan pixels verify linear blending, depth, endpoints, overlap/order, coverage, wire/backfaces and resizing. Prior combined visual evidence retained.",
+      "reason": "All six fresh synthetic UI images and private saved Cutout/Transparent pair were actually inspected by root and independent reviewer. Checker blends and saved opacity band is continuous in explicit Transparent. Prior visual evidence retained.",
       "reviewer": "/root/texture_batch_review (combined reassessment; original reviewer identities retained in historical records)",
       "evidence": [
         "docs/qa/evidence/session-consolidation/README.md",
@@ -378,12 +398,13 @@
         "docs/qa/evidence/opacity-rendering/rendered-final.txt",
         "docs/qa/evidence/opacity-rendering/ui-final.txt",
         "docs/qa/evidence/opacity-rendering/backface-fixed.txt",
-        "docs/qa/evidence/opacity-rendering/opacity-backface-fixed.txt"
+        "docs/qa/evidence/opacity-rendering/opacity-backface-fixed.txt",
+        "docs/qa/evidence/opacity-rendering/followup/README.md"
       ]
     },
     "pr": {
       "status": "passed",
-      "reason": "Independent current source/evidence review found no blocker. Four focused CPU checks and Vulkan/control checks pass; previous CI collapsible-if finding fixed without suppressions. Full final-head CI remains required before merge.",
+      "reason": "Focused Clippy clears the confirmed argument-count CI failure without suppressions; the three drawing states are independently reviewed as equivalent. Source/control guidance and actual saved-project comparison reviewed; final-head CI remains required.",
       "reviewer": "/root/texture_batch_review (combined reassessment; original reviewer identities retained in historical records)",
       "evidence": [
         "docs/qa/evidence/session-consolidation/README.md",
@@ -399,7 +420,8 @@
         "docs/qa/evidence/opacity-rendering/rendered-final.txt",
         "docs/qa/evidence/opacity-rendering/ui-final.txt",
         "docs/qa/evidence/opacity-rendering/backface-fixed.txt",
-        "docs/qa/evidence/opacity-rendering/opacity-backface-fixed.txt"
+        "docs/qa/evidence/opacity-rendering/opacity-backface-fixed.txt",
+        "docs/qa/evidence/opacity-rendering/followup/README.md"
       ]
     },
     "mesh": {
@@ -432,12 +454,13 @@
   },
   "independence": {
     "status": "passed",
-    "reason": "One independent reviewer reassessed current source and raw focused evidence, including actual inspection of all six final UI captures; no confirmed blocker remains.",
+    "reason": "One independent reviewer reassessed lint mapping, UI guidance, raw focused results, all six refreshed public captures and actual private saved-project pair; no confirmed blocker remains.",
     "reviewer": "/root/texture_batch_review",
     "evidence": [
       "docs/qa/evidence/session-consolidation/independent-review.md",
       "docs/qa/evidence/session-consolidation/verification.json",
-      "docs/qa/evidence/opacity-rendering/independent-review.md"
+      "docs/qa/evidence/opacity-rendering/independent-review.md",
+      "docs/qa/evidence/opacity-rendering/followup/README.md"
     ]
   },
   "findings": [
@@ -691,6 +714,26 @@
       "status": "resolved",
       "resolution": "Ordinary fragment returns the surface unchanged; wire retains surface.a. Existing faint-backface regression passes without weakening assertions.",
       "verification": "docs/qa/evidence/opacity-rendering/backface-fixed.txt; shared opacity pixel campaign after fix and independent reassessment."
+    },
+    {
+      "id": "OPACITY-ENCODE-LINT",
+      "impact": "CI Clippy rejects transparency encode with eight arguments; CPU, all GPU groups and all six packages passed the prior head.",
+      "evidence": "Final-head000bf79 GitHub run50174349854, job154730585657.",
+      "action": "Represent hidden/solid/wire drawing with Option<bool> to remove a redundant argument while preserving all three states.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "None skips draws while clear/resolve remains; Some(false/true) uses the existing solid/wire pipeline. No lint suppression.",
+      "verification": "Focused Clippy --features qa-divide --lib --tests -- -D warnings passes; independent source mapping review."
+    },
+    {
+      "id": "OPACITY-MODE-DISCOVERY",
+      "impact": "User sees binary opacity and may be confusing model rendering mode with image/brush opacity; workspace help incorrectly always describes a fixed cutoff.",
+      "evidence": "User report and mode controls/help source. Supplied saved format13 has no render-mode metadata, but its float image contains275578distinctopacityvalues. This does not establish mode in the unsaved runtime session.",
+      "action": "Place mode by image channel, show explicit Cutout/gradual guidance, clarify blank-image semantics and inspect the saved project in both modes.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Mode moved beside image channel, explicit on/off/gradual hints, accurate mode-aware help and blank-image explanation. Real saved paint renders gradually with Transparent explicitly selected; the unsaved symptom was not reproduced.",
+      "verification": "docs/qa/evidence/opacity-rendering/followup/README.md; actual followup-controls and followup-saved-project passes, root and independent image inspections."
     }
   ],
   "stories": [
@@ -714,6 +757,7 @@
     "Optional dense Divide stress was not run. No extra local test campaign is triggered by consolidation alone.",
     "Weighted blended transparent overlap colour is approximate; no refraction or new HDR tone mapping.",
     "Actual native importer/render parity for changed export scripts was not executed; focused metadata/USD checks and Python syntax/source review only.",
-    "New renderer pixel coverage ran on software Vulkan; physical GPU/platform coverage is delegated to CI."
+    "New renderer pixel coverage ran on software Vulkan; physical GPU/platform coverage is delegated to CI.",
+    "Follow-up binary-opacity behavior in the unsaved session was not reproduced. Supplied saved format13 reloads as Cutout; explicit Transparent renders its stored gradient, but this does not establish the prior runtime selection."
   ]
 }
