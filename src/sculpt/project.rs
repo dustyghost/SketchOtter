@@ -217,6 +217,13 @@ pub struct Project {
     pub mesh_settings: MeshSettings,
 }
 impl Project {
+    pub(crate) fn restore_smooth_surfaces(&mut self) {
+        self.mesh_settings.restore_smooth_surfaces(&mut self.mesh);
+        for model in &mut self.submodels {
+            model.mesh_settings.restore_smooth_surfaces(&mut model.mesh);
+        }
+    }
+
     pub const VERSION: u32 = Self::SMOOTH_LEVEL_VERSION;
     pub(crate) const SMOOTH_LEVEL_VERSION: u32 = 13;
     pub(crate) const INDEPENDENT_SNAPSHOT_VERSION: u32 = 12;

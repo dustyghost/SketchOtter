@@ -1,12 +1,19 @@
 //! Display-only normal fans. Sculpt topology remains welded at hard edges.
 use super::{Mesh, Vec3};
 mod compact;
+#[cfg(test)]
+pub(crate) mod detail_review;
 use std::collections::HashMap;
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ShadingSeams {
     topology: u64,
     edges: Vec<[usize; 2]>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    smooth_surface: bool,
+}
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 impl ShadingSeams {
@@ -58,12 +65,32 @@ impl Mesh {
     pub(super) fn set_shading_seams(&mut self, mut edges: Vec<[usize; 2]>) {
         edges.sort_unstable();
         edges.dedup();
-        self.shading_seams = (!edges.is_empty()).then(|| {
+        let smooth_surface = self.has_smooth_shading();
+        self.shading_seams = (!edges.is_empty() || smooth_surface).then(|| {
             std::sync::Arc::new(ShadingSeams {
                 topology: self.shading_topology_key(),
                 edges,
+                smooth_surface,
             })
         });
+    }
+
+    /// Rounded subdivision surfaces remain smooth across new sculpted folds.
+    /// Explicit creases and source seams still delimit their normal fans.
+    pub(crate) fn has_smooth_shading(&self) -> bool {
+        self.shading_seams.as_ref().is_some_and(|seams| {
+            seams.smooth_surface && seams.topology == self.shading_topology_key()
+        })
+    }
+    pub(crate) fn mark_smooth_surface(&mut self) {
+        if self.has_smooth_shading() {
+            return;
+        }
+        self.shading_seams = Some(std::sync::Arc::new(ShadingSeams {
+            topology: self.shading_topology_key(),
+            edges: self.shading_edges().to_vec(),
+            smooth_surface: true,
+        }));
     }
 
     pub(super) fn shading_edges(&self) -> &[[usize; 2]] {
@@ -94,11 +121,17 @@ impl Mesh {
         normals.into_iter().map(Vec3::norm).collect()
     }
     pub(crate) fn surface_shading(&self) -> SurfaceShading {
+        #[cfg(test)]
+        if let Some(shading) = detail_review::override_shading(self) {
+            return shading;
+        }
+
         let mut parents: Vec<_> = (0..self.triangles.len() * 3).collect();
         let normals = face_normals(self);
+        let smooth_surface = self.has_smooth_shading();
         // Uncached surfaces join edges directly, without allocating an adjacency list.
         SurfaceShadingTopology::for_each_pair(self, |a, x| {
-            join_smooth_edge(&mut parents, &normals, a, x);
+            join_smooth_edge(&mut parents, &normals, a, x, smooth_surface);
         });
         finish_shading(self, parents, &normals, None)
     }
@@ -183,13 +216,19 @@ impl SurfaceShadingTopology {
     }
 
     pub(crate) fn shade(&self, mesh: &Mesh) -> SurfaceShading {
+        #[cfg(test)]
+        if let Some(shading) = detail_review::override_shading(mesh) {
+            return shading;
+        }
+
         self.compact_shade(mesh, |_| {})
     }
     fn shade_wide(&self, mesh: &Mesh) -> SurfaceShading {
         let mut parents: Vec<_> = (0..mesh.triangles.len() * 3).collect();
         let normals = face_normals(mesh);
+        let smooth_surface = mesh.has_smooth_shading();
         for &[a, x] in &self.paired_corners {
-            join_smooth_edge(&mut parents, &normals, a, x);
+            join_smooth_edge(&mut parents, &normals, a, x, smooth_surface);
         }
         finish_shading(mesh, parents, &normals, Some(&self.angles))
     }
@@ -211,12 +250,18 @@ fn face_normals(mesh: &Mesh) -> Vec<Vec3> {
         .collect()
 }
 
-fn join_smooth_edge(parents: &mut [usize], normals: &[Vec3], a: usize, x: usize) {
+fn join_smooth_edge(
+    parents: &mut [usize],
+    normals: &[Vec3],
+    a: usize,
+    x: usize,
+    smooth_surface: bool,
+) {
     let face = a / 3;
     let other = x / 3;
     // Recheck the sixty-degree threshold after deformation, including
     // edges that were sharp before the stroke and are now smooth.
-    if normals[face].dot(normals[other]) > 0.5 {
+    if smooth_surface || normals[face].dot(normals[other]) > 0.5 {
         let b = face * 3 + (a % 3 + 1) % 3;
         let y = other * 3 + (x % 3 + 1) % 3;
         join(parents, a, y);
@@ -316,9 +361,10 @@ impl SurfaceShadingTopology {
             (0..mesh.triangles.len() * 3).collect()
         });
         let normals = timed(&mut times, "shading.face_normals", || face_normals(mesh));
+        let smooth_surface = mesh.has_smooth_shading();
         timed(&mut times, "shading.join_fans", || {
             for &[a, x] in &self.paired_corners {
-                join_smooth_edge(&mut parents, &normals, a, x);
+                join_smooth_edge(&mut parents, &normals, a, x, smooth_surface);
             }
         });
         let (sums, fan_count) = timed(&mut times, "shading.angle_sums", || {
@@ -341,7 +387,7 @@ impl SurfaceShadingTopology {
     }
 }
 
-#[cfg(all(test, not(feature = "focused-retopology")))]
+#[cfg(all(test, any(not(feature = "focused-retopology"), feature = "qa-divide")))]
 mod tests {
     use super::*;
     use crate::sculpt::{Primitive, PrimitiveKind, SliceMode, SliceOptions, SlicePlane};

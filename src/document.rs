@@ -365,6 +365,7 @@ impl Document {
 
     fn install_project(&mut self, mut project: Project, path: &str) -> Result<(), String> {
         project.validate()?;
+        project.restore_smooth_surfaces();
         let identity_high_water = Self::initialize_layer_identities(&mut project)?;
         self.cancel_native_layer_strength();
         self.cancel_native_layer_stroke();

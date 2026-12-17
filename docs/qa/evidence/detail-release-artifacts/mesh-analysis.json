@@ -1,0 +1,13 @@
+{
+  "vertices": 75266,
+  "triangles": 150528,
+  "same_topology": true,
+  "changed_vertices": 591,
+  "faces_rotated_over_90_degrees": 0,
+  "edges_at_least_60_degrees_before_after": [
+    38,
+    76
+  ],
+  "new_sharp_edges": 56,
+  "total_seconds": 2.9
+}

@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "summary": "Remove jagged Detail groove artifacts that appear at stroke release, using the saved diagnostic input.",
+  "acceptance": [
+    "Reproduce the saved 75266-vertex model at its recorded camera and distinguish shading from geometry.",
+    "Preserve intentional sharp edges, explicit creases, imported seams, geometry and history.",
+    "Run one focused regression and controlled visual comparison; independent review; full CI before merge."
+  ],
+  "base_commit": "843c3c2e14624e212f0fd3af7f09fbde8008884c",
+  "fingerprint": "40e721f89d3d2976a98d57f6d65e55de99884ba887b46f1b8971d805209b9b2e",
+  "files": [
+    "docs/guide/modeling.md",
+    "docs/qa/evidence/detail-release-artifacts/README.md",
+    "docs/qa/evidence/detail-release-artifacts/focused.json",
+    "docs/qa/evidence/detail-release-artifacts/focused.txt",
+    "docs/qa/evidence/detail-release-artifacts/independent-review.md",
+    "docs/qa/evidence/detail-release-artifacts/mesh-analysis.json",
+    "docs/qa/evidence/detail-release-artifacts/render.json",
+    "docs/qa/evidence/detail-release-artifacts/render.txt",
+    "docs/testing.md",
+    "src/app.rs",
+    "src/app/detail_release_review.rs",
+    "src/document.rs",
+    "src/persistence.rs",
+    "src/sculpt/mesh.rs",
+    "src/sculpt/mod.rs",
+    "src/sculpt/project.rs",
+    "src/sculpt/shading.rs",
+    "src/sculpt/shading/compact.rs",
+    "src/sculpt/shading/detail_review.rs",
+    "src/sculpt/subdivision.rs",
+    "src/sculpt/subdivision/smooth.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "passed",
+      "reason": "Exact saved model and recorded camera reproduce the reported black teeth; controlled same-geometry shading isolates automatic hard-edge fans.",
+      "reviewer": "/root and independent /root/texture_batch_review",
+      "evidence": [
+        "docs/qa/evidence/detail-release-artifacts/README.md",
+        "docs/qa/evidence/detail-release-artifacts/mesh-analysis.json",
+        "docs/qa/evidence/detail-release-artifacts/render.txt"
+      ]
+    },
+    "ux": {
+      "status": "not_applicable",
+      "reason": "No controls or retopology solver change.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "passed",
+      "reason": "Implementer and independent reviewer actually inspected final private legacy/fixed captures: dark triangular teeth removed with unchanged geometry; residual geometric ripple disclosed.",
+      "reviewer": "/root and independent /root/texture_batch_review",
+      "evidence": [
+        "docs/qa/evidence/detail-release-artifacts/README.md",
+        "docs/qa/evidence/detail-release-artifacts/render.txt",
+        "docs/qa/evidence/detail-release-artifacts/independent-review.md"
+      ]
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Complete diff, raw focused tests and controlled captures independently reviewed; no blocker in the reported Smooth Divide scope. Full CI remains required.",
+      "reviewer": "/root and independent /root/texture_batch_review",
+      "evidence": [
+        "docs/qa/evidence/detail-release-artifacts/focused.txt",
+        "docs/qa/evidence/detail-release-artifacts/independent-review.md"
+      ]
+    },
+    "mesh": {
+      "status": "passed",
+      "reason": "26 focused checks cover retained creases/seams, cached/wide/compact parity, coarse cage and fine inheritance, exact history, migration and disk persistence; renderer leaves geometry unchanged.",
+      "reviewer": "/root and independent /root/texture_batch_review",
+      "evidence": [
+        "docs/qa/evidence/detail-release-artifacts/focused.txt",
+        "docs/qa/evidence/detail-release-artifacts/render.txt"
+      ]
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "No controls or retopology solver change.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Separate read-only reviewer inspected complete source, raw results and final actual private capture pair. Did not implement or run competing builds.",
+    "reviewer": "/root/texture_batch_review",
+    "evidence": [
+      "docs/qa/evidence/detail-release-artifacts/independent-review.md"
+    ]
+  },
+  "findings": [
+    {
+      "id": "DETAIL-RELEASE-FANS",
+      "impact": "Steep Detail grooves on rounded subdivision surfaces gain black triangular lighting seams when the stroke ends.",
+      "evidence": "Exact diagnostic model and camera reproduce the report. Quad-diagonal-only smoothing does not fix it; joining automatic fans removes the dark teeth without vertex changes. See README.md and render.txt.",
+      "action": "Persist smooth shading on rounded subdivision surfaces, preserve explicit cuts, inherit across levels and restore legacy smooth-level intent.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Topology-bound smooth-surface policy stored with shading metadata and used by every shading path. Existing smooth descendants migrate on load/install; coarse cage retains its original policy.",
+      "verification": "26 focused checks and final saved-model capture passed; root and independent reviewer inspected the final legacy/fixed pair. No geometry alteration."
+    }
+  ],
+  "story": "https://github.com/dustyghost/SketchOtter/issues/266",
+  "limitations": [
+    "Fix is scoped to Smooth Divide surfaces and legacy smooth-level provenance; automatic shading on unrelated meshes is unchanged.",
+    "Residual low-resolution groove ripple is geometry and remains; no global Detail deformation fix is claimed.",
+    "Private model/images remain local; complete pointer stream, physical GPU/platform parity and pen-latency replay not tested.",
+    "Full resulting-head CI and native user acceptance remain required."
+  ]
+}

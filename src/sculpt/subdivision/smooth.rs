@@ -61,6 +61,24 @@ fn finite(p: Vec3) -> bool {
     p.0.is_finite() && p.1.is_finite() && p.2.is_finite()
 }
 impl MeshSettings {
+    /// Restore the shading intent of projects saved before it was explicit.
+    pub(crate) fn restore_smooth_surfaces(&mut self, mesh: &mut Mesh) {
+        let Some(first) = self.smooth_levels.iter().position(Option::is_some) else {
+            return;
+        };
+        for (index, level) in self
+            .lower
+            .iter_mut()
+            .chain(std::iter::once(mesh))
+            .chain(self.upper.iter_mut().rev())
+            .enumerate()
+        {
+            if index > first {
+                level.mark_smooth_surface();
+            }
+        }
+    }
+
     pub(crate) fn clear_levels(&mut self) {
         self.lower.clear();
         self.upper.clear();

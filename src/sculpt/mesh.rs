@@ -26,7 +26,7 @@ pub struct Mesh {
     /// Persistent hard polygon edges, sorted and unique.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub creases: Vec<[usize; 2]>,
-    /// Source-surface boundaries retained by a fitted Boolean result for lighting.
+    /// Persistent source seams and smooth-surface shading intent, keyed to topology.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shading_seams: Option<std::sync::Arc<super::ShadingSeams>>,
     pub vertices: Vec<Vec3>,

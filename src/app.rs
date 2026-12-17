@@ -1691,3 +1691,6 @@ mod scheduling_tests;
 mod mixed_invariant_tests;
 #[cfg(test)]
 mod workflow_tests;
+
+#[cfg(all(test, any(not(feature = "focused-retopology"), feature = "qa-divide")))]
+mod detail_release_review;

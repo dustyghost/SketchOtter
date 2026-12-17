@@ -283,6 +283,7 @@ impl Geometry {
                 &self.mesh.creases,
                 cancel,
             )?;
+            refined.mark_smooth_surface();
             refined.validate()?;
             Some(SmoothedLevel {
                 amount: smoothness,
@@ -708,6 +709,20 @@ impl Mesh {
                 .extend([super::edges::edge(a, m), super::edges::edge(m, b)]);
         }
         result.creases.sort_unstable();
+        let mut seams = Vec::new();
+        for &[a, b] in self.shading_edges() {
+            if let Some(&middle) = edges.midpoints.get(&(a.min(b), a.max(b))) {
+                seams.extend([
+                    [a.min(middle), a.max(middle)],
+                    [b.min(middle), b.max(middle)],
+                ]);
+            }
+        }
+        result.set_shading_seams(seams);
+        if self.has_smooth_shading() {
+            result.mark_smooth_surface();
+        }
+
         if self.uv.current(self) {
             result.uv = self.inherited_texture_uv(&result, cancel)?;
         }

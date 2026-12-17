@@ -28,8 +28,9 @@ impl SurfaceShadingTopology {
         stage("parents");
         let normals = face_normals(mesh);
         stage("face_normals");
+        let smooth_surface = mesh.has_smooth_shading();
         for &[a, x] in &self.paired_corners {
-            if normals[a / 3].dot(normals[x / 3]) > 0.5 {
+            if smooth_surface || normals[a / 3].dot(normals[x / 3]) > 0.5 {
                 let b = a / 3 * 3 + (a % 3 + 1) % 3;
                 let y = x / 3 * 3 + (x % 3 + 1) % 3;
                 for (i, j) in [(a, y), (b, x)] {

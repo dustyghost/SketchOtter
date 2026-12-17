@@ -65,7 +65,7 @@ compiler/profile, guarded memory measurements and comparison with staging.
 ## Focused Divide QA
 
 The test-only `qa-divide` feature reuses the smaller CPU compilation harness
-and enables the Divide geometry/controller tests plus its ignored manual control
+and enables the Divide geometry/controller and related shading tests plus its ignored manual control
 capture. Production code is unchanged. This avoids compiling unrelated editor
 tests during memory-limited local iteration; ordinary full CI remains mandatory.
 

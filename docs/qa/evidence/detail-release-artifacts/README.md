@@ -1,0 +1,13 @@
+# Detail stroke release — issue #266
+
+Base: ab55987473647ded797751d577a3ae24756a5154. The accompanying QA record fingerprints this change. The original diagnostic export remains untouched; disposable stage-000/stage-001 and camera copies are retained locally under target/detail-release-artifacts/input. Private artwork and desktop captures are not committed.
+
+The saved stage reproduces the screenshot exactly at its recorded camera: Detail, Soft, radius 60, strength 0.35, freehand, no adaptive/dynamic topology or symmetry; 75,266 vertices, 150,528 triangles, subdivision level 3. The last retained stroke moved 591 vertices without changing topology. Automatic ≥60° edges changed from 38 to 76, with 56 newly sharp edges. No face rotated over 90° relative to the preceding stage; that count is not a general self-intersection proof.
+
+A fixed-geometry, fixed-camera Vulkan comparison isolated automatic normal-fan splitting: canonical shading reproduces black triangular teeth, forcing quad diagonals smooth leaves them, and joining automatic sharp edges removes them. The counterfactual retained explicit creases and imported seams and did not alter vertices. The remaining small groove ripple is present in the geometry; this change does not smooth or erase artwork.
+
+The implementation marks rounded subdivision surfaces for continuous normals while retaining explicitly hard edges. Later linear Divide inherits the policy. Legacy projects with smooth-level metadata recover it for fine descendants only; their coarse cage keeps its original policy. Automatic angle splitting on other meshes is unchanged. Existing data without smooth-level provenance is not guessed from shape or vertex count.
+
+26 focused CPU checks passed in one final pass (focused.txt), including existing shading/reference and Divide contracts plus explicit crease/seam behavior, cached/wide/compact bit parity, metadata validity/serialization, subdivision inheritance, history and legacy save/reopen. The two ignored optional Divide captures/stress checks were not run in that pass. No broad or performance campaign was run locally; full CI remains required before merge.
+
+The manual saved-model capture is opt-in, Linux-only, and uses the real viewport. It compares a test-only legacy shading oracle with the unmodified production path after loading/migration, asserting geometry unchanged throughout. Local images detail-legacy.png and detail-fixed.png support the final visual review; see render.txt and the independent reviewer record once completed. No native pen-input replay is claimed: the diagnostic export contains stage boundaries and first-dab settings, not the entire pointer event stream.

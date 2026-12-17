@@ -90,8 +90,9 @@ pub(crate) fn same_path(a: &str, b: &str) -> bool {
 }
 
 pub fn load_project(path: &str) -> Result<Project, String> {
-    let project: Project = read_json(path)?;
+    let mut project: Project = read_json(path)?;
     project.validate()?;
+    project.restore_smooth_surfaces();
     Ok(project)
 }
 pub fn save_project(path: &str, project: &Project) -> Result<(), String> {
