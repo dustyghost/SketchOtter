@@ -9,8 +9,9 @@
     "Focused geometry and rendered interaction review, independent QA and resulting-head CI before merge."
   ],
   "base_commit": "c825a2eb46f85ea6e4e0b47f59041bbfd3f7b4f2",
-  "fingerprint": "da8684dc6ae6df7f72e4ed0c23895e63a4f0c439a015381b085187ba95f6b662",
+  "fingerprint": "9f4be5c5b255e0a0421ba44368aaf002b876d81c742b1fc614e6f358ab8ebc00",
   "files": [
+    "AGENTS.md",
     "Cargo.toml",
     "docs/guide/edges.md",
     "docs/guide/modeling.md",
@@ -29,6 +30,7 @@
     "docs/qa/evidence/unified-divide/cpu.txt",
     "docs/qa/evidence/unified-divide/independent-review.md",
     "docs/testing.md",
+    "legal/inputs.json",
     "src/action.rs",
     "src/app.rs",
     "src/app/actions.rs",
@@ -89,7 +91,8 @@
       "reviewer": "/root and independent /root/texture_batch_review",
       "evidence": [
         "docs/qa/evidence/unified-divide/README.md",
-        "docs/qa/evidence/unified-divide/cpu.txt"
+        "docs/qa/evidence/unified-divide/cpu.txt",
+        "Follow-up AGENTS.md proportional QA rule and deterministic legal/inputs.json update inspected by /root; only manifest hash changes, identical 303 notices; check-notices.py passed. Geometry/UI source unchanged from reviewed tests."
       ]
     },
     "mesh": {
