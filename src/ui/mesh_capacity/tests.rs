@@ -201,7 +201,7 @@ fn subdivision_controls_use_active_capacity_above_the_old_ui_cap() {
             h.commands.clear();
             h.frame(vec![]);
             h.frame(vec![]);
-            h.click("Subdivide (+ level)");
+            h.click("Divide");
             assert_eq!(
                 h.commands.iter().any(|c| matches!(c, Command::Subdivide)),
                 enabled,

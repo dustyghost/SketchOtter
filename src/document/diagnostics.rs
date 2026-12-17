@@ -183,6 +183,7 @@ fn topology_settings(geometry: &Geometry) -> MeshSettings {
     MeshSettings {
         lower: Vec::new(),
         upper: Vec::new(),
+        smooth_levels: Vec::new(),
         primitive: geometry.settings.primitive.clone(),
         dynamic: geometry.settings.dynamic,
         resolution: geometry.settings.resolution,

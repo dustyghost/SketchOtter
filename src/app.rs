@@ -38,6 +38,8 @@ mod repair;
 mod sculpt_layers;
 pub(crate) mod textures;
 mod tool_change;
+#[cfg(all(test, any(not(feature = "focused-retopology"), feature = "qa-divide")))]
+mod unified_divide;
 
 pub struct App {
     tube_junction_weld: path_branch_weld::TubeJunctionWeld,

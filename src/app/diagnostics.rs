@@ -257,7 +257,7 @@ mod tests {
             .unwrap();
         app.camera.zoom = 2.;
         app.capture_diagnostic_context(&ctx);
-        app.start_mesh_job(Operation::Subdivide).unwrap();
+        app.start_mesh_job(Operation::Subdivide(0.)).unwrap();
         app.camera.zoom = 3.;
         app.capture_diagnostic_context(&ctx);
         let started = std::time::Instant::now();

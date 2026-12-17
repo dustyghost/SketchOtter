@@ -483,8 +483,7 @@ impl App {
             | Action::UncreaseEdges
             | Action::ClearCreases
             | Action::AddSupportLoops
-            | Action::RelaxBorders
-            | Action::SmoothSubdivide => {
+            | Action::RelaxBorders => {
                 use crate::sculpt::EdgeEdit;
                 let target = self.ui.edges.target;
                 let selected = self.ui.edges.selected.clone();
@@ -506,10 +505,11 @@ impl App {
                         selected,
                         amount: self.ui.edges.relax,
                     },
-                    _ => EdgeEdit::SmoothSubdivide(self.ui.edges.smoothness),
+                    _ => unreachable!("edge operation matched above"),
                 };
                 Some(Command::EditEdges(edit))
             }
+            Action::SmoothSubdivide => Some(Command::Subdivide),
             Action::ProjectDetails => Some(Command::OpenProjection),
             Action::GuidedRetopology => Some(Command::OpenRetopology),
             Action::GeneratePanels => Some(Command::OpenPanels),

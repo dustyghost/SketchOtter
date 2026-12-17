@@ -160,6 +160,11 @@ impl<'a> EditorPolicy<'a> {
         Ok(())
     }
     pub fn action(&self, action: &Action) -> Result<(), &'static str> {
+        let action = if *action == Action::SmoothSubdivide {
+            &Action::Subdivide
+        } else {
+            action
+        };
         let intent = match action {
             Action::Search | Action::ToggleZen => Intent::Request,
             Action::CreateInstanceArray
@@ -433,6 +438,13 @@ impl<'a> EditorPolicy<'a> {
             }
             Action::HigherLevel | Action::DeleteHigherLevels => {
                 "The active model is already at its highest subdivision level"
+            }
+            Action::Subdivide
+                if self.ui.preferences.smooth_divide
+                    && self.ui.edges.smoothness > 0.
+                    && document.mesh().has_hidden_faces() =>
+            {
+                "Show all faces before smooth Divide, or turn Smooth off"
             }
             Action::Subdivide
                 if document.mesh_settings().dynamic
@@ -771,6 +783,9 @@ impl<'a> EditorPolicy<'a> {
                     && !document.mesh_settings().dynamic
                     && !document.mesh_settings().adaptive.enabled
                     && document.mesh_settings().upper.is_empty()
+                    && (!self.ui.preferences.smooth_divide
+                        || self.ui.edges.smoothness == 0.
+                        || !document.mesh().has_hidden_faces())
                     && document.mesh().triangles.len() <= crate::sculpt::max_triangles() / 4
             }
             Action::Remesh => {

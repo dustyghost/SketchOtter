@@ -4,7 +4,13 @@ use super::*;
 impl App {
     pub(super) fn dispatch_mesh(&mut self, command: Command) -> Result<(), String> {
         match command {
-            Command::Subdivide => self.start_mesh_job(Operation::Subdivide),
+            Command::Subdivide => {
+                self.start_mesh_job(Operation::Subdivide(if self.ui.preferences.smooth_divide {
+                    self.ui.edges.smoothness
+                } else {
+                    0.
+                }))
+            }
             Command::Remesh => self.start_mesh_job(Operation::Remesh),
             Command::CancelMeshJob => {
                 self.cancel_mesh_job();

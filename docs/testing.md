@@ -5,6 +5,12 @@ runs the native solver crate and the existing GPU/control checks. Do not replace
 the default invocation with `--all-features`: the `focused-retopology` feature
 selects a smaller **test compilation** partition. It changes no production code.
 
+Local QA should be proportional: run one focused pass for the changed behavior,
+one rendered interaction check when controls or appearance change, and one
+independent review for substantial changes. Let CI run the broad suite. Repeat
+local checks only after a relevant fix, an actual failure, or a specific unresolved
+risk. Stress campaigns are optional investigations, not a routine release gate.
+
 ## Focused retopology partition
 
 ```sh
@@ -55,6 +61,25 @@ against the latest main and retarget it to main. Neither PR owns a second copy o
 
 See the [measurement record](validation/testing-batch-2026-11-22/README.md) for
 compiler/profile, guarded memory measurements and comparison with staging.
+
+## Focused Divide QA
+
+The test-only `qa-divide` feature reuses the smaller CPU compilation harness
+and enables the Divide geometry/controller tests plus its ignored manual control
+capture. Production code is unchanged. This avoids compiling unrelated editor
+tests during memory-limited local iteration; ordinary full CI remains mandatory.
+
+```sh
+flock -n /home/mark/.cache/codex-build.lock cargo test --locked --lib -j 1 \
+  --features qa-divide --config profile.test.package.sketchotter.debug=0 \
+  --config profile.test.package.sketchotter.codegen-units=512 \
+  unified_divide_ -- --test-threads=1
+```
+
+Run `unified_divide_controls_review` separately with `--ignored` for rendered
+control clicks and captures; it needs a Vulkan adapter. The ordinary
+`focused-retopology` inventory does not include this GPU review. Do not substitute
+`--all-features` or this local harness for the default suite or configured GPU CI.
 
 ## Mixed edit sequences
 

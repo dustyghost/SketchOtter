@@ -43,7 +43,7 @@ pub use project::{
     BooleanMethod, BooleanRole, ModelMetadata, Project, SceneSettings, Submodel, ThicknessDirection,
 };
 pub(crate) use remesh::boolean;
-pub use subdivision::MeshSettings;
+pub use subdivision::{MeshSettings, SmoothedLevel};
 pub(crate) use subdivision::{max_triangles, max_vertices};
 mod import;
 pub use symmetry::{Axis, GuidePlane, Symmetry};

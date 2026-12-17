@@ -217,7 +217,8 @@ pub struct Project {
     pub mesh_settings: MeshSettings,
 }
 impl Project {
-    pub const VERSION: u32 = Self::INDEPENDENT_SNAPSHOT_VERSION;
+    pub const VERSION: u32 = Self::SMOOTH_LEVEL_VERSION;
+    pub(crate) const SMOOTH_LEVEL_VERSION: u32 = 13;
     pub(crate) const INDEPENDENT_SNAPSHOT_VERSION: u32 = 12;
     pub(crate) const STACK_LINEAGE_VERSION: u32 = 11;
     pub(crate) const LAYER_SNAPSHOT_VERSION: u32 = 9;
@@ -225,6 +226,12 @@ impl Project {
     pub(crate) const UNLAYERED_VERSION: u32 = 7;
 
     pub(crate) fn version_for_models(active: &MeshSettings, submodels: &[Submodel]) -> u32 {
+        if std::iter::once(active)
+            .chain(submodels.iter().map(|model| &model.mesh_settings))
+            .any(|settings| settings.smooth_levels.iter().any(Option::is_some))
+        {
+            return Self::SMOOTH_LEVEL_VERSION;
+        }
         let mut version = Self::UNLAYERED_VERSION;
         let stacks: Vec<_> = std::iter::once(active)
             .chain(submodels.iter().map(|model| &model.mesh_settings))
@@ -323,6 +330,9 @@ impl Project {
         let expected = Self::version_for_models(&self.mesh_settings, &self.submodels);
         if !self.layer_snapshots.is_empty() && self.version < Self::LAYER_SNAPSHOT_VERSION {
             return Err("Sculpt Layer Snapshots require project format 9".into());
+        }
+        if expected == Self::SMOOTH_LEVEL_VERSION && self.version < expected {
+            return Err("Editable smooth subdivision requires project format 13".into());
         }
         if expected > Self::UNLAYERED_VERSION && self.version < expected {
             return Err(format!(

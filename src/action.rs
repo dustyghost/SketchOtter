@@ -533,7 +533,6 @@ impl Action {
         Self::ClearCreases,
         Self::AddSupportLoops,
         Self::RelaxBorders,
-        Self::SmoothSubdivide,
         Self::ProjectDetails,
         Self::KeepProjectionReference,
         Self::DeleteSubmodel,
@@ -697,8 +696,8 @@ impl Action {
             Self::RelaxBorders => {
                 "Even out the affected border vertices while preserving corners and junctions. Does not fill holes or remove loops."
             }
-            Self::SmoothSubdivide => {
-                "Refine and round the whole active mesh using Smoothness. Creases remain sharp. Replaces stored subdivision levels; Undo restores them."
+            Self::Subdivide | Self::SmoothSubdivide => {
+                "Add an editable subdivision level using the Smooth setting in Mesh management. Creases, UVs and paint are retained. Undo restores the previous levels."
             }
             _ => return None,
         })
@@ -813,7 +812,7 @@ impl Action {
             Self::ClearCreases => "Clear all creases",
             Self::AddSupportLoops => "Add support loops",
             Self::RelaxBorders => "Relax borders",
-            Self::SmoothSubdivide => "Smooth subdivide",
+            Self::SmoothSubdivide => "Divide",
             Self::Save => "Save project",
             Self::SaveAs => "Save project as…",
             Self::Open => "Open project at path",
@@ -837,7 +836,7 @@ impl Action {
             Self::Larger => "Larger brush",
             Self::PreviousBrush => "Previous brush",
             Self::NextBrush => "Next brush",
-            Self::Subdivide => "Subdivide mesh",
+            Self::Subdivide => "Divide",
             Self::ProjectDetails => "Project details",
             Self::JoinMeshes => "Join meshes",
             Self::RelaxMesh => "Surface adjustments",

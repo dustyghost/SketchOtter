@@ -464,6 +464,9 @@ fn action_section(action: &Action) -> Option<&'static str> {
 }
 fn action_aliases(action: &Action) -> &'static str {
     match action {
+        Action::Subdivide | Action::SmoothSubdivide => {
+            "divide subdivide subdivision smooth refine resolution"
+        }
         Action::Slice => "cut trim bisect split slice",
         Action::Search => "find command palette locate help",
         Action::ToggleZen => "focus fullscreen distraction free tab",

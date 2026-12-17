@@ -100,6 +100,7 @@ impl Document {
             return Ok(());
         }
         let mut geometry = self.geometry.clone();
+        geometry.settings.trim_level_references(lower);
         if lower {
             geometry.settings.lower.clear();
         } else {
@@ -150,8 +151,7 @@ impl Document {
         }
         let mut geometry = self.geometry.clone();
         if settings.enabled && !geometry.settings.adaptive.enabled {
-            geometry.settings.lower.clear();
-            geometry.settings.upper.clear();
+            geometry.settings.clear_levels();
             geometry.settings.dynamic = false;
         }
         geometry.settings.adaptive = settings;

@@ -37,11 +37,12 @@ fn edges_actions_preserve_undo_save_and_noop_history() {
     app.dispatch(Command::Redo, &ctx);
     assert_eq!(app.document.geometry_snapshot(), creased);
     app.dispatch(Command::Action(Action::SelectCreases), &ctx);
+    app.ui.preferences.smooth_divide = true;
     app.ui.edges.smoothness = 1.;
     app.dispatch(Command::Action(Action::SmoothSubdivide), &ctx);
     finish_mesh_job(&mut app);
     assert_eq!(app.document.mesh().creases.len(), 8, "{}", app.ui.status);
-    assert_eq!(app.document.mesh_settings().levels(), 1);
+    assert_eq!(app.document.mesh_settings().levels(), 2);
     app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.geometry_snapshot(), creased);
 }

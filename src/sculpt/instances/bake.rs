@@ -168,8 +168,7 @@ impl Geometry {
             if current {
                 self.mesh = mesh;
                 self.settings.primitive = None;
-                self.settings.lower.clear();
-                self.settings.upper.clear();
+                self.settings.clear_levels();
                 self.scene.active_metadata.temporary_thickness = 0.;
             } else {
                 if request.fuse {

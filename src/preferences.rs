@@ -416,6 +416,7 @@ pub(crate) struct Preferences {
     pub next_modeling_preset_id: u64,
     pub recovery: crate::recovery::Settings,
     pub mesh_capacity: crate::sculpt::capacity::MeshCapacity,
+    pub smooth_divide: bool,
     pub history_retention: crate::diagnostics::Retention,
     pub version: u32,
     pub bindings: Vec<(Action, Option<Shortcut>)>,
@@ -473,6 +474,7 @@ impl Default for Preferences {
             recovery: Default::default(),
             history_retention: Default::default(),
             mesh_capacity: Default::default(),
+            smooth_divide: false,
             version: 1,
             touch: TouchSettings::default(),
             bindings: Action::ALL

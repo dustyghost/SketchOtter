@@ -4,7 +4,10 @@ use crate::sculpt::{Primitive, Transform, Vec3};
 
 enum Transformed {
     Primitive(Box<(Mesh, Primitive)>),
-    Levels(Vec<Vec<Vec3>>),
+    Levels {
+        vertices: Vec<Vec<Vec3>>,
+        references: Vec<Option<crate::sculpt::SmoothedLevel>>,
+    },
 }
 pub(super) struct DuplicateTransform {
     pub(super) before: Geometry,
@@ -133,7 +136,41 @@ impl Document {
             if !changed {
                 return Ok(false);
             }
-            Transformed::Levels(levels)
+            let mut references = self.geometry.settings.smooth_levels.clone();
+            let meshes: Vec<_> = self
+                .geometry
+                .settings
+                .lower
+                .iter()
+                .chain(std::iter::once(&self.geometry.mesh))
+                .chain(self.geometry.settings.upper.iter().rev())
+                .collect();
+            for (index, reference) in references.iter_mut().enumerate() {
+                let Some(reference) = reference else {
+                    continue;
+                };
+                for (points, mesh) in [
+                    (&mut reference.coarse_reference, meshes[index]),
+                    (&mut reference.fine_prefix_reference, meshes[index + 1]),
+                ] {
+                    for (i, point) in points.iter_mut().enumerate() {
+                        *point = transform.weighted_point(
+                            *point,
+                            if respect_mask { 1. - mesh.mask[i] } else { 1. },
+                        );
+                        if !point.0.is_finite() || !point.1.is_finite() || !point.2.is_finite() {
+                            return Err(
+                                "Transform would produce invalid smooth subdivision references"
+                                    .into(),
+                            );
+                        }
+                    }
+                }
+            }
+            Transformed::Levels {
+                vertices: levels,
+                references,
+            }
         };
         self.begin_stroke_with_snapshot(self.duplicate_transform.is_none());
         if let Some(before) = self.stroke_before.take() {
@@ -145,7 +182,11 @@ impl Document {
                 self.geometry.mesh = mesh;
                 self.geometry.settings.primitive = Some(primitive);
             }
-            Transformed::Levels(levels) => {
+            Transformed::Levels {
+                vertices: levels,
+                references,
+            } => {
+                self.geometry.settings.smooth_levels = references;
                 for (mesh, vertices) in std::iter::once(&mut self.geometry.mesh)
                     .chain(self.geometry.settings.lower.iter_mut())
                     .chain(self.geometry.settings.upper.iter_mut())
