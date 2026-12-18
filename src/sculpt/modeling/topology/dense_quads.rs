@@ -91,9 +91,7 @@ pub(super) fn fill_triangles(
     options: CapOptions,
     cancel: &dyn Fn() -> bool,
 ) -> Result<(), String> {
-    if !(25..=200).contains(&options.spacing) || options.fairing > 100 {
-        return Err("Cap spacing must be 25–200% and fairing 0–100%".into());
-    }
+    options.validate_adaptive()?;
     fill_with_options(source, mesh, cycle, Some(options), cancel)
 }
 
@@ -330,12 +328,12 @@ fn fill_with_options(
     let triangles: Vec<_> = faces.iter().map(|f| f.map(|v| vertices[v])).collect();
     if let Some(options) = adaptive {
         crate::sculpt::fusion::cancelled(cancel)?;
-        if options.fairing > 0 {
+        if options.fairing > 0 && options.fairing_limit > 0 {
             super::caps::fair_cap_interior(
                 mesh,
                 &triangles,
                 first_vertex,
-                (median * frame.scale as f64 * density * 0.15) as f32,
+                options.fairing_limit_at((median * frame.scale as f64 * density) as f32),
                 options.fairing as f32 / 100.,
             );
         }
