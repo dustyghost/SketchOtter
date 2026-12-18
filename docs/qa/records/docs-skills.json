@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "summary": "Add on-demand documentation review and update skills for SketchOtter.",
+  "acceptance": [
+    "Each area has a callable skill and example. A single request can cover all three.",
+    "Reviews are read-only. Updates check evidence, remove obsolete material and verify links without erasing history."
+  ],
+  "base_commit": "ff33bc6fa49c9ecced90cdd922becc877ccf0240",
+  "fingerprint": "42df9e6dd86729b36cc354ce095700d456a75f25a8f9b93160ce23a147ca024d",
+  "files": [
+    ".agents/skills/sketchotter-coding-docs/SKILL.md",
+    ".agents/skills/sketchotter-docs/SKILL.md",
+    ".agents/skills/sketchotter-features/SKILL.md",
+    ".agents/skills/sketchotter-guides/SKILL.md",
+    "CONTRIBUTING.md",
+    "docs/architecture.md",
+    "docs/maintaining-documentation.md"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "Documentation instructions only. No defect or application changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "not_applicable",
+      "reason": "Documentation instructions only. No defect or application changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "not_applicable",
+      "reason": "Documentation instructions only. No defect or application changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Check skill discovery, instructions and documentation links.",
+      "reviewer": "Codex (author self-review)",
+      "evidence": [
+        "Inspected the full documentation diff for scope, read-only defaults, update routing and preservation of historical evidence. No new QA IDs or application changes.",
+        "Parsed YAML front matter in all 10 SKILL.md files with PyYAML. Names are unique and match directories. All four prompt names match new skills. Checked added relative links and export heading against disk. git diff --cached --check passed.",
+        "Walked through detail baking using guide, UI, handler and test source. No application or separate Codex session launched."
+      ]
+    },
+    "mesh": {
+      "status": "not_applicable",
+      "reason": "Documentation instructions only. No defect or application changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "Documentation instructions only. No defect or application changes.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "not_required",
+    "reason": "Small documentation change outside UI and geometry triggers.",
+    "reviewer": "",
+    "evidence": []
+  },
+  "findings": [
+    {
+      "id": "export",
+      "impact": "Contributors could mistake working export for future work.",
+      "evidence": "docs/architecture.md contradicted docs/guide/detail-baking.md and src/app/tests/appearance.rs lines 967-1006.",
+      "action": "Replace outdated status with export ownership.",
+      "blocking": false,
+      "status": "resolved",
+      "resolution": "Linked the export guide and identified UI, app and persistence modules.",
+      "verification": "Checked the guide anchor, module paths and Export selected maps dispatch in src/ui/texture_export.rs."
+    }
+  ]
+}
