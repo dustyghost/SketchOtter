@@ -10,10 +10,13 @@ Start with [a primitive](#parametric-primitives) for a brush sculpt, or try [a s
 - [Create a primitive](#parametric-primitives)
 - [Move, scale, and rotate](#model-transforms)
 - [Mirror one side onto the other](#mirror-one-side)
-- [Model with a pen](#pen-modeling)
+- [Model with a pen](#pen-modeling) or [use the Q menu](#switch-functions-beside-the-model)
 - [Edge loops and creases](edges.md)
 - [Add mesh detail](#mesh-management)
 - [Redistribute stretched polygons](#relax-stretched-polygons)
+- [Remesh a whole surface](#remesh-a-whole-surface)
+- [Guide a retopology preview](#guide-a-retopology-preview)
+- [Recover detail after remeshing](#recover-detail-after-remeshing)
 - [Thicken an open surface](#thickness-modifier)
 - [Generate panels from polygon groups](#generate-panels-from-polygon-groups)
 - [Cut the model](#slice)
@@ -50,7 +53,8 @@ Extracted boundaries stay open and use a fresh subdivision stack. The selection 
 
 To move masked faces out of the source, use [Mask → Split masked](selection.md#split-masked-geometry).
 It uses the same selection threshold, including soft masks, and preserves mask
-values on both pieces. One Undo restores the original model.
+values on the remaining source. The new part starts visible and unmasked,
+even if the selected faces were hidden. One Undo restores the original model.
 
 ### Cut and combine solids with a Boolean stack
 
@@ -136,6 +140,14 @@ own direction/axis controls.
 | Reset pivot | Return to the model's bounding-box center |
 
 Orbit to expose an axis facing the camera. Edge-on rotation rings accept a straight drag along the projected ring. Drag outside handles to orbit; choose **Done** to sculpt again.
+
+### Universal transform gizmo
+
+Press **T** to show the universal gizmo for the active object. All handles are available together: colored arrows move along X/Y/Z, colored squares scale along an axis, and colored rings rotate around an axis. The white circle moves freely in the view plane; the white square scales uniformly.
+
+Drag the **centre diamond** to move the pivot in the view plane without moving the mesh or adding an Undo step. Rotation and scaling then use that pivot. **Reset pivot** returns it to the model centre; **Place pivot** remains available for clicking a point on the surface. Pivot placement is session-only. The existing Respect mask setting applies to geometry transforms.
+
+Press **T** again to return to sculpting. T also returns to sculpting from the other object transform modes. Each geometry drag remains one Undo step. The shortcut can be rebound or cleared in Key settings; an existing custom T binding is preserved.
 
 ### Edit the gizmo without moving the model
 
@@ -231,14 +243,30 @@ Use modeling to build deliberate forms: a raised panel, a tube, or a hole throug
 
 1. Choose the active part in **Submodels**.
 2. Open **Mesh → Modeling**.
-3. For a fresh start, click **New mesh…**. Keep the cube's **3 spans per axis**, or adjust X/Y/Z spans.
+3. **New mesh…** will replace the active part after confirmation. To start over, click it. Keep the cube's **3 spans per axis**, or adjust X/Y/Z spans.
 4. Choose **Replace and start modeling**. The cube opens in Face selection mode.
 
-**This replaces the active part.** Cancel keeps it unchanged; one Undo after replacement restores its geometry, masks, subdivision levels, and temporary Thickness. Other submodels stay intact.
+**Cancel** keeps the part unchanged. One **Undo** after replacement restores its geometry, masks, subdivision levels, and temporary Thickness. Other submodels stay intact.
 
 ![The modeling starter warning, with span controls and explicit replacement confirmation](../images/modeling-new-mesh-warning.png)
 
 To start from a different shape, create it through **Primitive**, adjust its controls, and convert it to a sculpting mesh before enabling Modeling.
+
+### Switch functions beside the model
+
+Open **Modeling** in the toolbar, or press **Q** over the viewport for its quick popup. Choose **Face**, **Edge** or **Vertex** under **Component**, then choose a **Target** such as Individual, Loop, Connected or Flat island. Targets follow the current component mode, just like the Modeling panel. Component changes convert the selection; target changes keep the current tool and selection. These controls leave the menu open so you can then choose a function.
+
+The same controls are also in **Model → Modeling** on the top bar. Use its Panel controls to pin a movable window or dock a collapsible section on the left or right. These placements are saved with your workspace. Pinned and docked controls stay open when you choose a function. Q also has a **Pin menu open** pushpin near the header: click it to use the viewport while the menu stays visible, and drag its title to reposition it. The crossed-pin **Unpin menu** button restores quick-menu behaviour. Opening, pinning or moving the menu alone does not edit the model. Quick-menu pinning remains session-only.
+
+The Q menu shows functions and **Topology** actions for the current component mode and marks the active choices. Vertex mode includes **Delete vertices**, **Create face**, **Connect vertices** and **Weld vertices**; Edge mode includes **Create face**, both **Delete loop** options, **Fill boundary**, **Bridge boundaries**, **Split edges** and **Collapse edges**; Face mode includes **Delete faces**. Topology actions apply immediately with normal Undo/Redo. The Mesh panel also places Topology beside the Modeling functions. Choose with the mouse/pen or use Up/Down and Enter. Picking a function closes the menu unless it is pinned. An outside click closes an unpinned menu and immediately starts the chosen viewport action, so selection needs only one click. Escape or focus loss dismisses the menu. Q shares the panel’s tool options and **Tool presets** section; scroll down to reach them. Finish the current drag before opening it.
+
+![Q menu with topology actions beside Modeling functions](../images/modeling-topology-q-1100.png)
+
+Change or clear **Modeling quick menu** in **Settings → Key settings**. Its displayed tooltip follows the assigned shortcut; the default Q does not replace right-drag orbit or middle-drag pan. Existing custom bindings remain intact when preferences upgrade; if Q is already assigned, the new menu starts unbound.
+
+By default, **Q** opens Modeling and **Z** opens the Select / Mask / Visibility / Slice chooser. **Select** is available while Modeling is enabled; the selected tab decides whether Ctrl+Shift selects components, masks, changes visibility or slices. The shared hold and all three quick-menu bindings can be changed, cleared and reset in Key settings. Hold shortcuts support modifier-only and key-plus-modifier chords. Release the hold to restore the previous tool; unfinished gestures are cancelled. **Alt** temporarily reverses Add/Erase masking or Hide/Isolate visibility, or removes components in Select (adds when Remove is chosen).
+
+**E** opens transform options. In Modeling it offers Move/Rotate/Scale, Free/Gizmo/Axis interaction and applicable axis choices. Otherwise it offers object transforms, World axes/Action Line, pivot controls and Respect mask. Opening the menu makes no geometry edit; choose options and then an operation to begin using it.
 
 ### Select faces, edges, or vertices
 
@@ -689,7 +717,7 @@ To remove selected components, choose **Vertex → Q → Topology → Delete ver
 
 Open **Symmetry**, check **Enable symmetry**, and choose mirror axes or radial settings. Modeling uses the same center and axes for component selection, loop/ring selection, group assignment, extrusion/tunnels, loop cuts, and dissolve.
 
-Every enabled copy must match the active mesh's vertex positions, polygon connectivity, winding, and face visibility. A small automatic tolerance accommodates floating-point rounding; it does not approximate asymmetric shapes or remesh mismatched sides. If correspondence fails, the tool displays an explanation and leaves geometry unchanged. Disable symmetry to work on unmatched geometry.
+Each copy needs matching vertex positions, polygon connections, loose edges and face winding. Hiding faces does not break symmetry matching. Tools protect hidden components and may skip their matching copies too. A small automatic tolerance accommodates floating-point rounding; it does not approximate asymmetric shapes or remesh mismatched sides. If correspondence fails, the tool displays an explanation and leaves geometry unchanged. Disable symmetry to work on unmatched geometry.
 
 **Check the preview:** it shows the matching components. Symmetry copies of an edit commit together as one Undo step.
 
@@ -698,6 +726,10 @@ Shared center-plane cuts are deduplicated; sliding a cut off center creates its 
 ![A face selection mirrored across the symmetry plane](../images/modeling-symmetry-selection.png)
 
 ![Two matching faces extruded together using symmetry](../images/modeling-symmetry-extrude.png)
+
+### When symmetry cannot match
+
+A fresh, centred 3×3×3 cube supports ordinary X mirror symmetry after conversion to an editable mesh. Exact symmetry still needs matching positions and topology. If it cannot match, Q and the Modeling panel show the reason and a **Turn symmetry off** button. Select remains available so you can inspect the mesh. Check mirror axes, radial settings and centre before trying the edit again.
 
 ### Keep useful tool setups and inspect the smooth result
 
@@ -815,7 +847,9 @@ Leave **Smooth** off to add resolution without rounding, or turn it on and set *
 
 Dynamic mesh rebuilds the whole surface. Use it to redistribute geometry or fuse overlapping closed parts; use [Adaptive sculpt](sculpting.md#add-detail-where-you-sculpt) for local changes near the brush.
 
-1. Switch to **Dynamic mesh**. This keeps the active surface and discards stored subdivision levels.
+**Before you start**, use [Keep reference copy](#recover-detail-after-remeshing) if you want to project fine detail back later. Switching to Dynamic mesh discards the other subdivision levels. Remeshing clears masks and can lose details thinner than a voxel.
+
+1. Show all faces and switch to **Dynamic mesh**.
 2. Choose **Quads** or **Triangles** under **Remesh topology**. New models default to Quads; older projects retain triangle remeshing until you change it.
 3. For Quads, choose a method from the table below.
 4. Set **Resolution** to **16–96 voxels** along the model's longest bounding-box axis. A voxel is one cell in the grid used to rebuild the surface; higher resolution captures smaller details.
@@ -830,7 +864,7 @@ Remeshing happens only when requested. Finishing a sculpt stroke keeps the sculp
 
 Older Surface nets, Relaxed quads and Voxel skin settings migrate to Fast quads. Loading a project does not alter its saved mesh.
 
-**Remeshing clears masks and can lose details thinner than a voxel.** Use moderate resolution first. It requires closed, consistently oriented surfaces and can fuse overlapping outward-facing shells; separate volumes remain separate.
+Use moderate resolution first. Remeshing requires closed, consistently oriented surfaces and can fuse overlapping outward-facing shells. Separate volumes remain separate.
 
 Quads are editable four-sided faces, visible in wireframe and Modeling face selection. Neither method provides guided retopology or animation-ready edge flow.
 
@@ -856,7 +890,7 @@ Mesh operations run in the background. Cancel keeps the original surface; Undo r
 
 ## Guide a retopology preview
 
-Use **Mesh → Guided retopology…** to reconstruct a fresh quad layout from a sculpt's surface. It uses Integer grid and currently requires a closed manifold mesh. Convert parametric primitives first, show hidden faces and use a source without UVs or textures. The previous Surface field method is retired from the app.
+Use **Mesh → Guided retopology…** to reconstruct a fresh quad layout from a sculpt's surface. It uses Integer grid and currently requires a closed manifold mesh. Convert parametric primitives first, show hidden faces and use a source without UVs or textures.
 
 The reconstruction is experimental and can reject a difficult map or reach its bounded solve limit. Preview and inspect the result before applying it. **Protect sharp bends** starts enabled; the dialog remembers changes to that choice. Layout symmetry is not currently supported, and sculpt mirror settings do not enable it.
 1. Open **Guided retopology…**, set **Target quads** (large models start at 10,000), and try **Preview layout** without guides or paint first. **Input triangle limit** defaults to 200,000; raise it to at least the displayed source count for larger tests. Preparation and reconstruction run in the background, with progress and cancellation. The count is a target, not an exact promise.
@@ -887,17 +921,13 @@ Keep an unchanged reference before rebuilding topology, then move the remeshed v
 
 The hidden reference stays unchanged while the active model previews the recovered surface.
 
-You can select any other submodel as a reference, including one lower in the Submodels panel. **Use model below** follows the panel's grouped order. To project a lower submodel *from* an upper one, cancel, activate the lower target, reopen Project details, and choose the upper reference. Submodels are the supported “layers” in this workflow; sculpt layers are separate future work.
+You can select any other submodel as a reference, including one lower in the Submodels panel. **Use model below** follows the panel's grouped order. To project a lower submodel *from* an upper one, cancel, activate the lower target, reopen Project details, and choose the upper reference. Choose a submodel as the reference. [Sculpt layers](sculpt-layers.md) store strokes on a submodel and cannot be selected as separate references.
 
 The reference uses its stored active surface, even when inactive models display a coarser level. A different stored subdivision level of the target is also available as a reference. Projection preserves target topology and its existing compatible level stack; switching levels uses the normal detail-preserving level behavior. Incompatible stacks are rejected. Reference and target must already line up in space. Convert a target primitive and apply or remove temporary Thickness modifiers before projecting.
 
 Whole-model hiding keeps a reference out of the way without disabling it. Individually hidden reference faces are excluded. Hidden target faces and their boundary vertices remain fixed; fully masked vertices stay fixed too. Target masks, groups, creases and quads are retained.
 
 Projection follows locally averaged surface directions to keep neighbouring vertices from bunching around steep rims. It does not smooth the target's positions. Vertices with no reference hit within the distance stay in place. The closest opposing sheet is skipped rather than searching through it; near-equal matches on disconnected parts are skipped as ambiguous. Triangle safety can reduce movement to prevent neighbouring faces folding back against each other. Very sharp details may need a denser target mesh. These checks cannot infer which overlapping surface you intended, so inspect folds and thin walls before applying. Projection moves existing vertices; it cannot restore detail finer than the target topology can represent.
-
-### When symmetry cannot match
-
-A fresh, centred 3×3×3 cube supports ordinary X mirror symmetry after conversion to an editable mesh. Exact symmetry still needs matching positions and topology. If it cannot match, Q and the Modeling panel show the reason and a **Turn symmetry off** button. Select remains available so you can inspect the mesh. Check mirror axes, radial settings and centre before trying the edit again.
 
 ## Generate panels from polygon groups
 
@@ -1068,29 +1098,3 @@ Merge bakes primitives and thickness modifier, uses current mesh levels, and res
 ## Related guides
 
 [Brushes and adaptive detail](sculpting.md) · [Masks and selection](selection.md) · [Import/export](files.md)
-
-
-### Switch functions beside the model
-
-Open **Modeling** in the toolbar, or press **Q** over the viewport for its quick popup. Choose **Face**, **Edge** or **Vertex** under **Component**, then choose a **Target** such as Individual, Loop, Connected or Flat island. Targets follow the current component mode, just like the Modeling panel. Component changes convert the selection; target changes keep the current tool and selection. These controls leave the menu open so you can then choose a function.
-
-The same controls are also in **Model → Modeling** on the top bar. Use its Panel controls to pin a movable window or dock a collapsible section on the left or right. These placements are saved with your workspace. Pinned and docked controls stay open when you choose a function. Q also has a **Pin menu open** pushpin near the header: click it to use the viewport while the menu stays visible, and drag its title to reposition it. The crossed-pin **Unpin menu** button restores quick-menu behaviour. Opening, pinning or moving the menu alone does not edit the model. Quick-menu pinning remains session-only.
-
-The Q menu shows functions and **Topology** actions for the current component mode and marks the active choices. Vertex mode includes **Delete vertices**, **Create face**, **Connect vertices** and **Weld vertices**; Edge mode includes **Create face**, both **Delete loop** options, **Fill boundary**, **Bridge boundaries**, **Split edges** and **Collapse edges**; Face mode includes **Delete faces**. Topology actions apply immediately with normal Undo/Redo. The Mesh panel also places Topology beside the Modeling functions. Choose with the mouse/pen or use Up/Down and Enter. Picking a function closes the menu unless it is pinned. An outside click closes an unpinned menu and immediately starts the chosen viewport action, so selection needs only one click. Escape or focus loss dismisses the menu. Q shares the panel’s tool options and **Tool presets** section; scroll down to reach them. Finish the current drag before opening it.
-
-![Q menu with topology actions beside Modeling functions](../images/modeling-topology-q-1100.png)
-
-Change or clear **Modeling quick menu** in **Settings → Key settings**. Its displayed tooltip follows the assigned shortcut; the default Q does not replace right-drag orbit or middle-drag pan. Existing custom bindings remain intact when preferences upgrade; if Q is already assigned, the new menu starts unbound.
-
-**Q** always opens Modeling. **Z** opens the Select / Mask / Visibility / Slice chooser. **Select** is available while Modeling is enabled; the selected tab decides whether Ctrl+Shift selects components, masks, changes visibility or slices. The shared hold and all three quick-menu bindings can be changed, cleared and reset in Key settings. Hold shortcuts support modifier-only and key-plus-modifier chords. Release the hold to restore the previous tool; unfinished gestures are cancelled. **Alt** temporarily reverses Add/Erase masking or Hide/Isolate visibility, or removes components in Select (adds when Remove is chosen).
-
-**E** opens transform options. In Modeling it offers Move/Rotate/Scale, Free/Gizmo/Axis interaction and applicable axis choices. Otherwise it offers object transforms, World axes/Action Line, pivot controls and Respect mask. Opening the menu makes no geometry edit; choose options and then an operation to begin using it.
-
-
-### Universal transform gizmo
-
-Press **T** to show the universal gizmo for the active object. All handles are available together: colored arrows move along X/Y/Z, colored squares scale along an axis, and colored rings rotate around an axis. The white circle moves freely in the view plane; the white square scales uniformly.
-
-Drag the **centre diamond** to move the pivot in the view plane without moving the mesh or adding an Undo step. Rotation and scaling then use that pivot. **Reset pivot** returns it to the model centre; **Place pivot** remains available for clicking a point on the surface. Pivot placement is session-only. The existing Respect mask setting applies to geometry transforms.
-
-Press **T** again to return to sculpting. T also returns to sculpting from the other object transform modes. Each geometry drag remains one Undo step. The shortcut can be rebound or cleared in Key settings; an existing custom T binding is preserved.

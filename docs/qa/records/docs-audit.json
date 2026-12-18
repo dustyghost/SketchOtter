@@ -1,0 +1,146 @@
+{
+  "version": 1,
+  "summary": "Review and update SketchOtter documentation across audiences.",
+  "acceptance": [
+    "Check current docs for readability, coverage, duplication and accuracy against source.",
+    "Check links and assets, preserve historical evidence and report gaps."
+  ],
+  "base_commit": "ff33bc6fa49c9ecced90cdd922becc877ccf0240",
+  "fingerprint": "9e00a37a889e70bd986bf5f29cf30a4911a60be4d7d91aac4e27e828ad3832d2",
+  "files": [
+    ".github/RELEASING.md",
+    "CONTRIBUTING.md",
+    "README.md",
+    "SECURITY.md",
+    "crates/clay-retopology/README.md",
+    "docs/alpha-1-documentation-review.md",
+    "docs/architecture.md",
+    "docs/architecture/editing.md",
+    "docs/architecture/integration.md",
+    "docs/architecture/modeling.md",
+    "docs/architecture/surfaces.md",
+    "docs/design-renewal.md",
+    "docs/development.md",
+    "docs/gpu-rendering.md",
+    "docs/guide/detail-baking.md",
+    "docs/guide/edges.md",
+    "docs/guide/files.md",
+    "docs/guide/getting-started.md",
+    "docs/guide/instances.md",
+    "docs/guide/materials.md",
+    "docs/guide/modeling.md",
+    "docs/guide/navigation.md",
+    "docs/guide/paths.md",
+    "docs/guide/references.md",
+    "docs/guide/sculpt-layers.md",
+    "docs/guide/sculpting.md",
+    "docs/guide/selection.md",
+    "docs/guide/textures.md",
+    "docs/guide/workspace.md",
+    "docs/images/README.md",
+    "docs/installation.md",
+    "docs/materials.md",
+    "docs/open-source-readiness.md",
+    "docs/qa-workflow.md",
+    "docs/research/detail-baking-studio-workflows.md",
+    "docs/research/uv-textures.md",
+    "docs/roadmap.md",
+    "docs/testing.md",
+    "docs/ui-design.md",
+    "docs/wgpu-migration.md",
+    "docs/windows-pen-input.md"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "Documentation only. No application changes or reported defect.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "not_applicable",
+      "reason": "Documentation only. No application changes or reported defect.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "not_applicable",
+      "reason": "Documentation only. No application changes or reported defect.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Checked the full documentation diff and representative source contracts.",
+      "reviewer": "Codex independent reviewer (/root/independent) and author",
+      "evidence": [
+        "Applied all seven documentation skills from PR #272 at ecf83d9. Five editing agents reviewed 15 guides, installation, engineering and contributor pages. The coordinator covered README, roadmap, project formats, release guidance, research context and image inventory. Historical records retained as evidence.",
+        "Scanned 185 tracked Markdown files including validation, research and QA for inline relative links and GitHub-style heading fragments. 1,400 references, zero flagged. Checked 124 files in docs/images with Pillow Image.verify and confirmed each filename in the inventory. Preserved unlinked comparison frames and reference artwork.",
+        "Checked guide claims against src/sculpt/project.rs, src/document/native_layers.rs, src/persistence/obj.rs, src/ui, src/app and tests. Compared commands with Cargo manifests and workflow YAML. Contributor review checked 10 shell blocks with bash -n. git diff --check passed.",
+        "Source and static checks only. Historical records were scanned, not rerun. Rust doc searches and feature checks were targeted. No app walkthrough, screenshot fidelity comparison, external link validation, build or physical platform testing."
+      ]
+    },
+    "mesh": {
+      "status": "not_applicable",
+      "reason": "Documentation only. No application changes or reported defect.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "Documentation only. No application changes or reported defect.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Independent verification for comprehensive update.",
+    "reviewer": "Codex independent reviewer (/root/independent)",
+    "evidence": [
+      "Reviewed 41-page diff against ff33bc6 (git diff main excluding records, SHA-256 343049821535230415b19b46954315f2ded928376d80778df885545acd1227f5). Checked OBJ refusal and overwrite behaviour, recovery, diagnostics, Bake Visible, masks, guide controls, project formats, solver flags and release conditions. Verified all three follow-up corrections."
+    ]
+  },
+  "findings": [
+    {
+      "id": "layers",
+      "impact": "Readers could miss shipped sculpt and material layers.",
+      "evidence": "README and roadmap contradicted src/ui/sculpt_layers.rs and src/ui/material.rs.",
+      "action": "Link the shipped workflows and remove obsolete future-work claims.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Link the shipped workflows and remove obsolete future-work claims.",
+      "verification": "Checked layer controls, guide targets and roadmap entries."
+    },
+    {
+      "id": "formats",
+      "impact": "Readers could assume newer saves open in older builds.",
+      "evidence": "Fixed-version statements conflicted with src/document.rs and src/sculpt/project.rs.",
+      "action": "Explain feature-dependent formats and warn readers to preserve originals.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Explain feature-dependent formats and warn readers to preserve originals.",
+      "verification": "Rechecked versions 1\u201314, scene and snapshot selection and persistence references."
+    },
+    {
+      "id": "release",
+      "impact": "Maintainers could expect publication or packaging on the wrong event.",
+      "evidence": "Old review instructions contradicted .github/workflows/release.yml.",
+      "action": "Replace pending PR advice with current draft and path filter rules.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Replace pending PR advice with current draft and path filter rules.",
+      "verification": "Checked release conditions, draft flag and links."
+    },
+    {
+      "id": "navigation",
+      "impact": "Guide navigation and screenshot inventory were incomplete.",
+      "evidence": "Broken assembly fragment in paths.md and 23 unlisted image names.",
+      "action": "Repair fragment and complete the inventory.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Repair fragment and complete the inventory.",
+      "verification": "Repeated the local link and image inventory checks with zero failures."
+    }
+  ]
+}

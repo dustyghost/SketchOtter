@@ -2,11 +2,11 @@
 
 [Architecture overview](../architecture.md) · [Documentation home](../../README.md#documentation)
 
-Use this reference when changing these systems. Start with the overview for ownership and the shared edit rules.
+Use this reference to decide when to capture history, how to validate an edit and when a worker can commit a result.
 
 ## Continuous edit sessions
 
-`document/edit.rs` stores one typed session for primitive parameters, thickness modifier, mask intensity, or mask threshold. The mask-intensity session owns its original peak and masks, so dragging through zero retains the information needed to restore soft values. `Command::edit_kind` identifies which commands can continue a session. The dispatcher closes a session when the command changes kind; commands blocked by modal or background-job guards do not interrupt it. The first changed update records history. Repeated updates reuse that entry; unchanged controls do not create one.
+`document/edit.rs` stores one typed session for material properties, primitive parameters, thickness, mask intensity or mask threshold. Material sessions include the material ID, so changing targets starts a separate edit. The mask-intensity session owns its original peak and masks, so dragging through zero retains the information needed to restore soft values. `Command::edit_kind` identifies which commands can continue a session. The dispatcher closes a session when the command changes kind; commands blocked by modal or background-job guards do not interrupt it. The first changed update records history. Repeated updates reuse that entry; unchanged controls do not create one.
 
 Pointer release and focus loss finish parameter sessions at the application frame boundary. Switching models or applying a discrete document edit also finishes them. `end_primitive_edit` is specific to primitive gestures; it no longer resets unrelated mask or thickness state. Controller tests in `app/parameter_tests.rs` exercise dispatch plus these input boundaries, including switching controls, undo/redo, hidden masks on stored levels, and clearing an already-empty mask.
 
@@ -18,6 +18,8 @@ Pointer release and focus loss finish parameter sessions at the application fram
 This preserves high-level residual detail rather than replacing the level with a fresh subdivision. The approach uses linear triangle refinement, with no Loop smoothing or tangent-frame displacement transport. Mesh-stack topology is validated against deterministic refinement at load and before topology commits.
 
 ### Voxel remeshing
+
+The following describes triangle output. For Fast quads and Optimized quads, see [quad reconstruction](modeling.md#dynamic-mesh-quad-reconstruction).
 
 `sculpt/remesh.rs` rasterizes oriented triangles onto yz scanlines, fills their nonzero winding intervals along x, and extracts the voxel boundary using six consistently arranged tetrahedra per grid cube. A global grid-edge cache shares surface vertices; each triangle is oriented toward the outside. Winding occupancy supplies the sign for a narrow-band distance field measured against the input triangles.
 
@@ -31,7 +33,7 @@ For background on tetrahedral isosurface extraction, see [Paul Bourke's polygoni
 
 The nearest opposing face (agreement with the projection direction below 0.2) is rejected without looking through it. A closest-point query excludes the first connected component and rejects another component within 1.25 times the hit distance plus a small tolerance, capped by the requested distance. This is a conservative ambiguity heuristic, not global collision detection. Mask-weighted proposals pass through the triangle-deformation limiter with an additional shared-edge check: neighbouring faces must not become opposing, and existing folds must not become sharper. Unsafe movement is reduced locally. Reports distinguish misses, protection, orientation rejection, ambiguity, and limited movement.
 
-`document/projection.rs` preserves references as ordinary hidden submodels, so the version 1 project format needs no new fields. Submodel references use the stored active mesh, not the low-detail display. A level reference is materialized through `Geometry::set_level` on a private copy after validating correspondence. Position-only commits retain attributes and the compatible subdivision stack.
+`document/projection.rs` preserves references as ordinary hidden submodels, so the project format needs no new fields. Submodel references use the stored active mesh, not the low-detail display. A level reference is materialized through `Geometry::set_level` on a private copy after validating correspondence. Position-only commits retain attributes and the compatible subdivision stack.
 
 `app/projection.rs` owns a cancellable worker and an immutable draft. The projection dialog blocks scene edits while retaining viewport navigation. Apply checks the display revision and exact topology/attribute compatibility, then commits one history entry with launch settings; no-op results preserve redo and dirty state. Cancel, Escape and dialog close discard the draft without editing the document. The separate Keep reference copy command is itself an undoable scene edit.
 

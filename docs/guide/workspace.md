@@ -14,7 +14,7 @@ Keep the controls you reach for visible and give the rest of the screen to your 
 
 ## Finding controls
 
-The first toolbar row keeps **Project**, **New**, **Open**, **Save**, the project name
+The first toolbar row keeps **Project**, **New sphere**, **Open**, **Save**, the project name
 and save state, **Search**, **Workspace** and **Zen** together. Edit the project path
 inside **Project**. The next row holds editing tools, with appearance and view
 controls in the final row. **Show wireframe** toggles the overlay;
@@ -31,11 +31,6 @@ Below 960 logical pixels wide, the toolbar becomes compact. **Panels** offers
 keeps saved placement and widths intact; enlarging the window restores both
 sidebars. Search reveals the required side, and **Return to workspace** restores
 the previous choice.
-
-The fresh workspace puts **Brush settings** before the brush library, with size
-and strength visible first. The **Tool controls** menu and **S** popup remain
-available for a compact collection of controls; you can dock this menu again.
-Existing saved arrangements keep their placements.
 
 Checkbox settings use larger indicators and 32-pixel click targets. In vertical
 panels you can click anywhere in the checkbox row, including beside its label.
@@ -117,7 +112,7 @@ Raise the mesh budget before importing or building a model that exceeds the defa
 
 Existing saved limits are preserved when upgrading. Choose **Reset mesh limits** and restart to adopt the new defaults. Lower budgets remain available down to 500,000 vertices and 1,000,000 triangles.
 
-Quads count as two triangles. Both limits apply independently, so raise both when increasing mesh density. **Reset mesh limits** restores the defaults for the next restart. Lowering a limit does not simplify a model; raise it again if an existing project exceeds the active budget.
+Quads count as two triangles. Both limits apply independently, so raise both when increasing mesh density. Lowering a limit does not simplify a model; raise it again if an existing project exceeds the active budget.
 
 ![Mesh capacity settings with higher saved limits and the current active limits](../images/mesh-capacity.png)
 
@@ -271,12 +266,16 @@ Shifted numbers use the physical number-row key, so `!` can bind as Shift+1. Oth
 | Action | Key |
 | --- | --- |
 | Save / Open / New sphere | Ctrl+S / Ctrl+O / Ctrl+N |
+| Save as… | Ctrl+Shift+S |
 | Undo / Redo | Ctrl+Z / Ctrl+Shift+Z |
 | Search SketchOtter | Ctrl+F |
 | Zen mode (viewport) | Tab |
 | Reset view | F |
+| Zoom out / in | − / = |
 | Toggle symmetry / guides | Shift+X / G |
 | Toggle wireframe | W |
+| Toggle vertex group colors | P |
+| [Object brush models](instances.md#capture-and-brush-objects) | B |
 | Modeling quick menu | Q |
 | Select / mask / visibility / slice quick menu | Z |
 | Transform quick menu | E |
@@ -289,7 +288,7 @@ Shifted numbers use the physical number-row key, so `!` can bind as Shift+1. Oth
 | Lower / higher subdivision level | Shift+D / D |
 | Remesh in dynamic mode | Ctrl+R |
 
-The default **X** swaps paint colours and **Z** opens the Select / Mask / Visibility / Slice chooser. Select appears while Modeling is enabled. **Shift+X** still toggles symmetry, and the configured Undo/Redo chords take priority over the chooser. Open the chooser before holding Ctrl+Shift; Ctrl+Shift+Z remains Redo. On first load, an unchanged old pair (Z for colours, X for the chooser) moves together to the new defaults. If either action has been rebound or cleared, both saved choices remain intact. **Reset shortcuts** applies the new defaults deliberately. All bindings can be changed in Key settings.
+The default **X** swaps paint colours and **Z** opens the Select / Mask / Visibility / Slice chooser. Select appears while Modeling is enabled. **Shift+X** still toggles symmetry, and the configured Undo/Redo chords take priority over the chooser. Open the chooser before holding Ctrl+Shift; Ctrl+Shift+Z remains Redo. On first load, an unchanged old pair (Z for colours, X for the chooser) moves together to the new defaults. If either action has been rebound or cleared, both saved choices remain intact. **Reset keys to defaults…** applies the new defaults deliberately. All bindings can be changed in Key settings.
 
 ## Toolbar and brush previews
 

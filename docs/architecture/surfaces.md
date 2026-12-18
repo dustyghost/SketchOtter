@@ -2,7 +2,7 @@
 
 [Architecture overview](../architecture.md) · [Documentation home](../../README.md#documentation)
 
-Use this reference when changing these systems. Start with the overview for ownership and the shared edit rules.
+Use this reference to check which vertices, faces and stored levels a surface edit affects.
 
 ## Mask edits and cuts
 
@@ -112,7 +112,9 @@ Lasso paths retain pointer samples within each frame, close on release, and use 
 
 Mask lassos use transactional `Document::mask_region` edits on every stored level, protecting hidden faces and boundary vertices via `sculptable_vertices`; geometry, groups, and inactive submodels are unchanged.
 
-Region selection uses projected polygon centers through all depths and selects complete quads. Document visibility edits apply the same region to each stored level, normalize visibility consistently, and avoid history entries for unchanged effective visibility. Split Hidden compacts visible/hidden face sets into two meshes and records the entire scene once, preserving attributes and model order while resetting only the split model's topology settings.
+For mask and component selection, `viewport/region_selection.rs` supports rectangle, lasso and line regions. With Through off, mask samples must match a surface hit. Face selection tests which polygon owns the hit under the projected centre, because a bent quad’s centre can lie off both of its triangles. Through skips the occlusion check while retaining the camera depth range.
+
+Visibility selection uses projected polygon centres through all depths and selects complete quads. Document visibility edits apply the same region to each stored level, normalize visibility consistently, and avoid history entries for unchanged effective visibility. Split Hidden compacts visible/hidden face sets into two meshes and records the entire scene once, preserving attributes and model order while resetting only the split model's topology settings.
 
 ### Hide/Isolate lines and closed paths
 

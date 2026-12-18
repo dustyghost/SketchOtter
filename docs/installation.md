@@ -2,13 +2,21 @@
 
 [Documentation home](../README.md#documentation) · [Make your first sculpt](guide/getting-started.md)
 
-Use this guide to build and open SketchOtter from its source code. You will need a terminal for setup; once the app opens, you can follow the sculpting guides with a mouse or pen.
+For the quickest start, [open a packaged build](#open-a-packaged-build).
+To run the current source code, [install the build tools](#before-you-start).
+
+## Open a packaged build
+
+1. On the [releases page](https://github.com/dustyghost/SketchOtter/releases), download the archive for your operating system and processor (x86-64 or ARM64). Choose a packaged app rather than the source code archive.
+2. Extract the archive. On Windows, install the [Microsoft Visual C++ v14 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/) for your processor if it is missing.
+3. Open `sketchotter` on Linux, `sketchotter.exe` on Windows or `SketchOtter.app` on macOS.
+4. If the development notice appears, choose **Continue to SketchOtter**. You can now [make your first sculpt](guide/getting-started.md).
+
+Releases before Alpha 5 use the old Clay Form name. See [platform limits](open-source-readiness.md) for testing coverage.
 
 ## Before you start
 
-For a packaged build, download the archive for your operating system and CPU from the [releases page](https://github.com/dustyghost/SketchOtter/releases). Extract the archive and open `sketchotter` (Linux), `sketchotter.exe` (Windows) or `SketchOtter.app` (macOS). Alpha 5 is the first packaged SketchOtter release; earlier downloads retain their original Clay Form names. The steps below cover building the current source checkout. See [release readiness and platform limits](open-source-readiness.md) for testing coverage.
-
-You need an internet connection for the first build and enough time for Rust and the app's dependencies to download and compile.
+To **build from source**, open a terminal. You need an internet connection for the first build and enough time for Rust and the app's dependencies to download and compile.
 
 | Requirement | What to check |
 | --- | --- |
@@ -36,8 +44,6 @@ Other Linux distributions use different package names. This is not a complete dr
    cd sketchotter
    ```
 
-   Before the repository becomes public, this step requires GitHub access to it.
-
 3. From that folder, build and run SketchOtter:
 
    ```sh
@@ -55,7 +61,7 @@ To open SketchOtter again, return to the same folder and run `cargo run --releas
 | What happens | Next step |
 | --- | --- |
 | The terminal cannot find `cargo` | Finish the rustup installation, restart the terminal and try again. |
-| Downloading the source fails | Check the repository URL and your GitHub access. |
+| Downloading the source fails | Check the repository URL and your internet connection. |
 | The build reports missing tools or libraries | Follow the Rust installer guidance for your operating system; on Linux, check the build libraries above. |
 | The app reports a graphics error | Check your graphics driver and, on Linux, Vulkan support. See the [GPU setup notes](gpu-rendering.md#validation). |
 

@@ -22,6 +22,10 @@ See [Development](../development.md#update-guide-screenshots) for prerequisites 
 
 ## Inventory
 
+The script refreshes a selection of images. For other captures, use the
+listed test or update them separately. Keep comparison frames together
+even when the guide shows only one result.
+
 | Images | What they explain | Capture test |
 | --- | --- | --- |
 | `precision-selection-growth.png`, `precision-snap-preview.png` | [Grow/shrink selections](../guide/modeling.md#grow-and-shrink-a-component-selection) and [explicit source/target snapping](../guide/modeling.md#snap-components-to-a-precise-target) | `precision_modeling_offscreen_review` |
@@ -68,24 +72,31 @@ See [Development](../development.md#update-guide-screenshots) for prerequisites 
 | `modeling-point-split.png`, `modeling-point-tube.png`, `modeling-edge-construction-preview.png`, `modeling-face-split.png` | [Edge, point and face-center construction](../guide/modeling.md#construct-from-edges-points-and-face-centers) | `modeling_component_construction_offscreen_review` |
 | `relax-brush-wire-before.png`, `relax-brush-wire-after.png`, `relax-brush-controls.png` | [Paint local surface-preserving redistribution](../guide/sculpting.md#redistribute-polygons-with-relax) | `relax_brush_manual_capture` (manual only) |
 | `modeling-new-mesh-warning.png`, `modeling-move-gizmo.png`, `modeling-scale-gizmo.png`, `modeling-rotate-gizmo.png` | [Modeling initialization and selection-local transforms](../guide/modeling.md#shared-targets-and-component-transforms) | `modeling_transform_gizmo_offscreen_review` |
-
 | `split-point-octagon-preview.png` | [Adjust and repeat eight-sided vertex patches](../guide/modeling.md#construct-from-edges-points-and-face-centers) | `mesh_refinement_offscreen_review` |
 | `relaxation-controls-preview.png`, `relaxation-wire-before.png`, `relaxation-wire-after.png` | [Redistribute stretched polygons while preserving the groove](../guide/modeling.md#relax-stretched-polygons) | `mesh_refinement_offscreen_review` |
-
 | `material-copper.png`, `material-painted-stroke.png` | [Example materials and a local paint stroke](../guide/materials.md) | `material_examples_manual_capture` (manual only) |
-
 | `create-face-applied.png`, `connect-vertices-applied.png` | [Manual face construction with Undo/Redo](../guide/modeling.md#connect-vertices-and-create-faces) | `manual_topology_offscreen_review` |
-
 | `modeling-topology-q-1100.png`, `modeling-selection-z-1100.png` | [Q topology shortcuts and Z component regions](../guide/modeling.md#select-many-components-with-a-region) | `region_selection_offscreen_review` |
-
 | `delete-loop-options-1100.png`, `delete-loop-keep-surface-1100.png`, `delete-loop-leave-gap-1100.png` | [Delete loops while keeping the surface or leaving a gap](../guide/modeling.md#delete-loops) | `delete_loop_offscreen_review` |
-
 | `delete-vertices-options-1100.png` | [Delete selected vertices or faces](../guide/modeling.md#slide-and-repair-topology) | `component_delete_offscreen_review` |
-
 | `point-extrude-orthographic.png` | [Extrude a vertex connected by an edge](../guide/modeling.md#construct-from-edges-points-and-face-centers) | `point_extrude_offscreen_review` |
-
 | `partial-chain-bridge-applied.png` | [Bridge two partial boundary chains](../guide/modeling.md#bridge-two-partial-boundary-chains) | `topology_regions_offscreen_review` |
 | `face-region-selected.png`, `face-region-dissolve-applied.png` | [Flip or dissolve face regions](../guide/modeling.md#flip-or-dissolve-face-regions) | `topology_regions_offscreen_review` |
+| `move-snap-vertex.png`, `move-snap-edge.png` | [Weld a vertex or an edge](../guide/modeling.md) | `move_snap_weld_offscreen_review` |
+| `extrusion-snap-vertex-false.png`, `extrusion-snap-edge-false.png` | Join an extrusion to existing geometry | `extrusion_snap_join_offscreen_review` |
+| `detached-copy-faces.png`, `detached-copy-vertex.png` | Copy faces or a vertex separately | `detached_copy_offscreen_review` |
+| `bevel-edge.png`, `bevel-vertex.png`, `chamfer-edge.png`, `chamfer-vertex.png` | Rounded bevels and flat chamfers | `component_bevel_offscreen_review` |
+| `create-selected-face-edges-applied.png` | Create a face from selected edges | `create_selected_face_offscreen_review` (extra frame) |
+
+### Images maintained separately
+
+| Images | Where to check them |
+| --- | --- |
+| `sketchotter-splash.jpg` | [README](../../README.md) and application branding |
+| `quick-menu-pin.png` | [Pinned quick menu](../guide/workspace.md) |
+| `transform-screen-space.png` | [Screen-aligned axes](../guide/modeling.md) |
+| `material-warm-skin.png`, `material-ivory-wax.png`, `lighting-controls.png`, `paint-focused-workspace.png` | [Material examples, lighting and painting](../guide/materials.md) |
+| `uv-texture-painting.png`, `uv-island-controls.png`, `texture-spray-controls.png`, `texture-bake-controls.png`, `psd-uv-guide.png` | [Image painting, UV editing and external exchange](../guide/textures.md) |
 
 ## Example assets
 

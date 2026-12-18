@@ -6,6 +6,8 @@ Build a rounded form, cut a fold, or pull out a horn: choose the brush for the s
 
 - [Choose and adjust a brush](#brushes-alphas-and-symmetry)
 - [Reset a brush](#example-reset-an-experimental-brush)
+- [Draw a tube](#draw-a-tube) or [branch it](#branch-a-path-or-tube)
+- [Record strokes on sculpt layers](sculpt-layers.md)
 - [Cut a fine fold](#detail-brush)
 - [Choose a stroke mode](#stroke-modes)
 - [Guide a live brush stroke with an editable 3D path](paths.md#sculpt-along-a-saved-guide)
@@ -17,6 +19,8 @@ Build a rounded form, cut a fold, or pull out a horn: choose the brush for the s
 ## Brushes, alphas, and symmetry
 
 ### Choose a brush
+
+Select a tile in **Brush library**. Use **Add brush** if a brush is missing from an older project.
 
 | Goal | Brushes to try |
 | --- | --- |
@@ -38,8 +42,6 @@ To flatten a patch:
 3. Release, then start a new stroke to choose a different plane. Lower Strength or pressure for a gentler result.
 
 The brush footprint follows your cursor while its target plane stays fixed. Each symmetry copy samples its own starting patch. Subtract exaggerates relief away from that plane; use **Polish** to preserve sharp corners and marked creases.
-
-Select a tile in **Brush library**. Use **Add brush** if a brush is missing from an older project.
 
 **Clay** builds a layer against the average surface beneath the brush. It fills hollows faster than raised spots, helping overlapping dabs form a cohesive mass. **Standard** adds depth along the picked normal and retains more of the existing small surface variations. Clay samples the surrounding patch to keep small bumps from steering each dab; repeated passes still add volume. Subtract removes a similarly controlled layer.
 
@@ -173,18 +175,41 @@ Choose **Capture model icon** under **Brush settings → Brush preset settings**
 
 ## Draw a tube
 
-Choose **Tube** in the **Brush Library** and draw a continuous stroke. Lifting the pen creates a live tube and leaves its control points visible. Drag a point to reshape the tube or draw in a clear area to create another. **Free** draws in a view plane; choose **Surface** to follow the active model. Set **Radius** or **Taper** before drawing. **Overall radius** resizes the selected live tube without moving its curve. Choose **Insert point** and tap between two points, **Extend end** to lengthen an open tube, or select a point and choose **Remove point**. Use the selected point’s **thickness** field to swell or taper the tube locally without moving the curve. **Ctrl+Z** undoes the last committed change, or clears an unfinished Tube edit first.
+1. Choose **Tube** in the **Brush library**. In **Brush settings**, choose
+   **Free** to draw in a view plane or **Surface** to follow the active model.
+2. Set **Radius** and **Taper**, then draw a continuous stroke. Lift the pen
+   to create a live tube. Its control points stay visible.
+3. Drag a point to reshape the tube. Use **Insert point** between two points,
+   **Extend end** to lengthen an open tube or **Remove point** to delete the
+   selected point. Draw in a clear area to start another tube.
 
-A live Tube is edited through its curve, not ordinary sculpt brushes. Select it
-and choose **Make sculptable…** to convert just that Tube into a new, active
-submodel. This keeps the original model, the guide and any other live Tubes.
-**Undo** restores the live Tube. If you intend to use the experimental
-fixed-topology Sculpt Layers workspace, convert the Tube first.
+**Ctrl+Z** clears an unfinished Tube edit first, then undoes committed changes.
+Open paths have solid caps. A closed loop has a welded seam.
 
-Turn on **Place points** if you want to lay out a curve one point at a time instead. Then use **Apply tube** or **Enter** to create it. **Cancel** leaves the scene untouched. You can also select an existing saved guide and choose **Tube from this path**. Use **Editable paths** to return to the curve later, or **Instances → Edit path assembly** to refine thickness. **Profile** sets the cross-section. Choose Round, Oval, Rounded square or Triangle, open **Choose from Alpha Library…** to browse built-in and project alphas. Adjust **Cutoff** to include lighter or darker detail and inspect the section preview. **Strict outline** keeps the silhouette’s shape; **Outer envelope** uses a convex outline around all included pixels, filling holes and bridging islands. Or use **Import silhouette…** with a PNG or JPEG (up to 2048 × 2048 and 32 MB). Transparent PNGs use the alpha channel regardless of the shape’s colour. Opaque images use white on black. Use one filled silhouette with no holes, separate islands or touching corners. SketchOtter embeds the resulting outline in the project, so reopening does not need the image file. Change it before drawing or on a selected live tube; the curve, overall radius and local thickness are kept. **Bake set…** converts the live tube to sculptable geometry. Open paths have solid caps; a closed loop has a welded seam. Tight bends may need a smaller radius or smoother path.
+To place points individually, turn on **Place points**, tap along your route,
+then choose **Apply tube** or press **Enter**. **Cancel** leaves the scene
+untouched. To reuse a saved guide, select it and choose **Tube from this path**.
 
-Choose **Tube** to see its drawing and editing controls under **Brush settings**
-in the normal sidebar.
+### Choose a cross-section
+
+Under **Profile**, choose Round, Oval, Rounded square or Triangle. For a custom
+shape, use **Choose from Alpha Library…** to browse built-in and project
+alphas, or **Import silhouette…** to load a PNG or JPEG up to 2048 × 2048 and
+32 MB. Transparent PNGs use the alpha channel. For opaque images, use a white
+shape on black.
+
+Adjust **Cutoff** and inspect the preview. **Strict outline** needs one filled
+silhouette without holes, separate islands or touching corners. **Outer
+envelope** wraps the included pixels in a convex outline, filling holes and
+bridging islands. The project stores the outline, so you can reopen it without
+the image file. Changing a live tube’s profile keeps its curve and thickness.
+
+### Adjust thickness, twist and ends
+
+**Overall radius** resizes the tube without moving its curve. Use the selected
+point’s thickness field to swell or taper the tube locally. You can return to
+the curve through **Editable paths** or **Instances → Edit path assembly**.
+
 **Curve points** contains point editing and loop controls. Under **Along the tube**,
 switch between the **Thickness (×)** and **Rotation (°)** charts. Distance runs
 from 0% at the start to 100% at the end; on a closed path those endpoints meet
@@ -201,6 +226,13 @@ Open **Tube ends** on an open tube to set **Start** and **End** independently.
 Flat ends stop at the guide endpoints. Rounded and Pointed ends have a **Length**
 relative to the local tube radius, so changing an end does not move the guide.
 Closed loops have no end shapes.
+
+### Convert a tube for sculpting
+
+To use ordinary sculpt brushes or [Sculpt Layers](sculpt-layers.md), select
+the live tube and choose **Make sculptable…**. It becomes a new active
+submodel. The original model, guide and other live tubes remain intact.
+**Undo** restores the live tube.
 
 ### Mirror a new tube
 

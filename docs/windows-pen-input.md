@@ -1,6 +1,11 @@
 # Windows pen input verification
 
-SketchOtter observes the native pointer frame before winit 0.30 converts both
+[Navigation and tablet setup](guide/navigation.md) · [Application integration](architecture/integration.md)
+
+## Trace a pen contact
+
+Start in `src/tablet/windows.rs` for classification and `src/tablet/pen.rs`
+for routing. SketchOtter observes the native pointer frame before winit 0.30 converts both
 `PT_PEN` and `PT_TOUCH` into `Touch`. The message hook returns false so winit
 still handles dispatch, capture, coordinate conversion and coalesced history.
 Native metadata stays queued until its matching egui touch event is consumed:
@@ -14,12 +19,22 @@ It suppresses emulated finger/mouse pointer events during pen input and retains
 suppression for existing fingers until they lift. A takeover clears any camera
 gesture already in progress. No pressure threshold is used to identify a pen.
 
-Focused automated checks: `cargo test --locked --lib tablet::`. Windows PR
-packaging CI runs these checks on both Windows targets, including the native
-classification/cancellation test. The portable routing tests also run on Linux.
+## Run the focused checks
 
-Check on a Windows touchscreen with an active pen before accepting hardware
-support:
+From the repository root, run the same filters used by Windows packaging CI
+on pull requests that trigger the Native packages workflow.
+
+```sh
+cargo test --locked --lib tablet::
+cargo test --locked --lib native_pen_
+```
+
+The first checks contact classification and routing. Windows-specific tests
+need Windows. The second exercises pen takeover after a finger contact and
+brush selection after sculpting. Check that the test output lists the
+expected tests before relying on the result.
+
+## Check a Windows touchscreen with an active pen
 
 1. Enable touch gestures and use the default one-finger orbit mapping. Drag a
    finger to rotate, then two fingers to pan/pinch. Lift all contacts.

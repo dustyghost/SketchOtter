@@ -2,7 +2,7 @@
 
 [Documentation home](../README.md#documentation)
 
-Updated 28 November 2026.
+The original milestones below record earlier acceptance checks. For the latest changes, see the [Alpha 8 release notes](../.github/RELEASE-NOTES.md).
 
 **Shipped:** all seven priorities, edge loops and creases, and the modeling workflows below.
 
@@ -239,7 +239,7 @@ See [Modeling](guide/modeling.md#pen-modeling) for the component tools and their
 
 The Mesh panel can preserve a hidden reference copy and preview detail transfer onto the active target from another submodel or a stored subdivision level. Source/target direction is explicit, with a shortcut to the model below in grouped panel order. Distance, strength, masks, hidden-face protection, opposing-surface rejection, disconnected-part ambiguity checks and triangle safety limit movement. Apply is one undoable position edit; cancel leaves geometry intact. References use ordinary saved submodels and compatible target subdivision stacks are retained. See [Recover detail after remeshing](guide/modeling.md#recover-detail-after-remeshing).
 
-Projection transfers detail along locally averaged surface directions, with nearest-hit, distance and fold safeguards. Fine detail needs enough target vertices. It preserves topology and does not provide sculpt layers or global intersection repair. Automated and rendered validation accompanies the implementation; physical tablet review remains a hands-on check.
+Projection transfers detail along locally averaged surface directions, with nearest-hit, distance and fold safeguards. Fine detail needs enough target vertices. It preserves topology. For reversible sculpt edits, use [Sculpt Layers](guide/sculpt-layers.md). Projection does not repair global intersections. Automated and rendered validation accompanies the implementation; physical tablet review remains a hands-on check.
 
 ## Workflows added after the initial milestones
 
@@ -247,15 +247,18 @@ Projection transfers detail along locally averaged surface directions, with near
 - [Editable Boolean stacks](guide/modeling.md#cut-and-combine-solids-with-a-boolean-stack) combine, subtract, and intersect submodels with voxel or surface-preserving results.
 - [Experimental guided quad retopology](guide/modeling.md#guide-a-retopology-preview) previews a new quad layout for a closed manifold mesh.
 - [Reusable models and object brushes](guide/instances.md) covers live arrays, path assemblies, and captured objects you can place with a brush.
+- [Tube](guide/sculpting.md#draw-a-tube) creates editable curves for hoses, cables and branches.
+- [Sculpt Layers](guide/sculpt-layers.md) isolate strokes on a fixed mesh. Shape snapshots let you restore earlier details.
+- [Detail baking](guide/detail-baking.md) previews and exports maps. [Texture painting](guide/textures.md) supports opacity, including cutout and transparent display.
+- [Material layers](materials.md#layers-and-rendering) mix or add up to three additional surfaces over the base material.
 
 ## Longer term candidates
 
-These possibilities need their own scope before implementation.
+The following candidate needs its own scope before implementation.
 
 | Candidate | Intended use |
 | --- | --- |
-| Sculpt layers and morph targets | Adjust or remove a set of sculpted changes without undoing later work |
-| Advanced material channels | Add opacity, emission, and layered materials |
+| Morph targets | Adjust or remove a set of sculpted changes without undoing later work |
 
 ## Delivery checks
 

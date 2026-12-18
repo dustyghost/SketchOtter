@@ -5,6 +5,7 @@
 Get a clear look at the shape you are making. Start a sculpt stroke on clay; start a left/pen navigation drag in empty space. If you lose your bearings, press **F** to reset the view.
 
 - [Orbit and pan](#orbit-and-pan)
+- [Roll and saved cameras](#roll-and-saved-cameras)
 - [Zoom](#zoom)
 - [Touch and trackpad gestures](#touch-and-trackpad-gestures)
 - [Viewport buttons](#viewport-buttons)
@@ -43,21 +44,31 @@ Tap X, Y, or Z on the top-right orientation gizmo. Dimmed axes face away from yo
 
 Drag **Roll view** right for clockwise roll or left for counterclockwise roll. Double-click it, or choose **View → Reset roll**, to straighten the view while keeping its direction, pan, zoom and projection. **Cameras…** also offers an editable Roll angle and Reset roll. These controls do not rotate the model.
 
-Open **Cameras…** in the viewport, or **View → Saved cameras…**:
+### Save a view and return to it
 
-Choose **Orthographic** or **Perspective** beside **Projection** at the top of the window to change the current view. **Save view** stores that choice; **Update from view → Replace saved view** stores it in an existing camera. Switching projection alone leaves saved cameras unchanged. Recalling a camera restores its projection and updates the selector.
+1. Open **Cameras…** in the viewport or **View → Saved cameras…**.
+2. Choose **Orthographic** or **Perspective** beside **Projection** and frame the model.
+3. Enter a name and click **Save view**. Leave the name blank for a numbered camera. The new camera is highlighted.
+4. Save the project to keep the camera. Recovery copies include saved cameras too.
+5. Orbit the model, then click the saved camera’s name. The original framing returns, including roll, pan, zoom, projection, field of view and perspective distance.
 
-1. Enter a name and click **Save view**. Leaving the name empty creates a numbered camera. A successful save clears the name field and highlights the new camera. Save controls and feedback stay above the scrolling library.
-2. Click a saved camera's name to return to it. This restores orientation including roll, pan, zoom, projection mode, field of view and perspective distance. The orbit pivot remains the shared model-space origin. Pan scales with the viewport's shorter dimension to preserve relative framing after resizing or changing the panel layout.
-3. Navigate normally. The selected camera stays highlighted and shows **View modified** when you move away from its saved framing. **Update from view** asks before overwriting: choose **Replace saved view** to commit, or **Keep saved view** to cancel. The old view cannot be restored through sculpt Undo.
-4. Use **Rename** and **Apply name** to change its name. Blank or duplicate names show an error beside the field and keep your draft open. **Delete** and **Delete camera** remove a view; **Keep camera** cancels deletion.
-5. Save the project to keep its cameras when reopening. Recovery copies also include them. A new project starts with no saved cameras; older projects open normally.
+Pan scales with the shorter side of the viewport to preserve relative framing after resizing. The orbit pivot stays at the shared model origin.
+
+### Change a saved camera
+
+Moving away from a saved view displays **View modified**. Your saved camera stays unchanged until you replace it. **Sculpt Undo cannot restore an overwritten or deleted camera.**
+
+| Task | Controls |
+| --- | --- |
+| Replace the selected camera’s framing | **Update from view → Replace saved view**. Choose **Keep saved view** to cancel. |
+| Rename a camera | **Rename → Apply name**. Use a unique, non-empty name. |
+| Remove a camera | **Delete → Delete camera**. Choose **Keep camera** to cancel. |
 
 ![Saved camera marked View modified with Replace saved view and Keep saved view controls](../images/camera-overwrite-1100.png)
 
 *Update from view asks before replacing the stored framing. Keep saved view leaves the bookmark unchanged.*
 
-Up to 128 uniquely named cameras can be stored per project. Camera-library edits mark the project as changed and remain separate from sculpt Undo/Redo, like reference-image placements; updating or deleting a camera has no sculpt Undo step. Recalling a camera, opening the window and resetting roll do not dirty the project. Switching view ends an unfinished viewport gesture before changing the camera. Saved views remain available while working in tool dialogs and in Zen mode.
+Each project can hold up to 128 cameras. Save the project after editing the camera library. Recalling a camera, opening the window and resetting roll leave the project unchanged. Switching view ends an unfinished viewport gesture before changing the camera. Saved views remain available while working in tool dialogs and in Zen mode.
 
 **Saved cameras** and **Reset roll** are also available through search, custom menus, shelves, viewport buttons and configurable shortcuts. Neither adds a default key binding.
 

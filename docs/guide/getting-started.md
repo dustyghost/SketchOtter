@@ -8,10 +8,14 @@ If you have not opened SketchOtter yet, follow the [installation guide](../insta
 
 ## 1. Start with a sphere
 
-1. Choose **New sphere** (or **Project → New sphere** in a compact workspace). Save any work you want to keep before replacing it.
+Save any work you want to keep before starting over. If the development notice appears, choose **Continue to SketchOtter**.
+
+1. Choose **Project → New sphere**.
 2. Select **Standard** in **Brush library**.
-3. In **Brush settings**, choose **Add**, **Radius 60**, and **Strength 0.25**. Expand **Stroke settings** to choose **Freehand** and turn **Stroke stabilisation** off. In **Alpha**, choose **Soft**.
-4. Turn **Symmetry** off so each crater appears only where you draw. For a single clay colour, turn off **View → Show vertex group colors**.
+3. In **Brush settings**, choose **+ Add**. Set **Radius (px)** to **60** and **Strength** to **0.25**.
+4. Expand **Stroke settings**, choose **Freehand** and turn **Stroke stabilisation** off.
+5. Open **Alpha**. Select **Soft** in the **Alpha library**, then choose **Use on brush**. This gives your brush a soft edge.
+6. Turn **Symmetry** off so each crater appears only where you draw. For a single clay colour, turn off **View → Show vertex group colors**.
 
 You should have an unmarked sphere and a circular brush preview when you hover over it. Your panels may be arranged differently. **Search…** can find a control by name and **Show in UI** reveals its location. **Workspace…** lets you arrange the controls or restore the default layout.
 
@@ -64,7 +68,7 @@ Compare a change with **Ctrl+Z**, then restore it with **Ctrl+Shift+Z**. Open **
 
 You now have a saved project to continue sculpting. Later saves update the same file; **Project → Save as…** (**Ctrl+Shift+S**) makes a separate version.
 
-Keep the `.clay` project for further sculpting. **Project → Export → OBJ** saves the active mesh for other applications. See [Files and recovery](files.md).
+Keep the `.clay` project for further sculpting. To use your moon in another app, [export an OBJ](files.md#export-an-obj).
 
 Your moon is ready when you can see three distinct hollows from an angled view and have a saved project. Try adding one tiny crater across the edge of a larger one, or leave the far side smooth.
 
