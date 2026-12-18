@@ -5,6 +5,9 @@ use std::collections::HashMap;
 
 pub(crate) use super::capacity::{max_triangles, max_vertices};
 const MAX_LEVELS: usize = 8;
+mod smooth;
+mod uv;
+pub use smooth::SmoothedLevel;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -18,6 +21,8 @@ pub struct MeshSettings {
     pub primitive: Option<super::Primitive>,
     pub lower: Vec<Mesh>,
     pub upper: Vec<Mesh>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub smooth_levels: Vec<Option<SmoothedLevel>>,
     pub dynamic: bool,
     pub resolution: u32,
     #[serde(default = "super::Topology::triangles")]
@@ -56,6 +61,7 @@ impl Default for MeshSettings {
             primitive: None,
             lower: Vec::new(),
             upper: Vec::new(),
+            smooth_levels: Vec::new(),
             dynamic: false,
             resolution: 48,
             remesh_topology: super::Topology::Quads,
@@ -103,6 +109,12 @@ impl MeshSettings {
         if level == self.level() {
             return Ok(current.clone());
         }
+        if level < self.level() && self.smooth_levels.iter().any(Option::is_some) {
+            let mut geometry = Geometry::new(current.clone());
+            geometry.settings = self.clone();
+            geometry.select_level(level)?;
+            return Ok(geometry.mesh);
+        }
         if level < self.level() {
             let mut mesh = self.lower[level - 1].clone();
             let count = mesh.vertices.len();
@@ -114,6 +126,12 @@ impl MeshSettings {
             }
             mesh.validate()?;
             return Ok(mesh);
+        }
+        if self.smooth_levels.iter().any(Option::is_some) {
+            let mut geometry = Geometry::new(current.clone());
+            geometry.settings = self.clone();
+            geometry.select_level(level)?;
+            return Ok(geometry.mesh);
         }
         let mut mesh = current.clone();
         for stored in self.upper.iter().rev().take(level - self.level()) {
@@ -131,7 +149,10 @@ impl MeshSettings {
             .chain(&self.upper)
             .map(|m| m.vertices.len())
             .sum::<usize>();
-        if vertices > max_vertices() * 2 {
+        let references = self
+            .smooth_reference_bytes()
+            .div_ceil(std::mem::size_of::<Vec3>());
+        if vertices.saturating_add(references) > max_vertices() * 2 {
             return Err("Subdivision stack exceeds memory limit".into());
         }
         Ok(())
@@ -200,6 +221,14 @@ impl MeshSettings {
                 return Err("Subdivision levels have incompatible vertex groups".into());
             }
         }
+        if !self.smooth_levels.is_empty() && self.smooth_levels.len() != levels.len() - 1 {
+            return Err("Smooth subdivision references do not match the stored levels".into());
+        }
+        for (index, rule) in self.smooth_levels.iter().enumerate() {
+            if let Some(rule) = rule {
+                rule.validate(levels[index])?;
+            }
+        }
         for pair in levels.windows(2) {
             pair[0].validate_subdivision_topology(pair[1], cancel)?;
         }
@@ -214,7 +243,23 @@ impl Geometry {
         &mut self,
         cancel: &impl Fn() -> bool,
     ) -> Result<(), String> {
+        self.divide_cancellable(0., cancel)
+    }
+    pub fn divide(&mut self, smoothness: f32) -> Result<(), String> {
+        self.divide_cancellable(smoothness, &|| false)
+    }
+    pub(crate) fn divide_cancellable(
+        &mut self,
+        smoothness: f32,
+        cancel: &impl Fn() -> bool,
+    ) -> Result<(), String> {
         check_cancel(cancel)?;
+        if !smoothness.is_finite() || !(0. ..=1.).contains(&smoothness) {
+            return Err("Smoothness must be between 0 and 1".into());
+        }
+        if smoothness > 0. && self.mesh.has_hidden_faces() {
+            return Err("Show all faces before smooth Divide, or turn Smooth off".into());
+        }
         if self.settings.sculpt_layers.is_some() {
             return Err("Bake visible sculpt layers before subdividing this mesh".into());
         }
@@ -230,7 +275,67 @@ impl Geometry {
         if self.settings.levels() >= MAX_LEVELS {
             return Err("Subdivision level limit reached".into());
         }
-        let refined = self.mesh.subdivide_cancellable(cancel)?;
+        let mut refined = self.mesh.subdivide_cancellable(cancel)?;
+        let rule = if smoothness > 0. {
+            refined.vertices = self.mesh.rounded_refinement_positions(
+                &self.mesh.vertices,
+                smoothness,
+                &self.mesh.creases,
+                cancel,
+            )?;
+            refined.mark_smooth_surface();
+            refined.validate()?;
+            Some(SmoothedLevel {
+                amount: smoothness,
+                coarse_reference: self.mesh.vertices.clone(),
+                fine_prefix_reference: refined.vertices[..self.mesh.vertices.len()].to_vec(),
+                creases: self.mesh.creases.clone(),
+            })
+        } else {
+            None
+        };
+        let retained = self
+            .settings
+            .lower
+            .iter()
+            .chain(std::iter::once(&self.mesh))
+            .chain(&self.settings.upper)
+            .map(|mesh| mesh.vertices.len())
+            .sum::<usize>();
+        let rules = if self.settings.smooth_levels.is_empty() {
+            if rule.is_some() {
+                self.settings.levels()
+            } else {
+                0
+            }
+        } else {
+            self.settings.smooth_levels.len() + 1
+        };
+        let reference_bytes = self
+            .settings
+            .smooth_levels
+            .iter()
+            .flatten()
+            .map(SmoothedLevel::retained_bytes)
+            .sum::<usize>()
+            + rule.as_ref().map_or(0, SmoothedLevel::retained_bytes)
+            + rules * std::mem::size_of::<Option<SmoothedLevel>>();
+        let references = reference_bytes.div_ceil(std::mem::size_of::<Vec3>());
+        if retained
+            .saturating_add(refined.vertices.len())
+            .saturating_add(references)
+            > max_vertices() * 2
+        {
+            return Err("Subdivision stack exceeds memory limit".into());
+        }
+        check_cancel(cancel)?;
+        if rule.is_some() && self.settings.smooth_levels.is_empty() {
+            let count = self.settings.levels() - 1;
+            self.settings.smooth_levels.resize(count, None);
+        }
+        if !self.settings.smooth_levels.is_empty() || rule.is_some() {
+            self.settings.smooth_levels.push(rule);
+        }
         self.settings
             .lower
             .push(std::mem::replace(&mut self.mesh, refined));
@@ -249,7 +354,23 @@ impl Geometry {
             let mut lower = self.settings.lower.pop().expect("validated level");
             // Original vertices remain the first vertices of the refined mesh.
             let count = lower.vertices.len();
-            lower.vertices.copy_from_slice(&self.mesh.vertices[..count]);
+            if let Some(Some(rule)) = self
+                .settings
+                .smooth_levels
+                .get_mut(self.settings.lower.len())
+            {
+                for (i, &point) in self.mesh.vertices[..count].iter().enumerate() {
+                    if point != rule.fine_prefix_reference[i] {
+                        lower.vertices[i] =
+                            lower.vertices[i] + (point - rule.fine_prefix_reference[i]);
+                    }
+                }
+                rule.coarse_reference.clone_from(&lower.vertices);
+                rule.fine_prefix_reference
+                    .copy_from_slice(&self.mesh.vertices[..count]);
+            } else {
+                lower.vertices.copy_from_slice(&self.mesh.vertices[..count]);
+            }
             lower.mask.copy_from_slice(&self.mesh.mask[..count]);
             lower.materials = self.mesh.reindex_materials(0..count);
             for (low, high) in lower.vertex_groups.iter_mut().zip(&self.mesh.vertex_groups) {
@@ -260,8 +381,41 @@ impl Geometry {
                 .push(std::mem::replace(&mut self.mesh, lower));
         }
         while self.settings.level() < level {
-            let mut higher = self.settings.upper.pop().expect("validated level");
-            propagated |= self.mesh.propagate_level_edits(&mut higher)?;
+            let mut higher = self.settings.upper.last().expect("validated level").clone();
+            if self.mesh.uv.current(&self.mesh) && !higher.uv.current(&higher) {
+                higher.uv = self.mesh.inherited_texture_uv(&higher, &|| false)?;
+                propagated = true;
+            }
+            let transition = self.settings.level() - 1;
+            if let Some(Some(rule)) = self.settings.smooth_levels.get_mut(transition) {
+                if self.mesh.vertices != rule.coarse_reference {
+                    let old = self.mesh.rounded_refinement_positions(
+                        &rule.coarse_reference,
+                        rule.amount,
+                        &rule.creases,
+                        &|| false,
+                    )?;
+                    let new = self.mesh.rounded_refinement_positions(
+                        &self.mesh.vertices,
+                        rule.amount,
+                        &rule.creases,
+                        &|| false,
+                    )?;
+                    for ((point, old), new) in higher.vertices.iter_mut().zip(old).zip(new) {
+                        if old != new {
+                            *point = *point + (new - old);
+                        }
+                    }
+                    propagated = true;
+                }
+                propagated |= self.mesh.propagate_level_attributes(&mut higher, false)?;
+                rule.coarse_reference.clone_from(&self.mesh.vertices);
+                rule.fine_prefix_reference
+                    .copy_from_slice(&higher.vertices[..self.mesh.vertices.len()]);
+            } else {
+                propagated |= self.mesh.propagate_level_edits(&mut higher)?;
+            }
+            self.settings.upper.pop();
             self.settings
                 .lower
                 .push(std::mem::replace(&mut self.mesh, higher));
@@ -270,8 +424,7 @@ impl Geometry {
     }
     pub fn set_dynamic(&mut self, enabled: bool) {
         if self.settings.dynamic != enabled || self.settings.adaptive.enabled {
-            self.settings.lower.clear();
-            self.settings.upper.clear();
+            self.settings.clear_levels();
             self.settings.dynamic = enabled;
             self.settings.adaptive.enabled = false;
         }
@@ -328,9 +481,9 @@ fn refined_weight(values: &[f32], parents: &[usize]) -> f32 {
     }
 }
 impl Mesh {
-    fn matches_higher_prefix(&self, higher: &Self) -> bool {
+    fn matches_higher_attributes(&self, higher: &Self, positions: bool) -> bool {
         let count = self.vertices.len();
-        higher.vertices.get(..count) == Some(self.vertices.as_slice())
+        (!positions || higher.vertices.get(..count) == Some(self.vertices.as_slice()))
             && higher.mask.get(..count) == Some(self.mask.as_slice())
             && (self.materials.is_empty() && higher.materials.is_empty()
                 || higher.materials.get(..count).is_some_and(|prefix| {
@@ -347,7 +500,14 @@ impl Mesh {
     /// Transfer edits through the subdivision stencils while keeping the saved
     /// high-resolution detail and topology. Parent values are updated last.
     fn propagate_level_edits(&self, higher: &mut Self) -> Result<bool, String> {
-        if self.matches_higher_prefix(higher) {
+        self.propagate_level_attributes(higher, true)
+    }
+    fn propagate_level_attributes(
+        &self,
+        higher: &mut Self,
+        positions: bool,
+    ) -> Result<bool, String> {
+        if self.matches_higher_attributes(higher, positions) {
             return Ok(false);
         }
         self.validate()?;
@@ -373,9 +533,11 @@ impl Mesh {
             if index >= higher.vertices.len() {
                 return Err("Subdivision levels have incompatible topology".into());
             }
-            let old = refined_position(&higher.vertices, parents);
-            let new = refined_position(&self.vertices, parents);
-            higher.vertices[index] = higher.vertices[index] + (new - old);
+            if positions {
+                let old = refined_position(&higher.vertices, parents);
+                let new = refined_position(&self.vertices, parents);
+                higher.vertices[index] = higher.vertices[index] + (new - old);
+            }
             higher.mask[index] = (higher.mask[index] + refined_weight(&self.mask, parents)
                 - refined_weight(&higher.mask, parents))
             .clamp(0., 1.);
@@ -409,7 +571,9 @@ impl Mesh {
                 let old = higher.material(i);
                 higher.materials[i] = old.clone().delta(self.material(i), old);
             }
-            higher.vertices[i] = higher.vertices[i] + (self.vertices[i] - higher.vertices[i]);
+            if positions {
+                higher.vertices[i] = higher.vertices[i] + (self.vertices[i] - higher.vertices[i]);
+            }
             higher.mask[i] = (higher.mask[i] + self.mask[i] - higher.mask[i]).clamp(0., 1.);
             for (low, high) in self.vertex_groups.iter().zip(&mut higher.vertex_groups) {
                 high.weights[i] =
@@ -537,12 +701,31 @@ impl Mesh {
         })?;
         for &[a, b] in &self.creases {
             check_cancel(cancel)?;
-            let m = edges.midpoints[&(a.min(b), a.max(b))];
+            let m = *edges.midpoints.get(&(a.min(b), a.max(b))).ok_or(
+                "A crease crosses a logical face interior. Clear that crease before dividing",
+            )?;
             result
                 .creases
                 .extend([super::edges::edge(a, m), super::edges::edge(m, b)]);
         }
         result.creases.sort_unstable();
+        let mut seams = Vec::new();
+        for &[a, b] in self.shading_edges() {
+            if let Some(&middle) = edges.midpoints.get(&(a.min(b), a.max(b))) {
+                seams.extend([
+                    [a.min(middle), a.max(middle)],
+                    [b.min(middle), b.max(middle)],
+                ]);
+            }
+        }
+        result.set_shading_seams(seams);
+        if self.has_smooth_shading() {
+            result.mark_smooth_surface();
+        }
+
+        if self.uv.current(self) {
+            result.uv = self.inherited_texture_uv(&result, cancel)?;
+        }
         check_cancel(cancel)?;
         result.validate()?;
         check_cancel(cancel)?;

@@ -1,0 +1,24 @@
+{
+  "command": [
+    "env",
+    "CARGO_TARGET_DIR=/home/mark/source/sketchotter/target",
+    "CARGO_BUILD_JOBS=1",
+    "CARGO_INCREMENTAL=0",
+    "cargo",
+    "test",
+    "--offline",
+    "--locked",
+    "--config",
+    "profile.test.package.sketchotter.debug=0",
+    "--config",
+    "profile.test.package.sketchotter.codegen-units=512",
+    "--lib",
+    "unified_export_",
+    "-j1",
+    "--",
+    "--test-threads=1"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 116.04
+}

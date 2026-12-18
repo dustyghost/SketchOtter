@@ -1,0 +1,12 @@
+
+running 7 tests
+test app::tests::clay::clay_buildup_offscreen_preview ... ignored, manual visual review; requires a Vulkan adapter (software lavapipe supported)
+test app::tests::clay::clay_mirrored_viewport_stroke_has_one_exact_undo_and_redo ... ok
+test app::tests::clay::clay_symmetry_seam_offscreen_review ... ignored, manual symmetry seam review; requires Vulkan and CLAY_BUILDUP_PREVIEW
+test app::tests::clay::clay_viewport_stroke_restores_geometry_and_topology_with_one_undo ... ok
+test app::tests::clay::mirrored_brush_sequence_offscreen_review ... ignored, manual local-input symmetry review; requires Vulkan and SYMMETRY_REVIEW_SOURCE/PREVIEW
+test app::tests::clay::mirrored_standard_viewport_strokes_keep_the_seam_and_pairs_symmetric ... ok
+test app::tests::clay::mirrored_subtractive_standard_smooth_clay_sequence_preserves_symmetry_and_history ... ok
+
+test result: ok. 4 passed; 0 failed; 3 ignored; 0 measured; 1876 filtered out; finished in 29.74s
+

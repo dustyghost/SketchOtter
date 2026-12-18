@@ -1,0 +1,15 @@
+{
+  "command": [
+    "env",
+    "CLAY_GPU_SOFTWARE=1",
+    "WGPU_BACKEND=vulkan",
+    "LP_NUM_THREADS=2",
+    "/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e",
+    "gpu_indexed_surfaces_match_general_pixels_and_split_buffers",
+    "--ignored",
+    "--test-threads=1"
+  ],
+  "exit_code": 101,
+  "stop_reason": null,
+  "elapsed_seconds": 8.0
+}

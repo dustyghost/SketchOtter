@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "summary": "Unify subdivision under one Divide action with a Smooth toggle while retaining editable levels and UV/paint data.",
+  "acceptance": [
+    "One visible Divide action and Smooth toggle; off retains linear default, toggle alone does not edit geometry, all routes use the same operation.",
+    "Smooth on retains coarse cage and compatible editable levels; mixed smooth/linear transitions preserve sculpt detail without repeated-navigation drift.",
+    "Retain UV/image assignments, creases, masks, groups and paint; preserve source snapshots, transforms, level deletion, save/reopen and legacy project loading.",
+    "Atomic cancellation/failure and exact history; count smoothing references in existing memory budgets.",
+    "Focused geometry and rendered interaction review, independent QA and resulting-head CI before merge."
+  ],
+  "base_commit": "c825a2eb46f85ea6e4e0b47f59041bbfd3f7b4f2",
+  "fingerprint": "343862951a8c70fb76236b6ac723f0591567af1949bd7d82e16cfdaae314c881",
+  "files": [
+    "AGENTS.md",
+    "Cargo.toml",
+    "docs/guide/edges.md",
+    "docs/guide/modeling.md",
+    "docs/qa/evidence/unified-divide/1280-before.png",
+    "docs/qa/evidence/unified-divide/1280-cage.png",
+    "docs/qa/evidence/unified-divide/1280-linear.png",
+    "docs/qa/evidence/unified-divide/1280-smooth.png",
+    "docs/qa/evidence/unified-divide/900-before.png",
+    "docs/qa/evidence/unified-divide/900-cage.png",
+    "docs/qa/evidence/unified-divide/900-linear.png",
+    "docs/qa/evidence/unified-divide/900-smooth.png",
+    "docs/qa/evidence/unified-divide/README.md",
+    "docs/qa/evidence/unified-divide/controls.json",
+    "docs/qa/evidence/unified-divide/controls.txt",
+    "docs/qa/evidence/unified-divide/cpu-command.json",
+    "docs/qa/evidence/unified-divide/cpu.txt",
+    "docs/qa/evidence/unified-divide/independent-review.md",
+    "docs/testing.md",
+    "legal/inputs.json",
+    "src/action.rs",
+    "src/app.rs",
+    "src/app/actions.rs",
+    "src/app/commands/mesh.rs",
+    "src/app/diagnostics.rs",
+    "src/app/policy.rs",
+    "src/app/tests/edges.rs",
+    "src/app/tests/guide_captures.rs",
+    "src/app/unified_divide.rs",
+    "src/document/diagnostics.rs",
+    "src/document/mesh.rs",
+    "src/document/shape_snapshots/tests.rs",
+    "src/document/transform.rs",
+    "src/history.rs",
+    "src/mesh_job.rs",
+    "src/preferences.rs",
+    "src/sculpt/geometry.rs",
+    "src/sculpt/instances/bake.rs",
+    "src/sculpt/mod.rs",
+    "src/sculpt/project.rs",
+    "src/sculpt/subdivision.rs",
+    "src/sculpt/subdivision/smooth.rs",
+    "src/ui.rs",
+    "src/ui/edges.rs",
+    "src/ui/mesh_capacity/tests.rs",
+    "src/ui/search/catalog.rs",
+    "src/ui/search/settings.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "User-requested workflow consolidation, not a separate reported defect.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "passed",
+      "reason": "Real control clicks exercise default, compact reveal, toggle without edits, smooth Divide, Lower/Higher and linear next Divide.",
+      "reviewer": "/root and independent /root/texture_batch_review",
+      "evidence": [
+        "docs/qa/evidence/unified-divide/controls.txt",
+        "docs/qa/evidence/unified-divide/900-before.png",
+        "docs/qa/evidence/unified-divide/900-linear.png"
+      ]
+    },
+    "visual": {
+      "status": "passed",
+      "reason": "Implementer and independent reviewer inspected the same controlled cube captures at both layouts; rounded silhouette, original cage and linear refinement are consistent.",
+      "reviewer": "/root and independent /root/texture_batch_review",
+      "evidence": [
+        "docs/qa/evidence/unified-divide/900-smooth.png",
+        "docs/qa/evidence/unified-divide/900-cage.png",
+        "docs/qa/evidence/unified-divide/1280-smooth.png"
+      ]
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Complete working diff, independent oracles, compatibility, cancellation, routing and raw results reviewed; no blocking findings. Full resulting-head CI remains required.",
+      "reviewer": "/root and independent /root/texture_batch_review",
+      "evidence": [
+        "docs/qa/evidence/unified-divide/README.md",
+        "docs/qa/evidence/unified-divide/cpu.txt",
+        "Follow-up AGENTS.md proportional QA rule and deterministic legal/inputs.json update inspected by /root; only manifest hash changes, identical 303 notices; check-notices.py passed. Geometry/UI source unchanged from reviewed tests.",
+        "Windows job logs 154652847497 and 154652847540 identified missing Linux guard on manual UiCapture test. Added cfg(target_os=\"linux\") matching viewport export; no production/Linux behavior change. Platform validation delegated to CI; local app remains open.",
+        "CI 50153471891:1699 default tests passed; one existing snapshot test incorrectly equated its format with maximum Project::VERSION after smooth format13 was added. Assertion now explicitly requires INDEPENDENT_SNAPSHOT_VERSION12; production version selection unchanged. CI reruns that check; no extra local broad compilation."
+      ]
+    },
+    "mesh": {
+      "status": "passed",
+      "reason": "14 executed CPU contracts cover level references, detail transport, crease rules, invalid fans, transforms, paint conversion, persistence and atomic history/cancellation.",
+      "reviewer": "/root and independent /root/texture_batch_review",
+      "evidence": [
+        "docs/qa/evidence/unified-divide/cpu.txt",
+        "docs/qa/evidence/unified-divide/cpu-command.json"
+      ]
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "No retopology solver change.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Separate read-only reviewer inspected complete diff, raw actual tests and five rendered captures; no implementation by reviewer. Dense stress was deferred, not passed; no native device/performance claim.",
+    "reviewer": "/root/texture_batch_review",
+    "evidence": [
+      "docs/qa/evidence/unified-divide/independent-review.md"
+    ]
+  },
+  "findings": [
+    {
+      "id": "effective-smoothing-policy",
+      "status": "resolved",
+      "severity": "minor",
+      "impact": "Smooth enabled with amount 0 wrongly blocked hidden-face linear Divide.",
+      "evidence": "Independent source review; docs/qa/evidence/unified-divide/cpu.txt verifies corrected actual dispatch.",
+      "resolution": "Policy now permits amount 0; real dispatch regression passes.",
+      "verification": "docs/qa/evidence/unified-divide/cpu.txt",
+      "action": "Check effective amount before requiring visible faces.",
+      "blocking": false
+    }
+  ],
+  "story": "https://github.com/dustyghost/SketchOtter/issues/264",
+  "limitations": [
+    "Optional dense stress not run; no performance claim.",
+    "Offscreen controls at two sizes; native pen and accessibility not tested.",
+    "Full resulting-head CI and native acceptance remain required."
+  ]
+}

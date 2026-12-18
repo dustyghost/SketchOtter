@@ -20,7 +20,8 @@ mod sculpt_layers;
 pub(crate) mod search;
 mod shape_snapshots;
 mod startup;
-mod uv;
+pub(crate) mod texture_export;
+pub(crate) mod uv;
 use design::Glyph;
 pub(crate) mod context_menu;
 mod customization;
@@ -64,6 +65,7 @@ pub(crate) struct UiState {
     pub(crate) search_blocks_frame: bool,
     pub instances: instances::Controls,
     pub uv: uv::UvControls,
+    pub texture_export: texture_export::Controls,
     pub detail_bake: detail_bake::Controls,
     pub viewport_controls: viewport_controls::ControlsState,
     pub(crate) cameras: cameras::Controls,
@@ -173,6 +175,7 @@ impl Default for UiState {
             viewport_controls: Default::default(),
             cameras: Default::default(),
             uv: Default::default(),
+            texture_export: Default::default(),
             detail_bake: Default::default(),
             viewport_menu: Default::default(),
             icons: Default::default(),
@@ -1955,10 +1958,6 @@ impl UiState {
                     if ui.add_enabled(!settings.upper.is_empty(),design::button(ui, Glyph::Delete, "Delete higher")).on_hover_text("Remove all levels above the active level; keep the active surface and lower levels. Undo restores them.").customize(Action::DeleteHigherLevels).clicked() { commands.push(Command::DeleteHigherLevels); }
                 });
                 }
-                let unavailable = self.action_unavailable(&Action::Subdivide, document);
-                if ui.add_enabled(unavailable.is_none(),design::button(ui, Glyph::Plus, "Subdivide (+ level)")).on_disabled_hover_text(unavailable.unwrap_or_default()).customize(Action::Subdivide).clicked() { commands.push(Command::Subdivide); }
-                ui.weak("Adds an editable level without smoothing.");
-                ui.separator();
                 self.smooth_subdivision_controls(ui, document, commands);
             }
         });

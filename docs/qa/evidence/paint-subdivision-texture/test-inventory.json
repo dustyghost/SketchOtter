@@ -1,0 +1,170 @@
+{
+  "unique_cpu_passes": 53,
+  "cases": {
+    "app::textures::subdivision::tests::subdivision_image_to_vertex_paint_preserves_sources_channels_and_history": [
+      "final-focused-compile.txt"
+    ],
+    "app::textures::subdivision::tests::subdivision_image_to_vertices_cancel_and_stale_result_keep_original_project": [
+      "final-focused-compile.txt"
+    ],
+    "app::textures::subdivision::tests::subdivision_paint_capture_does_not_restore_intentionally_removed_faces": [
+      "final-focused-compile.txt"
+    ],
+    "app::textures::subdivision::tests::subdivision_paint_capture_keeps_independent_layout_and_assignment": [
+      "final-focused-compile.txt"
+    ],
+    "app::textures::subdivision::tests::subdivision_paint_capture_recovers_uvs_and_preserves_detail_history_and_export": [
+      "final-focused-compile.txt"
+    ],
+    "app::textures::subdivision::tests::subdivision_paint_capture_rejects_cancelled_and_stale_results_atomically": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::cancellation_tests::cancellation_during_subdivision_keeps_the_geometry_and_levels": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::tests::coarse_edits_propagate_through_levels_without_losing_high_detail": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::tests::direct_level_transfer_matches_reference_for_detail_masks_groups_and_paint": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::tests::primitive_quads_survive_subdivision_and_serialization": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::tests::saved_stack_rejects_incompatible_topology_and_dynamic_levels": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::tests::streamed_subdivision_validation_matches_triangle_quad_and_mixed_layouts": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::tests::subdivision_shares_edges_preserves_winding_and_interpolates_masks": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::tests::triangle_primitive_option_and_legacy_meshes_are_supported": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::uv::tests::current_removed_mapping_remains_owned_and_does_not_fall_back": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::uv::tests::existing_stack_restores_uvs_without_changing_detailed_paint_or_geometry": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::uv::tests::inherited_quad_uvs_match_reordered_and_alternate_diagonals": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::uv::tests::inherited_uvs_follow_face_geometry_and_keep_masks_seams_and_images": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::uv::tests::inherited_uvs_reject_quad_internal_discontinuities_and_preserve_triangle_seams": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::uv::tests::neighbouring_quads_keep_distinct_face_corner_uvs_at_shared_seam": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::uv::tests::nonaffine_quad_uv_uses_four_corner_center_and_edge_midpoints": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::uv::tests::removed_lower_layout_blocks_recovery_from_older_mapping": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::subdivision::uv::tests::upper_uv_propagation_preserves_independent_layouts_and_is_atomic": [
+      "final-focused-compile.txt"
+    ],
+    "sculpt::texture::bake::emission_opacity_tests::captured_vertex_values_stay_bounded_at_tolerated_raster_edges": [
+      "final-bake-complete.txt"
+    ],
+    "sculpt::texture::bake::emission_opacity_tests::emission_opacity_storage_and_material_roundtrip_preserve_other_channels": [
+      "final-bake-complete.txt"
+    ],
+    "sculpt::texture::bake::tests::bake_captures_vertex_colour_and_composites_pbr_maps_without_lighting": [
+      "final-bake-complete.txt",
+      "final-regression-1.txt"
+    ],
+    "sculpt::texture::bake::tests::bake_preserves_rectangular_float_maps_and_filters_coverage": [
+      "final-bake-complete.txt",
+      "final-regression-1.txt"
+    ],
+    "sculpt::texture::to_vertices::tests::copy_image_cancellation_and_transparent_image_leave_source_unchanged": [
+      "final-regression-0.txt"
+    ],
+    "sculpt::texture::to_vertices::tests::copy_image_premultiplies_alpha_before_bilinear_and_decodes_integer_colour": [
+      "final-regression-0.txt"
+    ],
+    "sculpt::texture::to_vertices::tests::copy_image_preserves_hdr_emission_and_linear_scalar_channels": [
+      "final-regression-0.txt"
+    ],
+    "sculpt::texture::to_vertices::tests::copy_image_preserves_unrelated_shared_bindings_and_rejects_unsupported_layers": [
+      "final-regression-0.txt"
+    ],
+    "sculpt::texture::to_vertices::tests::copy_image_reads_pixel_centres_and_keeps_unreferenced_material_and_sources": [
+      "final-regression-0.txt"
+    ],
+    "sculpt::texture::to_vertices::tests::copy_image_shared_seam_uses_face_area_and_removed_faces_do_not_contribute": [
+      "final-regression-0.txt"
+    ],
+    "sculpt::texture::to_vertices::tests::hdr_colour_outside_vertex_range_is_rejected_without_clipping": [
+      "final-regression-0.txt"
+    ],
+    "sculpt::texture::to_vertices::tests::opaque_scalar_endpoints_remain_in_range_at_fractional_uvs": [
+      "final-regression-0.txt"
+    ],
+    "sculpt::texture::to_vertices::tests::saturated_colour_roundoff_is_normalized_but_real_hdr_is_rejected": [
+      "final-regression-0.txt"
+    ],
+    "app::textures::tests::colour_capture_preserves_existing_scalar_images_and_float_precision": [
+      "final-regression-2.txt"
+    ],
+    "app::textures::tests::external_texture_reload_preserves_identity_checks_conflicts_and_keeps_last_valid_image": [
+      "final-regression-2.txt"
+    ],
+    "app::textures::tests::hdr_sampling_paints_float_colour_and_bounds_vertex_materials": [
+      "final-regression-2.txt"
+    ],
+    "app::textures::tests::paint_target_keeps_custom_preset_and_leaves_component_selection": [
+      "final-regression-2.txt"
+    ],
+    "app::textures::tests::scalar_texture_authoring_capture_fill_history_and_export_preserve_other_channels": [
+      "final-regression-2.txt"
+    ],
+    "app::textures::tests::texture_bake_is_one_undo_and_rejects_stale_background_results": [
+      "final-regression-2.txt"
+    ],
+    "app::textures::tests::texture_set_command_exports_snapshot_without_editing_project": [
+      "final-regression-2.txt"
+    ],
+    "app::textures::tests::texture_setup_preserves_surface_and_cancel_keeps_document": [
+      "final-regression-2.txt"
+    ],
+    "app::textures::tests::working_file_relink_preserves_pixels_and_conflict_baseline": [
+      "final-regression-2.txt"
+    ],
+    "document::uv::tests::texture_stroke_shared_assets_undo_save_and_reload_are_atomic": [
+      "final-regression-3.txt"
+    ],
+    "document::texture_library::tests::library_assignment_shared_edits_unassignment_and_float_roundtrip": [
+      "final-regression-4.txt"
+    ],
+    "document::texture_library::tests::library_pixels_count_towards_history_and_project_limits": [
+      "final-regression-4.txt"
+    ],
+    "document::texture_library::tests::paint_updates_library_pixels_and_reopened_shared_uses": [
+      "final-regression-4.txt"
+    ],
+    "document::texture_library::tests::replacement_retains_previous_pixels_and_material_assignment_ignores_image_target": [
+      "final-regression-4.txt"
+    ],
+    "document::texture_library::tests::unassigning_a_retained_use_preserves_the_current_image": [
+      "final-regression-4.txt"
+    ],
+    "document::texture_library::tests::unused_images_cannot_bypass_the_project_pixel_budget": [
+      "final-regression-4.txt"
+    ],
+    "sculpt::material::tests::material_subdivision_interpolates_linear_channels_and_retains_high_level_detail": [
+      "final-regression-5.txt"
+    ]
+  },
+  "additional_manual_passes": [
+    "app::textures::subdivision::tests::subdivision_paint_dense_sphere_conversion_review",
+    "ui::uv::tests::subdivision_paint_capture_controls_offscreen_review"
+  ]
+}

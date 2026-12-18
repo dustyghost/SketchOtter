@@ -567,6 +567,7 @@ fn ambient_occlusion_compares_open_plane_nearby_object_distance_and_self_crease(
         // The occluder is not a projection input, even if it lies within the
         // normal projection range. Keep the valid capture unchanged.
         ambient: ambient::Settings {
+            resolution: 0,
             enabled: true,
             distance: 0.5,
             samples: 32,
@@ -646,6 +647,7 @@ fn ambient_occlusion_respects_cancel_padding_and_linear_png_export() {
     let occluder = plane(0.05);
     let options = NormalBakeOptions {
         ambient: ambient::Settings {
+            resolution: 0,
             enabled: true,
             distance: 0.5,
             samples: 16,
@@ -702,4 +704,40 @@ fn ambient_occlusion_respects_cancel_padding_and_linear_png_export() {
     assert_eq!(manifest["ambient_occlusion"]["rays_per_subpixel"], 16);
     assert_eq!(manifest["normal"]["orientation"], "OpenGL (+Y)");
     std::fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn independent_ao_resolution_keeps_main_capture_and_native_ao_dimensions() {
+    let target = plane(0.);
+    let source = plane(0.05);
+    let mut opts = options();
+    opts.capture.size = 32;
+    opts.ambient.enabled = true;
+    opts.ambient.resolution = 16;
+    opts.ambient.samples = 8;
+    let map = target
+        .bake_normal_map(&source, opts, &|| false, &|_| {})
+        .unwrap();
+    assert_eq!(map.pixels.len(), 1024);
+    let ao = map.ambient.as_ref().unwrap();
+    assert_eq!(ao.size, 16);
+    assert_eq!(ao.pixels.len(), 256);
+    assert_eq!(map.options, opts);
+    assert_eq!(ao.sample(1023, 32), ao.pixels[255]);
+    let selection = crate::sculpt::texture::baked::Selection {
+        normal: false,
+        displacement: false,
+        ambient_occlusion: true,
+        curvature: false,
+        thickness: false,
+    };
+    let assets = crate::sculpt::texture::baked::images(
+        &map,
+        Default::default(),
+        "Target",
+        "Source",
+        selection,
+    )
+    .unwrap();
+    assert_eq!(assets[0].width, 16);
 }

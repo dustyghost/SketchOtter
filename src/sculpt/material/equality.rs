@@ -12,7 +12,9 @@ impl Material {
         let mut layers = None;
         let mut links = None;
         for (a, b) in left.iter().zip(right) {
-            if a.surface().values().map(f32::to_bits) != b.surface().values().map(f32::to_bits) {
+            if a.opacity.to_bits() != b.opacity.to_bits()
+                || a.surface().values().map(f32::to_bits) != b.surface().values().map(f32::to_bits)
+            {
                 return false;
             }
             let layer_pair = (a.layers.storage_id(), b.layers.storage_id());
@@ -50,7 +52,7 @@ impl Material {
         let mut layers = None;
         let mut links = None;
         for (a, b) in left.iter().zip(right) {
-            if a.surface() != b.surface() {
+            if a.opacity != b.opacity || a.surface() != b.surface() {
                 return false;
             }
             let layer_pair = (a.layers.storage_id(), b.layers.storage_id());
@@ -81,6 +83,30 @@ mod tests {
     use super::*;
     use crate::sculpt::material::layers::{Influence, VALUE_COUNT, limits};
 
+    #[test]
+    fn opacity_only_document_edit_keeps_undo_redo_and_project_roundtrip() {
+        use crate::{document::Document, sculpt::Geometry};
+        let mut mesh = crate::sculpt::detail_bake::tests::plane(0.);
+        mesh.materials = vec![Material::default(); mesh.vertices.len()];
+        let mut doc = Document::default();
+        doc.replace_geometry(Geometry::new(mesh)).unwrap();
+        let before = doc.geometry_snapshot();
+        let history = doc.history_counts();
+        let mut changed = before.clone();
+        for material in &mut changed.mesh.materials {
+            material.opacity = 0.25;
+        }
+        doc.replace_geometry(changed.clone()).unwrap();
+        assert_eq!(doc.history_counts().0, history.0 + 1);
+        assert!(doc.mesh().materials.iter().all(|m| m.opacity == 0.25));
+        doc.undo();
+        assert_eq!(doc.geometry_snapshot(), before);
+        doc.redo();
+        assert_eq!(doc.geometry_snapshot(), changed);
+        let encoded = serde_json::to_vec(&doc.project()).unwrap();
+        let reopened: crate::sculpt::Project = serde_json::from_slice(&encoded).unwrap();
+        assert!(reopened.mesh.materials.iter().all(|m| m.opacity == 0.25));
+    }
     #[test]
     fn snapshot_material_equality_checks_bits_in_all_channels_layers_and_links() {
         let mut original = Material::default().with_link(7);

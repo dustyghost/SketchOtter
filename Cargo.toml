@@ -12,6 +12,8 @@ name = "sketchotter"
 [features]
 # Test compilation partition only; production code is identical.
 focused-retopology = []
+# Focused local Divide QA reuses the smaller CPU harness; production code is unchanged.
+qa-divide = ["focused-retopology"]
 
 [dependencies]
 eframe = { version = "0.33.3", default-features = false, features = ["wgpu", "x11", "wayland", "default_fonts"] }

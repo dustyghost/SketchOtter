@@ -1,0 +1,14 @@
+   Compiling sketchotter v0.1.0-alpha.7 (/home/mark/source/sketchotter/target/codex-worktrees/detail-release-artifacts)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 07s
+     Running unittests src/lib.rs (/home/mark/source/sketchotter/target/debug/deps/sketchotter-eacf7eaea275efaf)
+
+running 6 tests
+test app::opacity_review::opacity_controls_and_emission_picker_review ... ignored, requires Vulkan; clicks opacity mode and emission colour picker in full/compact layouts
+test persistence::material_export::opacity_tests::opacity_exchange_and_usd_keep_rendering_intent_and_values ... ok
+test viewport::gpu::transparency::tests::opacity_face_flags_follow_model_ownership_without_losing_vertex_opacity ... ok
+test viewport::gpu::transparency::tests::opacity_gpu_blending_matches_linear_pixels_and_retains_cutout ... ignored, requires Vulkan; bounded opacity/depth/order/linear-light pixel campaign
+test viewport::gpu::transparency::tests::opacity_mode_history_and_format_remain_backward_compatible ... ok
+test viewport::gpu::transparency::tests::opacity_render_target_respects_fixed_memory_and_device_bounds ... ok
+
+test result: ok. 4 passed; 0 failed; 2 ignored; 0 measured; 129 filtered out; finished in 4.26s
+

@@ -1,0 +1,14 @@
+{
+  "command": [
+    "env",
+    "CLAY_GPU_SOFTWARE=1",
+    "WGPU_BACKEND=vulkan",
+    "LP_NUM_THREADS=2",
+    "CLAY_EMISSION_REVIEW=/tmp/sketchotter-texture-batch/evidence/gpu",
+    "python3",
+    "/tmp/sketchotter-texture-batch/run-gpu.py"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 23.01
+}

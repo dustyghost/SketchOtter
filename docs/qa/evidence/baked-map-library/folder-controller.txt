@@ -1,0 +1,8 @@
+
+running 3 tests
+test app::commands::texture_export_folder_tests::folder_chooser_cancel_preserves_both_export_destinations ... ok
+test app::commands::texture_export_folder_tests::folder_chooser_updates_only_requested_destination_and_preserves_child_name ... ok
+test app::commands::texture_export_folder_tests::late_folder_choice_keeps_the_running_exports_destination ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1852 filtered out; finished in 3.42s
+

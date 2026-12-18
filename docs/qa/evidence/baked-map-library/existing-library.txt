@@ -1,0 +1,11 @@
+
+running 6 tests
+test document::texture_library::tests::library_assignment_shared_edits_unassignment_and_float_roundtrip ... ok
+test document::texture_library::tests::library_pixels_count_towards_history_and_project_limits ... ok
+test document::texture_library::tests::paint_updates_library_pixels_and_reopened_shared_uses ... ok
+test document::texture_library::tests::replacement_retains_previous_pixels_and_material_assignment_ignores_image_target ... ok
+test document::texture_library::tests::unassigning_a_retained_use_preserves_the_current_image ... ok
+test document::texture_library::tests::unused_images_cannot_bypass_the_project_pixel_budget ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 1849 filtered out; finished in 3.51s
+

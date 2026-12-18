@@ -1,0 +1,17 @@
+   Compiling sketchotter v0.1.0-alpha.7 (/home/mark/source/sketchotter/target/codex-worktrees/clay-stroke-lag-260)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2m 17s
+     Running unittests src/lib.rs (/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e)
+
+running 9 tests
+test sculpt::clay::tests::clay_add_and_subtract_build_equivalent_masses_on_a_flat_surface ... ok
+test sculpt::clay::tests::clay_and_flatten_strokes_preserve_exact_legacy_geometry_and_attributes ... ok
+test sculpt::clay::tests::clay_drag_stamp_does_not_overshoot_its_target_plane_at_full_strength ... ok
+test sculpt::clay::tests::clay_fills_low_spots_more_than_peaks_while_standard_keeps_the_relief ... ok
+test sculpt::clay::tests::clay_pressure_protection_alpha_and_symmetry_preserve_their_meaning ... ok
+test sculpt::clay::tests::clay_pure_visible_faces_avoid_reconstruction_and_fallback_is_once_per_batch ... ok
+test sculpt::clay::tests::clay_sample_planes_match_legacy_for_topology_visibility_masks_and_tiny_radius ... ok
+test sculpt::clay::tests::clay_sampled_planes_and_repeated_strokes_reflect_across_quad_diagonals ... ok
+test sculpt::clay::tests::clay_uses_the_surface_patch_instead_of_a_single_picked_normal ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1874 filtered out; finished in 1.24s
+

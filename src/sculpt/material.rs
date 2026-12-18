@@ -34,6 +34,12 @@ pub(super) fn is_scale(v: &f32) -> bool {
 fn default_ior() -> f32 {
     1.5
 }
+fn opaque() -> f32 {
+    1.
+}
+fn is_opaque(v: &f32) -> bool {
+    *v == 1.
+}
 fn default_specular() -> f32 {
     0.5
 }
@@ -44,6 +50,8 @@ pub struct Material {
     pub base_color: [f32; 3],
     pub roughness: f32,
     pub metallic: f32,
+    #[serde(default = "opaque", skip_serializing_if = "is_opaque")]
+    pub opacity: f32,
     #[serde(default = "default_ior", skip_serializing_if = "is_ior")]
     pub ior: f32,
     #[serde(default = "default_specular", skip_serializing_if = "is_specular")]
@@ -94,6 +102,7 @@ impl Material {
             metallic,
             ior: 1.5,
             specular: 0.5,
+            opacity: 1.,
             emission: [0.; 3],
             emission_strength: 0.,
             subsurface: 0.,
@@ -116,6 +125,9 @@ impl Material {
         self.lit_color(normal, eye, light, [2.5; 3], 1.)
     }
     pub fn validate(&self) -> Result<(), String> {
+        if !self.opacity.is_finite() || !(0. ..=1.).contains(&self.opacity) {
+            return Err("Material opacity must be inside 0–1".into());
+        }
         if self.values().iter().enumerate().any(|(i, v)| {
             let (lo, hi) = limits(i);
             !v.is_finite() || *v < lo || *v > hi
@@ -147,7 +159,8 @@ impl Material {
         Ok(())
     }
     pub(crate) fn needs_extended_shading(&self) -> bool {
-        self.ior != 1.5
+        self.opacity != 1.
+            || self.ior != 1.5
             || self.specular != 0.5
             || self.emission_strength != 0.
             || self.subsurface != 0.
@@ -156,6 +169,7 @@ impl Material {
     pub fn values(&self) -> [f32; VALUE_COUNT] {
         let mut v = [0.; VALUE_COUNT];
         v[..16].copy_from_slice(&self.surface().values());
+        v[70] = self.opacity;
         for (i, layer) in self.layers.iter().enumerate() {
             let start = 16 + i * 18;
             v[start..start + 16].copy_from_slice(&layer.surface.values());
@@ -171,6 +185,7 @@ impl Material {
         });
         let mut m = Self::from_srgb([0.; 3], v[3], v[4]);
         m.base_color = [v[0], v[1], v[2]];
+        m.opacity = v[70];
         m.ior = v[5];
         m.specular = v[6];
         m.emission = [v[7], v[8], v[9]];

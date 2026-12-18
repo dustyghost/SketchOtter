@@ -1,0 +1,13 @@
+   Compiling sketchotter v0.1.0-alpha.7 (/tmp/sketchotter-texture-batch/source)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 57s
+     Running unittests src/lib.rs (/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e)
+
+running 5 tests
+test sculpt::material::equality::tests::material_slice_equality_checks_every_surface_layer_and_link_value ... ok
+test sculpt::material::equality::tests::material_slice_equality_handles_distinct_storage_and_copy_on_write ... ok
+test sculpt::material::equality::tests::material_slice_equality_preserves_float_semantics_in_shared_payloads ... ok
+test sculpt::material::equality::tests::opacity_only_document_edit_keeps_undo_redo_and_project_roundtrip ... ok
+test sculpt::material::equality::tests::snapshot_material_equality_checks_bits_in_all_channels_layers_and_links ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 1875 filtered out; finished in 3.46s
+

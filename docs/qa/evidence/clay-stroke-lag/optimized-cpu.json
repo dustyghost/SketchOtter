@@ -1,0 +1,9 @@
+{
+  "command": [
+    "/home/mark/source/sketchotter/target/clay-stroke-lag-artifacts/optimized-profile",
+    "/tmp/sketchotter-clay-lag/evidence/optimized.csv"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 14.0
+}

@@ -494,7 +494,10 @@ mod gpu_tests {
                 }
                 let painted = Arc::new(painted);
                 gpu.upload(&painted);
-                assert_eq!(gpu.vertex_stride, 77);
+                assert_eq!(
+                    gpu.vertex_stride,
+                    crate::sculpt::material::layers::VERTEX_STRIDE
+                );
                 assert_eq!(gpu.meshes[0].vertices, buffer);
                 assert!(gpu.vertex_write_bytes > 0);
                 assert!(gpu.vertex_write_bytes < gpu.packed_vertices.len() * 4 / 2);

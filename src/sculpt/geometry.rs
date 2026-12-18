@@ -39,14 +39,22 @@ impl ValidatedGeometry {
     /// Validate the incoming stack, then retain the proof from subdivision's
     /// validated output. Retained levels are unchanged and child indices come
     /// from the shared refinement traversal.
+    #[cfg(test)]
     pub(crate) fn subdivided(
+        geometry: Geometry,
+        cancel: &impl Fn() -> bool,
+    ) -> Result<Self, String> {
+        Self::divided(geometry, 0., cancel)
+    }
+    pub(crate) fn divided(
         mut geometry: Geometry,
+        smoothness: f32,
         cancel: &impl Fn() -> bool,
     ) -> Result<Self, String> {
         geometry
             .settings
             .validate_cancellable(&geometry.mesh, cancel)?;
-        geometry.subdivide_cancellable(cancel)?;
+        geometry.divide_cancellable(smoothness, cancel)?;
         geometry.settings.validate_stack_memory(&geometry.mesh)?;
         if cancel() {
             return Err("Operation cancelled".into());

@@ -11,7 +11,7 @@ pub(crate) enum Operation {
     Edges(crate::sculpt::EdgeEdit),
     Mirror(crate::sculpt::MirrorOptions, bool, bool),
     SlicePath(crate::sculpt::SlicePath, crate::sculpt::SliceOptions),
-    Subdivide,
+    Subdivide(f32),
     Remesh,
     Slice(crate::sculpt::SlicePlane, crate::sculpt::SliceOptions),
 }
@@ -24,7 +24,7 @@ impl Operation {
             Self::Edges(edit) => edit.label(),
             Self::ImportObj(_) => "Import OBJ",
             Self::Mirror(..) => "Mirror one side",
-            Self::Subdivide => "Subdivide mesh",
+            Self::Subdivide(_) => "Divide mesh",
             Self::Remesh => "Remesh",
             Self::Slice(_, options) | Self::SlicePath(_, options) => options.mode.history_label(),
         }
@@ -37,7 +37,7 @@ impl Operation {
             Self::Edges(_) => "Editing edges",
             Self::ImportObj(_) => "Importing OBJ",
             Self::Mirror(..) => "Mirroring",
-            Self::Subdivide => "Subdividing",
+            Self::Subdivide(_) => "Dividing",
             Self::Remesh => "Remeshing",
             Self::Slice(..) | Self::SlicePath(..) => "Slicing",
         }
@@ -57,6 +57,7 @@ impl MeshJob {
                 }
                 Operation::UvUnwrap(automatic, padding) => {
                     geometry.mesh.uv = geometry.mesh.unwrap_uv(automatic, padding, &cancel)?;
+                    geometry.propagate_texture_uvs(&cancel)?;
                 }
                 Operation::Edges(edit) => geometry.edit_edges(&edit, &cancel)?,
                 Operation::Mirror(options, quad_bridge, centreline) => {
@@ -74,7 +75,9 @@ impl MeshJob {
                     geometry.slice_path(&path, options, &cancel)?
                 }
                 Operation::Slice(plane, options) => geometry.slice(plane, options, &cancel)?,
-                Operation::Subdivide => return ValidatedGeometry::subdivided(geometry, &cancel),
+                Operation::Subdivide(amount) => {
+                    return ValidatedGeometry::divided(geometry, amount, &cancel);
+                }
                 Operation::Remesh => {
                     if !geometry.settings.dynamic {
                         return Err("Switch to dynamic mode first".into());
@@ -115,7 +118,7 @@ mod subdivision_profile {
         for _ in 0..3 {
             let input = geometry.mesh.vertices.len();
             let start = std::time::Instant::now();
-            let mut job = MeshJob::start(geometry, Operation::Subdivide).unwrap();
+            let mut job = MeshJob::start(geometry, Operation::Subdivide(0.)).unwrap();
             geometry = loop {
                 if let Some(result) = job.poll() {
                     break result.unwrap().into_geometry();

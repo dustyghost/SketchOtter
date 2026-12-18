@@ -390,6 +390,8 @@ pub(crate) struct Preferences {
     pub gimp_path: String,
     pub external_paint_app: String,
     pub texture_set_preset: crate::persistence::texture_set::Preset,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texture_bundle_preset: Option<crate::persistence::map_export::Recipe>,
     pub materials: MaterialLibrary,
     pub paint_inspection: crate::viewport::InspectionMode,
     pub detail_bake: crate::sculpt::detail_bake::displacement::BakeSettings,
@@ -414,6 +416,7 @@ pub(crate) struct Preferences {
     pub next_modeling_preset_id: u64,
     pub recovery: crate::recovery::Settings,
     pub mesh_capacity: crate::sculpt::capacity::MeshCapacity,
+    pub smooth_divide: bool,
     pub history_retention: crate::diagnostics::Retention,
     pub version: u32,
     pub bindings: Vec<(Action, Option<Shortcut>)>,
@@ -456,6 +459,7 @@ impl Default for Preferences {
             gimp_path: String::new(),
             external_paint_app: String::new(),
             texture_set_preset: Default::default(),
+            texture_bundle_preset: None,
             materials: MaterialLibrary::default(),
             paint_inspection: Default::default(),
             detail_bake: Default::default(),
@@ -470,6 +474,7 @@ impl Default for Preferences {
             recovery: Default::default(),
             history_retention: Default::default(),
             mesh_capacity: Default::default(),
+            smooth_divide: false,
             version: 1,
             touch: TouchSettings::default(),
             bindings: Action::ALL

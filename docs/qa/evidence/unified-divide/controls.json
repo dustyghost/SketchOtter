@@ -1,0 +1,16 @@
+{
+  "command": [
+    "env",
+    "CLAY_GPU_SOFTWARE=1",
+    "WGPU_BACKEND=vulkan",
+    "LP_NUM_THREADS=2",
+    "/home/mark/source/sketchotter/target/debug/deps/sketchotter-e38b7484d8d054a6",
+    "unified_divide_controls_review",
+    "--ignored",
+    "--nocapture",
+    "--test-threads=1"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 23.01
+}

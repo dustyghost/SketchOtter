@@ -1,0 +1,14 @@
+
+running 9 tests
+test app::detail_bake::tests::baked_library_batch_undo_redo_disk_reopen_and_candidate_preservation ... ok
+test app::detail_bake::tests::baked_library_rejects_empty_and_stale_batches_without_history_edits ... ok
+test app::tests::appearance::baked_library_controls_add_inspect_and_export_in_full_and_compact_windows ... ok
+test persistence::baked_image::tests::baked_library_export_encoding_failure_preserves_previous_pair ... ok
+test persistence::baked_image::tests::baked_library_export_keeps_numeric_pixels_metadata_and_collision_safety ... ok
+test persistence::baked_image::tests::baked_library_export_publication_failure_restores_previous_pair ... ok
+test sculpt::texture::baked::compatibility_tests::baked_library_ao_samples_and_legacy_texture_schema_survive ... ok
+test sculpt::texture::baked::tests::baked_library_integer_displacement_rejects_clipping_and_keeps_encoding ... ok
+test sculpt::texture::baked::tests::baked_library_numeric_snapshots_roundtrip_without_colour_conversion ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1870 filtered out; finished in 5.54s
+

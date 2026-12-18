@@ -1,0 +1,6 @@
+
+running 1 test
+test persistence::texture_set::independent_alpha_tests::texture_set_raw_asset_exr_keeps_independent_alpha_and_linear_rgb ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1878 filtered out; finished in 0.01s
+

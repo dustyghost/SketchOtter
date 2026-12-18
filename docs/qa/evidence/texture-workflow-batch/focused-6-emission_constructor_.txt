@@ -1,0 +1,6 @@
+
+running 1 test
+test sculpt::texture::emission_precision_tests::emission_constructor_and_capture_preserve_hdr_instead_of_clipping ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1878 filtered out; finished in 0.00s
+

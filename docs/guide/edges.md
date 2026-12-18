@@ -73,11 +73,11 @@ Removing a crease does not undo previous subdivision or restore an earlier shape
 
 ## Control subdivision smoothness
 
-Open **Mesh → Subdivision**. Both **Subdivide (+ level)** and **Smooth subdivide** are grouped here. Set **Smoothness**, then choose **Smooth subdivide**. These controls are visible even when **Edges and creases** is collapsed:
+Open **Mesh → Subdivision** and use **Divide**. Turn **Smooth** on to round the next level, or leave it off to add resolution without rounding. **Smoothness** controls the amount when Smooth is on. Changing either setting alone does not edit the model. These controls remain visible when **Edges and creases** is collapsed:
 
 | Value | Result |
 | --- | --- |
-| 0 | Refine into quads without rounding the shape |
+| Smooth off, or amount 0 | Add an editable level without rounding the shape |
 | 0–1 | Blend between the original shape and subdivision smoothing |
 | 1 | Full smoothing of uncreased areas; hard creases remain sharp |
 
@@ -89,7 +89,9 @@ Open **Mesh → Subdivision**. Both **Subdivide (+ level)** and **Smooth subdivi
 
 *Creased: the same settings keep the marked cube edges sharp.*
 
-**Smooth subdivide bakes the current level into a new mesh; it does not add an editable subdivision level.** The existing **Subdivide (+ level)** command still provides linear subdivision and its level stack. Show all faces before smooth subdivision.
+**Divide always adds an editable level.** Lower/Higher retains the coarse cage and finer sculpt detail, including when smooth and unsmoothed levels are mixed. Quads retain quad refinement and triangles retain triangle refinement. UVs, assigned paint images, masks and groups are carried forward. Undo restores the previous stack.
+
+Mark creases before dividing; each rounded level retains the crease rule used when it was created. Show all faces before dividing with Smooth on. If the surface has disconnected vertex fans or inconsistent manifold edges, repair it or turn Smooth off. See [editable subdivision levels](modeling.md#add-subdivision-levels).
 
 ## Add loops and creases to thickness
 

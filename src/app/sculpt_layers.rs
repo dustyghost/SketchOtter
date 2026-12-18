@@ -181,6 +181,8 @@ impl App {
                 | Command::Export
                 | Command::BrowseExport(_)
                 | Command::BrowseTextureExportFolder(_)
+                | Command::ExportTextureMaps(..)
+                | Command::CancelTextureMapsExport
                 | Command::Texture(
                     crate::app::textures::TextureCommand::ExportSet(_)
                         | crate::app::textures::TextureCommand::CancelExportSet

@@ -5,10 +5,13 @@ use std::sync::Arc;
 pub const MAX_SIZE: u32 = 4096;
 pub const MAX_PIXELS: usize = 3 * 4096 * 4096;
 pub(crate) mod bake;
+pub mod baked;
+pub use baked::BakedImage;
 mod padding;
 #[cfg(test)]
 pub(crate) mod profile;
 mod surface;
+mod to_vertices;
 mod upload;
 pub(crate) use surface::PaintScratch;
 pub(crate) use upload::TextureUpload;
@@ -21,14 +24,27 @@ pub enum Channel {
     Color,
     Roughness,
     Metallic,
+    Emission,
+    Opacity,
 }
 impl Channel {
-    pub const ALL: [Self; 3] = [Self::Color, Self::Roughness, Self::Metallic];
+    pub fn is_colour(self) -> bool {
+        matches!(self, Self::Color | Self::Emission)
+    }
+    pub const ALL: [Self; 5] = [
+        Self::Color,
+        Self::Roughness,
+        Self::Metallic,
+        Self::Emission,
+        Self::Opacity,
+    ];
     pub fn label(self) -> &'static str {
         match self {
             Self::Color => "Base colour",
             Self::Roughness => "Roughness",
             Self::Metallic => "Metallic",
+            Self::Emission => "Emission",
+            Self::Opacity => "Opacity",
         }
     }
     pub fn index(self) -> usize {
@@ -36,6 +52,8 @@ impl Channel {
             Self::Color => 0,
             Self::Roughness => 1,
             Self::Metallic => 2,
+            Self::Emission => 3,
+            Self::Opacity => 4,
         }
     }
 }
@@ -50,6 +68,8 @@ pub struct Texture {
     pub id: u64,
     pub name: String,
     pub channel: Channel,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub baked: Option<BakedImage>,
     pub width: u32,
     pub height: u32,
     /// RGBA16, straight alpha. Colour pixels are display encoded; data pixels are not.
@@ -57,6 +77,12 @@ pub struct Texture {
     pub pixels: Pixels,
 }
 impl Texture {
+    pub fn is_colour(&self) -> bool {
+        self.baked.is_none() && self.channel.is_colour()
+    }
+    pub fn is_paintable(&self) -> bool {
+        self.baked.is_none()
+    }
     pub fn new(channel: Channel, size: u32, material: &super::Material) -> Result<Self, String> {
         Self::new_with_precision(channel, size, material, Precision::U16)
     }
@@ -82,6 +108,16 @@ impl Texture {
         {
             return Err("Invalid texture asset (maximum 4096 × 4096 RGBA)".into());
         }
+        if let Some(baked) = &self.baked {
+            baked.validate()?;
+            if self.channel != Channel::Color {
+                return Err("Invalid baked image storage".into());
+            }
+            baked.validate_storage(&self.pixels)?;
+            if !self.profile.is_empty() || self.exchange.is_some() {
+                return Err("Baked maps cannot have colour profiles or painting exchanges".into());
+            }
+        }
         if let Pixels::Float32(pixels) = &self.pixels {
             if pixels.iter().any(|v| !v.is_finite())
                 || pixels
@@ -98,6 +134,18 @@ impl Texture {
         }
         Ok(())
     }
+    pub(crate) fn validate_paint_brush(&self, brush: &Brush) -> Result<(), String> {
+        if self.channel == Channel::Emission
+            && self.pixels.precision() == Precision::U16
+            && brush.material.emission.iter().any(|v| {
+                let radiance = v * brush.material.emission_strength;
+                !radiance.is_finite() || !(0. ..=1.).contains(&radiance)
+            })
+        {
+            return Err("Emission exceeds integer image range. Create or assign a 32-bit float emission image before Paint or Fill.".into());
+        }
+        Ok(())
+    }
     pub fn new_with_precision(
         channel: Channel,
         size: u32,
@@ -105,13 +153,34 @@ impl Texture {
         precision: Precision,
     ) -> Result<Self, String> {
         let value = match channel {
-            Channel::Color if precision == Precision::U16 => {
-                material.base_color.map(super::material::linear_to_srgb)
+            channel if channel.is_colour() && precision == Precision::U16 => {
+                (if channel == Channel::Emission {
+                    material.emission.map(|v| v * material.emission_strength)
+                } else {
+                    material.base_color
+                })
+                .map(super::material::linear_to_srgb)
             }
             Channel::Color => material.base_color,
             Channel::Roughness => [material.roughness; 3],
             Channel::Metallic => [material.metallic; 3],
+            Channel::Emission => material.emission.map(|v| v * material.emission_strength),
+            Channel::Opacity => [material.opacity; 3],
         };
+        if channel == Channel::Emission
+            && precision == Precision::U16
+            && value.iter().any(|v| *v > 1. || *v < 0.)
+        {
+            return Err("Choose a float image / EXR to preserve HDR emission.".into());
+        }
+        if channel == Channel::Emission
+            && precision == Precision::U16
+            && value
+                .iter()
+                .any(|v| !v.is_finite() || !(0. ..=1.).contains(v))
+        {
+            return Err("Emission exceeds integer image range. Choose 32-bit float / EXR to preserve its radiance.".into());
+        }
         if !(16..=MAX_SIZE).contains(&size) {
             return Err("Texture size must be 16–4096 pixels".into());
         }
@@ -131,6 +200,7 @@ impl Texture {
             id: Self::new_id(),
             name: channel.label().into(),
             channel,
+            baked: None,
             width: size,
             height: size,
             pixels,
@@ -139,7 +209,7 @@ impl Texture {
 
     pub fn linear_pixel(&self, index: usize) -> [f32; 4] {
         let mut p = self.pixels.pixel(index);
-        if self.channel == Channel::Color && self.pixels.precision() == Precision::U16 {
+        if self.is_colour() && self.pixels.precision() == Precision::U16 {
             for v in &mut p[..3] {
                 *v = super::material::srgb_to_linear(*v);
             }
@@ -195,6 +265,9 @@ pub(crate) fn validate_library<'a>(
     }
     for mesh in meshes {
         for image in &mesh.uv.textures {
+            if !image.is_paintable() {
+                return Err("Baked library maps cannot be model paint assignments".into());
+            }
             sizes
                 .entry(image.id)
                 .and_modify(|size| {
@@ -264,6 +337,9 @@ impl Mesh {
             return false;
         };
         let texture = &self.uv.textures[index];
+        if texture.validate_paint_brush(brush).is_err() {
+            return false;
+        }
         let width = texture.width as usize;
         let height = texture.height as usize;
         let weights = &mut scratch.pixels;
@@ -351,6 +427,7 @@ impl Mesh {
             .position(|t| t.channel == channel)
             .ok_or("Create or assign the selected texture before filling")?;
         let texture = &self.uv.textures[index];
+        texture.validate_paint_brush(brush)?;
         let (width, height) = (texture.width as usize, texture.height as usize);
         let mut weights = vec![0f32; width * height];
         for (f, triangle) in self.triangles.iter().enumerate() {
@@ -399,6 +476,11 @@ fn apply_pixels(
         Channel::Color => brush.material.base_color,
         Channel::Roughness => [brush.material.roughness; 3],
         Channel::Metallic => [brush.material.metallic; 3],
+        Channel::Emission => brush
+            .material
+            .emission
+            .map(|v| v * brush.material.emission_strength),
+        Channel::Opacity => [brush.material.opacity; 3],
     };
     let mut changed = false;
     // Sentinel bounds accumulate changed pixels; this range is never iterated.
@@ -422,7 +504,7 @@ fn apply_pixels(
             }
             next[3] = out_alpha;
         }
-        if texture.channel == Channel::Color && texture.pixels.precision() == Precision::U16 {
+        if texture.channel.is_colour() && texture.pixels.precision() == Precision::U16 {
             for v in &mut next[..3] {
                 *v = super::material::linear_to_srgb(*v);
             }
@@ -790,6 +872,91 @@ pub(crate) mod tests {
         assert_eq!(
             &mesh.uv.textures[0].pixels.u16()[back..back + 4],
             &before.u16()[back..back + 4]
+        );
+    }
+}
+
+#[cfg(all(test, not(feature = "focused-retopology")))]
+mod emission_precision_tests {
+    use super::*;
+    #[test]
+    fn emission_constructor_and_capture_preserve_hdr_instead_of_clipping() {
+        let material = crate::sculpt::Material {
+            emission: [0.8, 0.3, 0.1],
+            emission_strength: 4.,
+            opacity: 0.37,
+            ..Default::default()
+        };
+        assert!(
+            Texture::new_with_precision(Channel::Emission, 16, &material, Precision::U16)
+                .unwrap_err()
+                .contains("float")
+        );
+        let image =
+            Texture::new_with_precision(Channel::Emission, 16, &material, Precision::Float32)
+                .unwrap();
+        assert_eq!(image.pixels.pixel(0), [3.2, 1.2, 0.4, 1.]);
+        let mut negative = material.clone();
+        negative.emission = [-0.1, 0., 0.];
+        assert!(
+            Texture::new_with_precision(Channel::Emission, 16, &negative, Precision::U16).is_err()
+        );
+        let mut mesh = Mesh {
+            vertices: vec![
+                Vec3(-1., -1., 0.),
+                Vec3(1., -1., 0.),
+                Vec3(1., 1., 0.),
+                Vec3(-1., 1., 0.),
+            ],
+            triangles: vec![[0, 1, 2], [0, 2, 3]],
+            mask: vec![0.; 4],
+            ..Default::default()
+        };
+        mesh.uv.topology = mesh.triangles.clone();
+        mesh.uv.corners = vec![
+            [[0.05, 0.05], [0.95, 0.05], [0.95, 0.95]],
+            [[0.05, 0.05], [0.95, 0.95], [0.05, 0.95]],
+        ];
+        mesh.materials = mesh
+            .vertices
+            .iter()
+            .map(|p| crate::sculpt::Material {
+                emission: [if p.0 < 0. { 0.2 } else { 0.8 }, 0.3, 0.1],
+                emission_strength: 4.,
+                opacity: if p.0 < 0. { 0.2 } else { 0.8 },
+                ..Default::default()
+            })
+            .collect();
+        let before = mesh.clone();
+        let options = bake::BakeOptions {
+            size: 16,
+            precision: Precision::Float32,
+            preserve_existing: false,
+            composite: true,
+        };
+        let maps = mesh
+            .bake_texture_channels(
+                &[Channel::Emission, Channel::Opacity],
+                options,
+                &|| false,
+                &|_| {},
+            )
+            .unwrap();
+        for x in [3usize, 12] {
+            let t = ((x as f32 + 0.5) / 16. - 0.05) / 0.9;
+            let i = 8 * 16 + x;
+            assert!(
+                (maps[0].pixels.pixel(i)[0] - (0.8 + 2.4 * t)).abs() < 1e-5,
+                "capture interpolates HDR radiance"
+            );
+            assert!(
+                (maps[1].pixels.pixel(i)[0] - (0.2 + 0.6 * t)).abs() < 1e-6,
+                "opacity remains independent of coverage"
+            );
+        }
+        assert_eq!(
+            mesh, before,
+            "capture is immutable and preserves other material channels"
         );
     }
 }

@@ -1,0 +1,24 @@
+   Compiling sketchotter v0.1.0-alpha.7 (/home/mark/source/sketchotter/target/codex-worktrees/unified-divide)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 03s
+     Running unittests src/lib.rs (/home/mark/source/sketchotter/target/debug/deps/sketchotter-e38b7484d8d054a6)
+
+running 16 tests
+test app::unified_divide::unified_divide_controls_review ... ignored, requires Vulkan; clicks Smooth and the shared Divide control, then inspects levels
+test app::unified_divide::unified_divide_dispatch_legacy_alias_and_shortcut_share_the_smooth_setting ... ok
+test app::unified_divide::unified_divide_hidden_face_policy_uses_effective_smoothing_amount ... ok
+test app::unified_divide::unified_divide_masked_transforms_preserve_both_cages_and_high_detail ... ok
+test app::unified_divide::unified_divide_project_history_trimming_and_mode_changes_keep_references_valid ... ok
+test app::unified_divide::unified_divide_smooth_levels_keep_both_paint_conversion_directions_and_the_cage ... ok
+test app::unified_divide::unified_divide_worker_cancel_keeps_geometry_history_and_dirty_state ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_coarse_edits_follow_independent_rounding_oracle_and_keep_fine_detail ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_creases_and_amount_match_rounding_rules_on_canonical_topology ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_dense_level4_review ... ignored, manual bounded level-4 smooth Divide and navigation memory review
+test sculpt::subdivision::smooth::tests::unified_divide_mixed_levels_and_fine_edits_do_not_drift_on_repeated_navigation ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_off_matches_linear_and_on_preserves_cage_uvs_and_attributes ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_rejects_disconnected_vertex_fans_without_changing_the_source ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_retains_the_transition_crease_rule_when_later_marks_change ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_snapshots_cancellation_validation_and_legacy_data_are_safe ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_triangle_levels_keep_four_way_refinement_and_cage ... ok
+
+test result: ok. 14 passed; 0 failed; 2 ignored; 0 measured; 100 filtered out; finished in 4.66s
+

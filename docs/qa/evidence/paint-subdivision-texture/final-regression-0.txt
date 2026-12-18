@@ -1,0 +1,14 @@
+
+running 9 tests
+test sculpt::texture::to_vertices::tests::copy_image_cancellation_and_transparent_image_leave_source_unchanged ... ok
+test sculpt::texture::to_vertices::tests::copy_image_premultiplies_alpha_before_bilinear_and_decodes_integer_colour ... ok
+test sculpt::texture::to_vertices::tests::copy_image_preserves_hdr_emission_and_linear_scalar_channels ... ok
+test sculpt::texture::to_vertices::tests::copy_image_preserves_unrelated_shared_bindings_and_rejects_unsupported_layers ... ok
+test sculpt::texture::to_vertices::tests::copy_image_reads_pixel_centres_and_keeps_unreferenced_material_and_sources ... ok
+test sculpt::texture::to_vertices::tests::copy_image_shared_seam_uses_face_area_and_removed_faces_do_not_contribute ... ok
+test sculpt::texture::to_vertices::tests::hdr_colour_outside_vertex_range_is_rejected_without_clipping ... ok
+test sculpt::texture::to_vertices::tests::opaque_scalar_endpoints_remain_in_range_at_fractional_uvs ... ok
+test sculpt::texture::to_vertices::tests::saturated_colour_roundoff_is_normalized_but_real_hdr_is_rejected ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 1901 filtered out; finished in 1.48s
+

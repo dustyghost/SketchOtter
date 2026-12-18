@@ -1,0 +1,28 @@
+{
+  "production_commit": "47941bfe8d70838a1e19902f7f49b9b3995bdc8e",
+  "main": "87073ea36d60ac3ded305cf0f353cb6387e728a8",
+  "production_worktree_changes": [],
+  "archived_records": {
+    "clay-stroke-lag.json": {
+      "identical": true,
+      "sha256": "76ba4b51d893b02ff8aefcdf253eb2319fa9252696437ce2849826859a6e4c70"
+    },
+    "detail-release-artifacts.json": {
+      "identical": true,
+      "sha256": "1167145a10bc92d47f49f38e3bf11545a064d8a932172eeb66b93e423188f6f0"
+    },
+    "paint-subdivision-texture.json": {
+      "identical": true,
+      "sha256": "89b33583bdf3b3a0d0dfbc5ed8d0681c1e6775b7001f50268dc39b4a82064ead"
+    },
+    "textures-workspace-integration.json": {
+      "identical": true,
+      "sha256": "f711a9eb8d636a9bdb04ba2b32266bef7c1a25f8f34302e39941887b25df5976"
+    },
+    "unified-divide.json": {
+      "identical": true,
+      "sha256": "0b1f5ea76b26a720d312ca67794feefa6bc430a7a1e49e9bff24167aab5304f9"
+    }
+  },
+  "extra_local_test_campaign": false
+}

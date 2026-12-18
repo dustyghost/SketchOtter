@@ -1,0 +1,17 @@
+{
+  "command": [
+    "env",
+    "CLAY_GPU_SOFTWARE=1",
+    "WGPU_BACKEND=vulkan",
+    "LP_NUM_THREADS=2",
+    "MALLOC_ARENA_MAX=2",
+    "/home/mark/source/sketchotter/target/debug/deps/sketchotter-eacf7eaea275efaf",
+    "gpu_backfaces_are_faint_depth_tested_and_do_not_modify_geometry",
+    "--ignored",
+    "--nocapture",
+    "--test-threads=1"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 8.0
+}

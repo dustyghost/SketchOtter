@@ -1,0 +1,30 @@
+{
+  "command": [
+    "env",
+    "CARGO_TARGET_DIR=/home/mark/source/sketchotter/target",
+    "CARGO_BUILD_JOBS=1",
+    "CARGO_INCREMENTAL=0",
+    "CLAY_GPU_SOFTWARE=1",
+    "WGPU_BACKEND=vulkan",
+    "LP_NUM_THREADS=2",
+    "CLAY_APPEARANCE_REVIEW=/tmp/sketchotter-252-usability/evidence",
+    "cargo",
+    "test",
+    "--offline",
+    "--locked",
+    "--config",
+    "profile.test.package.sketchotter.debug=0",
+    "--config",
+    "profile.test.package.sketchotter.codegen-units=512",
+    "--lib",
+    "texture_workspace",
+    "-j",
+    "1",
+    "--",
+    "--test-threads=1",
+    "--nocapture"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 148.04
+}

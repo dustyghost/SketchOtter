@@ -42,7 +42,7 @@ impl Harness {
                 .save(std::env::temp_dir().join("clay-uv-last.png"), &pixels);
         }
     }
-    fn label(&self, label: &str) -> Pos2 {
+    fn find_label(&self, label: &str) -> Option<Pos2> {
         self.output
             .as_ref()
             .unwrap()
@@ -57,10 +57,33 @@ impl Harness {
                 }
                 _ => None,
             })
+    }
+    fn label(&self, label: &str) -> Pos2 {
+        self.find_label(label)
             .unwrap_or_else(|| panic!("Missing visible control: {label}"))
     }
+    fn reach(&mut self, label: &str) -> Pos2 {
+        for _ in 0..80 {
+            if let Some(point) = self.find_label(label) {
+                return point;
+            }
+            let x = if self.ui.uv.expanded { 1100. } else { 300. };
+            self.frame(vec![
+                Event::PointerMoved(Pos2::new(x, 500.)),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0., -100.),
+                    modifiers: Default::default(),
+                },
+            ]);
+            for _ in 0..8 {
+                self.frame(vec![]);
+            }
+        }
+        panic!("Unreachable control: {label}");
+    }
     fn click(&mut self, label: &str) {
-        let p = self.label(label);
+        let p = self.reach(label);
         self.tap(p);
         self.frame(vec![]);
         self.frame(vec![]);
@@ -263,16 +286,16 @@ fn uv_island_controls_offscreen_review() {
     h.app.dispatch(Command::Undo, &h.ctx);
     h.frame(vec![]);
     assert_eq!(h.app.document.geometry_snapshot(), before_remove);
-    h.click("Texture library");
-    h.click("Project image library");
+    h.click("Paint & images");
+    let create = h.reach("Create and assign image");
     assert_eq!(h.canvas(), big, "image controls stay in the sidebar too");
-    assert!(h.label("Create and assign image").x > big.right());
+    assert!(create.x > big.right());
     h.click("Create and assign image");
     h.app.finish_texture_exchange_for_test(&h.ctx);
     h.frame(vec![]);
     assert_eq!(h.app.document.mesh().uv.textures.len(), 1);
     assert_eq!(h.canvas(), big);
-    h.click("UV layout");
+    h.click("UVs");
     h.click("Restore window");
     assert!(!h.ui.uv.expanded);
     assert!(h.canvas().width() < big.width());
@@ -300,4 +323,115 @@ fn uv_island_controls_offscreen_review() {
     assert!(h.app.document.mesh().uv.seams.contains(&edge));
     h.click("Paint away selection");
     assert!(h.ui.modeling.erase_radius > 0.);
+}
+
+#[test]
+#[ignore = "requires Vulkan; clicks detailed paint capture in compact and expanded layouts"]
+fn subdivision_paint_capture_controls_offscreen_review() {
+    for expanded in [false, true] {
+        let mut h = Harness {
+            app: App::default(),
+            ui: UiState::default(),
+            ctx: egui::Context::default(),
+            capture: crate::viewport::UiCapture::new([1200, 900]),
+            output: None,
+        };
+        h.ctx.style_mut(|s| s.animation_time = 0.);
+        let mut p = crate::sculpt::Primitive::for_kind(crate::sculpt::PrimitiveKind::Plane);
+        p.divisions = [2; 3];
+        let mut mesh = p.mesh().unwrap();
+        mesh.uv = mesh.unwrap_uv(true, 0.02, &|| false).unwrap();
+        mesh.materials =
+            vec![crate::sculpt::Material::from_srgb([0., 0., 1.], 0.5, 0.); mesh.vertices.len()];
+        let mut g = crate::sculpt::Geometry::new(mesh);
+        for _ in 0..3 {
+            g.subdivide().unwrap();
+        }
+        let prefix = g.settings.lower.last().unwrap().vertices.len();
+        for m in &mut g.mesh.materials[prefix..] {
+            m.base_color = [1., 0., 0.];
+        }
+        g.mesh.uv = Default::default();
+        for low in g.settings.lower.iter_mut().skip(1) {
+            low.uv = Default::default();
+        }
+        h.app.document.replace_geometry(g).unwrap();
+        h.ui.uv.open = true;
+        h.ui.uv.page = TexturePage::Paint;
+        h.ui.uv.expanded = expanded;
+        h.ui.uv.size = 128;
+        h.ui.uv.precision = crate::sculpt::texture::Precision::Float32;
+        h.frame(vec![]);
+        h.frame(vec![]);
+        h.reach("Paint source: active subdivision level 4");
+        h.reach("UV layout: level 1");
+        let point = h.reach("Capture vertex colour");
+        let output = h.output.take().unwrap();
+        let pixels = h.capture.render(&h.ctx, output);
+        h.capture.save(
+            std::env::temp_dir().join(format!("paint-level-capture-{expanded}-before.png")),
+            &pixels,
+        );
+        h.frame(vec![]);
+        h.tap(point);
+        h.frame(vec![]);
+        h.app.finish_texture_exchange_for_test(&h.ctx);
+        assert!(
+            h.app.document.mesh().uv.current(h.app.document.mesh()),
+            "capture did not produce the expected mapped image"
+        );
+        assert_eq!(
+            h.app.document.mesh().uv.textures.len(),
+            1,
+            "capture did not produce the expected mapped image"
+        );
+        h.frame(vec![]);
+        h.frame(vec![]);
+        if !expanded {
+            h.reach("Assigned image / UV preview");
+        }
+        let output = h.output.take().unwrap();
+        let pixels = h.capture.render(&h.ctx, output);
+        h.capture.save(
+            std::env::temp_dir().join(format!("paint-level-capture-{expanded}-after.png")),
+            &pixels,
+        );
+        h.frame(vec![]);
+        for _ in 0..3 {
+            h.frame(vec![
+                Event::PointerMoved(Pos2::new(if expanded { 1100. } else { 300. }, 500.)),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: Vec2::new(0., 2000.),
+                    modifiers: Default::default(),
+                },
+            ]);
+            for _ in 0..8 {
+                h.frame(vec![]);
+            }
+        }
+        h.click("Copy image to vertex paint");
+        h.click("Apply image to vertices");
+        h.app.finish_texture_exchange_for_test(&h.ctx);
+        assert!(
+            h.app.document.mesh().uv.textures.is_empty(),
+            "image overlay removed after vertex transfer"
+        );
+        assert!(
+            h.app
+                .document
+                .mesh()
+                .materials
+                .iter()
+                .any(|m| m.base_color[0] > 0.5)
+        );
+        h.frame(vec![]);
+        h.frame(vec![]);
+        let output = h.output.take().unwrap();
+        let pixels = h.capture.render(&h.ctx, output);
+        h.capture.save(
+            std::env::temp_dir().join(format!("paint-level-capture-{expanded}-vertices.png")),
+            &pixels,
+        );
+    }
 }

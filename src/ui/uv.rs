@@ -4,11 +4,20 @@ mod library;
 #[cfg(all(test, target_os = "linux", not(feature = "focused-retopology")))]
 mod tests;
 mod texture_set;
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TexturePage {
+    #[default]
+    Uv,
+    Paint,
+    Bake,
+    Export,
+}
 #[derive(Default)]
 pub(crate) struct UvControls {
     pub asset_selected: Option<u64>,
+    pub(crate) focus_library: u8,
     pub asset_export_pending: Option<(u64, String)>,
-    asset_export_path: String,
+    pub(crate) asset_export_path: String,
     asset_model: Option<(usize, u64)>,
     asset_assignment: Option<(usize, u64, Option<u64>)>,
     asset_name: String,
@@ -27,11 +36,10 @@ pub(crate) struct UvControls {
     drag: Option<interaction::Drag>,
     report: crate::sculpt::uv::Report,
     stretch: bool,
-    pub texture_tab: bool,
+    pub page: TexturePage,
     pub(crate) texture_set_busy: bool,
     pub(crate) texture_set_notice: String,
     pub(crate) texture_set_path: String,
-    pub(crate) texture_set_open: bool,
     pub channel: crate::sculpt::texture::Channel,
     pub image_path: String,
     pub export_overwrite: Option<String>,
@@ -62,6 +70,23 @@ pub(crate) struct UvControls {
     revision: Option<u64>,
 }
 impl UvControls {
+    pub(crate) fn show_page(&mut self, page: TexturePage) {
+        self.open = true;
+        self.page = page;
+        self.drag = None;
+        if matches!(page, TexturePage::Bake | TexturePage::Export) {
+            self.expanded = false;
+        }
+    }
+
+    pub(crate) fn show_images(&mut self, images: bool) {
+        self.show_page(if images {
+            TexturePage::Paint
+        } else {
+            TexturePage::Uv
+        });
+    }
+
     pub(crate) fn close_expanded(&mut self) {
         if self.expanded {
             self.open = false;
@@ -72,6 +97,9 @@ impl UvControls {
     pub(super) fn set_channel(&mut self, channel: crate::sculpt::texture::Channel) {
         if self.channel != channel {
             self.channel = channel;
+            if channel == crate::sculpt::texture::Channel::Emission {
+                self.precision = crate::sculpt::texture::Precision::Float32;
+            }
             self.reload_conflict = false;
             self.bake_replace = None;
             self.export_overwrite = None;
@@ -159,26 +187,21 @@ impl UiState {
                 self.uv.geometry_hash = Some(hash);
             }
         }
-        if self.uv.expanded {
+        if self.uv.expanded && matches!(self.uv.page, TexturePage::Uv | TexturePage::Paint) {
             self.uv_workspace(ctx, document, model_faces, &mut commands);
             return commands;
         }
         let mut open = true;
-        egui::Window::new(if self.uv.texture_tab {
-            "Texture library"
-        } else {
-            "UV layout"
-        })
-        .id(egui::Id::new("uv_editor"))
-        .open(&mut open)
-        .default_width(480.)
-        .default_pos(egui::pos2(20., 110.))
-        .default_height(800.)
-        .max_height((ctx.content_rect().height() - 140.).max(200.))
-        .vscroll(true)
-        .show(ctx, |ui| {
-            self.uv_contents(ui, document, model_faces, &mut commands)
-        });
+        egui::Window::new("Textures workspace")
+            .id(egui::Id::new("uv_editor"))
+            .open(&mut open)
+            .default_width(480.)
+            .default_pos(egui::pos2(20., 110.))
+            .default_height(800.)
+            .max_height((ctx.content_rect().height() - 140.).max(200.))
+            .show(ctx, |ui| {
+                self.uv_contents(ui, document, model_faces, &mut commands)
+            });
         if !open {
             self.uv.drag = None;
         }
@@ -192,39 +215,73 @@ impl UiState {
         model_faces: &[usize],
         commands: &mut Vec<Command>,
     ) {
-        if self.mesh_busy || self.pending.is_some() {
-            ui.disable();
-        }
-        self.uv_header(ui);
-        if self.uv.texture_tab {
-            ui.scope(|ui| self.texture_controls(ui, document, commands));
-        }
-        if self.uv.texture_tab {
-            ui.separator();
-            ui.strong("Assigned image / UV preview");
-        }
-        ui.add_enabled_ui(!self.mesh_busy && self.pending.is_none(), |ui| {
-            self.uv_layout(ui, document, model_faces, commands)
-        });
+        self.uv_header(ui, document, commands);
+        ui.separator();
+        let page = self.uv.page;
+        egui::ScrollArea::vertical()
+            .id_salt(("texture_page", page as u8))
+            .auto_shrink([false, true])
+            .show(ui, |ui| match page {
+                TexturePage::Uv => {
+                    ui.add_enabled_ui(!self.mesh_busy && self.pending.is_none(), |ui| {
+                        self.uv_layout(ui, document, model_faces, commands);
+                    });
+                }
+                TexturePage::Paint => {
+                    ui.add_enabled_ui(!self.mesh_busy && self.pending.is_none(), |ui| {
+                        self.texture_controls(ui, document, commands);
+                        ui.separator();
+                        ui.strong("Assigned image / UV preview");
+                        self.uv_layout(ui, document, model_faces, commands);
+                    });
+                }
+                TexturePage::Bake => self.bake_map_contents(ui, document, commands, false),
+                TexturePage::Export => {
+                    self.texture_export_controls(ui, document, commands);
+                }
+            });
     }
-    fn uv_header(&mut self, ui: &mut egui::Ui) {
+
+    fn uv_header(&mut self, ui: &mut egui::Ui, document: &Document, commands: &mut Vec<Command>) {
         ui.horizontal_wrapped(|ui| {
-            ui.selectable_value(&mut self.uv.texture_tab, false, "UV layout");
-            ui.selectable_value(&mut self.uv.texture_tab, true, "Texture library");
-            if ui
-                .button(if self.uv.expanded {
-                    "Restore window"
-                } else {
-                    "Expand editor"
-                })
-                .clicked()
+            for (page, label) in [
+                (TexturePage::Uv, "UVs"),
+                (TexturePage::Paint, "Paint & images"),
+                (TexturePage::Bake, "Bake maps"),
+                (TexturePage::Export, "Export"),
+            ] {
+                if ui.selectable_label(self.uv.page == page, label).clicked()
+                    && page != self.uv.page
+                {
+                    if page == TexturePage::Bake {
+                        commands.push(Command::Action(Action::OpenBakeMaps));
+                    } else if page == TexturePage::Export {
+                        self.open_texture_set_export(document);
+                    } else {
+                        self.uv.show_page(page);
+                    }
+                }
+            }
+            if matches!(self.uv.page, TexturePage::Uv | TexturePage::Paint)
+                && ui
+                    .button(if self.uv.expanded {
+                        "Restore window"
+                    } else {
+                        "Expand editor"
+                    })
+                    .clicked()
             {
                 self.uv.expanded = !self.uv.expanded;
                 self.uv.status_at_expand = self.status.clone();
                 self.uv.drag = None;
             }
         });
+        ui.weak(format!(
+            "Active model: {}",
+            document.model(document.active_model_index()).unwrap().name
+        ));
     }
+
     fn uv_workspace(
         &mut self,
         ctx: &egui::Context,
@@ -259,7 +316,7 @@ impl UiState {
                 controls.horizontal_wrapped(|ui| self.appearance_strip(ui, document, commands));
                 controls.separator();
                 controls.heading("UVs and textures");
-                self.uv_header(&mut controls);
+                self.uv_header(&mut controls, document, commands);
                 if controls.button("Close editor").clicked() {
                     self.uv.open = false;
                     self.uv.drag = None;
@@ -276,13 +333,13 @@ impl UiState {
                         if self.mesh_busy || self.pending.is_some() {
                             ui.disable();
                         }
-                        if self.uv.texture_tab {
+                        if self.uv.page == TexturePage::Paint {
                             self.texture_controls(ui, document, commands);
                         }
                         self.uv_unwrap_controls(ui, document, commands);
                         ui.add_enabled_ui(document.mesh().uv.current(document.mesh()), |ui| {
                             self.uv_view_controls(ui, document, model_faces, commands);
-                            if !self.uv.texture_tab {
+                            if self.uv.page != TexturePage::Paint {
                                 self.uv_transform_controls(ui, document, commands);
                             }
                         });
@@ -321,24 +378,32 @@ impl UiState {
         ui.weak("Export the active model’s assigned maps. Selecting a library image does not change these sources.");
         ui.separator();
 
-        egui::CollapsingHeader::new("Project image library")
-            .default_open(true)
-            .show(ui, |ui| {
-                self.texture_library_controls(ui, document, commands);
-            });
-
         let uv = &document.mesh().uv;
 
         use crate::app::textures::TextureCommand as T;
         use crate::app::textures::{TextureStart, WorkingFormat};
         use crate::sculpt::texture::{Channel, Precision};
         let ready = uv.current(document.mesh()) && (0..uv.corners.len()).any(|f| uv.mapped(f));
-        if !ready {
+        let paint_level = document.mesh_settings().level();
+        let uv_level = document.mesh_settings().texture_uv_level(document.mesh());
+        let capture_ready = uv_level.is_some();
+        let capture_uv = uv_level
+            .filter(|&level| level < paint_level)
+            .map_or(uv, |level| &document.mesh_settings().lower[level - 1].uv);
+        if !capture_ready {
             ui.label("Start texture painting: this model needs current UVs.");
             if ui.button("Generate UVs for painting").clicked() {
                 commands.push(Command::UvUnwrap(true, 0.01));
             }
             ui.weak("Then choose a starting image and Create & paint on model.");
+        } else if !ready {
+            ui.label(format!(
+                "Capture can use the UV layout from level {} without changing your vertex paint.",
+                uv_level.unwrap()
+            ));
+            ui.weak(
+                "Create from the model surface or capture below to make an assigned paint image.",
+            );
         }
         if self.uv.exchange_busy {
             ui.label(&self.uv.operation);
@@ -357,7 +422,7 @@ impl UiState {
             }
         }
         ui.separator();
-        ui.strong("Active model image workflow");
+        ui.strong("Paint an image on this model");
         if self.uv.size == 0 {
             self.uv.size = 512;
         }
@@ -376,12 +441,20 @@ impl UiState {
                 });
         });
         self.uv.set_channel(channel);
+        self.opacity_rendering_controls(ui, document, commands);
         ui.weak(match channel {
             Channel::Color => "Paint colour into this image without changing material settings.",
             Channel::Roughness => "0 is smooth and glossy; 1 is rough and matte. Paint changes image pixels, not the material slider.",
             Channel::Metallic => "0 is non-metal; 1 is metal. Paint changes image pixels, not the material slider.",
+            Channel::Emission => "Emitted light colour. Use float EXR for HDR emission.",
+            Channel::Opacity if document.model(document.active_model_index()).unwrap().metadata.opacity_mode.is_cutout() =>
+                "Cutout hides values below 0.5. Choose Transparent above to see a gradient. Brush opacity sets the value painted into the image.",
+            Channel::Opacity => "Transparent blends image values: 0 is invisible, 0.5 is partial, 1 is opaque. Brush strength controls paint coverage separately.",
         });
         let has_image = uv.textures.iter().any(|t| t.channel == self.uv.channel);
+        if !has_image {
+            ui.weak("No image assigned for this map. Start an image below, or copy the model’s existing vertex values. Geometry baking is on the Bake maps tab.");
+        }
         egui::CollapsingHeader::new("Create from model surface")
             .id_salt(("new_texture", has_image))
             .open(search::requested_section(ui.ctx(), "texture_resolution"))
@@ -395,6 +468,7 @@ impl UiState {
                     (Channel::Color, TextureStart::Solid) => "Solid brush colour",
                     (_, TextureStart::Surface) => "Use existing surface / vertex values",
                     (_, TextureStart::Solid) => "Solid brush value",
+                    (Channel::Opacity, TextureStart::Transparent) => "Blank (use surface opacity)",
                     (_, TextureStart::Transparent) => "Blank transparent",
                 };
                 egui::ComboBox::from_id_salt("texture_start")
@@ -408,9 +482,13 @@ impl UiState {
                             ui.selectable_value(&mut self.uv.initial, start, start_label(start));
                         }
                     });
-                let can_create = ready
+                let can_create = (ready
+                    || (capture_ready && self.uv.initial == TextureStart::Surface))
                     && !self.uv.exchange_busy
-                    && !uv.textures.iter().any(|t| t.channel == self.uv.channel);
+                    && !capture_uv
+                        .textures
+                        .iter()
+                        .any(|t| t.channel == self.uv.channel);
                 ui.horizontal_wrapped(|ui| {
                     egui::ComboBox::from_id_salt("texture_resolution")
                         .selected_text(format!("{} × {}", self.uv.size, self.uv.size))
@@ -464,21 +542,37 @@ impl UiState {
             });
         ui.separator();
         let capture_title = match channel {
-            Channel::Color => "Capture colour to texture",
-            Channel::Roughness => "Capture roughness to texture",
-            Channel::Metallic => "Capture metallic to texture",
+            Channel::Color => "Copy vertex colour to image",
+            Channel::Roughness => "Copy vertex roughness to image",
+            Channel::Metallic => "Copy vertex metallic to image",
+            Channel::Emission => "Copy vertex emission to image",
+            Channel::Opacity => "Copy vertex opacity to image",
         };
         let capture_label = match channel {
             Channel::Color => "Capture vertex colour",
             Channel::Roughness => "Capture vertex roughness",
             Channel::Metallic => "Capture vertex metallic",
+            Channel::Emission => "Capture vertex emission",
+            Channel::Opacity => "Capture vertex opacity",
         };
         let replace_label = match channel {
             Channel::Color => "Replace colour image",
             Channel::Roughness => "Replace roughness image",
             Channel::Metallic => "Replace metallic image",
+            Channel::Emission => "Replace emission image",
+            Channel::Opacity => "Replace opacity image",
         };
-        ui.collapsing(capture_title, |ui| {
+        egui::CollapsingHeader::new(capture_title).id_salt(("vertex_capture", channel.index(), has_image)).default_open(!has_image).show(ui, |ui| {
+            ui.label(format!("Paint source: active subdivision level {paint_level}"));
+            if let Some(level) = uv_level {
+                ui.label(format!("UV layout: level {level}"));
+                if level < paint_level { ui.weak("Uses the existing lower-level layout; no separate unwrap is needed."); }
+            } else {
+                ui.label("Generate UVs on this model or a lower subdivision level to capture paint.");
+            }
+            if paint_level < document.mesh_settings().levels() {
+                ui.weak("For finer vertex paint, switch to its higher subdivision level before capturing.");
+            }
             ui.checkbox(&mut self.uv.bake_override, "Override image size and precision");
             ui.weak(if self.uv.bake_override {
                 "Capture uses the size and precision in Create from model surface."
@@ -486,15 +580,16 @@ impl UiState {
                 "Capture keeps the current image’s size and precision. A new image uses Create from model surface settings."
             });
             let capture = || Command::Texture(T::Capture(channel, self.uv.size, self.uv.precision));
-            let old = uv.textures.iter().find(|texture| texture.channel == channel);
-            if ui.add_enabled(ready && !self.uv.exchange_busy, egui::Button::new(capture_label)).clicked() {
+            let old = capture_uv.textures.iter().find(|texture| texture.channel == channel);
+            if ui.add_enabled(capture_ready && !self.uv.exchange_busy, egui::Button::new(capture_label))
+                .on_disabled_hover_text(if self.uv.exchange_busy { "Wait for or cancel the current texture operation." } else { "Generate UVs on this model or a lower subdivision level first." }).clicked() {
                 if old.is_some() {
                     self.uv.bake_replace = Some(channel);
                 } else {
                     commands.push(capture());
                 }
             }
-            ui.weak("Copies only this property’s vertex values, without lighting or shading.");
+            ui.weak("Copies only existing vertex values, not geometric detail or lighting. The result becomes an assigned paint image.");
             if self.uv.bake_replace == Some(channel) {
                 ui.label(format!("Replace the {} image with captured vertex values? One Undo restores it.", channel.label().to_lowercase()));
                 let (width, height, precision) = old.filter(|_| !self.uv.bake_override)
@@ -515,6 +610,20 @@ impl UiState {
                 });
             }
         });
+        egui::CollapsingHeader::new("Copy image to vertex paint")
+            .id_salt(("image_to_vertices", channel.index()))
+            .default_open(capture_uv.textures.iter().any(|image| image.channel == channel))
+            .show(ui, |ui| {
+                let image = capture_uv.textures.iter().find(|image| image.channel == channel);
+                ui.label(format!("Vertex destination: active subdivision level {paint_level}"));
+                if let Some(image) = image { ui.label(format!("Source: {} — {}", channel.label(), image.name)); }
+                ui.weak("Samples this image into vertex paint. The image stays in the library; its overlay is removed from levels sharing this layout. Undo restores both.");
+                ui.weak("More vertices retain finer image detail. Joined vertices blend samples at UV seams. Other material channels stay unchanged.");
+                if ui.add_enabled(capture_ready && image.is_some() && !self.uv.exchange_busy, egui::Button::new("Apply image to vertices"))
+                    .on_disabled_hover_text(if self.uv.exchange_busy { "Wait for or cancel the current texture operation." } else { "Assign a paint image for this channel and provide mapped UVs first." }).clicked() {
+                    commands.push(Command::Texture(T::ApplyToVertices(channel)));
+                }
+            });
         if let Some(texture) = uv.textures.iter().find(|t| t.channel == self.uv.channel) {
             if self.uv.export_path == "texture.png"
                 && texture.pixels.precision() == crate::sculpt::texture::Precision::Float32
@@ -580,7 +689,7 @@ impl UiState {
             }
             egui::CollapsingHeader::new("External painting").open(search::requested_section(ui.ctx(), "external_paint")).show(ui, |ui| {
             ui.label(format!("Assigned image: {}", texture.name));
-            if channel != Channel::Color {
+            if !channel.is_colour() {
                 ui.weak("Export this map as PNG or EXR. Edit it as Non-Color data, then link the file and reload its saved pixels. Layered colour documents are not used for scalar maps.");
                 ui.horizontal_wrapped(|ui| {
                     if ui.add_enabled(!self.uv.exchange_busy, egui::Button::new("Choose PNG / EXR working file…")).clicked() {
@@ -698,6 +807,20 @@ impl UiState {
                 );
             }
         }
+        ui.separator();
+        let focus = self.uv.focus_library > 0;
+        let response = egui::CollapsingHeader::new("Project image library")
+            .default_open(true)
+            .open(focus.then_some(true))
+            .show(ui, |ui| {
+                self.texture_library_controls(ui, document, commands);
+            });
+        if focus {
+            response
+                .header_response
+                .scroll_to_me(Some(egui::Align::Min));
+            self.uv.focus_library = self.uv.focus_library.saturating_sub(1);
+        }
     }
 
     fn uv_unwrap_controls(
@@ -710,7 +833,7 @@ impl UiState {
         let uv = &mesh.uv;
         let current = uv.current(mesh);
 
-        if !self.uv.texture_tab {
+        if self.uv.page != TexturePage::Paint {
             ui.horizontal_wrapped(|ui| {
                 if ui.button("Automatic unwrap").clicked() {
                     commands.push(Command::UvUnwrap(true, self.uv.padding));
@@ -742,7 +865,7 @@ impl UiState {
         ui.add_enabled_ui(document.mesh().uv.current(document.mesh()), |ui| {
             self.uv_view_controls(ui, document, model_faces, commands);
             self.uv_canvas(ui, document, commands, None);
-            if !self.uv.texture_tab {
+            if self.uv.page != TexturePage::Paint {
                 self.uv_transform_controls(ui, document, commands);
             }
         });
@@ -769,7 +892,7 @@ impl UiState {
         let mesh = document.mesh();
         let uv = &mesh.uv;
 
-        if !self.uv.texture_tab {
+        if self.uv.page != TexturePage::Paint {
             ui.horizontal_wrapped(|ui| {
                 ui.checkbox(&mut self.uv.checker, "3D checker");
                 ui.checkbox(&mut self.uv.stretch, "UV stretch");
@@ -809,7 +932,7 @@ impl UiState {
                 }
             });
         }
-        if !self.uv.texture_tab {
+        if self.uv.page != TexturePage::Paint {
             self.uv_tools(ui, commands);
         }
     }
@@ -829,13 +952,18 @@ impl UiState {
             let rect = egui::Rect::from_center_size(viewport.center(), Vec2::splat(size));
             (rect, ui.allocate_rect(rect, Sense::click_and_drag()))
         } else {
-            let size = ui
-                .available_width()
-                .clamp(180., if self.uv.texture_tab { 320. } else { 500. });
+            let size = ui.available_width().clamp(
+                180.,
+                if self.uv.page == TexturePage::Paint {
+                    320.
+                } else {
+                    500.
+                },
+            );
             ui.allocate_exact_size(Vec2::splat(size), Sense::click_and_drag())
         };
         let size = rect.width();
-        let consumed = if !self.uv.texture_tab && current {
+        let consumed = if self.uv.page != TexturePage::Paint && current {
             self.uv_interaction(ui, &response, uv, commands)
         } else {
             false
@@ -942,7 +1070,7 @@ impl UiState {
             } else {
                 Color32::from_rgb(115, 185, 215)
             };
-            if !self.uv.texture_tab && (0..3).any(|c| uv.mask(f, c) > 0.) {
+            if self.uv.page != TexturePage::Paint && (0..3).any(|c| uv.mask(f, c) > 0.) {
                 let first = overlay.vertices.len() as u32;
                 for (c, &q) in t.iter().enumerate() {
                     overlay.colored_vertex(
@@ -959,10 +1087,10 @@ impl UiState {
         if !overlay.indices.is_empty() {
             painter.set(mask_shape, egui::Shape::mesh(overlay));
         }
-        if !self.uv.texture_tab {
+        if self.uv.page != TexturePage::Paint {
             self.uv_paint_handles(ui, &response, uv);
         }
-        if !self.uv.texture_tab
+        if self.uv.page != TexturePage::Paint
             && !consumed
             && !self.uv.tool.is_mask()
             && response.clicked()
@@ -1004,7 +1132,7 @@ impl UiState {
         commands: &mut Vec<Command>,
     ) {
         let uv = &document.mesh().uv;
-        if !self.uv.texture_tab {
+        if self.uv.page != TexturePage::Paint {
             ui.label(
                 "Click an island; Shift-click adds. Drag the handle to transform · Esc cancels.",
             );

@@ -1,0 +1,10 @@
+{
+  "command": [
+    "/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e",
+    "persistence::material_export::interchange::tests::",
+    "--test-threads=1"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 4.0
+}

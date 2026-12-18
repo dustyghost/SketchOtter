@@ -124,9 +124,14 @@ impl App {
                 }
                 None
             }
+            Action::OpenBakeMaps => {
+                self.ui.open_bake_page();
+                Some(Command::DetailBake(
+                    crate::ui::detail_bake::BakeCommand::Open,
+                ))
+            }
             Action::OpenTextures | Action::OpenUv => {
-                self.ui.uv.open = true;
-                self.ui.uv.texture_tab = action == Action::OpenTextures;
+                self.ui.uv.show_images(action == Action::OpenTextures);
                 None
             }
             Action::TemporaryMaskRectangle
@@ -478,8 +483,7 @@ impl App {
             | Action::UncreaseEdges
             | Action::ClearCreases
             | Action::AddSupportLoops
-            | Action::RelaxBorders
-            | Action::SmoothSubdivide => {
+            | Action::RelaxBorders => {
                 use crate::sculpt::EdgeEdit;
                 let target = self.ui.edges.target;
                 let selected = self.ui.edges.selected.clone();
@@ -501,10 +505,11 @@ impl App {
                         selected,
                         amount: self.ui.edges.relax,
                     },
-                    _ => EdgeEdit::SmoothSubdivide(self.ui.edges.smoothness),
+                    _ => unreachable!("edge operation matched above"),
                 };
                 Some(Command::EditEdges(edit))
             }
+            Action::SmoothSubdivide => Some(Command::Subdivide),
             Action::ProjectDetails => Some(Command::OpenProjection),
             Action::GuidedRetopology => Some(Command::OpenRetopology),
             Action::GeneratePanels => Some(Command::OpenPanels),

@@ -286,6 +286,11 @@ impl App {
             }
             Command::Camera(_) => unreachable!("camera commands handled above"),
             Command::Texture(command) => self.texture_command(command),
+            Command::ExportTextureMaps(recipe, path) => self.start_map_export(recipe, path),
+            Command::CancelTextureMapsExport => {
+                self.cancel_map_export();
+                Ok(())
+            }
             Command::DetailBake(command) => self.detail_bake_command(command),
             Command::UvUnwrap(automatic, padding) => {
                 self.start_mesh_job(Operation::UvUnwrap(automatic, padding))

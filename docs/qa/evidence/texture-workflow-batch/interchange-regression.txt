@@ -1,0 +1,8 @@
+
+running 3 tests
+test persistence::material_export::interchange::tests::interchange_bundle_retains_uv_metadata_and_float_source_and_publishes_relative_assets ... ok
+test persistence::material_export::interchange::tests::interchange_manual_review ... ignored, manual OpenUSD/FBX interoperability fixture; requires Blender
+test persistence::material_export::interchange::tests::interchange_refuses_stale_uvs_and_handles_unmapped_models ... ok
+
+test result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; 1876 filtered out; finished in 3.73s
+

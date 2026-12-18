@@ -1,0 +1,44 @@
+[
+  {
+    "filter": "sculpt::texture::to_vertices::tests::",
+    "exit": 0,
+    "passed": 9,
+    "seconds": 1.48,
+    "log": "final-regression-0.txt"
+  },
+  {
+    "filter": "sculpt::texture::bake::tests::",
+    "exit": 0,
+    "passed": 2,
+    "seconds": 0.05,
+    "log": "final-regression-1.txt"
+  },
+  {
+    "filter": "app::textures::tests::",
+    "exit": 0,
+    "passed": 9,
+    "seconds": 4.56,
+    "log": "final-regression-2.txt"
+  },
+  {
+    "filter": "document::uv::tests::",
+    "exit": 0,
+    "passed": 1,
+    "seconds": 3.97,
+    "log": "final-regression-3.txt"
+  },
+  {
+    "filter": "document::texture_library::tests::",
+    "exit": 0,
+    "passed": 6,
+    "seconds": 4.24,
+    "log": "final-regression-4.txt"
+  },
+  {
+    "filter": "material_subdivision_interpolates_",
+    "exit": 0,
+    "passed": 1,
+    "seconds": 0.03,
+    "log": "final-regression-5.txt"
+  }
+]

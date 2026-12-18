@@ -284,3 +284,13 @@ CLAY_GPU_SOFTWARE=1 LP_NUM_THREADS=2 CLAY_GUIDE_PREVIEW=/tmp/clay-reset-view car
 ```
 
 Check that the complete model is centered inside the navigation frame with a margin. CPU regressions cover the F shortcut, large and offset models, wide and tall viewports, visible submodels, hidden geometry, repeated resets and unchanged document history.
+
+## Gradual opacity
+
+Cutout remains the default per-model policy. Transparent models use weighted blended order-independent transparency, following the [McGuire and Bavoil method](https://jcgt.org/published/0002/02/09/). Partial fragments depth-test against opaque surfaces without writing depth, then accumulate colour and revealage. Fully opaque fragments retain normal depth writes. The resolve blends in linear colour space while preserving the viewport’s existing LDR display range. Overlapping colour is approximate; this does not implement refraction or a new HDR tone mapper. Image opacity and paint coverage are sampled separately.
+
+Face-colour alpha carries the model policy: legacy 0/255 denotes ungrouped/grouped Cutout faces; 64/191 denotes the corresponding Transparent faces. Upload decoding restores the original polygroup meaning. Transparent scenes bypass the indexed basic path; policy scanning runs when the shared face-colour array changes.
+
+Opaque scenes allocate no transparency attachments. Transparent targets use RGBA16F accumulation, R16F revealage and an RGBA8 resolved image, capped at 8,388,608 pixels (112 MiB of additional attachments) and the device dimension limit. Targets are released when returning to Cutout.
+
+`opacity_gpu_blending_matches_linear_pixels_and_retains_cutout` checks real Vulkan pixels against independent linear-colour expectations, coverage, overlap order, opaque depth, endpoints, backfaces, wire mode, resizing and attachment release. `opacity_controls_and_emission_picker_review` clicks the model policy and emission picker at two window sizes. Both use the configured GPU CI groups; optional captures are controlled by `CLAY_OPACITY_REVIEW`.

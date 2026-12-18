@@ -88,17 +88,25 @@ impl UiState {
         document: &Document,
         commands: &mut Vec<Command>,
     ) {
-        // Leave room for the numeric value and label in narrow docked panels.
-        ui.spacing_mut().slider_width = (ui.available_width() * 0.3).clamp(48., 100.);
         design::help(
             search::setting_response(
-                ui.add(egui::Slider::new(&mut self.edges.smoothness, 0. ..=1.).text("Smoothness")),
-                "Smooth subdivision amount",
+                design::checkbox(ui, &mut self.preferences.smooth_divide, "Smooth"),
+                "Smooth division",
             ),
-            "0 refines without rounding; 1 fully smooths uncreased areas. Used when you click Smooth subdivide; this slider does not change the mesh by itself.",
+            "Rounds the next Divide while keeping editable levels and creases. Turning this setting on or off does not change the current model.",
         );
-        self.edge_action(ui, document, commands, Action::SmoothSubdivide);
-        ui.weak("Replaces stored levels. Undo restores them.");
+        ui.add_enabled_ui(self.preferences.smooth_divide,|ui| {
+            ui.spacing_mut().slider_width=(ui.available_width()*0.3).clamp(48.,100.);
+            design::help(search::setting_response(ui.add(egui::Slider::new(&mut self.edges.smoothness,0. ..=1.).text("Smoothness")),"Smooth subdivision amount"),
+                "0 refines without rounding; 1 fully rounds uncreased areas. This amount is used by the next Divide.");
+        });
+        let unavailable = self.action_unavailable(&Action::Subdivide, document);
+        if design::help(ui.add_enabled(unavailable.is_none(),design::button(ui,Glyph::Plus,"Divide")),unavailable.unwrap_or("Adds an editable subdivision level using the Smooth setting. Undo restores the previous levels.")).customize(Action::Subdivide).clicked() {commands.push(Command::Subdivide);}
+        ui.weak(if self.preferences.smooth_divide {
+            "Adds a rounded editable level. Lower levels and sculpt detail are retained."
+        } else {
+            "Adds an editable level without rounding the shape."
+        });
     }
 
     pub(super) fn edge_controls(

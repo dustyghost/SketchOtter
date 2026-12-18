@@ -1,0 +1,155 @@
+{
+  "version": 1,
+  "summary": "Convert detailed vertex paint to textures with inherited subdivision UVs, and apply assigned image paint back to vertices.",
+  "acceptance": [
+    "Retain seam-aware UVs and images through subdivision without changing geometry, masks or vertex paint.",
+    "Recover UVs for existing detailed painted meshes from a compatible lower-level layout; preserve independent current layouts.",
+    "Capture active-level vertex paint to an assigned/library/exportable image with matching UVs, source-level feedback, cancellation and atomic failure.",
+    "Preserve Undo/Redo and save/reopen; validate triangles/quads/mixed/seams/masks/removed faces and conservative incompatible-layout rejection.",
+    "Run focused technical/interaction/visual checks, independent QA and resulting-head CI before merge.",
+    "Apply assigned texture paint to active-level vertices using channel-correct sampling and coverage, retain source image in the library, remove the converted overlay from matching levels, preserve other channels and exact history/persistence; explain resolution/seam limits."
+  ],
+  "base_commit": "41de1543ba8d33344fcf9a197a73727c21b739d1",
+  "fingerprint": "abe46acbda15691476044770fa339caf860a930d2c3eafbd86a1527d895442e9",
+  "files": [
+    "docs/guide/textures.md",
+    "docs/qa/evidence/paint-subdivision-texture/dense-before-rounding-fix.txt",
+    "docs/qa/evidence/paint-subdivision-texture/final-bake-complete.json",
+    "docs/qa/evidence/paint-subdivision-texture/final-bake-complete.txt",
+    "docs/qa/evidence/paint-subdivision-texture/final-dense.json",
+    "docs/qa/evidence/paint-subdivision-texture/final-dense.txt",
+    "docs/qa/evidence/paint-subdivision-texture/final-focused-compile.json",
+    "docs/qa/evidence/paint-subdivision-texture/final-focused-compile.txt",
+    "docs/qa/evidence/paint-subdivision-texture/final-regression-0.txt",
+    "docs/qa/evidence/paint-subdivision-texture/final-regression-1.txt",
+    "docs/qa/evidence/paint-subdivision-texture/final-regression-2.txt",
+    "docs/qa/evidence/paint-subdivision-texture/final-regression-3.txt",
+    "docs/qa/evidence/paint-subdivision-texture/final-regression-4.txt",
+    "docs/qa/evidence/paint-subdivision-texture/final-regression-5.txt",
+    "docs/qa/evidence/paint-subdivision-texture/final-regressions.json",
+    "docs/qa/evidence/paint-subdivision-texture/final-ui.json",
+    "docs/qa/evidence/paint-subdivision-texture/final-ui.txt",
+    "docs/qa/evidence/paint-subdivision-texture/final-validation.json",
+    "docs/qa/evidence/paint-subdivision-texture/final-validation.txt",
+    "docs/qa/evidence/paint-subdivision-texture/paint-level-capture-false-after.png",
+    "docs/qa/evidence/paint-subdivision-texture/paint-level-capture-false-before.png",
+    "docs/qa/evidence/paint-subdivision-texture/paint-level-capture-true-after.png",
+    "docs/qa/evidence/paint-subdivision-texture/paint-level-capture-true-before.png",
+    "docs/qa/evidence/paint-subdivision-texture/paint-level-capture-true-vertices.png",
+    "docs/qa/evidence/paint-subdivision-texture/review.md",
+    "docs/qa/evidence/paint-subdivision-texture/test-inventory.json",
+    "src/app/textures.rs",
+    "src/app/textures/subdivision.rs",
+    "src/document/uv.rs",
+    "src/mesh_job.rs",
+    "src/sculpt/subdivision.rs",
+    "src/sculpt/subdivision/uv.rs",
+    "src/sculpt/texture.rs",
+    "src/sculpt/texture/bake.rs",
+    "src/sculpt/texture/to_vertices.rs",
+    "src/ui/uv.rs",
+    "src/ui/uv/tests.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "passed",
+      "reason": "Observed native failure and reproduced the missing active-level UV state in a synthetic level-4 painted stack; successful capture now recovers lower UVs and retains high-only detail. Dense matching sphere round-trip also passed.",
+      "reviewer": "/root",
+      "evidence": [
+        "docs/qa/evidence/paint-subdivision-texture/final-focused-compile.txt: high-only paint capture and original-state Undo/Redo, independent layouts, removal ownership, cancellation and staleness pass.",
+        "docs/qa/evidence/paint-subdivision-texture/final-dense.txt: 301058 vertices, 602112 triangles, 256 float capture and image-to-vertex transfer pass; VmHWM440748KiB."
+      ]
+    },
+    "ux": {
+      "status": "passed",
+      "reason": "Executed real control clicks for both conversions in compact and expanded layouts; inspected source/destination feedback, reachable actions and resulting library/overlay state. Native pen/accessibility acceptance remains outside this harness.",
+      "reviewer": "/root",
+      "evidence": [
+        "docs/qa/evidence/paint-subdivision-texture/final-ui.txt and final-ui.json: both directions clicked in 1200x900 compact and expanded modes; assertions confirm assigned image then vertex values and removed overlay.",
+        "docs/qa/evidence/paint-subdivision-texture/paint-level-capture-false-before.png and paint-level-capture-true-before.png inspected: paint level4, UV layout1 and capture action readable/reachable.",
+        "Independent /root/texture_batch_review inspected all final captures and task evidence; passed within offscreen-control/preview scope, with native/device limitations retained."
+      ]
+    },
+    "visual": {
+      "status": "passed",
+      "reason": "Inspected synthetic rendered compact/full controls and captured atlas; final fresh expanded captures inspected after the numerical fixes. This is rendered layout/preview review, not native device or latency testing.",
+      "reviewer": "/root",
+      "evidence": [
+        "docs/qa/evidence/paint-subdivision-texture/paint-level-capture-false-after.png and paint-level-capture-true-after.png inspected: captured red/blue atlas and library thumbnail visible.",
+        "docs/qa/evidence/paint-subdivision-texture/paint-level-capture-true-vertices.png inspected: image overlay removed after conversion; material transfer confirmed by numerical integration tests.",
+        "Independent /root/texture_batch_review inspected all final captures and task evidence; passed within offscreen-control/preview scope, with native/device limitations retained."
+      ]
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Independent final source and executed-evidence review passed; ownership, seam/attribute/channel transport, cancellation, history, persistence and numeric-range findings resolved.",
+      "reviewer": "/root/texture_batch_review",
+      "evidence": [
+        "docs/qa/evidence/paint-subdivision-texture/review.md and test-inventory.json: independent read-only full-diff review, 53 actual unique CPU passes and final dense/UI logs inspected.",
+        "Final five synthetic PNG captures independently viewed: compact and expanded level/source feedback, captured atlas/library preview and removal of converted overlay. Dense301058/602112 round-trip at256 passed; no remaining confirmed blocking findings."
+      ]
+    },
+    "mesh": {
+      "status": "passed",
+      "reason": "Independent final source and executed-evidence review passed; ownership, seam/attribute/channel transport, cancellation, history, persistence and numeric-range findings resolved.",
+      "reviewer": "/root/texture_batch_review",
+      "evidence": [
+        "docs/qa/evidence/paint-subdivision-texture/review.md and test-inventory.json: independent read-only full-diff review, 53 actual unique CPU passes and final dense/UI logs inspected.",
+        "Final five synthetic PNG captures independently viewed: compact and expanded level/source feedback, captured atlas/library preview and removal of converted overlay. Dense301058/602112 round-trip at256 passed; no remaining confirmed blocking findings."
+      ]
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "No retopology solver change.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Independent reviewer did not implement this change; identified removed-layout ownership defect, reassessed fixes and actual results, and independently inspected final rendered captures.",
+    "reviewer": "/root/texture_batch_review",
+    "evidence": [
+      "docs/qa/evidence/paint-subdivision-texture/review.md and test-inventory.json: independent read-only full-diff review, 53 actual unique CPU passes and final dense/UI logs inspected.",
+      "Final five synthetic PNG captures independently viewed: compact and expanded level/source feedback, captured atlas/library preview and removal of converted overlay. Dense301058/602112 round-trip at256 passed; no remaining confirmed blocking findings."
+    ]
+  },
+  "findings": [
+    {
+      "id": "PAINT-UV-1",
+      "impact": "Capture is disabled for high-level vertex paint when only a lower-level UV layout exists.",
+      "evidence": "Observed native level-4 window with paint and disabled capture; source creates empty UV map during subdivision and requires active current UVs. Private screenshot stays local.",
+      "action": "Transport compatible UVs through subdivision and recover inherited layouts for existing painted meshes.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Retain compatible subdivision UVs and recover inherited mappings for capture; assign only to the matching UV family.",
+      "verification": "docs/qa/evidence/paint-subdivision-texture/test-inventory.json: 53 unique CPU passes; final-dense.txt and final-ui.txt: two additional manual checks passed on final production source."
+    },
+    {
+      "id": "PAINT-UV-2",
+      "impact": "Inherited UV recovery could resurrect a current layout with every UV face intentionally removed.",
+      "evidence": "Independent source review found mapped-face presence used as layout ownership.",
+      "action": "Preserve all current UV layouts; reject active captures with no mapped faces and verify atomic failure.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Current layouts own their mappings even with no mapped faces; the nearest current lower layout blocks fallback past intentionally removed UVs.",
+      "verification": "docs/qa/evidence/paint-subdivision-texture/test-inventory.json: 53 unique CPU passes; final-dense.txt and final-ui.txt: two additional manual checks passed on final production source."
+    },
+    {
+      "id": "PAINT-RANGE-3",
+      "impact": "A dense sphere round-trip rejected valid saturated paint because captured edge samples exceeded the vertex colour range.",
+      "evidence": "Actual 301,058-vertex sphere capture succeeded, then image-to-vertex conversion rejected its float image; dense-sphere-2048.txt. Raster coverage accepts tiny negative barycentric edge weights.",
+      "action": "Normalize nonnegative barycentric weights for vertex capture and tolerate only bounded endpoint rounding when converting colour to vertices; retain rejection of genuine HDR.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Use convex capture interpolation and normalized coverage-aware image sampling; permit bounded endpoint rounding only, reject genuinely unrepresentable HDR.",
+      "verification": "docs/qa/evidence/paint-subdivision-texture/test-inventory.json: 53 unique CPU passes; final-dense.txt and final-ui.txt: two additional manual checks passed on final production source."
+    }
+  ],
+  "story": "https://github.com/dustyghost/SketchOtter/issues/262",
+  "limitations": [
+    "Dense check uses the reported sphere size with a 256x256 image; larger images and representative private production artwork still need native acceptance.",
+    "Rendered control harness uses software Vulkan at 1200x900; no physical pen, screen-reader or native input-latency pass is claimed.",
+    "Final-head configured CI remains required before merge."
+  ]
+}

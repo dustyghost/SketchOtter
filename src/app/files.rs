@@ -340,6 +340,9 @@ impl App {
                     .document
                     .texture_asset(id)
                     .ok_or("Image no longer exists")?;
+                if !old.is_paintable() {
+                    return Err("Saved baked maps keep their reviewed pixels. Add a new bake or import a separate image instead.".into());
+                }
                 let mut texture = persistence::texture::load(&path, old.channel)?;
                 if old.pixels.precision() == crate::sculpt::texture::Precision::Float32
                     && texture.pixels.precision() != crate::sculpt::texture::Precision::Float32

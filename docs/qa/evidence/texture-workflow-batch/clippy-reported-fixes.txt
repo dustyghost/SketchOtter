@@ -1,0 +1,3 @@
+   Compiling sketchotter v0.1.0-alpha.7 (/tmp/sketchotter-texture-batch/source)
+    Checking clay-retopology v0.1.0 (/tmp/sketchotter-texture-batch/source/crates/clay-retopology)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 54.04s

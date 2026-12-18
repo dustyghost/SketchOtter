@@ -58,6 +58,19 @@ struct TextureSource {
     revision: u64,
 }
 
+// Face colour alpha is a discrete flag, never paint coverage. Preserve legacy
+// 0/255 (ungrouped/grouped Cutout); 64/191 encode the same states in Transparent.
+fn transparent_colour(c: &[u8; 4]) -> bool {
+    matches!(c[3], 64 | 191)
+}
+pub(super) fn packed_face_colour(c: &[u8; 4]) -> [f32; 4] {
+    let mut result = c.map(|v| v as f32 / 255.);
+    if transparent_colour(c) {
+        result[3] = 2. + f32::from(c[3] > 127);
+    }
+    result
+}
+
 /// Source topology shared by successive fixed-topology stroke frames.
 /// Hidden faces also contribute to the original smoothing fans.
 struct StrokeTopology {
@@ -237,7 +250,7 @@ impl DisplayMesh {
             let encoding = if matches!(texture.pixels, crate::sculpt::texture::Pixels::Float32(_)) {
                 2
             } else {
-                u32::from(texture.channel == crate::sculpt::texture::Channel::Color)
+                u32::from(texture.channel.is_colour())
             };
             if info[0] != texture.width || info[1] != texture.height || info[3] != encoding {
                 return None;
@@ -562,10 +575,22 @@ impl DisplayMesh {
                 continue;
             }
             let result_mesh = boolean_result.filter(|_| result_slot == Some(index));
+            let mut derived_metadata = instance_metadata.clone();
+            if result_mesh.is_some() {
+                derived_metadata.opacity_mode =
+                    document.model(active).unwrap().metadata.opacity_mode;
+            } else if let Some((_, _, placement)) = resolved
+                && let crate::sculpt::instances::Source::Model(id) = placement.piece.source
+                && let Some(source) = (0..document.model_count())
+                    .filter_map(|i| document.model(i))
+                    .find(|m| m.metadata.model_id == id)
+            {
+                derived_metadata.opacity_mode = source.metadata.opacity_mode;
+            }
             let model = if let Some(mesh) = result_mesh {
                 crate::document::ModelRef {
                     name: "Boolean result",
-                    metadata: &instance_metadata,
+                    metadata: &derived_metadata,
                     settings: &instance_settings,
                     mesh,
                 }
@@ -574,21 +599,21 @@ impl DisplayMesh {
             {
                 crate::document::ModelRef {
                     name: "Tube preview",
-                    metadata: &instance_metadata,
+                    metadata: &derived_metadata,
                     mesh,
                     settings: &instance_settings,
                 }
             } else if let Some(mesh) = generated {
                 crate::document::ModelRef {
                     name: "Path assembly",
-                    metadata: &instance_metadata,
+                    metadata: &derived_metadata,
                     mesh,
                     settings: &instance_settings,
                 }
             } else if let Some(p) = placement {
                 crate::document::ModelRef {
                     name: "Instance",
-                    metadata: &instance_metadata,
+                    metadata: &derived_metadata,
                     mesh: document
                         .instance_source(p.piece.source)
                         .expect("validated instance source"),
@@ -704,7 +729,7 @@ impl DisplayMesh {
                     .extend((0..surface.vertices.len()).map(|i| surface.material(i)));
             }
             let uv_current = surface.uv.current(surface);
-            let mut texture_channels = [0.; 3];
+            let mut texture_channels = [0.; 5];
             if uv_current {
                 for texture in &surface.uv.textures {
                     let id = *texture_ids.entry(texture.id).or_insert_with(|| {
@@ -718,7 +743,7 @@ impl DisplayMesh {
                             {
                                 2
                             } else {
-                                u32::from(texture.channel == crate::sculpt::texture::Channel::Color)
+                                u32::from(texture.channel.is_colour())
                             }),
                         ]);
                         texture_pixels.append(texture);
@@ -807,7 +832,12 @@ impl DisplayMesh {
                 uv_corners.push(if uv_current && surface.uv.mapped(face) {
                     std::array::from_fn(|c| {
                         let q = surface.uv.corners[face][c];
-                        [q[0], q[1], 1., texture_channels[c]]
+                        [
+                            q[0],
+                            q[1],
+                            if c == 0 { 1. } else { texture_channels[c + 2] },
+                            texture_channels[c],
+                        ]
                     })
                 } else {
                     [[0.; 4]; 3]
@@ -840,12 +870,16 @@ impl DisplayMesh {
                 });
                 source_faces.push(face);
                 let id = surface.polygroups.get(face).copied().unwrap_or(0);
-                poly_colors.push(if id == 0 {
+                let mut colour = if id == 0 {
                     [0; 4]
                 } else {
                     let c = Mesh::group_color(id - 1).map(|v| (v * 255.) as u8);
                     [c[0], c[1], c[2], 255]
-                });
+                };
+                if !model.metadata.opacity_mode.is_cutout() {
+                    colour[3] = if id == 0 { 64 } else { 191 };
+                }
+                poly_colors.push(colour);
             }
             if let Some(topology) = topology {
                 stroke_topology = Some(Arc::new(StrokeTopology {
@@ -985,10 +1019,16 @@ impl DisplayMesh {
     }
     pub fn material(&self, i: usize) -> crate::sculpt::Material {
         if self.muted_vertices[i] {
-            crate::sculpt::Material::from_srgb([130., 143., 155.].map(|v| v / 255.), 0.85, 0.)
+            let mut muted =
+                crate::sculpt::Material::from_srgb([130., 143., 155.].map(|v| v / 255.), 0.85, 0.);
+            muted.opacity = self.mesh.material(i).opacity;
+            muted
         } else {
             self.mesh.material(i)
         }
+    }
+    pub(super) fn has_transparency(&self) -> bool {
+        self.poly_colors.iter().any(transparent_colour)
     }
     pub(super) fn vertex_stride(&self) -> usize {
         if self
@@ -1035,7 +1075,11 @@ impl DisplayMesh {
                 material.metallic,
             ]);
             if stride > 12 {
-                vertices.extend_from_slice(&material.values()[5..]);
+                let mut values = material.values();
+                if self.muted_vertices[i] {
+                    values[70] = self.mesh.materials.get(i).unwrap_or(&default).opacity;
+                }
+                vertices.extend_from_slice(&values[5..]);
             }
         }
         vertices

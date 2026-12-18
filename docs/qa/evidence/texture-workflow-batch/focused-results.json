@@ -1,0 +1,86 @@
+[
+  {
+    "filter": "map_conventions::tests::",
+    "exit": 0,
+    "passed": 3,
+    "seconds": 0.01,
+    "log": "focused-0-map_conventions-tests.txt"
+  },
+  {
+    "filter": "unified_asset_sources_",
+    "exit": 0,
+    "passed": 1,
+    "seconds": 0.01,
+    "log": "focused-1-unified_asset_sources_.txt"
+  },
+  {
+    "filter": "unified_numeric_pack_",
+    "exit": 0,
+    "passed": 1,
+    "seconds": 0.23,
+    "log": "focused-2-unified_numeric_pack_.txt"
+  },
+  {
+    "filter": "texture_set_raw_asset_exr_",
+    "exit": 0,
+    "passed": 1,
+    "seconds": 0.01,
+    "log": "focused-3-texture_set_raw_asset_exr_.txt"
+  },
+  {
+    "filter": "sculpt::detail_bake::scalar_maps::tests::",
+    "exit": 0,
+    "passed": 6,
+    "seconds": 0.06,
+    "log": "focused-4-sculpt-detail_bake-scalar_maps-tests.txt"
+  },
+  {
+    "filter": "independent_ao_resolution_",
+    "exit": 0,
+    "passed": 1,
+    "seconds": 0.01,
+    "log": "focused-5-independent_ao_resolution_.txt"
+  },
+  {
+    "filter": "emission_constructor_",
+    "exit": 0,
+    "passed": 1,
+    "seconds": 0.0,
+    "log": "focused-6-emission_constructor_.txt"
+  },
+  {
+    "filter": "emission_opacity_storage_",
+    "exit": 0,
+    "passed": 1,
+    "seconds": 0.0,
+    "log": "focused-7-emission_opacity_storage_.txt"
+  },
+  {
+    "filter": "emission_hdr_paint_",
+    "exit": 0,
+    "passed": 1,
+    "seconds": 3.32,
+    "log": "focused-8-emission_hdr_paint_.txt"
+  },
+  {
+    "filter": "baked_library_",
+    "exit": 0,
+    "passed": 9,
+    "seconds": 5.54,
+    "log": "focused-9-baked_library_.txt"
+  },
+  {
+    "filter": "texture_workspace_",
+    "exit": 0,
+    "passed": 3,
+    "seconds": 4.4,
+    "log": "focused-10-texture_workspace_.txt"
+  },
+  {
+    "filter": "blender_snapshot_preserves_",
+    "exit": 0,
+    "passed": 1,
+    "seconds": 3.32,
+    "log": "focused-11-blender_snapshot_preserves_.txt"
+  }
+]

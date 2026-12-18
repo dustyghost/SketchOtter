@@ -296,7 +296,9 @@ fn gpu_4k_texture_workflow_keeps_precision_and_bounded_buffers() {
     let mut mesh = Primitive::for_kind(PrimitiveKind::Plane).mesh().unwrap();
     mesh.uv = mesh.unwrap_uv(true, 0.02, &|| false).unwrap();
     let material = Material::from_srgb([0.05, 0.1, 0.2], 0.7, 0.);
-    for channel in Channel::ALL {
+    // Three 4K images fill the existing 48M unique-pixel budget.
+    // All five paint channels are exercised at smaller sizes separately.
+    for channel in [Channel::Color, Channel::Roughness, Channel::Metallic] {
         mesh.uv.textures.push(
             Texture::new_with_precision(
                 channel,
@@ -313,6 +315,18 @@ fn gpu_4k_texture_workflow_keeps_precision_and_bounded_buffers() {
     }
     let mut doc = Document::default();
     doc.replace_geometry(Geometry::new(mesh)).unwrap();
+    let history = doc.history_counts();
+    assert!(
+        doc.assign_texture(Texture::new(Channel::Opacity, 16, &material).unwrap())
+            .unwrap_err()
+            .contains("Texture budget exceeded")
+    );
+    assert_eq!(doc.mesh().uv.textures.len(), 3);
+    assert_eq!(
+        doc.history_counts(),
+        history,
+        "rejected extra image does not change history"
+    );
     doc.texture_paint = Some(Channel::Color);
     doc.set_symmetry(crate::sculpt::Symmetry {
         enabled: false,
@@ -628,7 +642,10 @@ fn gpu_material_channels_match_linear_reference_and_survive_batching() {
         }
         if material.needs_extended_shading() {
             assert!(!gpu.basic_surface_eligible(&Preview::default()));
-            assert_eq!(gpu.vertex_stride, 77);
+            assert_eq!(
+                gpu.vertex_stride,
+                crate::sculpt::material::layers::VERTEX_STRIDE
+            );
             gpu.upload_meshes(&display, 1024);
             gpu.paint(
                 &params,
@@ -2042,5 +2059,145 @@ fn gpu_scalar_texture_edits_change_lit_material_not_unlit_colour() {
             render(&mut gpu, &params, InspectionMode::Color),
             colour_before
         );
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "requires Vulkan; verifies emission maps and independent opacity cutout"]
+fn gpu_emission_opacity_maps_change_light_and_remove_fragments() {
+    use crate::sculpt::{
+        Material,
+        texture::{Channel, Precision, Texture},
+    };
+    let headless = Headless::new();
+    let renderer = Renderer::new(&headless.state).unwrap();
+    let mut gpu = renderer.gpu.lock().unwrap();
+    let mut mesh = Primitive::for_kind(PrimitiveKind::Plane).mesh().unwrap();
+    mesh.uv = mesh.unwrap_uv(true, 0.02, &|| false).unwrap();
+    let mut doc = Document::default();
+    doc.replace_geometry(Geometry::new(mesh.clone())).unwrap();
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::splat(128.));
+    let params = Params::new(
+        rect,
+        Vec3(1., 0., 0.),
+        Vec3(0., 1., 0.),
+        Vec3(0., 0., 1.),
+        45.,
+        rect.center(),
+        3.,
+    );
+    let render = |gpu: &mut Gpu| {
+        gpu.paint(
+            &params,
+            [128, 128],
+            false,
+            WireMode::Visible,
+            false,
+            &Preview::default(),
+        );
+        gpu.read()
+    };
+    gpu.upload(&Arc::new(DisplayMesh::new(&doc)));
+    let before = render(&mut gpu);
+    let emissive = Material {
+        emission: [1., 0., 0.],
+        emission_strength: 4.,
+        ..Default::default()
+    };
+    mesh.uv.textures.push(
+        Texture::new_with_precision(Channel::Emission, 16, &emissive, Precision::Float32).unwrap(),
+    );
+    doc.replace_geometry(Geometry::new(mesh.clone())).unwrap();
+    gpu.upload(&Arc::new(DisplayMesh::new(&doc)));
+    let emitted = render(&mut gpu);
+    let center = (64 * 128 + 64) * 4;
+    assert!(
+        emitted[center] > before[center] + 20,
+        "emission must brighten red output"
+    );
+    let transparent = Material {
+        opacity: 0.,
+        ..Default::default()
+    };
+    mesh.uv
+        .textures
+        .push(Texture::new(Channel::Opacity, 16, &transparent).unwrap());
+    doc.replace_geometry(Geometry::new(mesh.clone())).unwrap();
+    gpu.upload(&Arc::new(DisplayMesh::new(&doc)));
+    let cut = render(&mut gpu);
+    if let Some(directory) = std::env::var_os("CLAY_EMISSION_REVIEW") {
+        let directory = std::path::PathBuf::from(directory);
+        std::fs::create_dir_all(&directory).unwrap();
+        for (name, pixels) in [
+            ("before", &before),
+            ("emission", &emitted),
+            ("cutout", &cut),
+        ] {
+            image::save_buffer(
+                directory.join(format!("viewport-{name}.png")),
+                pixels,
+                128,
+                128,
+                image::ColorType::Rgba8,
+            )
+            .unwrap();
+        }
+    }
+    assert_eq!(
+        &cut[center..center + 3],
+        &params.background,
+        "cutout must leave the clear background"
+    );
+    assert_ne!(
+        &cut[center..center + 3],
+        &emitted[center..center + 3],
+        "cutout removes surface fragments"
+    );
+    // Extended material inspections use the fast indexed vertex path too.
+    // Test both opaque and fully cut-out vertex opacity with no image override.
+    mesh.uv.textures.clear();
+    for opacity in [0., 1.] {
+        mesh.materials = vec![
+            Material {
+                opacity,
+                ..emissive.clone()
+            };
+            mesh.vertices.len()
+        ];
+        doc.replace_geometry(Geometry::new(mesh.clone())).unwrap();
+        gpu.upload(&Arc::new(DisplayMesh::new(&doc)));
+        for inspection in [
+            InspectionMode::Color,
+            InspectionMode::Roughness,
+            InspectionMode::Metallic,
+        ] {
+            let mut expected = None;
+            for general in [false, true] {
+                gpu.force_general_surface = general;
+                gpu.paint(
+                    &params,
+                    [128, 128],
+                    false,
+                    WireMode::Visible,
+                    false,
+                    &Preview {
+                        inspection,
+                        ..Default::default()
+                    },
+                );
+                let pixels = gpu.read();
+                assert_eq!(
+                    pixels[center..center + 3] == params.background,
+                    opacity == 0.,
+                    "vertex opacity={opacity} inspection={inspection:?} general={general}"
+                );
+                if let Some(expected) = &expected {
+                    assert_eq!(&pixels, expected, "indexed/general opacity must agree");
+                } else {
+                    expected = Some(pixels);
+                }
+            }
+        }
     }
 }

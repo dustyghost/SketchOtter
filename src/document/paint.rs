@@ -34,6 +34,12 @@ impl Document {
         })
     }
     fn fill_texture_target(&mut self, brush: &Brush, all: bool) -> Result<(), String> {
+        if let Some(texture) = self
+            .texture_paint
+            .and_then(|c| self.mesh().uv.textures.iter().find(|t| t.channel == c))
+        {
+            texture.validate_paint_brush(brush)?;
+        }
         self.require_sculpt_mesh()?;
         self.require_texture_history()?;
         self.end_stroke();
@@ -62,6 +68,13 @@ impl Document {
         dab: Dab,
         stencil: Option<&crate::sculpt::alpha::Projection>,
     ) -> bool {
+        if self
+            .texture_paint
+            .and_then(|c| self.mesh().uv.textures.iter().find(|t| t.channel == c))
+            .is_some_and(|t| t.validate_paint_brush(brush).is_err())
+        {
+            return false;
+        }
         if self.paint_stroke.is_none() {
             self.paint_sequence = 0;
             self.paint_scratch.begin_stroke();
@@ -174,6 +187,57 @@ impl Document {
 mod tests {
     use super::*;
     use crate::sculpt::{Material, Vec3};
+    #[test]
+    fn emission_hdr_paint_and_fill_reject_atomically_without_history_changes() {
+        use crate::sculpt::texture::{Channel, Texture};
+        let mut mesh = crate::sculpt::texture::tests::sheets();
+        mesh.uv.textures = vec![Texture::new(Channel::Emission, 16, &Material::default()).unwrap()];
+        let mut doc = Document::default();
+        doc.replace_geometry(Geometry::new(mesh)).unwrap();
+        doc.texture_paint = Some(Channel::Emission);
+        let mut brush = Brush::new(Kind::Paint);
+        brush.material.emission = [1., 0.5, 0.];
+        brush.material.emission_strength = 4.;
+        let before = doc.geometry_snapshot();
+        let history = doc.history_counts();
+        assert!(
+            doc.fill_all_material(&brush)
+                .unwrap_err()
+                .contains("32-bit float")
+        );
+        assert!(doc.fill_material(&brush).is_err());
+        assert!(!doc.apply_dab(
+            &brush,
+            Dab {
+                center: Vec3(0., 0., 0.),
+                normal: Vec3(0., 0., 1.),
+                radius: 10.,
+                right: Vec3(1., 0., 0.),
+                up: Vec3(0., 1., 0.),
+                pressure: 1.,
+                delta: Vec3::default(),
+                invert: false,
+            }
+        ));
+        brush.subtract = true;
+        assert!(doc.fill_all_material(&brush).is_err());
+        assert!(!doc.apply_dab(
+            &brush,
+            Dab {
+                center: Vec3::default(),
+                normal: Vec3(0., 0., 1.),
+                right: Vec3(1., 0., 0.),
+                up: Vec3(0., 1., 0.),
+                radius: 10.,
+                pressure: 1.,
+                delta: Vec3::default(),
+                invert: true
+            }
+        ));
+        doc.end_stroke();
+        assert_eq!(doc.geometry_snapshot(), before);
+        assert_eq!(doc.history_counts(), history);
+    }
     #[test]
     fn material_strokes_history_cancel_save_fill_and_level_switching() {
         let mut doc = Document::default();

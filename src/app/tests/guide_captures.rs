@@ -2252,13 +2252,14 @@ fn edge_tools_offscreen_preview() {
             .document
             .replace_geometry(Geometry::new(mesh))
             .unwrap();
+        g.app.ui.preferences.smooth_divide = true;
         for _ in 0..2 {
             g.app
                 .dispatch(Command::Action(Action::SmoothSubdivide), &g.ctx);
             finish_mesh_job(&mut g.app);
             assert_eq!(
                 g.app.document.undo_label(),
-                Some("Smooth subdivide"),
+                Some("Divide mesh"),
                 "{}",
                 g.app.ui.status
             );
@@ -2304,7 +2305,7 @@ fn edge_tools_offscreen_preview() {
                 g.ctx.memory_mut(|m| m.surrender_focus(id));
             }
             g.app.ui.mesh_busy = true;
-            hover_guide_label(&mut g, "Smooth subdivide");
+            hover_guide_label(&mut g, "Divide");
             assert!(
                 g.text_positions
                     .iter()
@@ -2607,13 +2608,14 @@ fn edge_workflow_offscreen_review() {
     assert!(g.app.document.mesh().creases.is_empty());
     click_guide_label(&mut g, "Undo");
     assert_eq!(g.app.document.mesh().creases.len(), 4);
-    click_guide_label(&mut g, "Subdivide (+ level)");
+    click_guide_label(&mut g, "Divide");
     finish_mesh_job(&mut g.app);
     assert_eq!(g.app.document.mesh_settings().levels(), 2);
     let stack = g.app.document.geometry_snapshot();
-    click_guide_label(&mut g, "Smooth subdivide");
+    g.app.ui.preferences.smooth_divide = true;
+    click_guide_label(&mut g, "Divide");
     finish_mesh_job(&mut g.app);
-    assert_eq!(g.app.document.mesh_settings().levels(), 1);
+    assert_eq!(g.app.document.mesh_settings().levels(), 3);
     click_guide_label(&mut g, "Undo");
     assert_eq!(g.app.document.geometry_snapshot(), stack);
     g.save("subdivision-review");

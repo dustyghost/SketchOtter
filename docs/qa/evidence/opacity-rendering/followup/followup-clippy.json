@@ -1,0 +1,25 @@
+{
+  "command": [
+    "env",
+    "CARGO_BUILD_JOBS=1",
+    "CARGO_INCREMENTAL=0",
+    "CARGO_TARGET_DIR=/home/mark/source/sketchotter/target",
+    "MALLOC_ARENA_MAX=2",
+    "cargo",
+    "clippy",
+    "--offline",
+    "--locked",
+    "--features",
+    "qa-divide",
+    "--lib",
+    "--tests",
+    "-j",
+    "1",
+    "--",
+    "-D",
+    "warnings"
+  ],
+  "exit_code": 0,
+  "stop_reason": null,
+  "elapsed_seconds": 46.02
+}

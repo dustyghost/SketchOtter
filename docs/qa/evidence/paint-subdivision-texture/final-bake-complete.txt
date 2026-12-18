@@ -1,0 +1,9 @@
+
+running 4 tests
+test sculpt::texture::bake::emission_opacity_tests::captured_vertex_values_stay_bounded_at_tolerated_raster_edges ... ok
+test sculpt::texture::bake::emission_opacity_tests::emission_opacity_storage_and_material_roundtrip_preserve_other_channels ... ok
+test sculpt::texture::bake::tests::bake_captures_vertex_colour_and_composites_pbr_maps_without_lighting ... ok
+test sculpt::texture::bake::tests::bake_preserves_rectangular_float_maps_and_filters_coverage ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1906 filtered out; finished in 0.08s
+

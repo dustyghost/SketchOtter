@@ -40,10 +40,11 @@ pub(crate) use geometry::ValidatedGeometry;
 pub use math::Vec3;
 pub use mesh::{Dab, Mesh};
 pub use project::{
-    BooleanMethod, BooleanRole, ModelMetadata, Project, SceneSettings, Submodel, ThicknessDirection,
+    BooleanMethod, BooleanRole, ModelMetadata, OpacityMode, Project, SceneSettings, Submodel,
+    ThicknessDirection,
 };
 pub(crate) use remesh::boolean;
-pub use subdivision::MeshSettings;
+pub use subdivision::{MeshSettings, SmoothedLevel};
 pub(crate) use subdivision::{max_triangles, max_vertices};
 mod import;
 pub use symmetry::{Axis, GuidePlane, Symmetry};
@@ -130,3 +131,6 @@ pub(crate) mod test_support;
 pub(crate) use modeling::{CapOptions, CapStrategy};
 
 pub(crate) mod repair;
+
+#[cfg(test)]
+pub(crate) use shading::detail_review::MODE as DETAIL_REVIEW_MODE;

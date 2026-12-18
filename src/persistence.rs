@@ -1,6 +1,9 @@
 //! Filesystem adapter: versioned projects, presets, image alphas, and OBJ import/export.
+pub(crate) mod baked_image;
 pub mod detail_bake;
 pub(crate) mod gimp;
+pub(crate) mod map_conventions;
+pub(crate) mod map_export;
 pub mod material_export;
 mod obj;
 pub mod object_brushes;
@@ -87,8 +90,9 @@ pub(crate) fn same_path(a: &str, b: &str) -> bool {
 }
 
 pub fn load_project(path: &str) -> Result<Project, String> {
-    let project: Project = read_json(path)?;
+    let mut project: Project = read_json(path)?;
     project.validate()?;
+    project.restore_smooth_surfaces();
     Ok(project)
 }
 pub fn save_project(path: &str, project: &Project) -> Result<(), String> {

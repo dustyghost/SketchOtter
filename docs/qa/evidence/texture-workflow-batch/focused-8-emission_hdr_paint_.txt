@@ -1,0 +1,6 @@
+
+running 1 test
+test document::paint::tests::emission_hdr_paint_and_fill_reject_atomically_without_history_changes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1878 filtered out; finished in 3.31s
+

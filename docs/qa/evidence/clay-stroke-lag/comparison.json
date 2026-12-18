@@ -1,0 +1,34 @@
+{
+  "cases": 32,
+  "all_geometry_hashes_identical": true,
+  "level4_document_summary": [
+    {
+      "brush": "Standard",
+      "symmetry": "false",
+      "before_median_ms": 8.48985,
+      "after_median_ms": 7.0709,
+      "speedup": 1.200674595878884
+    },
+    {
+      "brush": "Clay",
+      "symmetry": "false",
+      "before_median_ms": 305.85204999999996,
+      "after_median_ms": 18.54985,
+      "speedup": 16.48811445914657
+    },
+    {
+      "brush": "Standard",
+      "symmetry": "true",
+      "before_median_ms": 10.714849999999998,
+      "after_median_ms": 10.2253,
+      "speedup": 1.0478763459262808
+    },
+    {
+      "brush": "Clay",
+      "symmetry": "true",
+      "before_median_ms": 310.80445,
+      "after_median_ms": 31.060499999999998,
+      "speedup": 10.006421338999694
+    }
+  ]
+}

@@ -81,8 +81,9 @@ impl Document {
                 } else {
                     Project {
                         paths: geometry.paths.clone(),
-                        version: Project::version_for_models(
+                        version: Project::version_for_scene(
                             &geometry.settings,
+                            &geometry.scene.active_metadata,
                             &geometry.submodels,
                         ),
                         alphas: Vec::new(),
@@ -147,7 +148,11 @@ impl Document {
         let project_version = stages
             .iter()
             .map(|(geometry, _)| {
-                Project::version_for_models(&geometry.settings, &geometry.submodels)
+                Project::version_for_scene(
+                    &geometry.settings,
+                    &geometry.scene.active_metadata,
+                    &geometry.submodels,
+                )
             })
             .max()
             .unwrap_or(Project::UNLAYERED_VERSION)
@@ -183,6 +188,7 @@ fn topology_settings(geometry: &Geometry) -> MeshSettings {
     MeshSettings {
         lower: Vec::new(),
         upper: Vec::new(),
+        smooth_levels: Vec::new(),
         primitive: geometry.settings.primitive.clone(),
         dynamic: geometry.settings.dynamic,
         resolution: geometry.settings.resolution,

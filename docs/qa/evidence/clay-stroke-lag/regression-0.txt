@@ -1,0 +1,8 @@
+
+running 3 tests
+test sculpt::sculpt_faces::tests::brush_results_match_reconstruction_with_masks_visibility_symmetry_and_reductions ... ok
+test sculpt::sculpt_faces::tests::logical_face_order_matches_reconstruction_for_render_diagonals_and_mixed_meshes ... ok
+test sculpt::sculpt_faces::tests::ordinary_quad_and_triangle_dabs_do_not_reconstruct_polygons ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1880 filtered out; finished in 1.29s
+

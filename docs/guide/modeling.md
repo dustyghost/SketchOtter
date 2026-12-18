@@ -805,9 +805,9 @@ Consecutive applications share the original reference until another edit, Undo, 
 
 ### Add subdivision levels
 
-Choose **Mesh → Subdivide** from the highest level. Use **Lower / Higher** or the level slider to switch levels.
+Choose **Mesh → Subdivision → Divide** from the highest level. Use **Lower / Higher** or the level slider to switch levels.
 
-Lower-level edits carry upward while retaining finer detail. Subdivision is linear: it adds resolution without automatically smoothing the shape. Masks interpolate between levels. For controlled rounding, use the separate [Smoothness slider and Smooth subdivide](edges.md#control-subdivision-smoothness) controls.
+Leave **Smooth** off to add resolution without rounding, or turn it on and set **Smoothness** for a rounded editable level. Rounded levels keep continuous surface shading as you sculpt; marked creases and imported seams remain hard. These settings affect the next Divide only. Lower-level edits carry upward while retaining finer detail, and switching levels preserves the coarse cage without repeated-navigation drift. Masks, vertex paint and compatible UV/image assignments are retained. See [subdivision smoothness](edges.md#control-subdivision-smoothness).
 
 **Delete lower** removes levels below the current one; **Delete higher** removes those above it. Both are undoable. Projects store all levels; OBJ exports only the active one.
 

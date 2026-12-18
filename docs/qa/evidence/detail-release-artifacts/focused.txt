@@ -1,0 +1,36 @@
+   Compiling sketchotter v0.1.0-alpha.7 (/home/mark/source/sketchotter/target/codex-worktrees/detail-release-artifacts)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 03s
+     Running unittests src/lib.rs (/home/mark/source/sketchotter/target/debug/deps/sketchotter-e38b7484d8d054a6)
+
+running 28 tests
+test app::detail_release_review::detail_release_contract_migrates_only_known_smooth_levels_and_preserves_history ... ok
+test app::unified_divide::unified_divide_controls_review ... ignored, requires Vulkan; clicks Smooth and the shared Divide control, then inspects levels
+test app::unified_divide::unified_divide_dispatch_legacy_alias_and_shortcut_share_the_smooth_setting ... ok
+test app::unified_divide::unified_divide_hidden_face_policy_uses_effective_smoothing_amount ... ok
+test app::unified_divide::unified_divide_masked_transforms_preserve_both_cages_and_high_detail ... ok
+test app::unified_divide::unified_divide_project_history_trimming_and_mode_changes_keep_references_valid ... ok
+test app::unified_divide::unified_divide_smooth_levels_keep_both_paint_conversion_directions_and_the_cage ... ok
+test app::unified_divide::unified_divide_worker_cancel_keeps_geometry_history_and_dirty_state ... ok
+test sculpt::shading::detail_review::tests::detail_smooth_divide_inherits_policy_without_rounding_the_cage_or_losing_seams ... ok
+test sculpt::shading::detail_review::tests::detail_smooth_surface_keeps_explicit_edges_and_expires_on_reindex ... ok
+test sculpt::shading::detail_review::tests::detail_smooth_surface_preserves_continuity_and_exact_cached_shading ... ok
+test sculpt::shading::tests::cached_corner_angles_match_reference_after_local_global_and_restored_edits ... ok
+test sculpt::shading::tests::cached_shading_matches_reference_across_edge_cases ... ok
+test sculpt::shading::tests::cached_shading_splits_and_merges_when_edge_crosses_sharpness_threshold ... ok
+test sculpt::shading::tests::hard_cube_edges_split_only_display_vertices ... ok
+test sculpt::shading::tests::polygroup_slicing_preserves_smooth_normals_despite_thin_cut_triangles ... ok
+test sculpt::shading::tests::shading_fans_keep_reference_order_for_reordered_disconnected_and_empty_faces ... ok
+test sculpt::shading::tests::shading_seams_follow_deformation_and_expire_after_reindexing ... ok
+test sculpt::shading::tests::trimmed_and_separated_caps_do_not_pull_wall_normals_into_the_cap ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_coarse_edits_follow_independent_rounding_oracle_and_keep_fine_detail ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_creases_and_amount_match_rounding_rules_on_canonical_topology ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_dense_level4_review ... ignored, manual bounded level-4 smooth Divide and navigation memory review
+test sculpt::subdivision::smooth::tests::unified_divide_mixed_levels_and_fine_edits_do_not_drift_on_repeated_navigation ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_off_matches_linear_and_on_preserves_cage_uvs_and_attributes ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_rejects_disconnected_vertex_fans_without_changing_the_source ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_retains_the_transition_crease_rule_when_later_marks_change ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_snapshots_cancellation_validation_and_legacy_data_are_safe ... ok
+test sculpt::subdivision::smooth::tests::unified_divide_triangle_levels_keep_four_way_refinement_and_cage ... ok
+
+test result: ok. 26 passed; 0 failed; 2 ignored; 0 measured; 101 filtered out; finished in 8.29s
+

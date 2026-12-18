@@ -1,0 +1,15 @@
+
+running 10 tests
+test app::detail_bake::tests::ambient_occlusion_texture_set_exports_with_no_authored_colour_edit ... ok
+test app::detail_bake::tests::detail_bake_cancel_discards_worker_and_can_rebake ... ok
+test app::detail_bake::tests::detail_bake_candidate_is_read_only_and_settings_or_scene_edits_invalidate_it ... ok
+test app::detail_bake::tests::detail_bake_comparison_escape_keeps_candidate_and_running_export ... ok
+test app::detail_bake::tests::detail_bake_completed_export_path_survives_preview_errors_and_cancel ... ok
+test app::detail_bake::tests::detail_bake_never_guesses_a_source_in_a_three_model_scene ... ok
+test app::detail_bake::tests::detail_bake_new_project_clears_pairing_but_keeps_numeric_settings ... ok
+test app::detail_bake::tests::detail_bake_settings_roundtrip_without_storing_scene_indices ... ok
+test app::detail_bake::tests::texture_set_blender_review_fixture ... ignored, produces a combined export for scripts/review-texture-set.py
+test app::detail_bake::tests::texture_set_with_detail_uses_the_same_candidate_and_keeps_scene ... ok
+
+test result: ok. 9 passed; 0 failed; 1 ignored; 0 measured; 1845 filtered out; finished in 3.95s
+

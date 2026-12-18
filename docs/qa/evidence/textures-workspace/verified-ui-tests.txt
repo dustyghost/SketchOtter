@@ -1,0 +1,15 @@
+   Compiling sketchotter v0.1.0-alpha.7 (/tmp/sketchotter-252-usability/source)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 58s
+     Running unittests src/lib.rs (/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e)
+
+running 3 tests
+test app::tests::appearance::texture_workspace_bake_to_export_and_output_edit_are_reachable ... wgpu adapter: AdapterInfo { name: "llvmpipe (LLVM 23.1.5, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, driver: "llvmpipe", driver_info: "Mesa 26.3.2-arch1.1 (LLVM 23.1.5)", backend: Vulkan }
+wgpu adapter: AdapterInfo { name: "llvmpipe (LLVM 23.1.5, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, driver: "llvmpipe", driver_info: "Mesa 26.3.2-arch1.1 (LLVM 23.1.5)", backend: Vulkan }
+ok
+test app::tests::appearance::texture_workspace_export_prepares_scalar_sources_and_keeps_custom_recipe ... ok
+test app::tests::appearance::texture_workspace_tabs_keep_model_and_image_destinations_unchanged ... wgpu adapter: AdapterInfo { name: "llvmpipe (LLVM 23.1.5, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, driver: "llvmpipe", driver_info: "Mesa 26.3.2-arch1.1 (LLVM 23.1.5)", backend: Vulkan }
+wgpu adapter: AdapterInfo { name: "llvmpipe (LLVM 23.1.5, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, driver: "llvmpipe", driver_info: "Mesa 26.3.2-arch1.1 (LLVM 23.1.5)", backend: Vulkan }
+ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 1843 filtered out; finished in 29.27s
+

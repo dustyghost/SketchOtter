@@ -160,6 +160,11 @@ impl<'a> EditorPolicy<'a> {
         Ok(())
     }
     pub fn action(&self, action: &Action) -> Result<(), &'static str> {
+        let action = if *action == Action::SmoothSubdivide {
+            &Action::Subdivide
+        } else {
+            action
+        };
         let intent = match action {
             Action::Search | Action::ToggleZen => Intent::Request,
             Action::CreateInstanceArray
@@ -167,7 +172,8 @@ impl<'a> EditorPolicy<'a> {
             | Action::CreatePathAssembly
             | Action::CaptureObjectBrush => Intent::Instances,
             Action::CancelMeshOperation => Intent::CancelJob,
-            Action::SavedCameras
+            Action::OpenBakeMaps
+            | Action::SavedCameras
             | Action::ResetRoll
             | Action::ResetView
             | Action::ZoomIn
@@ -432,6 +438,13 @@ impl<'a> EditorPolicy<'a> {
             }
             Action::HigherLevel | Action::DeleteHigherLevels => {
                 "The active model is already at its highest subdivision level"
+            }
+            Action::Subdivide
+                if self.ui.preferences.smooth_divide
+                    && self.ui.edges.smoothness > 0.
+                    && document.mesh().has_hidden_faces() =>
+            {
+                "Show all faces before smooth Divide, or turn Smooth off"
             }
             Action::Subdivide
                 if document.mesh_settings().dynamic
@@ -770,6 +783,9 @@ impl<'a> EditorPolicy<'a> {
                     && !document.mesh_settings().dynamic
                     && !document.mesh_settings().adaptive.enabled
                     && document.mesh_settings().upper.is_empty()
+                    && (!self.ui.preferences.smooth_divide
+                        || self.ui.edges.smoothness == 0.
+                        || !document.mesh().has_hidden_faces())
                     && document.mesh().triangles.len() <= crate::sculpt::max_triangles() / 4
             }
             Action::Remesh => {
@@ -881,7 +897,11 @@ impl<'a> EditorPolicy<'a> {
     }
     pub fn command(&self, command: &Command) -> Result<(), &'static str> {
         let intent = match command {
-            Command::DetailBake(crate::ui::detail_bake::BakeCommand::Cancel) => Intent::CancelJob,
+            Command::DetailBake(
+                crate::ui::detail_bake::BakeCommand::Cancel
+                | crate::ui::detail_bake::BakeCommand::Stop,
+            ) => Intent::CancelJob,
+            Command::DetailBake(crate::ui::detail_bake::BakeCommand::Open) => Intent::Navigate,
             Command::Action(action) => return self.action(action),
             Command::Path(_)
             | Command::ChooseTubeAlpha(..)
@@ -926,7 +946,9 @@ impl<'a> EditorPolicy<'a> {
             Command::ConfirmPrimitive | Command::CancelPrimitive => Intent::Primitive,
             Command::SaveAlpha(..) | Command::ExportAlpha(..) => Intent::Alpha,
             Command::ExportIconImage(..) => Intent::Icon,
-            Command::CancelMeshJob | Command::CancelExport => Intent::CancelJob,
+            Command::CancelMeshJob | Command::CancelExport | Command::CancelTextureMapsExport => {
+                Intent::CancelJob
+            }
             Command::Request(_) => Intent::Request,
             _ => Intent::Edit,
         };

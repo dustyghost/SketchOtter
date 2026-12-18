@@ -26,6 +26,9 @@ struct Surface {
  @location(11) @interpolate(linear) wire_bary: vec3f,
  @location(9) uv: vec3f,
  @location(10) @interpolate(flat) texture_ids:vec3u,
+ @location(12) @interpolate(flat) extra_texture_ids:vec2u,
+ @location(13) opacity: f32,
+ @location(14) @interpolate(flat) transparent: f32,
  @builtin(position) clip: vec4f,
  @location(0) normal: vec3f, @location(1) color: vec3f, @location(2) position: vec3f,
  @location(6) material: vec2f,
@@ -37,15 +40,17 @@ struct Surface {
  let p=vec3f(vertices[i],vertices[i+1u],vertices[i+2u]);
  let mask=vertices[i+9u];
  var out: Surface;
- out.uv=uv_corners[index].xyz;
- let uv_face=index/3u*3u;out.texture_ids=vec3u(u32(uv_corners[uv_face].w),u32(uv_corners[uv_face+1u].w),u32(uv_corners[uv_face+2u].w));
+ // Both vertex paths need opacity, including basic inspections of extended records.
+ out.opacity=1.;if u.material_info.x>12. {out.opacity=vertices[i+77u];}
+ out.uv=vec3f(uv_corners[index].xy,uv_corners[index/3u*3u].z);
+ let uv_face=index/3u*3u;out.extra_texture_ids=vec2u(u32(uv_corners[uv_face+1u].z),u32(uv_corners[uv_face+2u].z));out.texture_ids=vec3u(u32(uv_corners[uv_face].w),u32(uv_corners[uv_face+1u].w),u32(uv_corners[uv_face+2u].w));
  let face=index/3u*3u; out.ids=vec3u(indices[face],indices[face+1u],indices[face+2u]);
  out.bary=vec3f(select(0.,1.,index%3u==0u),select(0.,1.,index%3u==1u),select(0.,1.,index%3u==2u));
  out.clip=project(p); out.position=p;
  out.normal=vec3f(vertices[i+3u],vertices[i+4u],vertices[i+5u]);
  out.color=vec3f(vertices[i+6u],vertices[i+7u],vertices[i+8u]);
  out.material=vec2f(vertices[i+10u],vertices[i+11u]);
- out.mask=max(mask,0.); out.is_active=step(0.,mask); out.group=groups[index/3u];
+ out.mask=max(mask,0.); out.is_active=step(0.,mask); out.group=groups[index/3u];out.transparent=step(1.5,out.group.a);out.group.a-=2.*out.transparent;
  return out;
 }
 // Plain surfaces have no per-corner inputs. An indexed draw lets shared
@@ -55,6 +60,8 @@ fn basic_surface(index: u32) -> Surface {
  let p=vec3f(vertices[i],vertices[i+1u],vertices[i+2u]);
  let mask=vertices[i+9u];
  var out: Surface;
+ // Both vertex paths need opacity, including basic inspections of extended records.
+ out.opacity=1.;if u.material_info.x>12. {out.opacity=vertices[i+77u];}
  out.clip=project(p); out.position=p;
  out.normal=vec3f(vertices[i+3u],vertices[i+4u],vertices[i+5u]);
  out.color=vec3f(vertices[i+6u],vertices[i+7u],vertices[i+8u]);
@@ -74,7 +81,7 @@ fn basic_surface(index: u32) -> Surface {
  if u.up.w>0. {
   if index/3u%2u==0u {out.wire_bary.y=1.;} else {out.wire_bary.z=1.;}
  }
- out.group=groups[index/3u];
+ out.group=groups[index/3u];out.transparent=step(1.5,out.group.a);out.group.a-=2.*out.transparent;
  return out;
 }
 // Bilinear R32Float sampling without requiring FLOAT32_FILTERABLE.
@@ -130,7 +137,7 @@ fn surface_lighting(base: vec3f, roughness: f32, metallic: f32, ior: f32, specul
  return result;
 }
 fn channel(v: Surface, offset: u32) -> f32 {
- if u.material_info.x==12. {if offset==12u {return 1.5;} if offset==13u {return 0.5;} return 0.;}
+ if u.material_info.x==12. {if offset==12u {return 1.5;} if offset==13u {return 0.5;} if offset==77u {return 1.;} return 0.;}
  let stride=u32(u.material_info.x);
  return dot(vec3f(vertices[v.ids.x*stride+offset],vertices[v.ids.y*stride+offset],vertices[v.ids.z*stride+offset]),v.bary);
 }
@@ -163,8 +170,9 @@ fn shade_surface(v: Surface) -> vec4f {
  }
  let shade=0.25+0.75*max(dot(normal,light),0.);
  let eye=normalize(u.view.xyz-v.position*u.perspective.x);
+ let emission_map=texture_sample(v.extra_texture_ids.x,v.uv.xy);let opacity_map=texture_sample(v.extra_texture_ids.y,v.uv.xy);
  let colour_map=texture_sample(v.texture_ids.x,v.uv.xy);let rough_map=texture_sample(v.texture_ids.y,v.uv.xy);let metal_map=texture_sample(v.texture_ids.z,v.uv.xy);
- var linear=surface_lighting(mix(v.color,colour_map.rgb,colour_map.a),clamp(mix(v.material.x,rough_map.r,rough_map.a),0.,1.),clamp(mix(v.material.y,metal_map.r,metal_map.a),0.,1.),channel(v,12u),channel(v,13u),channel(v,18u),channels(v,19u),channel(v,22u),normal,eye,v.position)+channels(v,14u)*channel(v,17u);
+ var linear=surface_lighting(mix(v.color,colour_map.rgb,colour_map.a),clamp(mix(v.material.x,rough_map.r,rough_map.a),0.,1.),clamp(mix(v.material.y,metal_map.r,metal_map.a),0.,1.),channel(v,12u),channel(v,13u),channel(v,18u),channels(v,19u),channel(v,22u),normal,eye,v.position)+mix(channels(v,14u)*channel(v,17u),emission_map.rgb,emission_map.a);
  for(var i=0u;i<3u;i++) {
   let start=23u+i*18u; let weight=channel(v,start+16u); let add=channel(v,start+17u);
   if weight>0. {
@@ -182,7 +190,9 @@ fn shade_surface(v: Surface) -> vec4f {
  // Derivatives must be evaluated uniformly, before per-fragment conditions.
  var widths: array<f32,32>;
  for(var i=0u;i<u32(u.right.w);i++) { widths[i]=fwidth(dot(v.position-u.guide_center.xyz,u.guide_normals[i].xyz)); }
- if u.flags.z==1. { return vec4f(rgb,u.flags.w); }
+ let opacity=clamp(mix(v.opacity,opacity_map.r,opacity_map.a),0.,1.);
+ if (v.transparent<0.5 && opacity<0.5) || (v.transparent>0.5 && opacity<=0.) { discard; }
+ if u.flags.z==1. { return vec4f(rgb,u.flags.w*select(1.,opacity,v.transparent>0.5)); }
  if v.is_active>0.5 {
   for(var i=0u;i<u32(u.right.w);i++) {
    let offset=v.position-u.guide_center.xyz;
@@ -200,10 +210,12 @@ fn shade_surface(v: Surface) -> vec4f {
    rgb=mix(rgb,u.brush_color.xyz,opacity);
   }
  }
- return vec4f(rgb,1.);
+ return vec4f(rgb,select(1.,opacity,v.transparent>0.5));
 }
 @fragment fn surface_fragment(v: Surface) -> @location(0) vec4f {
- return shade_surface(v);
+ let surface=shade_surface(v);
+ if v.transparent>0.5 && (surface.a<0.999999 || u.flags.z==1.) { discard; }
+ return surface;
 }
 @fragment fn wire_surface_fragment(v: Surface) -> @location(0) vec4f {
  let dx=dpdx(v.wire_bary);
@@ -212,7 +224,24 @@ fn shade_surface(v: Surface) -> vec4f {
  let edge=min(dist.x,min(dist.y,dist.z));
  let coverage=1.-smoothstep(0.1,0.9,edge);
  let surface=shade_surface(v);
+ if v.transparent>0.5 && surface.a<0.999999 { discard; }
  return vec4f(surface.rgb*(1.-0.43*coverage),surface.a);
+}
+struct Transparency { @location(0) accumulated:vec4f, @location(1) reveal:vec4f }
+fn accumulate(v:Surface,colour:vec4f)->Transparency {
+ if v.transparent<0.5 || colour.a>=0.999999 { discard; }
+ // Match the viewport's existing LDR exposure/clipping, then blend in linear light.
+ let c=clamp(colour.rgb,vec3f(0.),vec3f(1.));
+ let linear=select(pow((c+0.055)/1.055,vec3f(2.4)),c/12.92,c<=vec3f(0.04045));
+ let near=1.-clamp(v.clip.z,0.,1.);let weight=0.01+8.*near*near*near;
+ var out:Transparency;out.accumulated=vec4f(linear*colour.a,colour.a)*weight;out.reveal=vec4f(colour.a);return out;
+}
+@fragment fn transparent_fragment(v:Surface)->Transparency { return accumulate(v,shade_surface(v)); }
+@fragment fn transparent_wire_fragment(v:Surface)->Transparency {
+ let dx=dpdx(v.wire_bary);let dy=dpdy(v.wire_bary);
+ let dist=v.wire_bary/max(sqrt(dx*dx+dy*dy),vec3f(0.000001));
+ let coverage=1.-smoothstep(0.1,0.9,min(dist.x,min(dist.y,dist.z)));
+ let c=shade_surface(v);return accumulate(v,vec4f(c.rgb*(1.-0.43*coverage),c.a));
 }
 struct Line { @builtin(position) clip: vec4f, @location(0) front: f32, @location(1) color: vec3f }
 @vertex fn line_vertex(@location(0) p: vec3f, @location(1) normal: vec3f, @location(2) other: vec3f, @location(3) color: vec3f) -> Line {

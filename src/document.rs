@@ -46,6 +46,7 @@ mod shape_snapshots;
 pub(crate) use layer_snapshots::SnapshotCommand;
 pub(crate) use native_layers::LayerCommand;
 pub(crate) use shape_snapshots::ShapeCommand;
+mod baked_images;
 mod stroke;
 #[cfg(all(test, not(feature = "focused-retopology")))]
 pub(crate) mod stroke_capture;
@@ -297,8 +298,9 @@ impl Document {
             });
         let version = self
             .snapshot_format_version()
-            .max(Project::version_for_models(
+            .max(Project::version_for_scene(
                 &geometry.settings,
+                &geometry.scene.active_metadata,
                 &geometry.submodels,
             ));
         Project {
@@ -364,6 +366,7 @@ impl Document {
 
     fn install_project(&mut self, mut project: Project, path: &str) -> Result<(), String> {
         project.validate()?;
+        project.restore_smooth_surfaces();
         let identity_high_water = Self::initialize_layer_identities(&mut project)?;
         self.cancel_native_layer_strength();
         self.cancel_native_layer_stroke();

@@ -1,0 +1,9 @@
+   Compiling sketchotter v0.1.0-alpha.7 (/tmp/sketchotter-texture-batch/source)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1m 56s
+     Running unittests src/lib.rs (/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e)
+
+running 1 test
+test viewport::gpu::indexed_test::gpu_indexed_surfaces_match_general_pixels_and_split_buffers ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 1878 filtered out; finished in 10.41s
+

@@ -2,6 +2,14 @@
 
 - Run all GitHub CLI (`gh`) commands with escalated permissions as the logged-in user; do not run `gh` as the sandbox identity.
 
+## Proportionate local QA
+
+- Start with the smallest meaningful regression check. Default to one focused local test pass and, for changed controls or appearance, one rendered interaction check. Use existing coverage before adding tests or test infrastructure.
+- For substantial changes, use one independent reviewer for all applicable QA perspectives. Skill selection does not imply a separate agent or test campaign for each skill. Reviewers reuse supplied raw evidence and inspect it; coordinate any missing check with the implementer rather than duplicating builds.
+- Repeat only checks affected by a relevant fix, an actual failure, or a specific unresolved risk. State that reason before broadening local QA. Dense stress tests, exhaustive fixtures, repeated captures and performance campaigns are optional unless needed for the reported problem.
+- Push after focused validation and independent review; let CI run the full suite, formatting, lint and configured GPU/platform checks. Fix actual CI failures with the smallest useful local check. Do not wait for optional local campaigns before making work reviewable.
+- Build a release locally when needed for requested user testing or a specific release-only investigation. Complete local QA/builds before opening the app for the user; do not run them alongside their app. Keep memory and shared-lock limits in force.
+
 ## Keep iteration fast
 
 - Isolate a reported failure with the smallest useful reproduction before starting expensive builds or broad checks.

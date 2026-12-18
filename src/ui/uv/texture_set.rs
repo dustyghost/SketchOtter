@@ -8,7 +8,7 @@ use crate::{
 
 impl UiState {
     pub(crate) fn open_texture_set_export(&mut self, document: &Document) {
-        self.uv.texture_set_open = true;
+        self.uv.show_page(TexturePage::Export);
         // Offer a useful first export while preserving customized recipes.
         if self.preferences.texture_set_preset == Default::default() {
             self.preferences.texture_set_preset.outputs = document
@@ -21,29 +21,7 @@ impl UiState {
         }
     }
 
-    pub(crate) fn texture_set_window(
-        &mut self,
-        ctx: &egui::Context,
-        document: &Document,
-    ) -> Vec<Command> {
-        let mut commands = Vec::new();
-        if !self.uv.texture_set_open {
-            return commands;
-        }
-        let mut open = true;
-        egui::Window::new("Export model textures")
-            .id(egui::Id::new("texture_set_export"))
-            .open(&mut open)
-            .default_width(520.)
-            .max_height((ctx.content_rect().height() - 48.).max(200.))
-            .vscroll(true)
-            .show(ctx, |ui| {
-                self.texture_set_controls(ui, document, &mut commands)
-            });
-        self.uv.texture_set_open = open;
-        commands
-    }
-
+    #[allow(dead_code)] // Retained legacy standalone editor; the workspace uses the unified panel.
     pub(in crate::ui) fn texture_set_controls(
         &mut self,
         ui: &mut egui::Ui,
@@ -54,6 +32,9 @@ impl UiState {
         let busy = self.uv.texture_set_busy;
         ui.heading(format!("Textures for {}", model.name));
         ui.weak("Exports images assigned to this model. Selecting a library thumbnail does not change these sources.");
+        if model.mesh.uv.textures.is_empty() {
+            ui.label("No assigned images. Open Paint & images to assign an image or copy the model’s vertex colour, roughness or metallic values.");
+        }
         ui.strong("Choose maps");
         {
             let preset = &mut self.preferences.texture_set_preset;
@@ -76,14 +57,14 @@ impl UiState {
                     };
                     if ui
                         .add_enabled(
-                            included || (image.is_some() && preset.outputs.len() < 8),
+                            included || (image.is_some() && preset.outputs.len() < 32),
                             egui::Checkbox::new(&mut included, label),
                         )
                         .changed()
                     {
                         if included {
                             if let Some(t) = image
-                                && preset.outputs.len() < 8
+                                && preset.outputs.len() < 32
                             {
                                 preset.outputs.push(assigned_output(t));
                             }
@@ -94,9 +75,16 @@ impl UiState {
                         }
                     }
                 }
-                if ui.button("Include all assigned maps").clicked() {
+                if ui
+                    .add_enabled(
+                        !model.mesh.uv.textures.is_empty(),
+                        egui::Button::new("Include all assigned maps"),
+                    )
+                    .on_disabled_hover_text("Assign an image in Paint & images first.")
+                    .clicked()
+                {
                     for t in &model.mesh.uv.textures {
-                        if preset.outputs.len() < 8
+                        if preset.outputs.len() < 32
                             && !preset
                                 .outputs
                                 .iter()
@@ -107,9 +95,6 @@ impl UiState {
                     }
                 }
             });
-        }
-        if model.mesh.uv.textures.is_empty() {
-            ui.label("No assigned images. Assign an image in the Texture library, or capture the model surface before exporting.");
         }
         let destination_ready = self.texture_export_destination(ui, false, commands);
         ui.separator();
@@ -166,7 +151,7 @@ impl UiState {
                 ui.text_edit_singleline(&mut preset.filename).on_hover_text("Use {model} and {map}. For example, {model}_{map}.");
                 for (index, output) in preset.outputs.iter_mut().enumerate() {
                     ui.push_id(index, |ui| {
-                        ui.collapsing(format!("{} · {}", output.name, match output.source { Source::Image { channel } => channel.label(), Source::Packed { .. } => "Packed RGBA" }), |ui| {
+                        ui.collapsing(format!("{} · {}", output.name, match output.source { Source::Image { channel } => channel.label(), Source::Packed { .. } => "Packed RGBA", Source::Asset { .. } | Source::RawAsset { .. } => "Saved library image" }), |ui| {
                         ui.horizontal_wrapped(|ui| {
                             ui.label("Map name");
                             ui.add(egui::TextEdit::singleline(&mut output.name).desired_width(105.));
@@ -177,6 +162,7 @@ impl UiState {
                         let kind = match output.source {
                             Source::Image { channel } => channel.label(),
                             Source::Packed { .. } => "Packed data (RGBA)",
+                            Source::Asset { .. } | Source::RawAsset { .. } => "Saved library image",
                         };
                         ui.label("Source");
                         egui::ComboBox::from_id_salt("export_map_kind")
@@ -230,6 +216,7 @@ impl UiState {
                                             Component::Roughness => "Roughness",
                                             Component::Metallic => "Metallic",
                                             Component::Constant { .. } => "Constant",
+                                            Component::Image { .. } => "Image channel",
                                         })
                                         .show_ui(ui, |ui| {
                                             ui.selectable_value(component, Component::Roughness, "Roughness");
@@ -251,7 +238,7 @@ impl UiState {
                 if let Some(index) = remove {
                     preset.outputs.remove(index);
                 }
-                if ui.add_enabled(preset.outputs.len() < 8, egui::Button::new("Add export output")).clicked() {
+                if ui.add_enabled(preset.outputs.len() < 32, egui::Button::new("Add export output")).clicked() {
                     preset.outputs.push(Output {
                         name: format!("map_{}", preset.outputs.len() + 1),
                         source: Source::Image { channel: Channel::Color },
@@ -274,6 +261,8 @@ fn assigned_output(texture: &crate::sculpt::texture::Texture) -> Output {
             Channel::Color => "base_colour",
             Channel::Roughness => "roughness",
             Channel::Metallic => "metallic",
+            Channel::Emission => "emission",
+            Channel::Opacity => "opacity",
         }
         .into(),
         source: Source::Image {

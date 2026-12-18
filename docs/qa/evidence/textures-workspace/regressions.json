@@ -1,0 +1,72 @@
+[
+  {
+    "name": "bake-controller",
+    "command": [
+      "/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e",
+      "app::detail_bake::tests::",
+      "--skip",
+      "detail_bake_controls_interaction",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "exit_code": 0,
+    "elapsed_seconds": 4.22
+  },
+  {
+    "name": "folder-controller",
+    "command": [
+      "/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e",
+      "texture_export_folder_tests",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "exit_code": 0,
+    "elapsed_seconds": 3.72
+  },
+  {
+    "name": "bake-entry-navigation",
+    "command": [
+      "/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e",
+      "bake_maps_visible_entries_open_setup_in_full_and_compact_workspaces",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "exit_code": 0,
+    "elapsed_seconds": 3.82
+  },
+  {
+    "name": "assigned-export-snapshot",
+    "command": [
+      "/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e",
+      "texture_set_command_exports_snapshot_without_editing_project",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "exit_code": 0,
+    "elapsed_seconds": 3.47
+  },
+  {
+    "name": "bake-gpu-interaction",
+    "command": [
+      "/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e",
+      "detail_bake_controls_interaction",
+      "--ignored",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "exit_code": 0,
+    "elapsed_seconds": 4.87
+  },
+  {
+    "name": "uv-gpu-interaction",
+    "command": [
+      "/home/mark/source/sketchotter/target/debug/deps/sketchotter-42fad4eba1319e6e",
+      "uv_island_controls_offscreen_review",
+      "--ignored",
+      "--test-threads=1",
+      "--nocapture"
+    ],
+    "exit_code": 0,
+    "elapsed_seconds": 21.1
+  }
+]

@@ -3,12 +3,6 @@ use super::*;
 // Controls outside Action have explicit stable destinations instead of invented commands.
 pub(super) const SETTINGS: &[(&str, &str, Destination, &str)] = &[
     (
-        "Bake details",
-        "normal map MikkTSpace source target projection baking export",
-        Destination::Panel(Tool::Mesh),
-        "Open Bake details from Mesh management to inspect and export a geometric normal-map candidate.",
-    ),
-    (
         "Roughness",
         "material surface gloss shine",
         Destination::Menu(BuiltinMenu::Materials),
@@ -399,6 +393,12 @@ pub(super) const SETTINGS: &[(&str, &str, Destination, &str)] = &[
         "Choose which vertex appearance channels future Paint strokes affect. Image painting uses colour.",
     ),
     (
+        "Opacity rendering",
+        "transparency transparent translucent cutout alpha blend model",
+        Destination::Paint,
+        "Choose Cutout or gradual Transparent rendering for the active model without changing its paint.",
+    ),
+    (
         "Paint inspection",
         "inspect lit material unlit colour uv checker",
         Destination::Paint,
@@ -567,10 +567,16 @@ pub(super) const SETTINGS: &[(&str, &str, Destination, &str)] = &[
         "Choose which boundaries edge operations affect.",
     ),
     (
+        "Smooth division",
+        "divide subdivide smoothing round on off",
+        Destination::Panel(Tool::Mesh),
+        "Turn smoothing on or off for the next Divide. Existing geometry stays unchanged until Divide is pressed.",
+    ),
+    (
         "Smooth subdivision amount",
         "smoothness refine round uncreased surface",
         Destination::Panel(Tool::Mesh),
-        "Set the smoothing amount used by Smooth subdivide. Adjusting it alone makes no mesh edit.",
+        "Set the smoothing amount used by Divide when Smooth is enabled. Adjusting it alone makes no mesh edit.",
     ),
     (
         "Mask brush preset",
@@ -1056,7 +1062,7 @@ pub(super) fn setting_section(name: &str) -> Option<&'static str> {
         "Inset width" => Some("edge_support"),
         "Border relax amount" => Some("edge_cleanup"),
         "Affected edges" => Some("edge_controls"),
-        "Smooth subdivision amount" => Some("mesh_settings"),
+        "Smooth division" | "Smooth subdivision amount" => Some("mesh_settings"),
         "Mask brush preset" => Some("mask_hold"),
         "Roughness" | "Metallic" => Some("material_shared"),
         "Workspace appearance" | "Viewport background" => Some("workspace_appearance"),

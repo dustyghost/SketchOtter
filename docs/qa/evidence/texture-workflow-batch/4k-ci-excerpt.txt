@@ -1,0 +1,23 @@
+2026-12-17T14:48:16.2655617Z running 1 test
+2026-12-17T14:48:26.9503215Z test viewport::gpu::tests::gpu_4k_texture_workflow_keeps_precision_and_bounded_buffers ... FAILED
+2026-12-17T14:48:26.9503825Z 
+2026-12-17T14:48:26.9503976Z failures:
+2026-12-17T14:48:26.9504155Z 
+2026-12-17T14:48:26.9504579Z ---- viewport::gpu::tests::gpu_4k_texture_workflow_keeps_precision_and_bounded_buffers stdout ----
+2026-12-17T14:48:26.9506173Z wgpu adapter: AdapterInfo { name: "llvmpipe (LLVM 22.1.2, 256 bits)", vendor: 65541, device: 0, device_type: Cpu, driver: "llvmpipe", driver_info: "Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)", backend: Vulkan }
+2026-12-17T14:48:26.9507223Z 
+2026-12-17T14:48:26.9507725Z thread 'viewport::gpu::tests::gpu_4k_texture_workflow_keeps_precision_and_bounded_buffers' (3398) panicked at src/viewport/gpu/tests.rs:344:78:
+2026-12-17T14:48:26.9509160Z called `Result::unwrap()` on an `Err` value: "Texture budget exceeded: remove unused library images or use smaller images (48 million unique pixels per project)"
+2026-12-17T14:48:26.9510142Z note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+2026-12-17T14:48:26.9510484Z 
+2026-12-17T14:48:26.9510489Z 
+2026-12-17T14:48:26.9510594Z failures:
+2026-12-17T14:48:26.9510985Z     viewport::gpu::tests::gpu_4k_texture_workflow_keeps_precision_and_bounded_buffers
+2026-12-17T14:48:26.9511353Z 
+2026-12-17T14:48:26.9511686Z test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 1878 filtered out; finished in 10.68s
+2026-12-17T14:48:26.9512093Z 
+2026-12-17T14:48:26.9578612Z viewport::gpu::tests::gpu_4k_texture_workflow_keeps_precision_and_bounded_buffers: 10.70s
+2026-12-17T14:48:26.9579755Z ##[endgroup]
+2026-12-17T14:48:27.0147630Z Traceback (most recent call last):
+2026-12-17T14:48:27.0148753Z   File "/home/runner/work/SketchOtter/SketchOtter/scripts/run-gpu-ci.py", line 106, in <module>
+2026-12-17T14:48:27.0149413Z     main()

@@ -1,0 +1,3 @@
+   Compiling sketchotter v0.1.0-alpha.7 (/home/mark/source/sketchotter/target/codex-worktrees/detail-release-artifacts)
+    Checking clay-retopology v0.1.0 (/home/mark/source/sketchotter/target/codex-worktrees/detail-release-artifacts/crates/clay-retopology)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 45.80s
