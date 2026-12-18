@@ -27,12 +27,12 @@ impl App {
         } else if let Some(bytes) = file.bytes {
             crate::reference::ReferenceImage::from_bytes(&file.name, &bytes)?
         } else {
-            return Err("Drop a PNG or JPEG file, or enter its path in References".into());
+            return Err("Drop a PNG or JPEG file, or choose Add image in References".into());
         };
         self.document.add_reference(image)?;
-        self.arrange_references(true);
+        self.ui.references_visible = true;
         self.ui.selected_reference = self.document.references().len() - 1;
-        self.ui.status = "Reference added · drag to position, then choose Done to sculpt".into();
+        self.ui.status = "Reference added · choose Arrange images to position it".into();
         Ok(())
     }
 }

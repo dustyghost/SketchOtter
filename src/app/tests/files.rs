@@ -285,7 +285,7 @@ fn asset_file_dialog_reference_errors_stay_open_then_import_and_remember_locatio
     app.dispatch(Command::AcceptProjectFile(false), &ctx);
     assert!(app.ui.file_picker.is_none());
     assert_eq!(app.document.references().len(), 1);
-    assert!(app.ui.arrange_references);
+    assert!(!app.ui.arrange_references);
     assert!(app.document.is_dirty());
     app.dispatch(Command::Action(Action::AddReference), &ctx);
     let picker = app.ui.file_picker.as_ref().unwrap();
@@ -426,4 +426,123 @@ fn interchange_picker_uses_native_extensions_and_cancel_keeps_old_export() {
             }
         );
     }
+}
+
+/// Run the real Add Image action and inject exactly the event that an async
+/// system helper would produce, without opening the user's desktop.
+fn native_reference_helper(
+    app: &mut App,
+    ctx: &egui::Context,
+) -> std::sync::mpsc::Sender<crate::app::native_project_dialog::Selection> {
+    app.dispatch(Command::Action(Action::AddReference), ctx);
+    let picker = app.ui.file_picker.as_mut().unwrap();
+    assert_eq!(picker.asset, Some(AssetKind::Reference));
+    assert!(!picker.save);
+    picker.native_waiting = true;
+    let (send, recv) = std::sync::mpsc::channel();
+    app.native_project_dialog = Some(recv);
+    send
+}
+
+#[test]
+fn native_reference_dialog_distinguishes_import_cancel_and_stale_results() {
+    let folder = Folder::new();
+    let source = folder.0.join("研究 é.JpEg");
+    image::RgbImage::from_pixel(8, 8, image::Rgb([30, 100, 180]))
+        .save_with_format(&source, image::ImageFormat::Jpeg)
+        .unwrap();
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    app.ui.modeling.active = true;
+    app.ui.references_visible = false;
+    let before = app.document.project();
+    let history = app.document.history_counts();
+
+    let send = native_reference_helper(&mut app, &ctx);
+    send.send(Ok(None)).unwrap();
+    app.poll_native_project_dialog(&ctx);
+    assert!(app.ui.file_picker.is_none());
+    assert!(app.ui.modeling.active);
+    assert!(!app.ui.references_visible);
+    assert!(app.document.project() == before);
+    assert_eq!(app.document.history_counts(), history);
+    assert!(!app.document.is_dirty());
+
+    let stale = native_reference_helper(&mut app, &ctx);
+    app.dispatch(Command::CancelProjectFile, &ctx);
+    let current = native_reference_helper(&mut app, &ctx);
+    assert!(stale.send(Ok(Some(source.clone()))).is_err());
+    app.poll_native_project_dialog(&ctx);
+    assert!(app.ui.file_picker.as_ref().unwrap().native_waiting);
+    assert!(app.document.project() == before);
+
+    current.send(Ok(Some(source.clone()))).unwrap();
+    app.poll_native_project_dialog(&ctx);
+    assert!(app.ui.file_picker.is_none());
+    assert_eq!(app.document.references().len(), 1);
+    assert_eq!(app.document.references()[0].name, "研究 é");
+    assert!(app.ui.modeling.active);
+    assert_eq!(app.ui.reference_path, source.to_string_lossy());
+    assert!(app.ui.references_visible);
+    assert!(!app.ui.arrange_references);
+    assert_eq!(app.ui.selected_reference, 0);
+    assert_eq!(app.document.history_counts(), history);
+    assert!(app.document.is_dirty());
+    app.dispatch(Command::Action(Action::ArrangeReferences), &ctx);
+    assert!(app.ui.arrange_references);
+}
+
+#[test]
+fn native_reference_dialog_falls_back_for_failure_and_validates_selected_file_and_capacity() {
+    let folder = Folder::new();
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let good = folder.0.join("good.png");
+    let wrong = folder.0.join("notes.txt");
+    let corrupt = folder.0.join("broken.png");
+    image::RgbImage::from_pixel(8, 8, image::Rgb([30, 100, 180]))
+        .save(&good)
+        .unwrap();
+    std::fs::write(&wrong, b"not an image").unwrap();
+    std::fs::write(&corrupt, b"not an image").unwrap();
+    let before = app.document.project();
+    for (result, error_fragment) in [
+        (
+            Err("System picker unavailable.".into()),
+            "file chooser instead",
+        ),
+        (Ok(Some(wrong)), "PNG / JPEG"),
+        (Ok(Some(corrupt)), "Choose a PNG or JPEG reference image"),
+    ] {
+        let send = native_reference_helper(&mut app, &ctx);
+        send.send(result).unwrap();
+        app.poll_native_project_dialog(&ctx);
+        let picker = app.ui.file_picker.as_ref().unwrap();
+        assert!(!picker.native_waiting);
+        assert!(picker.error.contains(error_fragment), "{}", picker.error);
+        assert!(app.document.project() == before);
+        assert!(!app.document.is_dirty());
+        app.dispatch(Command::CancelProjectFile, &ctx);
+    }
+    let pending = native_reference_helper(&mut app, &ctx);
+    for _ in 0..crate::reference::MAX_REFERENCES {
+        app.document
+            .add_reference(crate::reference::tests::image())
+            .unwrap();
+    }
+    let full = app.document.project();
+    pending.send(Ok(Some(good))).unwrap();
+    app.poll_native_project_dialog(&ctx);
+    assert!(
+        app.ui
+            .file_picker
+            .as_ref()
+            .unwrap()
+            .error
+            .contains("up to 8")
+    );
+    assert!(app.document.project() == full);
+    app.dispatch(Command::CancelProjectFile, &ctx);
+    app.dispatch(Command::Action(Action::AddReference), &ctx);
+    assert!(app.ui.file_picker.is_none());
 }

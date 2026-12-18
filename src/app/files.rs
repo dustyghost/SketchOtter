@@ -1,5 +1,8 @@
 //! File operations and unsaved-change decisions.
-use super::*;
+use super::{
+    native_project_dialog::{self, Purpose},
+    *,
+};
 use crate::command::AssetKind;
 use std::{
     path::{Path, PathBuf},
@@ -18,15 +21,19 @@ impl App {
                 .unwrap_or_else(|_| ".".into())
                 .join(&initial);
             self.prepare_file_picker(&path, save, resume_pending, None);
-            match super::native_project_dialog::spawn(path, save, ctx.clone()) {
-                Ok(receiver) => {
-                    self.native_project_dialog = Some(receiver);
-                    self.ui.file_picker.as_mut().unwrap().native_waiting = true;
-                }
-                Err(error) => self.native_project_failed(error),
-            }
+            self.start_native_file_picker(path, Purpose::Project { save }, ctx);
         } else {
             self.browse_files(initial, save, resume_pending, None);
+        }
+    }
+
+    fn start_native_file_picker(&mut self, path: PathBuf, purpose: Purpose, ctx: &egui::Context) {
+        match native_project_dialog::spawn(path, purpose, ctx.clone()) {
+            Ok(receiver) => {
+                self.native_project_dialog = Some(receiver);
+                self.ui.file_picker.as_mut().unwrap().native_waiting = true;
+            }
+            Err(error) => self.native_project_failed(error),
         }
     }
 
@@ -67,7 +74,11 @@ impl App {
                     .unwrap_or_default()
                     .to_string_lossy()
                     .into_owned();
-                self.accept_project_path(path, false, ctx);
+                if let Some(asset) = picker.asset {
+                    self.accept_asset_file(asset, path);
+                } else {
+                    self.accept_project_path(path, false, ctx);
+                }
 
                 // If there is more to resolve (overwrite, failed write, invalid
                 // path), populate the in-app chooser so retry is available.
@@ -100,10 +111,48 @@ impl App {
             format!("{error} Using SketchOtter’s file chooser instead.");
     }
 
-    pub(super) fn browse_asset(&mut self, asset: AssetKind) {
+    pub(super) fn browse_asset(
+        &mut self,
+        asset: AssetKind,
+        ctx: &egui::Context,
+    ) -> Result<(), String> {
         let initial = self.ui.asset_path_mut(asset).clone();
+        if asset == AssetKind::Reference {
+            if self.document.references().len() >= crate::reference::MAX_REFERENCES {
+                return Err("Keep up to 8 reference images per project".into());
+            }
+            if self.use_native_project_dialogs {
+                let start = if !initial.is_empty() {
+                    PathBuf::from(initial)
+                } else {
+                    let project = Path::new(self.document.current_path());
+                    let home = std::env::var_os("HOME")
+                        .or_else(|| std::env::var_os("USERPROFILE"))
+                        .map(PathBuf::from);
+                    project
+                        .parent()
+                        .filter(|path| path.is_dir())
+                        .map(Path::to_path_buf)
+                        .or_else(|| {
+                            home.as_ref()
+                                .map(|path| path.join("Pictures"))
+                                .filter(|path| path.is_dir())
+                        })
+                        .or(home)
+                        .unwrap_or_else(|| ".".into())
+                };
+                let path = std::env::current_dir()
+                    .unwrap_or_else(|_| ".".into())
+                    .join(start);
+                self.prepare_file_picker(&path, false, false, Some(asset));
+                self.start_native_file_picker(path, Purpose::Reference, ctx);
+                return Ok(());
+            }
+        }
         self.browse_files(initial, false, false, Some(asset));
+        Ok(())
     }
+
     pub(super) fn browse_files(
         &mut self,
         initial: String,
@@ -125,8 +174,10 @@ impl App {
         asset: Option<AssetKind>,
     ) {
         self.native_project_dialog = None;
-        self.cancel_mesh_job();
-        self.viewport.cancel(&mut self.document);
+        if asset != Some(AssetKind::Reference) {
+            self.cancel_mesh_job();
+            self.viewport.cancel(&mut self.document);
+        }
         let directory = if path.is_dir() {
             path
         } else {
@@ -256,24 +307,34 @@ impl App {
             return;
         }
         if let Some(asset) = picker.asset {
-            if !path.is_file() {
-                picker.error = "Choose an existing file".into();
-                return;
-            }
-            if !asset.accepts(&path) {
-                picker.error = format!("Choose {}", asset.filter_label());
-                return;
-            }
-            // Keep the chooser and its selection on validation errors. Alpha
-            // success opens its existing private preview, never applies it here.
-            match self.import_asset(asset, path.to_string_lossy().into_owned()) {
-                Ok(()) => self.ui.file_picker = None,
-                Err(error) => self.ui.file_picker.as_mut().unwrap().error = error,
-            }
-            self.viewport.wait_for_release();
+            self.accept_asset_file(asset, path);
             return;
         }
         self.accept_project_path(path, overwrite, ctx);
+    }
+
+    fn accept_asset_file(&mut self, asset: AssetKind, path: PathBuf) {
+        let result = if !path.is_file() {
+            Err("Choose an existing file".into())
+        } else if !asset.accepts(&path) {
+            Err(format!("Choose {}", asset.filter_label()))
+        } else if asset == AssetKind::Reference {
+            // Keep the exact filesystem path returned by the system dialog.
+            let remembered = path.to_string_lossy().into_owned();
+            self.add_reference(egui::DroppedFile {
+                path: Some(path),
+                ..Default::default()
+            })
+            .map(|()| self.ui.reference_path = remembered)
+        } else {
+            // Alpha success opens its private preview; it does not apply it.
+            self.import_asset(asset, path.to_string_lossy().into_owned())
+        };
+        match result {
+            Ok(()) => self.ui.file_picker = None,
+            Err(error) => self.ui.file_picker.as_mut().unwrap().error = error,
+        }
+        self.viewport.wait_for_release();
     }
 
     fn accept_project_path(&mut self, mut path: PathBuf, overwrite: bool, ctx: &egui::Context) {
