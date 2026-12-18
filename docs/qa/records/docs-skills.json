@@ -3,15 +3,22 @@
   "summary": "Add on-demand documentation review and update skills for SketchOtter.",
   "acceptance": [
     "Each area has a callable skill and example. A single request can cover all three.",
-    "Reviews are read-only. Updates check evidence, remove obsolete material and verify links without erasing history."
+    "Reviews are read-only. Updates check evidence, remove obsolete material and verify links without erasing history.",
+    "Route editing, cleanup and verification through standalone skills and a shared eight-point standard.",
+    "Assess documentation impact for each implementation change and check the result during PR review."
   ],
   "base_commit": "ff33bc6fa49c9ecced90cdd922becc877ccf0240",
-  "fingerprint": "42df9e6dd86729b36cc354ce095700d456a75f25a8f9b93160ce23a147ca024d",
+  "fingerprint": "7bfd6f82e1abd35096ff66730702e3b89b66602ee345065ebb6b1e73567a3a20",
   "files": [
+    ".agents/skills/review-sketchotter-pr/SKILL.md",
     ".agents/skills/sketchotter-coding-docs/SKILL.md",
+    ".agents/skills/sketchotter-docs-cleanup/SKILL.md",
+    ".agents/skills/sketchotter-docs-editor/SKILL.md",
+    ".agents/skills/sketchotter-docs-verify/SKILL.md",
     ".agents/skills/sketchotter-docs/SKILL.md",
     ".agents/skills/sketchotter-features/SKILL.md",
     ".agents/skills/sketchotter-guides/SKILL.md",
+    "AGENTS.md",
     "CONTRIBUTING.md",
     "docs/architecture.md",
     "docs/maintaining-documentation.md"
@@ -37,11 +44,11 @@
     },
     "pr": {
       "status": "passed",
-      "reason": "Check skill discovery, instructions and documentation links.",
+      "reason": "Reassess the expanded workflow and its routing.",
       "reviewer": "Codex (author self-review)",
       "evidence": [
-        "Inspected the full documentation diff for scope, read-only defaults, update routing and preservation of historical evidence. No new QA IDs or application changes.",
-        "Parsed YAML front matter in all 10 SKILL.md files with PyYAML. Names are unique and match directories. All four prompt names match new skills. Checked added relative links and export heading against disk. git diff --cached --check passed.",
+        "Reviewed the full change for routing, review and update boundaries, deletion safeguards and verification limits. Documentation impact covered in CONTRIBUTING.md, docs/maintaining-documentation.md, AGENTS.md and the existing PR review skill. No new QA IDs or application changes.",
+        "Parsed all 13 skill headers with PyYAML. Names are unique and match directories. Verified seven prompt names, six coordinator links, all seven shared workflow references and 22 added relative links including the export heading. git diff --cached --check passed.",
         "Walked through detail baking using guide, UI, handler and test source. No application or separate Codex session launched."
       ]
     },

@@ -9,13 +9,16 @@ Replace the topic with a page, feature, PR or branch comparison to narrow the wo
 | Fix a walkthrough | `$sketchotter-guides Update the recovery steps for a first-time user.` |
 | Check feature coverage | `$sketchotter-features Review detail baking against the current implementation.` |
 | Fix contributor instructions | `$sketchotter-coding-docs Update the local testing instructions and remove obsolete commands.` |
+| Improve readability | `$sketchotter-docs-editor Simplify the first sculpt guide in update mode.` |
+| Remove deadwood | `$sketchotter-docs-cleanup Update the guides and remove obsolete screenshots.` |
+| Check accuracy | `$sketchotter-docs-verify Review the export instructions against the app.` |
 
 Every skill accepts **review** or **update**. For a combined cleanup, try
 `$sketchotter-docs Update the docs for this branch and remove superseded advice.`
 If discovery is unavailable, ask Codex to read the corresponding
 [`.agents/skills/<name>/SKILL.md`](../.agents/skills/) and follow it.
 
-## Shared workflow for all four skills
+## Shared workflow for all seven skills
 
 ### Set the scope
 
@@ -29,6 +32,45 @@ against the merge base, including removed names and affected links.
   Follow the [QA workflow](qa-workflow.md) from the start, with one record
   per change and the existing PR review skill. These documentation skills
   introduce no extra QA review IDs.
+
+### Assess the impact of code changes
+
+When implementing a change, use update mode for affected documentation.
+When reviewing someone else’s change, report gaps without editing.
+
+During planning, identify who might need to do something differently.
+Check again when the diff is final, including removals and renamed symbols.
+Use the smallest relevant set of checks.
+
+| Change | Check |
+| --- | --- |
+| Tool, command, default, shortcut or visible result | Feature coverage, artist steps, UI labels, screenshots and index links |
+| Files, compatibility or recovery | Save, export and migration guidance, warnings and examples |
+| API, module ownership or design constraint | Architecture notes, Rust docs, examples and maintenance guidance |
+| Build, dependency, test or CI change | Installation, contributor setup and documented commands |
+
+For a new brush, check how to select it, what the first stroke does, its
+defaults and shortcuts, and whether the brush overview or screenshots need
+updating. Check the developer reference for any new extension point.
+Record the outcome in the PR review evidence. For a private refactor,
+a sufficient reason might be “Renamed a private helper with no documentation
+references. Commands, public APIs and behaviour are unchanged.”
+
+### Apply the quality standard
+
+Use these questions for every review and update. Report specific gaps
+and what remains unchecked. A numerical score is unnecessary.
+
+| Criterion | Question |
+| --- | --- |
+| Accuracy | Do current evidence and examples support each claim? |
+| Clarity | Can this reader understand the terms and identify the next action? |
+| Completeness | Are prerequisites, outcomes, important limits and recovery covered? |
+| Consistency | Do labels, examples and related pages agree? |
+| Usability | Can the reader complete the task and recognise success? |
+| Discoverability | Can the reader find the answer from the expected starting point? |
+| Conciseness | Does each section help this audience make a decision or act? |
+| Maintainability | Is there one reliable place to update each shared fact? |
 
 ### Check the facts and the writing
 

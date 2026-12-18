@@ -10,6 +10,11 @@
 - Do not claim QA complete with blocked/pending applicable reviews, unresolved blocking findings, stale evidence, or failing required CI. Keep incomplete work reviewable and report the remaining checks without repeatedly asking for permission to continue authorized work.
 - Refresh the record fingerprint only after reassessing affected evidence; it is not an automatic way to dismiss stale reviews. Final responses summarize actual checks, findings and limitations and link the record. Stories remain In progress until acceptance and merge.
 
+## Documentation impact
+
+- For every implementation change, assess documentation impact during planning and again against the final diff. Follow [Documentation maintenance](docs/maintaining-documentation.md). Use the relevant skills for affected topics and update the docs in the same change.
+- Record the affected pages, checks and unresolved gaps in the existing PR review evidence, or give a concrete reason why no docs need changing. Keep required corrections open until verified. Documentation-only work uses the same record and does not trigger a second assessment.
+
 ## Proportionate local QA
 
 - Start with the smallest meaningful regression check. Default to one focused local test pass and, for changed controls or appearance, one rendered interaction check. Use existing coverage before adding tests or test infrastructure.

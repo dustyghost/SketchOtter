@@ -6,7 +6,9 @@ description: Review or update SketchOtter installation, first sculpt, tutorials,
 # Walk through a guide as an artist
 
 Follow [the shared workflow](../../../docs/maintaining-documentation.md).
-Start from the README as a reader would. Check docs/installation.md,
+For beginner guides, assume no SketchOtter experience. Start at the
+README and walk through installation, launch and the first task without
+using shortcuts learned from later pages. Check docs/installation.md,
 docs/guide/ and the screenshot inventory as relevant.
 
 1. Name the reader's goal. Can they find it by a familiar term, tell what

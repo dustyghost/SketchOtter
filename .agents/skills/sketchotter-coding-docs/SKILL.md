@@ -17,6 +17,9 @@ Follow [the shared workflow](../../../docs/maintaining-documentation.md).
    local checks from CI and release jobs.
 3. Trace ownership and API claims to actual modules, signatures, callers
    and tests. Check invariants, error cases and compatibility promises.
+   Explain why a design constraint exists, what depends on it and what a
+   maintainer must recheck when changing it. Cite decisions or tests and
+   flag unknown rationale instead of guessing.
    For example, verify an undo limit against history code and its tests
    before changing the architecture table.
 4. Prefer one runnable minimal example with an observable result. Try the
