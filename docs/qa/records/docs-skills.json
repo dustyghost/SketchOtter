@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "summary": "Add on-demand documentation review and update skills for SketchOtter.",
+  "acceptance": [
+    "Each area has a callable skill and example. A single request can cover all three.",
+    "Reviews are read-only. Updates check evidence, remove obsolete material and verify links without erasing history.",
+    "Route editing, cleanup and verification through standalone skills and a shared eight-point standard.",
+    "Assess documentation impact for each implementation change and check the result during PR review."
+  ],
+  "base_commit": "ff33bc6fa49c9ecced90cdd922becc877ccf0240",
+  "fingerprint": "7bfd6f82e1abd35096ff66730702e3b89b66602ee345065ebb6b1e73567a3a20",
+  "files": [
+    ".agents/skills/review-sketchotter-pr/SKILL.md",
+    ".agents/skills/sketchotter-coding-docs/SKILL.md",
+    ".agents/skills/sketchotter-docs-cleanup/SKILL.md",
+    ".agents/skills/sketchotter-docs-editor/SKILL.md",
+    ".agents/skills/sketchotter-docs-verify/SKILL.md",
+    ".agents/skills/sketchotter-docs/SKILL.md",
+    ".agents/skills/sketchotter-features/SKILL.md",
+    ".agents/skills/sketchotter-guides/SKILL.md",
+    "AGENTS.md",
+    "CONTRIBUTING.md",
+    "docs/architecture.md",
+    "docs/maintaining-documentation.md"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "Documentation instructions only. No defect or application changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "not_applicable",
+      "reason": "Documentation instructions only. No defect or application changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "not_applicable",
+      "reason": "Documentation instructions only. No defect or application changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Reassess the expanded workflow and its routing.",
+      "reviewer": "Codex (author self-review)",
+      "evidence": [
+        "Reviewed the full change for routing, review and update boundaries, deletion safeguards and verification limits. Documentation impact covered in CONTRIBUTING.md, docs/maintaining-documentation.md, AGENTS.md and the existing PR review skill. No new QA IDs or application changes.",
+        "Parsed all 13 skill headers with PyYAML. Names are unique and match directories. Verified seven prompt names, six coordinator links, all seven shared workflow references and 22 added relative links including the export heading. git diff --cached --check passed.",
+        "Walked through detail baking using guide, UI, handler and test source. No application or separate Codex session launched."
+      ]
+    },
+    "mesh": {
+      "status": "not_applicable",
+      "reason": "Documentation instructions only. No defect or application changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "Documentation instructions only. No defect or application changes.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "not_required",
+    "reason": "Small documentation change outside UI and geometry triggers.",
+    "reviewer": "",
+    "evidence": []
+  },
+  "findings": [
+    {
+      "id": "export",
+      "impact": "Contributors could mistake working export for future work.",
+      "evidence": "docs/architecture.md contradicted docs/guide/detail-baking.md and src/app/tests/appearance.rs lines 967-1006.",
+      "action": "Replace outdated status with export ownership.",
+      "blocking": false,
+      "status": "resolved",
+      "resolution": "Linked the export guide and identified UI, app and persistence modules.",
+      "verification": "Checked the guide anchor, module paths and Export selected maps dispatch in src/ui/texture_export.rs."
+    }
+  ]
+}

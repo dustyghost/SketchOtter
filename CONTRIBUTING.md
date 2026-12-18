@@ -5,6 +5,9 @@ before changing code. Discuss substantial changes in an issue first, keep PRs
 focused, and update the relevant guide when behaviour changes. Run focused
 checks locally; the PR workflow runs the complete configured checks.
 
+For help reviewing or updating guides, feature coverage and coding docs, see
+[Documentation maintenance](docs/maintaining-documentation.md).
+
 Submit only work you have the right to contribute under GPL-3.0-only. Your
 original contributions use the project's licence; you retain your copyright.
 Identify copied or adapted code, assets and their sources and preserve all
