@@ -15,6 +15,9 @@ You should now have a working app, a clear change boundary and a way to recognis
 
 ## Prepare a pull request
 
+Codex maintains a [change-specific QA record](qa-workflow.md) and applies the
+repo's QA skills according to the affected behavior. Include that record in the PR.
+
 1. Make the focused change and update the affected user guide when behaviour changes.
 2. Run the relevant checks described below. Review both the successful path and any affected cancellation, invalid-input or undo behaviour.
 3. Review your diff for unrelated edits, private paths, artwork and diagnostic bundles.

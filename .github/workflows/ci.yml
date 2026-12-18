@@ -18,6 +18,26 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  qa-record:
+    name: QA record
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check out the actual PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test QA tracking and check the current change
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          python3 scripts/test-qa-record.py
+          python3 scripts/qa-record.py check --base "$BASE_SHA" --head "$HEAD_SHA"
+
   checks:
     name: Format, test and lint
     runs-on: ubuntu-latest

@@ -1,0 +1,863 @@
+{
+  "version": 1,
+  "kind": "read_only_pr_audit",
+  "date": "2026-12-16",
+  "main_sha": "b4ca3b0aa8c560b8b5aa25c271b0d10a7aeeed7f",
+  "scope": "Last three merged and all six open PRs at discovery; not a retroactive acceptance record.",
+  "findings": [
+    {
+      "id": "A1",
+      "pr": 246,
+      "classification": "confirmed_integration_blocker",
+      "status": "open",
+      "file": "docs/guide/detail-baking.md",
+      "action": "Preserve 4K guidance and AO section when resolving conflict; rerun resulting-head CI."
+    },
+    {
+      "id": "A2",
+      "pr": 251,
+      "classification": "confirmed_stale_pr_prose",
+      "status": "open",
+      "action": "Update version and shape-snapshot compatibility claims to match final head/current guide."
+    },
+    {
+      "id": "A3",
+      "pr": 251,
+      "classification": "suspected_ux_issue",
+      "status": "needs_rendered_reproduction",
+      "file": "src/ui.rs:935-948",
+      "action": "Test Restore Shape recovery at 640x480/scaled UI; do not report a confirmed defect without observation."
+    }
+  ],
+  "prs": [
+    {
+      "number": 247,
+      "url": "https://github.com/dustyghost/SketchOtter/pull/247",
+      "title": "Correct the 4K detail bake guide",
+      "state_at_review": "merged",
+      "head_sha": "c98d27a013be2c4a866153d8d7bd2beb9c652aa3",
+      "reviewed_base_ref": "main",
+      "merge_commit_sha": "b4ca3b0aa8c560b8b5aa25c271b0d10a7aeeed7f",
+      "base_commit": "667139723fa5c2bd0a30d9078e92f9e14138ff53",
+      "fingerprint": "c2050fe2cc50d440b9e841117a8b58cf1c13703a296fb9560a02e3a03421587e",
+      "files": [
+        "docs/guide/detail-baking.md",
+        "docs/validation/complete-bake-2026-12-02/README.md"
+      ],
+      "reviewer": "Codex coordinator",
+      "reviews": {
+        "reproduction": {
+          "status": "not_applicable",
+          "reason": "Outside this PR scope; see routing in the detailed report."
+        },
+        "ux": {
+          "status": "not_applicable",
+          "reason": "Outside this PR scope; see routing in the detailed report."
+        },
+        "visual": {
+          "status": "not_applicable",
+          "reason": "Outside this PR scope; see routing in the detailed report."
+        },
+        "pr": {
+          "status": "passed",
+          "reason": "Source/test/evidence audit completed; see report. This is not full artist acceptance."
+        },
+        "mesh": {
+          "status": "not_applicable",
+          "reason": "Outside this PR scope; see routing in the detailed report."
+        },
+        "solver": {
+          "status": "not_applicable",
+          "reason": "No retopology solver behavior changed."
+        }
+      },
+      "confirmed_application_code_blockers": [],
+      "integration_hold": null,
+      "acceptance_gaps": [
+        "Production-asset/full-4K hardware and desktop folder-opening acceptance belongs to the underlying bake feature, not this docs change."
+      ],
+      "ci": [
+        {
+          "id": 49667244976,
+          "name": "CI",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 560,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/49667244976/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/49667244976/logs",
+          "workflow_id": 387602560,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/49667244976"
+        }
+      ],
+      "local_application_tests_run": false,
+      "new_final_head_visual_review_performed": false
+    },
+    {
+      "number": 251,
+      "url": "https://github.com/dustyghost/SketchOtter/pull/251",
+      "title": "Add native Sculpt Layers, snapshots and Restore Shape",
+      "state_at_review": "merged",
+      "head_sha": "1941f0eef319eb1aaaea6e8b5fb67ef499441cc3",
+      "reviewed_base_ref": "main",
+      "merge_commit_sha": "667139723fa5c2bd0a30d9078e92f9e14138ff53",
+      "base_commit": "a4c24ff594a80964f6979475ee8f10d4164c8d79",
+      "fingerprint": "9dabf348f60c544920336fbd98d8409900344c3849b4b5a80d7582c540ab10e5",
+      "files": [
+        "docs/guide/sculpt-layers.md",
+        "docs/validation/restore-shape-compact-left.png",
+        "docs/validation/restore-shape-compact-right.png",
+        "docs/validation/restore-shape-workflow-refinements.md",
+        "src/app.rs",
+        "src/app/actions.rs",
+        "src/app/commands.rs",
+        "src/app/files.rs",
+        "src/app/jobs.rs",
+        "src/app/path_branch_weld.rs",
+        "src/app/sculpt_layers.rs",
+        "src/app/tests/grouped_path.rs",
+        "src/app/workflow_tests.rs",
+        "src/app/workflow_tests/shape_layers.rs",
+        "src/brush_icon.rs",
+        "src/command.rs",
+        "src/document.rs",
+        "src/document/arrays/tests.rs",
+        "src/document/brushes.rs",
+        "src/document/diagnostics.rs",
+        "src/document/instances.rs",
+        "src/document/layer_snapshots.rs",
+        "src/document/layer_snapshots/tests.rs",
+        "src/document/mesh.rs",
+        "src/document/native_layers.rs",
+        "src/document/paths.rs",
+        "src/document/projection.rs",
+        "src/document/scene.rs",
+        "src/document/shape_snapshots.rs",
+        "src/document/shape_snapshots/tests.rs",
+        "src/document/stroke.rs",
+        "src/document/tube_junction_weld.rs",
+        "src/history.rs",
+        "src/persistence.rs",
+        "src/sculpt/brush.rs",
+        "src/sculpt/layer_snapshots.rs",
+        "src/sculpt/mesh.rs",
+        "src/sculpt/mod.rs",
+        "src/sculpt/project.rs",
+        "src/sculpt/sculpt_layers.rs",
+        "src/sculpt/shape_snapshots.rs",
+        "src/sculpt/subdivision.rs",
+        "src/sculpt/tests.rs",
+        "src/ui.rs",
+        "src/ui/sculpt_layers.rs",
+        "src/ui/shape_snapshots.rs",
+        "src/viewport/gpu/wire_test.rs",
+        "src/viewport/mod.rs"
+      ],
+      "reviewer": "/root/qa_behavior_review",
+      "reviews": {
+        "reproduction": {
+          "status": "not_applicable",
+          "reason": "Outside this PR scope; see routing in the detailed report."
+        },
+        "ux": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "visual": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "pr": {
+          "status": "passed",
+          "reason": "Source/test/evidence audit completed; see report. This is not full artist acceptance."
+        },
+        "mesh": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "solver": {
+          "status": "not_applicable",
+          "reason": "No retopology solver behavior changed."
+        }
+      },
+      "confirmed_application_code_blockers": [],
+      "integration_hold": null,
+      "acceptance_gaps": [
+        "Confirm Restore Shape recovery controls at 640x480/increased UI scale.",
+        "Final-head base/layer workflow, dense meshes and pen behavior.",
+        "Update stale PR compatibility/version prose."
+      ],
+      "ci": [
+        {
+          "id": 49409686438,
+          "name": "CI",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 557,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/49409686438/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/49409686438/logs",
+          "workflow_id": 387602560,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/49409686438"
+        },
+        {
+          "id": 49409686412,
+          "name": "Native packages",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 329,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/49409686412/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/49409686412/logs",
+          "workflow_id": 387602563,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/49409686412"
+        }
+      ],
+      "local_application_tests_run": false,
+      "new_final_head_visual_review_performed": false
+    },
+    {
+      "number": 244,
+      "url": "https://github.com/dustyghost/SketchOtter/pull/244",
+      "title": "Improve workspace usability and share menu controls",
+      "state_at_review": "merged",
+      "head_sha": "7b878845e764796adce81dacb998198ae4ad0545",
+      "reviewed_base_ref": "main",
+      "merge_commit_sha": "a4c24ff594a80964f6979475ee8f10d4164c8d79",
+      "base_commit": "24edb0ffe4a4e6b79c54390a2c0f1f2795a0f225",
+      "fingerprint": "cc515fbb43e11a8a3cba2a2f2b2e6c993f662c40135ae3efac3efa0e532cbc99",
+      "files": [
+        "docs/architecture.md",
+        "docs/design-renewal.md",
+        "docs/ui-design.md",
+        "src/app.rs",
+        "src/app/detail_bake.rs",
+        "src/app/tests/brush_controls.rs",
+        "src/app/tests/guide_captures.rs",
+        "src/app/tests/surface_array_capture.rs",
+        "src/app/tests/viewport_controls.rs",
+        "src/app/tests/workspace.rs",
+        "src/ui.rs",
+        "src/ui/context_menu.rs",
+        "src/ui/customization.rs",
+        "src/ui/customization/tests.rs",
+        "src/ui/design.rs",
+        "src/ui/design/theme.rs",
+        "src/ui/detail_bake.rs",
+        "src/ui/fusion.rs",
+        "src/ui/instances/arrays.rs",
+        "src/ui/menus.rs",
+        "src/ui/operation_status.rs",
+        "src/ui/retopology.rs",
+        "src/ui/search.rs",
+        "src/ui/search/settings.rs",
+        "src/ui/search/tests.rs",
+        "src/ui/viewport_controls.rs"
+      ],
+      "reviewer": "/root/qa_behavior_review",
+      "reviews": {
+        "reproduction": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "ux": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "visual": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "pr": {
+          "status": "passed",
+          "reason": "Source/test/evidence audit completed; see report. This is not full artist acceptance."
+        },
+        "mesh": {
+          "status": "not_applicable",
+          "reason": "Outside this PR scope; see routing in the detailed report."
+        },
+        "solver": {
+          "status": "not_applicable",
+          "reason": "No retopology solver behavior changed."
+        }
+      },
+      "confirmed_application_code_blockers": [],
+      "integration_hold": null,
+      "acceptance_gaps": [
+        "Current short/scaled/custom workspace, multi-frame IME, modal routing and pen contact release."
+      ],
+      "ci": [
+        {
+          "id": 49296833059,
+          "name": "Native packages",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 322,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/49296833059/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/49296833059/logs",
+          "workflow_id": 387602563,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/49296833059"
+        },
+        {
+          "id": 49296833269,
+          "name": "CI",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 549,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/49296833269/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/49296833269/logs",
+          "workflow_id": 387602560,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/49296833269"
+        }
+      ],
+      "local_application_tests_run": false,
+      "new_final_head_visual_review_performed": false
+    },
+    {
+      "number": 252,
+      "url": "https://github.com/dustyghost/SketchOtter/pull/252",
+      "title": "Unify the Textures workspace and make Bake maps discoverable",
+      "state_at_review": "draft",
+      "head_sha": "18229c6ac9dc535cacc8cd351adc4c486fc4e6ac",
+      "reviewed_base_ref": "integration/textures-pr-dependencies",
+      "merge_commit_sha": "cffee0d47cf1d8296253fe9e867c335c1a4c6343",
+      "base_commit": "3fe70a43ef2a450244cb604e1d01c789a116c4b7",
+      "fingerprint": "a82873e0cf6c24bc9a2901fa59775f5430f7382f84026d875fc99938a8416c03",
+      "files": [
+        "docs/guide/textures.md",
+        "src/action.rs",
+        "src/app/actions.rs",
+        "src/app/detail_bake.rs",
+        "src/app/policy.rs",
+        "src/app/tests/appearance.rs",
+        "src/app/tests/viewport_controls.rs",
+        "src/app/textures.rs",
+        "src/ui.rs",
+        "src/ui/detail_bake.rs",
+        "src/ui/menus.rs",
+        "src/ui/paint.rs",
+        "src/ui/projection.rs",
+        "src/ui/search.rs",
+        "src/ui/search/catalog.rs",
+        "src/ui/search/reveal.rs",
+        "src/ui/search/settings.rs",
+        "src/ui/uv.rs",
+        "src/ui/uv/library.rs",
+        "src/ui/uv/tests.rs",
+        "src/ui/uv/texture_set.rs"
+      ],
+      "reviewer": "/root/review_texture_prs",
+      "reviews": {
+        "reproduction": {
+          "status": "not_applicable",
+          "reason": "Outside this PR scope; see routing in the detailed report."
+        },
+        "ux": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "visual": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "pr": {
+          "status": "passed",
+          "reason": "Source/test/evidence audit completed; see report. This is not full artist acceptance."
+        },
+        "mesh": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "solver": {
+          "status": "not_applicable",
+          "reason": "No retopology solver behavior changed."
+        }
+      },
+      "confirmed_application_code_blockers": [],
+      "integration_hold": "Must land dependencies and retarget from temporary integration base.",
+      "acceptance_gaps": [
+        "Land #246/#249 and retarget/rebase off temporary integration branch.",
+        "Retain one Escape fix; repeat compact tabs, source selection, no-base-colour export and resulting-head CI."
+      ],
+      "ci": [
+        {
+          "id": 48323930019,
+          "name": "CI",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 542,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48323930019/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48323930019/logs",
+          "workflow_id": 387602560,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/48323930019"
+        },
+        {
+          "id": 48323930015,
+          "name": "Native packages",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 316,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48323930015/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48323930015/logs",
+          "workflow_id": 387602563,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/48323930015"
+        }
+      ],
+      "local_application_tests_run": false,
+      "new_final_head_visual_review_performed": false
+    },
+    {
+      "number": 250,
+      "url": "https://github.com/dustyghost/SketchOtter/pull/250",
+      "title": "Preview dense Modeling boundary caps without blocking the viewport",
+      "state_at_review": "draft",
+      "head_sha": "1ad292df25128a26760591d32dccee65d18ab93c",
+      "reviewed_base_ref": "main",
+      "merge_commit_sha": "e2d2a9f71bbdbb7065b651bde84a693779e6aeb5",
+      "base_commit": "97d2de2b830fe1f1c64fb49363c1814ffaa32641",
+      "fingerprint": "3b4bf4302dae414b1c869ee773499f3ff9cd285a2617a0e5868e4aac20d6e73f",
+      "files": [
+        "docs/guide/modeling.md",
+        "docs/guide/sculpting.md",
+        "src/app.rs",
+        "src/app/repair.rs",
+        "src/app/tests/discoverability.rs",
+        "src/app/tests/modeling.rs",
+        "src/sculpt/modeling/topology.rs",
+        "src/sculpt/modeling/topology/caps.rs",
+        "src/sculpt/modeling/topology/dense_quads.rs",
+        "src/sculpt/modeling/topology/manual.rs",
+        "src/ui.rs",
+        "src/ui/modeling.rs",
+        "src/ui/search/settings.rs",
+        "src/viewport/modeling.rs",
+        "src/viewport/modeling/edit.rs"
+      ],
+      "reviewer": "/root/review_geometry_api_prs",
+      "reviews": {
+        "reproduction": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "ux": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "visual": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "pr": {
+          "status": "passed",
+          "reason": "Source/test/evidence audit completed; see report. This is not full artist acceptance."
+        },
+        "mesh": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "solver": {
+          "status": "not_applicable",
+          "reason": "No retopology solver behavior changed."
+        }
+      },
+      "confirmed_application_code_blockers": [],
+      "integration_hold": null,
+      "acceptance_gaps": [
+        "Integrated dense-cap seams on production openings and Preview/Cancel/Apply workflow.",
+        "Compact controls and pen acceptance."
+      ],
+      "ci": [
+        {
+          "id": 48329505877,
+          "name": "Native packages",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 318,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48329505877/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48329505877/logs",
+          "workflow_id": 387602563,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/48329505877"
+        },
+        {
+          "id": 48329505878,
+          "name": "CI",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 544,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48329505878/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48329505878/logs",
+          "workflow_id": 387602560,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/48329505878"
+        }
+      ],
+      "local_application_tests_run": false,
+      "new_final_head_visual_review_performed": false
+    },
+    {
+      "number": 249,
+      "url": "https://github.com/dustyghost/SketchOtter/pull/249",
+      "title": "Paint roughness and metallic in the material workspace",
+      "state_at_review": "open",
+      "head_sha": "063633c71249a0a87d4c5f6dc2c34c2333dd8f07",
+      "reviewed_base_ref": "main",
+      "merge_commit_sha": "ed0b2460dc663bb69adb74e4428c38602b0b4294",
+      "base_commit": "b4ca3b0aa8c560b8b5aa25c271b0d10a7aeeed7f",
+      "fingerprint": "c56c3cf71cadcbdc88673df0715dc771bd81b14432250d6f1767e16f1d37685d",
+      "files": [
+        "docs/guide/materials.md",
+        "docs/guide/textures.md",
+        "docs/validation/scalar-textures-2026-12-08/README.md",
+        "scripts/review-scalar-textures.py",
+        "src/app.rs",
+        "src/app/tests/guide_captures.rs",
+        "src/app/textures.rs",
+        "src/sculpt/texture.rs",
+        "src/ui/paint.rs",
+        "src/ui/uv.rs",
+        "src/ui/uv/library.rs",
+        "src/viewport/gpu/tests.rs"
+      ],
+      "reviewer": "/root/review_texture_prs",
+      "reviews": {
+        "reproduction": {
+          "status": "not_applicable",
+          "reason": "Outside this PR scope; see routing in the detailed report."
+        },
+        "ux": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "visual": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "pr": {
+          "status": "passed",
+          "reason": "Source/test/evidence audit completed; see report. This is not full artist acceptance."
+        },
+        "mesh": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "solver": {
+          "status": "not_applicable",
+          "reason": "No retopology solver behavior changed."
+        }
+      },
+      "confirmed_application_code_blockers": [],
+      "integration_hold": null,
+      "acceptance_gaps": [
+        "Roughness/Metallic create/paint/sample/Fill/independence and moving studio highlights.",
+        "Compact controls and physical pen behavior."
+      ],
+      "ci": [
+        {
+          "id": 49669765259,
+          "name": "CI",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 562,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/49669765259/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/49669765259/logs",
+          "workflow_id": 387602560,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/49669765259"
+        },
+        {
+          "id": 49669765453,
+          "name": "Native packages",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 330,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/49669765453/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/49669765453/logs",
+          "workflow_id": 387602563,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/49669765453"
+        }
+      ],
+      "local_application_tests_run": false,
+      "new_final_head_visual_review_performed": false
+    },
+    {
+      "number": 248,
+      "url": "https://github.com/dustyghost/SketchOtter/pull/248",
+      "title": "Add view-aligned background reference planes",
+      "state_at_review": "draft",
+      "head_sha": "9f36e4e97696ad677efc3b642160e3893a678c7c",
+      "reviewed_base_ref": "main",
+      "merge_commit_sha": "cb331ad6243d7be14bcdadd149a1afbfa2ed3ec3",
+      "base_commit": "97d2de2b830fe1f1c64fb49363c1814ffaa32641",
+      "fingerprint": "0aaf6aa819e5b21f8cbaaba14ddc93c8ae9228e56cadf23b80c42e5f876f4bd9",
+      "files": [
+        "docs/guide/references.md",
+        "src/app/commands.rs",
+        "src/app/files.rs",
+        "src/app/native_project_dialog.rs",
+        "src/app/references.rs",
+        "src/app/tests/files.rs",
+        "src/app/tests/guide_captures.rs",
+        "src/app/tests/references.rs",
+        "src/reference.rs",
+        "src/ui/references.rs",
+        "src/viewport/boolean.rs",
+        "src/viewport/gpu.rs",
+        "src/viewport/gpu/composite.wgsl",
+        "src/viewport/gpu/perspective_test.rs",
+        "src/viewport/gpu/state.rs",
+        "src/viewport/mod.rs",
+        "src/viewport/references.rs",
+        "src/viewport/references/plane.rs",
+        "src/viewport/scene.rs",
+        "src/viewport/stroke.rs"
+      ],
+      "reviewer": "/root/qa_behavior_review",
+      "reviews": {
+        "reproduction": {
+          "status": "not_applicable",
+          "reason": "Outside this PR scope; see routing in the detailed report."
+        },
+        "ux": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "visual": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "pr": {
+          "status": "passed",
+          "reason": "Source/test/evidence audit completed; see report. This is not full artist acceptance."
+        },
+        "mesh": {
+          "status": "not_applicable",
+          "reason": "Outside this PR scope; see routing in the detailed report."
+        },
+        "solver": {
+          "status": "not_applicable",
+          "reason": "No retopology solver behavior changed."
+        }
+      },
+      "confirmed_application_code_blockers": [],
+      "integration_hold": null,
+      "acceptance_gaps": [
+        "Integrated signed-plane appearance, six asymmetric views, perspective/transparency/occlusion.",
+        "Actual native chooser and pen placement/input pass-through."
+      ],
+      "ci": [
+        {
+          "id": 48323654255,
+          "name": "CI",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 539,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48323654255/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48323654255/logs",
+          "workflow_id": 387602560,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/48323654255"
+        },
+        {
+          "id": 48323654374,
+          "name": "Native packages",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 313,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48323654374/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48323654374/logs",
+          "workflow_id": 387602563,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/48323654374"
+        }
+      ],
+      "local_application_tests_run": false,
+      "new_final_head_visual_review_performed": false
+    },
+    {
+      "number": 246,
+      "url": "https://github.com/dustyghost/SketchOtter/pull/246",
+      "title": "Export reusable paint texture sets with reviewed detail bakes",
+      "state_at_review": "draft",
+      "head_sha": "6dc72bff7fcc61b0b15cb075486f3d7ea1c1217b",
+      "reviewed_base_ref": "main",
+      "merge_commit_sha": null,
+      "base_commit": "97d2de2b830fe1f1c64fb49363c1814ffaa32641",
+      "fingerprint": "4b8deca2c771cac420a037df1d6534255952d08f9ecbdbee676668e949216865",
+      "files": [
+        "docs/guide/detail-baking.md",
+        "docs/guide/textures.md",
+        "docs/validation/texture-set-2026-12-08/README.md",
+        "scripts/review-texture-set.py",
+        "src/app.rs",
+        "src/app/detail_bake.rs",
+        "src/app/textures.rs",
+        "src/persistence.rs",
+        "src/persistence/detail_bake.rs",
+        "src/persistence/texture_set.rs",
+        "src/preferences.rs",
+        "src/sculpt/detail_bake.rs",
+        "src/sculpt/detail_bake/ambient.rs",
+        "src/sculpt/detail_bake/normals.rs",
+        "src/sculpt/detail_bake/normals/tests.rs",
+        "src/sculpt/projection/bake.rs",
+        "src/sculpt/texture/bake.rs",
+        "src/ui/detail_bake.rs",
+        "src/ui/uv.rs",
+        "src/ui/uv/texture_set.rs"
+      ],
+      "reviewer": "/root/review_texture_prs",
+      "reviews": {
+        "reproduction": {
+          "status": "not_applicable",
+          "reason": "Outside this PR scope; see routing in the detailed report."
+        },
+        "ux": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "visual": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "pr": {
+          "status": "passed",
+          "reason": "Source/test/evidence audit completed; see report. This is not full artist acceptance."
+        },
+        "mesh": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "solver": {
+          "status": "not_applicable",
+          "reason": "No retopology solver behavior changed."
+        }
+      },
+      "confirmed_application_code_blockers": [],
+      "integration_hold": "Confirmed guide merge conflict with current main.",
+      "acceptance_gaps": [
+        "Resolve confirmed docs/guide/detail-baking.md conflict with current main preserving 4K correction and AO section.",
+        "Resulting-head CI, compact recipe/export/cancel UX, production AO/packed-map acceptance."
+      ],
+      "ci": [
+        {
+          "id": 48083294814,
+          "name": "CI",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 529,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48083294814/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48083294814/logs",
+          "workflow_id": 387602560,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/48083294814"
+        },
+        {
+          "id": 48083294377,
+          "name": "Native packages",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 303,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48083294377/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48083294377/logs",
+          "workflow_id": 387602563,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/48083294377"
+        }
+      ],
+      "local_application_tests_run": false,
+      "new_final_head_visual_review_performed": false
+    },
+    {
+      "number": 245,
+      "url": "https://github.com/dustyghost/SketchOtter/pull/245",
+      "title": "Add a headless editing API for modelling workflows",
+      "state_at_review": "draft",
+      "head_sha": "d11be5a57f72cbeb8900b88970e703bab6ed7b9a",
+      "reviewed_base_ref": "main",
+      "merge_commit_sha": "68e890af9d0e1c426bedc3f7239df58ae0f156c9",
+      "base_commit": "97d2de2b830fe1f1c64fb49363c1814ffaa32641",
+      "fingerprint": "700ac40cdf8feb630dd89be83cf3aaf0850de1e30750916b10c9c79bbf3266dd",
+      "files": [
+        ".github/workflows/ci.yml",
+        "Cargo.toml",
+        "build.rs",
+        "docs/architecture.md",
+        "docs/editing-api.md",
+        "examples/editing_plate.rs",
+        "legal/inputs.json",
+        "src/app/boolean.rs",
+        "src/app/commands.rs",
+        "src/app/tests/deformation_stack.rs",
+        "src/app/tests/modeling.rs",
+        "src/app/tests/rotation.rs",
+        "src/document.rs",
+        "src/document/boolean.rs",
+        "src/document/diagnostics.rs",
+        "src/document/editing_batch.rs",
+        "src/document/tests.rs",
+        "src/document/transform.rs",
+        "src/document/tube.rs",
+        "src/editing.rs",
+        "src/history.rs",
+        "src/lib.rs",
+        "src/persistence.rs",
+        "src/persistence/material_export.rs",
+        "src/sculpt/capacity/tests.rs",
+        "src/sculpt/fusion.rs",
+        "src/sculpt/instances.rs",
+        "src/sculpt/mod.rs",
+        "src/ui.rs"
+      ],
+      "reviewer": "/root/review_geometry_api_prs",
+      "reviews": {
+        "reproduction": {
+          "status": "not_applicable",
+          "reason": "Outside this PR scope; see routing in the detailed report."
+        },
+        "ux": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "visual": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "pr": {
+          "status": "passed",
+          "reason": "Source/test/evidence audit completed; see report. This is not full artist acceptance."
+        },
+        "mesh": {
+          "status": "blocked",
+          "reason": "Applicable runtime/task or final-head image acceptance was not performed in this audit; source and remote CI were reviewed."
+        },
+        "solver": {
+          "status": "not_applicable",
+          "reason": "No retopology solver behavior changed."
+        }
+      },
+      "confirmed_application_code_blockers": [],
+      "integration_hold": null,
+      "acceptance_gaps": [
+        "Current-main integration preserving Sculpt Layer/history contracts.",
+        "Desktop primitive and Boolean preview/Bake UX and appearance."
+      ],
+      "ci": [
+        {
+          "id": 48082271204,
+          "name": "CI",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 526,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48082271204/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48082271204/logs",
+          "workflow_id": 387602560,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/48082271204"
+        },
+        {
+          "id": 48082271224,
+          "name": "Native packages",
+          "status": "completed",
+          "conclusion": "success",
+          "run_number": 300,
+          "jobs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48082271224/jobs",
+          "logs_url": "https://api.github.com/repos/dustyghost/SketchOtter/actions/runs/48082271224/logs",
+          "workflow_id": 387602563,
+          "html_url": "https://github.com/dustyghost/SketchOtter/actions/runs/48082271224"
+        }
+      ],
+      "local_application_tests_run": false,
+      "new_final_head_visual_review_performed": false
+    }
+  ]
+}

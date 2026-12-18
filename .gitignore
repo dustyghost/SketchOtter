@@ -40,6 +40,7 @@ Thumbs.db
 .env.*
 !.env.example
 /.aws/
-/.agents/
+/.agents/*
+!/.agents/skills/
 /.codex/
 __pycache__/
