@@ -14,6 +14,8 @@ For a sharp corner, start with **Add crease**. For extra geometry around a hole,
 - [Control subdivision smoothness](#control-subdivision-smoothness)
 - [Add loops and creases to thickness](#add-loops-and-creases-to-thickness)
 
+**Before editing**, choose the subdivision level you want to keep. Changing creases or borders discards other stored levels. [Undo](#undo-saving-and-limits) restores them.
+
 ## Choose a target
 
 | Target | Affected edges |
@@ -39,6 +41,8 @@ For these tools, a mask chooses the region to work on. **Select target borders**
 Drag empty space to orbit while selecting, using the same pan and zoom modifiers as usual. A drag that starts on the model stays in edge selection. Right-drag and the navigation frame also orbit. Edge selections are temporary: mesh edits clear them, and saving does not preserve them.
 
 ## Add support loops around a hole
+
+**Hole borders includes the outside edge of an open sheet.** To check which edges will change, choose **Select target borders** after choosing the target. The highlighted edges become the selection.
 
 1. Set **Affected edges → Hole borders**.
 2. Open **Support loops** and choose **Loop count**, from 1 to 8.
@@ -73,7 +77,9 @@ Removing a crease does not undo previous subdivision or restore an earlier shape
 
 ## Control subdivision smoothness
 
-Open **Mesh → Subdivision** and use **Divide**. Turn **Smooth** on to round the next level, or leave it off to add resolution without rounding. **Smoothness** controls the amount when Smooth is on. Changing either setting alone does not edit the model. These controls remain visible when **Edges and creases** is collapsed:
+1. Open **Mesh → Subdivision** and switch to the highest level.
+2. Turn **Smooth** on to round the next level and set **Smoothness**, or leave **Smooth** off to add resolution without rounding.
+3. Choose **Divide**. Changing the settings alone does not edit the model.
 
 | Value | Result |
 | --- | --- |
@@ -100,7 +106,7 @@ Open **Submodels → Thickness · open meshes** to give an open surface a wall a
 1. Enable the modifier and choose a thickness.
 2. Set **Rim loops** to add up to eight loops through the wall thickness.
 3. Enable **Crease rim edges** to keep the front/rim and back/rim joins sharp.
-4. Choose **Apply Thickness modifier** when ready to edit or smoothly subdivide the resulting shell.
+4. Inspect the preview. **Apply Thickness modifier** converts primitives and resets subdivision levels. Choose it when ready to edit or smoothly subdivide the resulting shell.
 
 ![Thickness modifier with two rim loops, creased rim edges, and Apply visible](../images/thickness-modifier.png)
 
@@ -113,4 +119,3 @@ Each changed edge operation is one undo step. It keeps the active mesh level, di
 Projects save crease marks and modifier settings. Creases survive linear/smooth subdivision, mirroring, slicing, extraction, and merging. OBJ does not store crease marks. Clear creases before enabling adaptive sculpt or voxel remeshing, which rebuild topology.
 
 Loop insertion and smooth subdivision use the existing mesh-size limits and cancellable worker. These tools do not provide automatic retopology or general self-intersection repair.
-

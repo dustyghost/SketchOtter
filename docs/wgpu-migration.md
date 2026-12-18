@@ -1,6 +1,6 @@
 # wgpu renderer migration
 
-Status: implemented. Linux software Vulkan validation passes; retain the draft PR for CI completion and physical GPU/tablet sign-off.
+This is the October 2026 migration record. For current setup, test commands and profiling, see [GPU rendering](gpu-rendering.md).
 
 ## Scope and implementation
 
@@ -44,9 +44,7 @@ After the merge and timing correction, `cargo fmt --check`, `cargo clippy --rele
 
 ## Remaining acceptance checks
 
-- Confirm GitHub CI on the final branch head.
+These checks were outstanding at the time of the migration. The results above cover software Vulkan.
 - Validate sustained sculpting and real pressure/tilt input on supported physical Linux Wayland/X11 desktops.
 - Measure hardware GPU performance and compare against the glow baseline on the same machine. Lavapipe timings validate the profiling path, not hardware performance parity.
 - Metal and DX12 are enabled native backends but have not been exercised here; Linux Vulkan is the tested configuration.
-
-Keep PR #2 in draft until outstanding acceptance checks are satisfied. Do not merge before validation is complete.

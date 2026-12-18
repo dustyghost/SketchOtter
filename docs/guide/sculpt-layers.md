@@ -1,5 +1,13 @@
 # Sculpt Layers
 
+[Documentation home](../../README.md#documentation) · [Brushes](sculpting.md)
+
+Record strokes on separate layers to vary their strength or hide them without
+losing the original shape. You can also [save combinations of layers](#layer-presets)
+or [restore part of a saved shape](#shape-snapshots-and-restore-shape).
+
+## Record a layer
+
 Open **Submodels → Sculpt Layers**. Each submodel has its own layers. Start on
 a fixed-topology sculpt mesh with one subdivision level and Dynamic Mesh and
 adaptive topology turned off.
@@ -12,12 +20,16 @@ adaptive topology turned off.
    layer values. Edits on the base stay with the submodel as you adjust layers
    or recall presets. Choose **Record** on a layer to start recording again.
 
-The Layers section shows where your strokes go. A hidden layer or a layer at
-zero strength pauses recording. Each finished stroke is one Undo action.
+**Check the recording status before brushing.** Hiding the recording layer
+or setting its strength to zero pauses recording. Strokes now change the
+base sculpt. To resume, enable **Show**, raise **Strength** above zero and
+check that **Recording into** names the right layer. Each finished stroke
+is one Undo action.
 
-**Delete Layer** removes that layer's contribution. **Bake Visible** flattens
-the visible result into the base and lets you use topology-changing operations
-again. Either action can be undone.
+**Delete Layer** removes one layer. **Bake Visible…** removes the entire
+editable stack, including hidden layers. Show every layer you want to keep
+and check its strength before confirming **Bake Visible**. The visible result
+becomes the base and you can change topology again. Undo restores the stack.
 
 ## Layer Presets
 
@@ -51,7 +63,6 @@ made in older versions may additionally require their original layer stack.
 If a submodel has been deleted, its saved shapes appear in **Unavailable
 shapes** and can be removed from there once you no longer need them.
 
-Submodel layer presets and new shape snapshots save in project format 12.
-Earlier projects open normally. Shape snapshots can store up to 250,000
+Save the project as `.clay` to keep your presets and snapshots. Shape snapshots can store up to 250,000
 vertices per submodel, with a total of 1,000,000 vertices and 32 snapshots per
 project.

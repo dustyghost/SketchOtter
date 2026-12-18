@@ -4,6 +4,9 @@
 
 **Mask** a region to protect it from brushes. **Hide** it to work without seeing or picking it. **Group** it to recall a selection later.
 
+- [Choose a tool with the quick menus](#quick-menus)
+- [Hold to mask](#hold-to-mask)
+- [Slice with the shared hold](#slice-with-the-shared-hold)
 - [Protect a region with a lasso](#example-protect-a-region-with-a-lasso)
 - [Protect one side through the model](#protect-one-side-through-the-model)
 - [Edit a mask](#mask-operations)
@@ -13,6 +16,12 @@
 - [Modifier-click inversion and clearing](#modifier-taps-and-drags)
 - [Hide or isolate faces](#selection-and-visibility)
 - [Split off hidden faces](#split-hidden-faces)
+
+## Quick menus
+
+**Q** opens [Modeling](modeling.md#switch-functions-beside-the-model) by default. **Z** opens Select / Mask / Visibility / Slice choices; Select appears while Modeling is enabled. The selected tab decides whether the shared Ctrl+Shift hold selects components, masks, changes visibility or slices. **E** opens transform options for selected components in Modeling or the active object otherwise. All three bindings can be changed or cleared in Key settings.
+
+Choose a tab before holding **Ctrl+Shift**. While masking, changing visibility or selecting components, **Alt** reverses the operation without changing the saved preset. If your hold includes Alt, it also reverses the operation.
 
 ## Slice with the shared hold
 
@@ -32,7 +41,7 @@ Slice cuts through all depths and uses the existing [Slice rules](modeling.md#sl
 
 The operation strip names the temporary mode, shape and Add/Erase or Hide/Isolate operation while the selection hold is active. Releasing the hold returns its feedback to the previous tool. Your normal brush selection stays intact.
 
-Both tabs put **Invert mask**, **Clear mask**, **Invert visibility** and **Show all** at the top. **Show all** restores the active model’s hidden faces. The popup stays open after each action.
+The Mask and Visibility tabs put **Invert mask**, **Clear mask**, **Invert visibility** and **Show all** at the top. **Show all** restores the active model’s hidden faces. The popup stays open after each action.
 
 Change **Hold for selection (Mask / visibility)** in **Settings → Key settings** to rebind the shared hold. The optional **Dedicated mask hold** remains available for existing custom bindings.
 The **Mask → Hold to mask** section exposes the same choices and a Mask brush preset selector. Surface brushing uses that preset’s pressure, strength, alpha, spacing and stroke settings independently of the ordinary sculpt brush. Surface brushing respects brush symmetry; all shapes protect explicitly hidden geometry. Rectangle, Lasso and Line do not repeat with brush symmetry. These regions work when the gesture begins in empty space and use the chosen depth setting. Existing Lasso/Line presets default to Through mesh.
@@ -91,9 +100,13 @@ Setting intensity to zero clears the mask when the drag ends. Undo or recall a g
 
 ### Delete masked geometry
 
-Choose **Delete masked** to remove faces whose vertices all meet the threshold. Other submodels stay intact.
+**Delete masked acts immediately and includes hidden faces.** It can leave open boundaries and resets the active subdivision stack and adaptive/voxel settings.
 
-**Deletion can leave open boundaries and resets the active subdivision stack and adaptive/voxel settings.** Undo restores the previous state. Deleting the entire surface leaves an empty model; undo, initialize a primitive, or create a new sphere.
+1. Check the active submodel. Use **Show all** to inspect any hidden faces before deleting.
+2. Check **Selection threshold**. A triangle qualifies only if every corner has a nonzero mask at or above the threshold.
+3. Choose **Delete masked**. Other submodels stay intact. If every triangle qualified, the model has no faces left.
+
+Use **Undo** to restore the previous state. To keep the selected faces as another part, use [Split masked](#split-masked-geometry) instead.
 
 ### Modifier taps and drags
 
@@ -322,10 +335,9 @@ pieces stay in place.
 The dialog identifies the active model and hidden triangle count. Review it,
 then choose **Apply split**, or **Cancel** / **Escape** to leave the scene intact.
 
-The source retains its mask; the new part starts unmasked. Both retain group
-weights and labels, vertex paint/materials, complete quads, UV coordinates and
-masks, assigned texture images, crease edges,
-UV seam marks and shading seams. The new submodel is shown so it can be edited.
+Only the source retains its working mask. Both pieces keep group weights and
+labels, vertex paint and materials, complete quads, UV coordinates, assigned
+texture images, crease edges, UV seam marks and shading seams.
 Shared texture images remain shared; splitting does not duplicate their pixels.
 
 You need both visible and hidden faces inside a visible active model and a free
@@ -360,10 +372,3 @@ Split and Delete hidden can both be assigned shortcuts or placed in custom menus
 ## Related guides
 
 [Model tools](modeling.md) · [Undo and redo](sculpting.md#undo-and-redo) · [Thickness modifier](modeling.md#thickness-modifier)
-
-
-### Quick menus
-
-**Q** always opens Modeling. **Z** opens Select / Mask / Visibility / Slice choices; Select appears while Modeling is enabled. The selected tab decides whether the shared Ctrl+Shift hold selects components, masks, changes visibility or slices. **E** opens transform options for selected components in Modeling or the active object otherwise. All three bindings can be changed or cleared in Key settings.
-
-The chooser changes remembered choices without starting a gesture. Use the shared Ctrl+Shift hold to apply the selected tab’s choices. Surface brush, line and lasso masking support Add/Erase; visibility offers Rectangle, Lasso, Line and Closed path with Hide/Isolate. **Alt reverses the current operation**, including during a drag and when applying a closed path, without changing the shape, flipped side or saved preset. If Alt is itself part of a configured hold, it also reverses the operation; use a different hold to reserve Alt solely for reversal.

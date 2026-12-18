@@ -2,7 +2,7 @@
 
 [Architecture overview](../architecture.md) · [Documentation home](../../README.md#documentation)
 
-Use this reference when changing these systems. Start with the overview for ownership and the shared edit rules.
+Use this reference to trace an action from a control through the controller to the document. Module paths are relative to `src/`.
 
 ## Brush logical faces
 
@@ -22,17 +22,17 @@ Both quad triangulations still participate in smoothing and safety checks.
 | `main.rs` | Create the desktop window and application. |
 | `app.rs`, `app/`, `command.rs` | Own the application frame; resolve actions, dispatch commands, coordinate files and background jobs in separate modules. |
 | `document.rs`, `document/` | Own persistent state and history; implement scene, mesh, masks, attributes, brushes, strokes, primitives, thickness, and transforms in focused modules. Expose read-only content to views. |
-| `history.rs` | Keep geometry snapshots within 24 entries and a 1024 MiB budget, undo/redo, and invalidate redo on a new mesh edit. |
+| `history.rs` | Enforce shared Undo and Redo limits. `Retention` defaults to 24 edits and 1024 MiB and accepts 1–256 edits and 16–1024 MiB. A new mesh edit clears Redo. |
 | `sculpt/` | Geometry math, brush/alpha data, mesh deformation, project schema and validation. No egui, files, or tablet dependencies. |
-| `persistence.rs` | Read/write version 1 JSON, import image alphas, and export OBJ. |
+| `persistence.rs`, `persistence/` | Read and write [versioned projects](../architecture.md#compatibility-and-storage) and version 1 brush files, import image alphas and OBJ, and export meshes, textures and baked maps. |
 | `mesh_job.rs` | Compute subdivision/remesh on a cancellable background worker; deliver results for transactional controller commits. |
 | `camera.rs` | Session-only orbit, pan, zoom, projection, field of view and camera basis. |
 | `viewport/` | Lock a drag into sculpt/orbit/gizmo mode; translate pointer movement into camera changes or dabs. Rendering/picking, the gizmo, and symmetry surface guides each have their own module. |
 | `preferences.rs` | Validate shortcut assignments and tool layout; load/save independent user preferences. |
 | `ui/` | Render toolbar, brush controls and confirmation dialog; emit commands without file or mesh operations. |
-| `tablet.rs`, `tablet/linux.rs` | Publish normalized pressure and diagnostics; discover/read Linux devices in a worker that stops and joins when dropped. |
+| `tablet.rs`, `tablet/` | Publish normalized pressure and diagnostics. `tablet/linux.rs` reads device events in a worker. For Windows contact routing, see [Windows pen input](../windows-pen-input.md). |
 
-The application owns the document, camera, UI state, viewport gesture state and tablet service. Document content stays private. Mesh edits go through document methods; camera changes never dirty the document or create undo entries. Each stroke records one geometry snapshot regardless of its number of dabs. Symmetry belongs to document editing rather than the renderer.
+The application owns the document, camera, UI state, viewport gesture state and tablet service. Document content stays private. Mesh edits go through document methods; moving the live camera leaves the document and history unchanged. Editing a saved camera marks the project modified without adding a geometry history entry. A changed sculpt stroke records one geometry snapshot regardless of its number of dabs. Symmetry belongs to document editing rather than the renderer.
 
 `sculpt/symmetry.rs` transforms dabs across mirror planes and radial sectors around an object-space center. The mesh evaluates all copies against one geometry snapshot and blends their displacement directions by influence, normalized to the strongest per-vertex influence. Opposing mirrored motion cancels at the symmetry seam, avoiding sideways drift and folds without multiplying brush strength.
 
@@ -54,9 +54,9 @@ The viewport is an input adapter. It emits domain `Dab` values to the document, 
 
 UI commands are executed between panels so the viewport sees the latest document. Destructive operations capture their target when requested. An Open confirmation therefore retains its target even if the toolbar path changes. Save-and-continue uses a separate path and refuses to overwrite that target. Failed loads leave content, dirty state and history intact.
 
-Open and first-time Save use a modal project file chooser; Save As always uses it and requires explicit confirmation before overwriting. Directory reads and writes stay in the application controller, while the UI holds listing and draft path state. An unsaved-change continuation can survive the chooser; cancellation leaves both the pending decision and document intact.
+Open, first-time Save and Save As normally use the system file chooser. `app/native_project_dialog.rs` runs the dialog on a worker and returns the selected path. `app/files.rs` handles the result on the UI thread. It ignores dismissed requests and falls back to the in-app chooser if the system dialog fails. The in-app chooser also handles overwrite confirmation and retries. Cancelling leaves the document and any pending unsaved-change decision intact.
 
-Reference images, alpha images, OBJ models, brush presets and brush libraries reuse this chooser with an asset-specific filter. Existing import action identities now open the picker, including from shortcuts and custom menus. The selected path is remembered per asset type for the session after successful import. Validation errors keep the picker open; alpha selection opens the private adjustment draft, and OBJ selection starts the existing cancellable worker. Opening or cancelling a picker does not import anything, and modal input cannot sculpt or trigger another file action.
+Reference images, alpha images, OBJ models, brush presets and brush libraries use the in-app chooser with an asset-specific filter, including when opened from shortcuts and custom menus. The selected path is remembered per asset type for the session after successful import. Validation errors keep the picker open; alpha selection opens the private adjustment draft, and OBJ selection starts the existing cancellable worker. Opening or cancelling a picker does not import anything, and modal input cannot sculpt or trigger another file action.
 
 A session-only document flag distinguishes a suggested filename from an established save destination.
 
@@ -67,7 +67,7 @@ Screen reference images belong to `Document` and the optional project `reference
 
 Reference edits mark the document modified without changing sculpt history or display geometry revisions. `viewport/references.rs` caches egui textures and previews move/resize gestures until release; cancellation leaves the document intact. The shared References menu and action catalog route file access and document updates through the controller.
 
-The version 1 `.clay` and `.brush.json` formats remain compatible. Projects support optional `mesh_settings` (inactive levels and dynamic settings) and `symmetry` fields; defaults are omitted when saving, and old files load at one subdivision level with symmetry disabled. Vector positions remain JSON triples, and image-alpha pixels remain JSON arrays. Pixels are shared immutable `Arc<[f32]>` buffers in memory, making brush copies inexpensive without changing serialization. Mesh history is session-only, as before. The saved project does not include camera or undo state.
+The version 1 `.clay` and `.brush.json` formats remain compatible. Projects support optional `mesh_settings` (inactive levels and dynamic settings) and `symmetry` fields; defaults are omitted when saving, and old files load at one subdivision level with symmetry disabled. Vector positions remain JSON triples, and image-alpha pixels remain JSON arrays. Pixels are shared immutable `Arc<[f32]>` buffers in memory, making brush copies inexpensive without changing serialization. The project stores [named camera bookmarks](../architecture.md#saved-cameras). Live camera movement and Undo history are session-only.
 
 `tests/fixtures/v1-project.json` is an explicit version 1 compatibility fixture. Tests cover format preservation, brush/mask behavior, disk persistence, bounded history, stroke undo/redo, failed opens, save/open protection, and navigation gestures.
 
@@ -95,7 +95,7 @@ Menu-only close requests leave floating controls open. Their rectangles block vi
 
 ### Individually placed viewport controls
 
-`ui/viewport_controls.rs` renders independent controls at normalized anchors with logical-pixel offsets within the drawing area. Aligned rows and columns retain measured widget sizes and pixel gaps when resizing. Preferences and workspace snapshots store `ViewportControl` records; missing control lists gain the six default icon controls, while an explicitly empty list stays empty. Existing records without a style preserve text presentation. Style, icon overrides and alignment offsets belong to each workspace. Camera drag controls emit navigation deltas for the controller; action widgets reuse the same rendering, availability, selected state, and commands as custom shelves. Brush value controls retain their editable widgets.
+`ui/viewport_controls.rs` renders independent controls at normalized anchors with logical-pixel offsets within the drawing area. Aligned rows and columns retain measured widget sizes and pixel gaps when resizing. Preferences and workspace snapshots store `ViewportControl` records; missing control lists use `default_viewport_controls` in `preferences/viewport_controls.rs` (Pan, Zoom, Orbit, Reset View, vertex groups, wireframe and Roll), while an explicitly empty list stays empty. Existing records without a style preserve text presentation. Style, icon overrides and alignment offsets belong to each workspace. Camera drag controls emit navigation deltas for the controller; action widgets reuse the same rendering, availability, selected state, and commands as custom shelves. Brush value controls retain their editable widgets.
 
 Placement mode replaces action widgets with drag handles and blocks editing. Controls capture their entire drag, including movement outside their button bounds, so navigation and layout changes cannot also sculpt. The configuration window and existing source-button context menus add catalog actions without changing the document.
 

@@ -21,8 +21,9 @@ The main paths through the app are:
 | --- | --- | --- |
 | Commands, files, or background jobs | `app.rs`, `app/`, `command/`, `background_job.rs` | `app/policy.rs` shares availability rules between controls and dispatch; feature handlers execute after edit-boundary checks. |
 | Persistent scene state or edits | `document.rs`, `document/` | Document content is private. Views receive read-only data. |
-| Undo and redo | `history.rs` | History is bounded to 24 entries and 1024 MiB. |
+| Undo and redo | `history.rs` | `Retention` defaults to 24 edits and 1024 MiB. Valid ranges are 1–256 edits and 16–1024 MiB. |
 | Brushes, topology, or validation | `sculpt/` | Scene data lives in `sculpt/geometry.rs`; subdivision algorithms live in `sculpt/subdivision.rs`. |
+| Sculpt layers, presets and shape recovery | `document/native_layers.rs`, `document/layer_snapshots.rs`, `document/shape_snapshots.rs` | Check [layer recording and recall](guide/sculpt-layers.md) and the saved format when changing layer identity. |
 | Project files, image alphas, or OBJ export | `persistence.rs` | Preserve version 1 compatibility. |
 | Subdivision or remesh jobs | `mesh_job.rs` | Compute privately; commit through the controller. |
 | Surface relaxation | `sculpt/relaxation.rs`, `app/projection.rs`, `document/projection.rs` | Fixed local reference fans, protected features, bounded cancellable work, shared preview/apply lifecycle. |
@@ -32,7 +33,7 @@ The main paths through the app are:
 | Gestures, picking, or drawing | `viewport/` | Picking and rendering share one immutable mesh snapshot per frame. |
 | Controls and menus | `ui/` | File and mesh operations belong outside widgets. |
 | Shortcuts, layouts, or workspaces | `preferences.rs` | Preferences are separate from the project. |
-| Pen input | `tablet.rs`, `tablet/linux.rs` | Device workers stop and join when dropped. |
+| Pen input | `tablet.rs`, `tablet/pen.rs`, `tablet/linux.rs`, [Windows input](windows-pen-input.md) | Device workers stop and join when dropped. |
 
 Desktop startup lives in `main.rs`. See [integration details](architecture/integration.md#ownership-and-responsibilities) for ownership, symmetry blending, projection, and file-dialog behavior.
 
@@ -61,7 +62,12 @@ Introduce a trait when a second implementation needs one. Current concrete modul
 
 ## Compatibility and storage
 
-New `.clay` projects use version 7; versions 1–6 remain readable, including version 3 UVs and texture images, version 4 standalone instance recipes and version 5 attached arrays. Version 7 adds surface-array recipes with guide identity, logical face indices and a connectivity fingerprint. Vertex deformation preserves assignments; connectivity changes suspend them until explicit reselection. Replacement affects a cached display mesh, leaving the source intact. The `.brush.json` format remains version 1. Optional fields omit defaults, keeping older single-model files valid. The live camera and undo history are not saved in a project. Explicit named views are stored in the optional `saved_cameras` field; projects without it default to an empty library. Preferences use an independent versioned JSON file.
+When saving a `.clay` project, `document.rs` takes the higher of the scene and snapshot format requirements. Check `Project::version_for_scene` and `Project::version_for_snapshots` in `sculpt/project.rs` when adding persisted data. The reader accepts versions 1–14 and checks that the version supports the features present.
+
+- Version 7 is the baseline for new saves. It stores surface-array guide identity, logical face indices and a connectivity fingerprint. Deforming vertices preserves assignments. Changing connectivity suspends them until reselection.
+- Sculpt layers, presets and shape snapshots can raise the required version. Smooth subdivision levels require at least 13 and transparent opacity mode requires 14.
+
+The `.brush.json` format remains version 1. Optional fields omit defaults, keeping older single-model files valid. The live camera and undo history are not saved in a project. Explicit named views are stored in the optional `saved_cameras` field; projects without it default to an empty library. Preferences use an independent versioned JSON file.
 
 `sculpt/instances.rs` owns bounded placement recipes and baking. `SceneSettings.instances` stores stable source references and per-slot overrides; captured meshes use `Arc<Mesh>`. `document/instances.rs` owns private previews and transactional commits. Rendering expands positions in a shared display snapshot and reuses source shading. `viewport/objects.rs` handles placement gestures; `app/instances.rs` routes commands and cancellable baking. Referenced source/path deletion is blocked until consumers are baked or removed. Previews never enter save/recovery snapshots. Source and expanded-display limits are separate.
 
@@ -114,6 +120,8 @@ These references retain the implementation limits, data mappings, and failure be
 [Recipe validation, conversion, brush icons, and library identities →](architecture/editing.md#parametric-primitives)
 
 ## GPU viewport
+
+See the [wgpu migration notes](wgpu-migration.md) for background.
 
 [Buffers, invalidation, shader agreement, and wgpu resource lifecycle →](architecture/integration.md#gpu-viewport)
 

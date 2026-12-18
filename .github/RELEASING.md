@@ -2,10 +2,10 @@
 
 The **Native packages** workflow builds six native targets and creates a
 **draft** release after every build and the source bundle succeed. It does not
-publish automatically. PRs build debug archives as packaging checks; these
-are test artifacts, not public releases.
+publish automatically. PRs that match the [workflow path filters](workflows/release.yml)
+build debug archives as test artifacts.
 
-## Before the first public release
+## Before publishing a release
 
 Complete [the readiness review](../docs/open-source-readiness.md), including
 the recorded attribution decisions and macOS dependency assessment. The release
@@ -21,8 +21,8 @@ A successful notice-hash check alone is not legal clearance.
 Run the regular PR CI and native packaging matrix on the final commit. Smoke
 test real desktop/GPU/input combinations and record results. Review exact
 artifact contents, source correspondence and licence notices. Configure private
-security reporting, signing and notarization as appropriate. Opening the
-repository to the public is a separate maintainer action.
+security reporting, signing and notarization as appropriate. Use the
+[release review checklist](../docs/alpha-1-documentation-review.md) to record the results.
 
 ## SketchOtter repository identity
 

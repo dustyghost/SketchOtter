@@ -15,11 +15,15 @@ required notices. Do not contribute proprietary code, brush packs, models,
 fonts, logos, credentials or private diagnostic bundles without the necessary
 rights. Tool-generated material needs the same review.
 
-When dependencies change, regenerate the third-party notices and review the
+Every PR needs one [QA record](docs/qa-workflow.md). Start it before making
+changes, then check it against your final diff.
+
+When dependencies change, [regenerate the third-party notices](legal/README.md) and review the
 licence diff. Include source, version, licence and attribution for new assets.
 Do not claim support for a platform without recording its build and runtime
 validation. Report bugs with the version, OS, GPU and minimal reproduction;
-review diagnostic bundles for private artwork and paths before sharing them.
+keep diagnostic bundles private. For vulnerabilities, follow the
+[security policy](SECURITY.md).
 
 Be respectful, constructive and welcoming. Disagreement should focus on the
 work, and harassment is not acceptable.
