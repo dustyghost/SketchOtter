@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "summary": "Add the Codex-managed QA workflow, six repository skills, evidence tracking and CI validation, with an initial recent-PR source/evidence audit.",
+  "acceptance": [
+    "Codex selects applicable reviews, maintains findings and evidence, and reports incomplete checks honestly.",
+    "Six repository-local skills provide task-specific procedures and reviewer perspectives.",
+    "Strict validation rejects incomplete reviews, unresolved blockers and records stale against the current change.",
+    "PR CI validates the actual head snapshot without adding local Cargo or screenshot workloads.",
+    "Unrelated untracked artwork/projects remain outside the QA snapshot unless explicitly included.",
+    "Record the initial nine-PR audit with exact revisions, independent source reviews, verified CI and explicit outstanding acceptance checks."
+  ],
+  "base_commit": "75e65714f76fba5ab2b17086573ad16351373aa2",
+  "fingerprint": "7ad072e035b2903bc64282561fdc396d2225b04227ca6fffc4c8d94effab0640",
+  "files": [
+    ".agents/skills/compare-retopology-solvers/SKILL.md",
+    ".agents/skills/reproduce-sketchotter-bug/SKILL.md",
+    ".agents/skills/review-sketchotter-pr/SKILL.md",
+    ".agents/skills/review-sketchotter-ux/SKILL.md",
+    ".agents/skills/review-sketchotter-visually/SKILL.md",
+    ".agents/skills/verify-mesh-edit-contracts/SKILL.md",
+    ".github/pull_request_template.md",
+    ".github/workflows/ci.yml",
+    ".gitignore",
+    "AGENTS.md",
+    "docs/development.md",
+    "docs/qa-workflow.md",
+    "docs/qa/audits/2026-12-16/README.md",
+    "docs/qa/audits/2026-12-16/ci-status.json",
+    "docs/qa/audits/2026-12-16/follow-up.md",
+    "docs/qa/audits/2026-12-16/geometry-api-review.md",
+    "docs/qa/audits/2026-12-16/metadata.json",
+    "docs/qa/audits/2026-12-16/status.json",
+    "docs/qa/audits/2026-12-16/textures-review.md",
+    "docs/qa/audits/2026-12-16/ticket-and-branch-audit.md",
+    "docs/qa/audits/2026-12-16/ui-layers-review.md",
+    "scripts/qa-record.py",
+    "scripts/test-qa-record.py"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "New QA tooling rather than a reported application defect; validator failure contracts are exercised by focused regression tests.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "not_applicable",
+      "reason": "No artist-facing application controls or user task flow changed; developer CLI behavior is covered by the tooling tests and PR review.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "not_applicable",
+      "reason": "No rendered application output, layout or preview behavior changed.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Reassessed complete QA-only diff against current main; independent source review found no implementation blockers.",
+      "reviewer": "Codex implementer and independent agent /root/qa_workflow_review",
+      "evidence": [
+        "18 December 2026: python3 scripts/test-qa-record.py passed all 7 focused tests in the isolated PR worktree.",
+        "All audit JSON parsed; six skill names/workflow links verified; CI YAML parsed and actual PR head checkout checked; staged diff whitespace check passed.",
+        "Independent agent /root/qa_workflow_review inspected helper, tests, CI, workflow, six skills, record and historical audit scope. No implementation blockers; requested current evidence and refreshed fingerprint including ticket-and-branch-audit.md.",
+        "No Cargo build, app rendering, physical-device checks or replay of the historical application audit performed for this tooling-only change. Final-commit remote CI remains required before merge."
+      ]
+    },
+    "mesh": {
+      "status": "not_applicable",
+      "reason": "No mesh edits, attributes, history or persistence behavior changed.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "No solver code, integration or quality/performance behavior changed.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Separate agent performed read-only source review of the substantial QA workflow and validation design.",
+    "reviewer": "/root/qa_workflow_review",
+    "evidence": [
+      "Independent review confirmed real PR-head/merge-base checks, untracked-file isolation and mode/deletion/symlink handling; historical audit limitations remain explicit. No implementation blockers."
+    ]
+  },
+  "findings": [],
+  "historical_review": {
+    "context": "Preserved from the pre-existing local record. These are prior-session claims, not checks newly executed while preparing this PR on 18 December 2026. The audit documents are dated historical snapshots, not current merge readiness.",
+    "pr": {
+      "status": "passed",
+      "reason": "Reviewed complete changed-file scope and exercised tracking failure paths; independent behavioral review found no blocking defects.",
+      "reviewer": "Codex implementer and independent agent /root/qa_behavior_review",
+      "evidence": [
+        "python3 scripts/test-qa-record.py: 7 tests passed, covering blocked/pending dispositions, evidence requirements, findings, stale snapshots, untracked-file isolation, CI discovery, rename/delete/mode/symlink parity and CLI init/refresh behavior.",
+        "All six .agents/skills/*/SKILL.md files passed the skill-creator quick_validate.py validator.",
+        ".github/workflows/ci.yml parsed successfully; QA record job checks actual PR head and merge base with read-only contents permission.",
+        "git diff --check passed for tracked edits; independent review inspected routing scenarios and snapshot edge cases.",
+        "No Cargo/app build or desktop review needed for this tooling change. Remote GitHub Actions have not run; final-commit CI remains required before merge.",
+        "Initial nine-PR retrospective/source audit saved in docs/qa/audits/2026-12-16/: JSON and links validated; three independent agents reviewed assigned diffs; all nine exact-head CI results verified remotely. Application acceptance gaps and integration holds remain scoped to those PRs, not falsely marked passed.",
+        "Implementation follow-up records actual Restore Shape defect reproduction, final4/4focused tests, independent image review and published PR253;246/252updated branches and251description corrected. Remote final-head CI statuses remain separate from local structural validation.",
+        "Final remote checks verified successful CI and native packaging on published heads246693cd1c,252111dca4 and25367753ac. PR heads rechecked unchanged; descriptions updated with final-run links. New253 remains In progress with134; no PR merged."
+      ]
+    },
+    "independence": {
+      "status": "passed",
+      "reason": "Independent behavioral review of substantial agent workflow/skill design.",
+      "reviewer": "/root/qa_behavior_review",
+      "evidence": [
+        "Separate agent inspected rules, six skills, helper, CI and docs; verified UI-without-access, retopology-under-pressure, docs-only and post-review-change scenarios without implementer conclusions.",
+        "Reviewer independently checked blocked reviews, stale fingerprints and local/committed snapshot parity for renamed/deleted/executable/symlink files in a disposable repository. No blocking findings.",
+        "Final independent read-only pass reviewed completed seven-test suite and PR template; no blocking findings. Optional additional edge-case tests were identified but not required."
+      ]
+    }
+  }
+}

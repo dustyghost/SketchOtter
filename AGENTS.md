@@ -2,6 +2,14 @@
 
 - Run all GitHub CLI (`gh`) commands with escalated permissions as the logged-in user; do not run `gh` as the sandbox identity.
 
+## Codex QA workflow
+
+- For implementation work, follow [the QA workflow](docs/qa-workflow.md). Maintain one change-specific record in `docs/qa/records/`; select applicable reviews before implementation and update evidence and findings as work progresses. Ordinary advice and read-only investigation do not require records.
+- Load the applicable repo skills from `.agents/skills/`. If automatic discovery is unavailable, read their `SKILL.md` files directly. Do not assume a skill was executed because it is installed.
+- Substantial UI/interaction and geometry changes require an independent QA agent review when delegation is available. This rule authorizes that scoped delegation. Give reviewers acceptance criteria, the diff and raw evidence before implementation conclusions. Reviewers must not launch competing heavy builds. If delegation is unavailable, record the limitation; self-review is not independent review.
+- Do not claim QA complete with blocked/pending applicable reviews, unresolved blocking findings, stale evidence, or failing required CI. Keep incomplete work reviewable and report the remaining checks without repeatedly asking for permission to continue authorized work.
+- Refresh the record fingerprint only after reassessing affected evidence; it is not an automatic way to dismiss stale reviews. Final responses summarize actual checks, findings and limitations and link the record. Stories remain In progress until acceptance and merge.
+
 ## Proportionate local QA
 
 - Start with the smallest meaningful regression check. Default to one focused local test pass and, for changed controls or appearance, one rendered interaction check. Use existing coverage before adding tests or test infrastructure.
