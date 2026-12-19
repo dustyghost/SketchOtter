@@ -36,6 +36,8 @@ For these tools, a mask chooses the region to work on. **Select target borders**
 
 **Select creases** selects existing visible crease edges and enters Edge selection mode. **Select target borders** and **Expand loop** also enter this mode, so the next click adjusts the selection. **Clear selection** clears the highlight without removing creases. Orange wire edges are creased; cyan overlays are selected. Selected overlays can be seen through the model, while clicking picks the visible surface.
 
+![Creased edges selected on the subdivided cube](../images/crease-selection.png)
+
 *Selected edges light up in cyan. Check the selection count before applying a change.*
 
 Drag empty space to orbit while selecting, using the same pan and zoom modifiers as usual. A drag that starts on the model stays in edge selection. Right-drag and the navigation frame also orbit. Edge selections are temporary: mesh edits clear them, and saving does not preserve them.
@@ -75,6 +77,12 @@ To remove creases:
 
 Removing a crease does not undo previous subdivision or restore an earlier shape. The next smoothing operation can round that edge.
 
+Compare two smooth divisions of the same cube. The first cube has no crease marks. On the second, all twelve original edges were creased before dividing.
+
+![The cube rounds off after two smooth divisions with no creases](../images/crease-smooth-before.png)
+
+![The same cube keeps its corners when the original edges are creased](../images/crease-smooth-after.png)
+
 ## Control subdivision smoothness
 
 1. Open **Mesh → Subdivision** and switch to the highest level.
@@ -109,6 +117,8 @@ Open **Submodels → Thickness · open meshes** to give an open surface a wall a
 4. Inspect the preview. **Apply Thickness modifier** converts primitives and resets subdivision levels. Choose it when ready to edit or smoothly subdivide the resulting shell.
 
 Changes update the preview. Set Rim loops to zero or turn off Crease rim edges to remove them before applying. After applying, use edge selection and Remove crease normally.
+
+![Thickness preview with two loops and rim creases](../images/thickness-modifier.png)
 
 ## Undo, saving, and limits
 

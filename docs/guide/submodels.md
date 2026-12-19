@@ -49,13 +49,15 @@ The preview uses the current mesh level of each operand. Use closed, consistentl
 2. Scroll down in **Submodels** and click **Delete submodel**, or find it in **Search…**. Check the model name in the dialog and choose **Confirm delete**, or **Cancel** to keep it.
 3. To restore it, check **Edit** for **Undo Delete submodel** or reopen your saved copy. Save the project to keep the removal after reopening.
 
+![Delete submodel below the selected model name in the scrolled sidebar](../images/submodel-delete.png)
+
+![The confirmation names Projection reference 1 and offers Cancel and Confirm delete](../images/submodel-delete-confirmation.png)
+
+If the name is wrong, choose **Cancel** and select the intended row.
+
 Deletion removes the whole model, including masks, subdivision levels, primitive settings and modifiers. The next model in the panel becomes active, or the previous one if you removed the last row. Other models retain their geometry and visibility.
 
 Deleting the final submodel leaves a visible **Empty model** slot. You can create a primitive there or import another model; Undo can restore the deleted model while its history entry remains available. Deleting an already empty, reset slot does nothing. Reference images and brush presets stay in the project.
-
-![The hidden projection reference highlighted in the Submodels list](../images/submodel-delete.png)
-
-*Check that the highlighted row is the reference you intend to remove.*
 
 The eye only hides a model; **Delete submodel** removes it from the project. After projecting detail, use this control to remove an unwanted reference copy. Deletion is unavailable during mesh jobs and projection previews; finish or cancel those first. You can also right-click **Delete submodel** to assign a shortcut or add it to a custom menu.
 

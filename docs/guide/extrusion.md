@@ -37,6 +37,8 @@ When editing a protected or symmetric model, check these options.
 
 The highlighted rim stays on the dragged face even as the pen moves across other faces.
 
+![A face pulled outward before release](../images/modeling-extrusion-preview.png)
+
 ## Construct a region
 
 **Extrude** supports connected regions with shared side walls. Nonplanar regions move along averaged vertex normals; **Individual faces** makes separate extrusions. Distance is available numerically through **Apply amount**, as well as by pen drag. Matching-face tunnel joins remain available for aligned caps.
@@ -49,9 +51,15 @@ Inset and bevel retain the cap selection for the next operation. New faces inher
 
 Drag to preview a fuse, or select faces, enter **Distance**, and click **Preview**. Gold outlines the target face or edge loop. Coral shows the side walls that will be removed. Check the preview before releasing the drag or choosing **Apply amount**. **Esc** dismisses the preview. After changing the distance or join settings, click **Preview** again.
 
+![Contact preview showing the target and walls before applying the distance](../images/modeling-fuse-contact-preview.png)
+
 ![Two neighbouring faces selected in cyan with Extrude and fuse active](../images/modeling-region-fuse-selection.png)
 
+![Adjacent faces form one opening through the block](../images/modeling-region-fuse-result.png)
+
 *These two adjacent faces form one region. Leave a gap between selections for separate tunnels.*
+
+![Separated selections form two openings in one edit](../images/modeling-separate-fuse-result.png)
 
 **Snap range** is a fraction of the local edge length, independent of sculpt brush size. Compatibility requires aligned corners and complete adjoining side strips; this does not cut arbitrary intersecting surfaces. Before a compatible contact is reached, the tool extrudes freely and reports that no fusion occurred. Unmatched or differently tessellated targets are not fused.
 
@@ -124,6 +132,8 @@ Choose a component mode to reveal its construction tools. Measured tools support
 
 Point extrusion works on surface borders as well as interior vertices. It has no base radius or ring settings. Use **Select**, **Move**, **Delete vertices**, or the Z region tools on the new endpoint; each extrusion is one Undo/Redo step. Each new drag sets a fresh direction, including when extending a loose endpoint. Orbiting changes the drawing plane; perspective and camera roll are respected. Drag once before using Apply amount.
 
+![Edge extrusion before release](../images/modeling-edge-construction-preview.png)
+
 ![One new vertex connected to the original by a single edge](../images/point-extrude-orthographic.png)
 
 Loose edges save in `.clay` projects and OBJ line records. Surface-only operations such as remeshing, slicing and solidifying require those edges to be removed first. Other exchange formats currently require faces only. Use **Create face** to fill three or four selected vertices or the endpoints of selected edges, including a loose-edge outline. Edges that become part of the face are reused.
@@ -161,6 +171,8 @@ New edge points propagate to neighboring faces to keep the surface connected wit
 
 Source masks, group weights, face labels and surviving creases are retained. Hidden faces and protected masks reject the complete operation. Component extrusion creates geometry but does not automatically fuse intersecting surfaces.
 
+![A split face and the edges connecting to its neighbours](../images/modeling-face-split.png)
+
 ## Push through to make a tunnel
 
 Turn a plain cube into a small architectural block with a square window. This is a useful first exercise: you get an opening with real interior walls.
@@ -178,6 +190,8 @@ The drag snaps near the first matching face and stops there even if you overshoo
 
 A slight turn exposes the tunnel walls and the opening at the far end.
 
+![A square through-hole with the inside walls visible](../images/modeling-tunnel.png)
+
 ![Adjacent cuts form one opening, and a boundary cut leaves an open notch without a bottom wall](../images/modeling-boundary-join.png)
 
 The exterior depth loops remain connected to the newly exposed walls.
@@ -186,7 +200,11 @@ The exterior depth loops remain connected to the newly exposed walls.
 
 Choose **Edge → Loop cut**. Hover an edge to preview the cut across its quad strip. A tap inserts a centered cut; press, hold, and drag along the edge to slide the preview before releasing. The original edge stays targeted throughout the drag. Escape cancels.
 
+![One centred cut previewed across the cube](../images/modeling-loop-preview.png)
+
 Use **Loops** or the **− / +** buttons to choose 1–16 evenly spaced cuts. While holding a cut, scroll the wheel up/down to increase/decrease the count. Dragging moves the set together, stopping before the outer cuts reach an existing edge. Release commits the whole set as one Undo step.
+
+![Three loop cuts moving together during a drag](../images/modeling-loop-drag.png)
 
 The cuts share vertices across faces and preserve masks, group weights, and creases. It follows a closed quad ring or ends at an open boundary. Triangles, hidden faces, and self-crossing strips produce an explanation instead of a partial cut.
 

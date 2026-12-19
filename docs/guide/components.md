@@ -66,6 +66,12 @@ Loop selections can wrap around the model, including its far side. Face loops an
 
 **Keeping a selection:** navigation keeps it; topology, visibility, or model changes clear it. Drag the navigation frame or empty space to orbit, or use secondary-button navigation. Escape exits modeling when no preview is active.
 
+Try both patterns on the same vertical edge of a five-by-five grid. Choose **Replace** first. **Parallel edges** crosses the five faces and selects six edges. **Loop** follows the column and selects five connected edges.
+
+![Six parallel edges selected across a strip of five quads](../images/modeling-edge-ring.png)
+
+![The same starting edge with Loop selecting a continuous row](../images/modeling-edge-loop.png)
+
 ### Select many components with a region
 
 While Modeling is enabled, press **Z** and choose **Select**. Choose **Replace**, **Add** or **Remove**, then **Visible only** or **Through mesh**, and a **Rectangle**, **Lasso** or **Line** shape.
@@ -168,6 +174,8 @@ Shared center-plane cuts are deduplicated; sliding a cut off center creates its 
 
 ![Two matching faces extruded together using symmetry](../images/modeling-symmetry-extrude.png)
 
+For a mirrored repair, compare the [two highlighted loops](../images/modeling-dissolve-before.png) with the [wider quads after deletion](../images/modeling-dissolve-after.png). Use [Delete loop (keep surface)](repair.md#delete-loops) to leave the sheet intact.
+
 ### When symmetry cannot match
 
 A fresh, centred 3×3×3 cube supports ordinary X mirror symmetry after conversion to an editable mesh. Exact symmetry still needs matching positions and topology. If it cannot match, Q and the Modeling panel show the reason and a **Turn symmetry off** button. Select remains available so you can inspect the mesh. Check mirror axes, radial settings and centre before trying the edit again.
@@ -182,11 +190,17 @@ Save a setup you use often, such as a small inset for panels:
 
 Presets include component mode, action, target, transform interaction/direction, axis, amount, loop count, flat-island angle, construction/contact options, and protection/preview settings. They save in application preferences, independently of the project. Right-click a preset to add it to a menu or shelf, or assign a shortcut. Deleting a preset leaves its old shelf entry unavailable; a new preset will not take its place.
 
+![The Inset tool restored on the extruded faces](../images/modeling-milestone-preset.png)
+
 #### Repeat an edit across several targets
 
 1. Drag to establish the amount, or enter it numerically. Free move and rotation need an initial drag to set their direction.
 2. Tap another target to apply the displayed amount and current options.
 3. Tap a selected component to edit the selection, or tap elsewhere to use the hovered target.
+
+![The first inset mirrored across the model](../images/modeling-milestone-inset.png)
+
+![A tap repeats the same inset on another pair of faces](../images/modeling-tap-repeat.png)
 
 **Tap to repeat** is on by default for Extrude, Extrude and fuse, Inset, Bevel boundary, Chamfer boundary, Move, Rotate, Scale, Slide loop, and measured edge/point tools. Each remembers its amount during the session, even when you switch tools. Gizmo transforms use drag handles instead.
 
@@ -202,6 +216,8 @@ Turn **Tap to repeat** off for drag-only editing. The toggle saves in presets an
 
 During a drag the operation preview takes priority; the smooth result returns on release. Show all faces first; this interactive preview supports cages up to 20,000 triangles. Turn it off to inspect the unsmoothed geometry.
 
+![The rounded preview over the editable cage](../images/modeling-milestone-smooth.png)
+
 ### Save a component selection as a vertex group
 
 Save a region you want to target again—for example, the panels around a window.
@@ -211,7 +227,11 @@ Save a region you want to target again—for example, the panels around a window
 3. Expand **Selection to vertex group**.
 4. Enter a name and choose **Create group from selection**, or pick an existing group and choose **Add to group** / **Remove from group**.
 
+![The selected face remains outlined in cyan after creating the group](../images/modeling-selection.png)
+
 Face selections assign colors and face-group targets to exactly those faces, including symmetry copies. Gaps and neighboring faces keep their labels, even if they share every corner with selected faces. This applies to creating, adding, and removing. Vertex weights include all selected face corners; edge selections include both endpoints.
+
+![The two selected strips belong to the group while the middle strip stays outside](../images/modeling-face-group-gap.png)
 
 Creating or adding replaces previous membership in the selected region. Any remainder stays in the old group; full replacement removes that group. Shared boundary corners remain available to adjacent face groups. Removing the last membership removes the empty group.
 

@@ -56,6 +56,12 @@ There is one set of stroke inputs per Paint preset. The independent menus edit t
 4. Reopen Materials, choose the material used on the model, and expand **Edit shared project material**. Read the model/vertex usage count before changing shared settings. Undo restores the definition and all its painted uses. Changing a shared material does not repaint texture pixels.
 5. Save `.clay`, reopen it, and inspect the project material, library images and model assignment. The personal palette remains in preferences; project appearance and image edits use project Undo.
 
+![Copper assigned to the sphere with the material library open](../images/material-copper.png)
+
+In a separate example, start with **Default clay**, choose **Red plastic** and use **Paint with these inputs** on **Vertices**. The teal surface should remain visible outside the stroke.
+
+![A red plastic stroke on teal clay](../images/material-painted-stroke.png)
+
 New models start with a teal sculpting material (roughness 0.53, metallic 0). The warm Matte clay preset remains available in the material library. **View → Show vertex group colors** starts off so the material is visible; enable it when you want to inspect group colours.
 
 | Example | Appearance | Roughness | Metallic |
@@ -72,6 +78,10 @@ New models start with a teal sculpting material (roughness 0.53, metallic 0). Th
 | Ivory wax | Pale wax with stronger scattering | 0.32 | 0 |
 | Warm skin | Warm skin with a subtle surface sheen | 0.62 | 0 |
 | Deep skin | Deep brown skin with a subtle surface sheen | 0.58 | 0 |
+
+![Ivory wax under the same viewport lights](../images/material-ivory-wax.png)
+
+![Warm skin with a softer highlight](../images/material-warm-skin.png)
 
 These are editable starting values. Ceramic uses a simple glossy dielectric; satin aluminium uses isotropic roughness, without directional brush marks or a separate coating layer. Inside **Edit shared project material**, edit **Shared colour**, **Roughness**, **Metallic** or **Material name** to update the named project material and its painted uses. Shared slider changes apply when you release the pointer; Escape cancels a drag. **Copy material** creates an independent project definition for future strokes, leaving earlier paint linked to its original material.
 
