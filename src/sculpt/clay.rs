@@ -169,18 +169,8 @@ mod tests {
     #[test]
     fn clay_sampled_planes_and_repeated_strokes_reflect_across_quad_diagonals() {
         use crate::sculpt::Symmetry;
-        let mut mesh = Mesh::sphere();
-        let reflect = |p: Vec3| Vec3(-p.0, p.1, p.2);
-        let pairs: Vec<_> = mesh
-            .vertices
-            .iter()
-            .map(|&p| {
-                mesh.vertices
-                    .iter()
-                    .position(|&q| (q - reflect(p)).len() < 1e-6)
-                    .unwrap()
-            })
-            .collect();
+        use crate::sculpt::test_support::{mirrored_sphere, reflect_x as reflect};
+        let (mut mesh, pairs) = mirrored_sphere();
         let symmetry = Symmetry {
             enabled: true,
             ..Default::default()

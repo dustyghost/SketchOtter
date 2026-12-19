@@ -365,18 +365,8 @@ mod tests {
 
     #[test]
     fn smooth_mirrored_curved_quads_do_not_drift_with_unmirrored_diagonals() {
-        let mut mesh = Mesh::sphere();
-        let reflect = |p: Vec3| Vec3(-p.0, p.1, p.2);
-        let pairs: Vec<_> = mesh
-            .vertices
-            .iter()
-            .map(|&p| {
-                mesh.vertices
-                    .iter()
-                    .position(|&q| (q - reflect(p)).len() < 1e-6)
-                    .unwrap()
-            })
-            .collect();
+        use crate::sculpt::test_support::{mirrored_sphere, reflect_x as reflect};
+        let (mut mesh, pairs) = mirrored_sphere();
         let symmetry = crate::sculpt::Symmetry {
             enabled: true,
             ..Default::default()

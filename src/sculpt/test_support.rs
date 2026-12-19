@@ -2,6 +2,26 @@
 use super::{Mesh, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub(crate) fn reflect_x(p: Vec3) -> Vec3 {
+    Vec3(-p.0, p.1, p.2)
+}
+
+/// Pair vertices before the first dab so displacement cannot alter correspondence.
+pub(crate) fn mirrored_sphere() -> (Mesh, Vec<usize>) {
+    let mesh = Mesh::sphere();
+    let pairs = mesh
+        .vertices
+        .iter()
+        .map(|&p| {
+            mesh.vertices
+                .iter()
+                .position(|&q| (q - reflect_x(p)).len() < 1e-6)
+                .unwrap()
+        })
+        .collect();
+    (mesh, pairs)
+}
+
 pub(crate) fn shells(closed: bool) -> Mesh {
     let (vertices, triangles) = if closed {
         (
