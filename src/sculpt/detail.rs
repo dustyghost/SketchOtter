@@ -41,6 +41,7 @@ impl Mesh {
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod tests {
     use super::*;
+    use crate::sculpt::AdaptivePhase::{AfterDeformation, BeforeDeformation};
     use crate::sculpt::{AdaptiveBudget, AdaptiveSettings, Brush, Kind};
 
     #[test]
@@ -69,9 +70,9 @@ mod tests {
         };
         for _ in 0..4 {
             let mut budget = AdaptiveBudget::default();
-            mesh.adapt(&brush, &[dab], &settings, &mut budget, true);
+            mesh.adapt(&brush, &[dab], &settings, &mut budget, BeforeDeformation);
             mesh.stamp(&brush, dab);
-            mesh.adapt(&brush, &[dab], &settings, &mut budget, false);
+            mesh.adapt(&brush, &[dab], &settings, &mut budget, AfterDeformation);
         }
         assert_ne!(mesh, before);
         mesh.validate_closed().unwrap();

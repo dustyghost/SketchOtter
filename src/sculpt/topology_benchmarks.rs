@@ -3,6 +3,7 @@ use super::{
     AdaptiveBudget, AdaptiveSettings, Brush, Dab, Kind, Mesh, Primitive, PrimitiveKind, Project,
     QuadRemeshAlgorithm, Topology, Vec3, retopology,
 };
+use crate::sculpt::AdaptivePhase::BeforeDeformation;
 use std::{cell::Cell, time::Instant};
 
 #[derive(Clone, Copy, Default)]
@@ -228,7 +229,7 @@ fn topology_benchmark_local_adaptive() {
                         SCANS.set(Some(ScanTotals::default()));
                     }
                     let start = Instant::now();
-                    mesh.adapt(&brush, dabs, &settings, &mut budget, true);
+                    mesh.adapt(&brush, dabs, &settings, &mut budget, BeforeDeformation);
                     let millis = start.elapsed().as_secs_f64() * 1_000.;
                     if frame == 0 {
                         first.push(millis);

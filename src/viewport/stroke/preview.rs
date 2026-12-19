@@ -1,5 +1,6 @@
 //! Cheap live placement, with cancellable full-detail previews after a short pause.
 use super::{PendingStroke, Scene};
+use crate::sculpt::AdaptivePhase::{AfterDeformation, BeforeDeformation};
 use crate::{
     document::Document,
     sculpt::{AdaptiveBudget, AdaptiveSettings, Brush, Dab, Kind, Mesh, alpha::Projection},
@@ -73,7 +74,13 @@ impl Request {
                 stencils: &self.stencils,
             };
             if detailed {
-                mesh.adapt_stenciled(&self.brush, region, &self.settings, &mut budget, true);
+                mesh.adapt_stenciled(
+                    &self.brush,
+                    region,
+                    &self.settings,
+                    &mut budget,
+                    BeforeDeformation,
+                );
                 mesh.prepare_stenciled_stamp_cancellable(
                     &self.brush,
                     dabs,
@@ -87,7 +94,13 @@ impl Request {
             }
             mesh.stamp_many_with_flatten_planes(&self.brush, dabs, &self.stencils, &flatten_planes);
             if detailed {
-                mesh.adapt_stenciled(&self.brush, region, &self.settings, &mut budget, false);
+                mesh.adapt_stenciled(
+                    &self.brush,
+                    region,
+                    &self.settings,
+                    &mut budget,
+                    AfterDeformation,
+                );
             }
         }
         (!cancelled()).then_some(mesh)

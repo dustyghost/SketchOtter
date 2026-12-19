@@ -1,4 +1,5 @@
 use super::*;
+use crate::sculpt::AdaptivePhase::BeforeDeformation;
 use crate::{
     document::Document,
     sculpt::{Brush, Geometry, Kind, Primitive, PrimitiveKind, StrokeMode},
@@ -489,7 +490,7 @@ fn adaptive_stencil_simplification_requires_the_matching_symmetry_dab() {
             },
             &settings,
             &mut crate::sculpt::AdaptiveBudget::default(),
-            true,
+            BeforeDeformation,
         )
     };
     assert!(

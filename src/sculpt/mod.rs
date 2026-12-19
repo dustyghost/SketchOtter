@@ -33,7 +33,7 @@ mod stamp_normals;
 mod subdivision;
 mod symmetry;
 pub use adaptive::AdaptiveSettings;
-pub(crate) use adaptive::{Budget as AdaptiveBudget, Region as AdaptiveRegion};
+pub(crate) use adaptive::{AdaptivePhase, Budget as AdaptiveBudget, Region as AdaptiveRegion};
 pub use brush::{Alpha, Brush, BrushIcon, Kind, StrokeMode, validate_brush};
 pub use geometry::Geometry;
 pub(crate) use geometry::ValidatedGeometry;

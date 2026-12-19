@@ -1,5 +1,6 @@
 //! Sculpt stroke boundaries, symmetry, and dab application.
 use super::*;
+use crate::sculpt::AdaptivePhase::{AfterDeformation, BeforeDeformation};
 
 impl Document {
     pub(crate) fn begin_freehand_stroke(&mut self, kind: Kind) {
@@ -115,7 +116,7 @@ impl Document {
             region,
             settings,
             &mut self.adaptive_budget,
-            true,
+            BeforeDeformation,
         );
         before_topology |= self
             .geometry
@@ -159,7 +160,7 @@ impl Document {
             },
             settings,
             &mut self.adaptive_budget,
-            false,
+            AfterDeformation,
         );
         self.stroke_deformed |= deformed || before_topology || after_topology;
         let mask_changed = !edits.mask.is_empty()

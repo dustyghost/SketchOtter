@@ -54,9 +54,24 @@ Collapses require the closed-manifold link condition, nonduplicated faces, simil
 
 ### Density and work budgets
 
-`AdaptiveSettings` is an optional, default-omitted mesh-settings field. Its mode is mutually exclusive with subdivision stacks and voxel mode. Density uses a screen-pixel target converted through the world-space dab radius, or a fraction of brush radius. The document applies refinement/simplification before deformation and refinement after it, using all symmetry-transformed dabs together.
+`AdaptiveSettings` is an optional, default-omitted mesh-settings field. Its mode is mutually exclusive with subdivision stacks and voxel mode. Density uses a screen-pixel target converted through the world-space dab radius, or a fraction of brush radius. Each adaptive pass considers all symmetry-transformed dabs together.
 
-A shared frame budget for ordinary sculpt brushes caps work at 256 edge splits, one batch of at most 32 collapses, eight refinement scans, and two quality scans with at most 128 edge flips. The dedicated Decimate brush allows up to 256 collapses per frame and performs no splits or flips. Heavy density changes therefore converge over later freehand dabs. Drag Rect/Dot additionally refine their undeformed footprint before applying displacement, bounded to 8,192 extra splits and 32 scans of at most 512 splits.
+Document strokes and detailed stamp previews use the same two `AdaptivePhase` values. Keep the order in `document/stroke.rs` and `viewport/stroke/preview.rs` aligned when changing a brush.
+
+- `BeforeDeformation` allows ordinary brushes to collapse short edges. Decimate only coarsens in this phase.
+- `AfterDeformation` lets Smooth move vertices before considering them for collapse. Snake centres this pass on the displaced tip.
+
+Triangle and quad meshes share the collapse timing. Brushes that refine can split edges in both phases, subject to the same frame budget. Smooth and Decimate skip refinement.
+
+The shared frame budget allows eight refinement scans and up to 256 new vertices. Triangle meshes also allow two quality scans with up to 128 edge flips in total. Each frame allows one ordinary collapse batch of up to 32 triangle edges or 16 quad collapses. Decimate raises those limits to 256 and 64 respectively and skips flips. Large density changes can take several frames.
+
+Drag Rect and Drag Dot can spend an additional 32 scans refining the undeformed footprint. The limits below count new vertices.
+
+| Stamp | Per scan | Total |
+| --- | ---: | ---: |
+| Standard on triangles with an image alpha or stencil | 1,024 | 16,384 |
+| Other eligible triangle stamps | 512 | 8,192 |
+| Eligible quad stamps | 1,024 | 16,384 |
 
 Edges crossing a strong alpha transition target half the normal edge length. This lets newly inserted vertices sample the original alpha instead of interpolating an already jagged stamp; preview and commit share this pass. Extremely large stamps or very fine detail may still reach the bound. A provisional stroke snapshot covers topology and deformation together, yielding one undo step.
 

@@ -136,16 +136,17 @@ impl Mesh {
         region: Region<'_>,
         settings: &AdaptiveSettings,
         budget: &mut Budget,
-        collapse: bool,
+        phase: AdaptivePhase,
     ) -> bool {
         debug_assert_eq!(settings.topology, Topology::Quads);
         let target = settings.edge_length(brush, region.dabs[0]);
         let cleanup = brush.kind == Kind::Decimate;
         let smoothing = brush.kind == Kind::Smooth;
         let mut changed = false;
-        // Smooth only coarsens after its position update, never before it.
-        let collapse_now = if smoothing { !collapse } else { collapse };
-        if collapse_now && (settings.simplify || cleanup) && budget.collapses > 0 {
+        if phase.allows_collapse(brush.kind)
+            && (settings.simplify || cleanup)
+            && budget.collapses > 0
+        {
             let count = self.collapse_quads(
                 brush,
                 region,
@@ -605,6 +606,7 @@ impl Mesh {
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod tests {
     use super::*;
+    use crate::sculpt::AdaptivePhase::BeforeDeformation;
 
     fn dab() -> Dab {
         Dab {
@@ -679,7 +681,13 @@ mod tests {
             ..Default::default()
         };
         for _ in 0..6 {
-            mesh.adapt(&brush, &[dab()], &settings, &mut Budget::default(), true);
+            mesh.adapt(
+                &brush,
+                &[dab()],
+                &settings,
+                &mut Budget::default(),
+                BeforeDeformation,
+            );
             check(&mesh);
         }
         assert!(mesh.vertices.len() > initial);
@@ -689,7 +697,13 @@ mod tests {
         settings.detail = 32.;
         settings.collapse_ratio = 0.8;
         for _ in 0..6 {
-            mesh.adapt(&brush, &[dab()], &settings, &mut Budget::default(), true);
+            mesh.adapt(
+                &brush,
+                &[dab()],
+                &settings,
+                &mut Budget::default(),
+                BeforeDeformation,
+            );
             check(&mesh);
         }
         assert!(
@@ -698,7 +712,13 @@ mod tests {
         );
         brush.kind = Kind::Standard;
         settings.detail = 3.;
-        assert!(mesh.adapt(&brush, &[dab()], &settings, &mut Budget::default(), true));
+        assert!(mesh.adapt(
+            &brush,
+            &[dab()],
+            &settings,
+            &mut Budget::default(),
+            BeforeDeformation
+        ));
         check(&mesh);
         let saved = serde_json::to_string(&mesh).unwrap();
         let loaded: Mesh = serde_json::from_str(&saved).unwrap();
@@ -750,14 +770,26 @@ mod tests {
                 simplify: false,
                 ..Default::default()
             };
-            assert!(mesh.adapt(&brush, &[dab()], &settings, &mut Budget::default(), true));
+            assert!(mesh.adapt(
+                &brush,
+                &[dab()],
+                &settings,
+                &mut Budget::default(),
+                BeforeDeformation
+            ));
             assert!(mesh.vertices.len() > original.vertices.len());
             brush.kind = Kind::Decimate;
             brush.strength = 1.;
             settings.detail = 32.;
             settings.collapse_ratio = 0.8;
             for _ in 0..3 {
-                mesh.adapt(&brush, &[dab()], &settings, &mut Budget::default(), true);
+                mesh.adapt(
+                    &brush,
+                    &[dab()],
+                    &settings,
+                    &mut Budget::default(),
+                    BeforeDeformation,
+                );
             }
             mesh.validate_closed().unwrap();
             let after = face_positions(&mesh, mesh.triangles.iter().copied());
@@ -808,7 +840,13 @@ mod tests {
         mesh.mask.fill(0.);
         mesh.hidden_faces = vec![true; mesh.triangles.len()];
         let before = mesh.clone();
-        assert!(!mesh.adapt(&brush, &[dab()], &settings, &mut Budget::default(), true));
+        assert!(!mesh.adapt(
+            &brush,
+            &[dab()],
+            &settings,
+            &mut Budget::default(),
+            BeforeDeformation
+        ));
         assert_eq!(mesh, before);
     }
 
@@ -867,7 +905,7 @@ mod tests {
             },
             &settings,
             &mut Budget::default(),
-            true
+            BeforeDeformation
         ));
         assert_eq!(mesh, before);
         stencil.image = Alpha::Image {
@@ -885,7 +923,7 @@ mod tests {
                 },
                 &settings,
                 &mut Budget::default(),
-                true,
+                BeforeDeformation,
             );
         }
         let added = &mesh.vertices[before.vertices.len()..];
