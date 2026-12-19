@@ -17,13 +17,26 @@ Keep an editable `.clay` project, export a mesh for another app, or recover work
 
 Before updating a project you still need in an older release, use **Project → Save as…** to work on a copy. [Newer features may require a newer file format](#uv-and-texture-exchange).
 
-Choose **Open** (**Ctrl+O**) to select a project in your desktop’s file chooser. The chooser starts near the current project and lists SketchOtter project (.clay) files by default.
+| To | Choose | What happens |
+| --- | --- | --- |
+| Continue a project | **Open** (Ctrl+O) | The desktop chooser starts near the current project and filters for `.clay` files. |
+| Keep your changes | **Save** (Ctrl+S) | Pick an existing folder and a name the first time. Later saves update that file directly. |
+| Keep both versions | **Project → Save as…** (Ctrl+Shift+S) | Pick another destination. SketchOtter asks before replacing an existing file. |
 
-The first **Save** (**Ctrl+S**) opens a file chooser. Choose a folder and file name; `.clay` is added when you omit the extension. Later saves update that project's established file directly. Use **Project → Save as…** (**Ctrl+Shift+S**) to choose another destination. The path inside **Project** seeds the chooser; changing it also makes Save ask for a destination.
+SketchOtter adds `.clay` if you omit the extension and checks the final filename before replacing it.
+Editing the path in **Project** changes where the chooser starts and makes Save ask for a destination again.
 
-Save As asks before replacing the final destination (including after adding `.clay`). Cancel leaves the document and files unchanged. The parent folder must exist. New, Open, and Quit still prompt when work is unsaved; **Save and continue** opens the chooser when a destination is needed.
+If you have unsaved changes, New, Open and Quit ask what to do.
+**Save and continue** opens the chooser when needed. Cancel leaves the document and files unchanged.
 
-On Linux, the system chooser uses **Zenity** (GTK) or **KDialog** (KDE), whichever is available, preferring KDialog on KDE. If neither opens, SketchOtter falls back to its built-in chooser; use **Home**, **Up**, and the editable folder field to navigate it. Set the environment variable `CLAY_IN_APP_PROJECT_DIALOG=1` before launch to use the built-in chooser by choice. Asset imports and exports still use their existing dialogs.
+### If the desktop chooser does not open
+
+On Linux, SketchOtter tries **Zenity** (GTK) or **KDialog** (preferred on KDE).
+If neither opens, use **Home**, **Up** or the folder field in the built-in chooser.
+To start with that chooser, set `CLAY_IN_APP_PROJECT_DIALOG=1` before launch.
+Asset imports and exports use their own dialogs.
+
+### Choose a file format
 
 | Format | Contains |
 | --- | --- |

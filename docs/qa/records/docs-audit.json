@@ -4,10 +4,12 @@
   "acceptance": [
     "Check current docs for readability, coverage, duplication and accuracy against source.",
     "Check links and assets, preserve historical evidence and report gaps.",
-    "After merging main, reassess the documentation evidence and pass the QA-record check against the current PR base without weakening validation."
+    "After merging main, reassess the documentation evidence and pass the QA-record check against the current PR base without weakening validation.",
+    "Help a new contributor locate an edit, its safety rules and a focused test without reading implementation notes.",
+    "Recheck all guide entry points, source-backed instructions, release and build guidance, images and local links. Preserve existing anchors and have a second reader review the result."
   ],
   "base_commit": "9700e95435905b6d0556335699bda044edfcef91",
-  "fingerprint": "78f4af7b5c552e467a0b0a330337e67c083323b4b17b994d63e07cd75a998851",
+  "fingerprint": "b77c1a7356d4bc907632b5e2531a6900d3b7331dfca1c21a9164e0a69d0cb27c",
   "files": [
     ".github/RELEASING.md",
     "CONTRIBUTING.md",
@@ -17,6 +19,7 @@
     "docs/alpha-1-documentation-review.md",
     "docs/architecture.md",
     "docs/architecture/editing.md",
+    "docs/architecture/instances.md",
     "docs/architecture/integration.md",
     "docs/architecture/modeling.md",
     "docs/architecture/surfaces.md",
@@ -75,8 +78,8 @@
     },
     "pr": {
       "status": "passed",
-      "reason": "Checked the full documentation diff and representative source contracts.",
-      "reviewer": "Codex independent reviewer (/root/independent) and author",
+      "reason": "Rechecked the combined PR against contributor and artist tasks, source and existing review evidence.",
+      "reviewer": "Codex author and independent reviewer /root/reader, with prior audit evidence retained",
       "evidence": [
         "Applied all seven documentation skills from PR #272 at ecf83d9. Five editing agents reviewed 15 guides, installation, engineering and contributor pages. The coordinator covered README, roadmap, project formats, release guidance, research context and image inventory. Historical records retained as evidence.",
         "Scanned 185 tracked Markdown files including validation, research and QA for inline relative links and GitHub-style heading fragments. 1,400 references, zero flagged. Checked 124 files in docs/images with Pillow Image.verify and confirmed each filename in the inventory. Preserved unlinked comparison frames and reference artwork.",
@@ -84,7 +87,10 @@
         "Source and static checks only. Historical records were scanned, not rerun. Rust doc searches and feature checks were targeted. No app walkthrough, screenshot fidelity comparison, external link validation, build or physical platform testing.",
         "2026-12-19 merge reassessment by Codex author (/root): reproduced the historical independent review diff SHA-256 343049821535230415b19b46954315f2ded928376d80778df885545acd1227f5 from ff33bc6..9e663aa. Compared the old and current merge-base-to-head scopes: the same 41 non-record paths remain. All previously reviewed file blobs are unchanged except CONTRIBUTING.md, whose only merged addition links docs/maintaining-documentation.md; inspected that target and the added documentation-impact instructions.",
         "The only changed added/removed documentation content relative to the old base is docs/architecture.md: its detail-map export correction is already present in main, and the final file is byte-identical to the previously reviewed version. No source, image, test or workflow changes were introduced by this follow-up. Historical source, image and link checks are retained as prior evidence, not claimed as rerun; no new app or platform testing was needed for the metadata repair.",
-        "Documentation impact: only docs/qa/records/docs-audit.json changes in this follow-up. The existing docs/qa-workflow.md already explains reassessing evidence and refreshing against the intended base, including origin/main. No reader-facing instructions require changes. git diff --check and the focused QA-record tests/checks validate the repair."
+        "Documentation impact: only docs/qa/records/docs-audit.json changes in this follow-up. The existing docs/qa-workflow.md already explains reassessing evidence and refreshing against the intended base, including origin/main. No reader-facing instructions require changes. git diff --check and the focused QA-record tests/checks validate the repair.",
+        "Fresh pass from b55cdfc on PR #273. Traced the contributor path from CONTRIBUTING through Development and Architecture to editing, integration, instances and test replay. Checked src/history.rs, src/document.rs, src/sculpt/project.rs, src/app/policy.rs and src/app/mixed_invariant_tests.rs. Compared features, command filters, tools and packaging with Cargo.toml, rust-toolchain.toml, Taskfile.yml, CI, release and screenshot scripts.",
+        "Followed README entry points for installation and all 15 artist guides. Compared emphasised terms across the guides with UI, action and app source, then inspected selected matches and discrepancies. Checked shortcuts, layer recording, reference limits, retopology prerequisites, bake effects and preview guards. This was a source review with targeted checks, not an exhaustive UI walkthrough.",
+        "Python scan across 194 Markdown files checked 1,456 inline relative references against repository paths, headings and explicit anchors. Compared changed pages with origin/main for lost anchors. No remaining flags. Pillow verified all 124 PNG/JPEG files and inventory names. bash -n accepted 14 shell blocks in contributor, install, release, README and solver pages. git diff --check origin/main passed. No Rust builds, live screenshot comparison, hardware checks or external link checks."
       ]
     },
     "mesh": {
@@ -102,11 +108,12 @@
   },
   "independence": {
     "status": "passed",
-    "reason": "Independent verification for comprehensive update.",
-    "reviewer": "Codex independent reviewer (/root/independent)",
+    "reason": "Independent source and documentation review of the revised contributor and artist workflows.",
+    "reviewer": "Codex /root/reader for this rewrite and /root/independent for the original audit",
     "evidence": [
       "Reviewed 41-page diff against ff33bc6 (git diff main excluding records, SHA-256 343049821535230415b19b46954315f2ded928376d80778df885545acd1227f5). Checked OBJ refusal and overwrite behaviour, recovery, diagnostics, Bake Visible, masks, guide controls, project formats, solver flags and release conditions. Verified all three follow-up corrections.",
-      "2026-12-19: Author reassessment preserved the historical independent review above; it is not a new independent review. Verified its exact original diff hash and unchanged final content, with only the separately inspected CONTRIBUTING.md maintenance link merged from main. This metadata-only follow-up does not trigger substantial UI or geometry review."
+      "2026-12-19: Author reassessment preserved the historical independent review above; it is not a new independent review. Verified its exact original diff hash and unchanged final content, with only the separately inspected CONTRIBUTING.md maintenance link merged from main. This metadata-only follow-up does not trigger substantial UI or geometry review.",
+      "Reviewer /root/reader inspected b55cdfc plus the working changes, checked replay and CI, and verified the retopology corrections, four legacy anchors, overwrite safeguards, shortcut migration and layer recording. No remaining blockers. Author added the suggested array clarification after verifying require_sculpt_mesh in src/document/primitive.rs. No runtime or rendered UI review."
     ]
   },
   "findings": [
@@ -159,6 +166,36 @@
       "status": "resolved",
       "resolution": "Compared the original reviewed diff and merged scope, inspected the affected documentation and refreshed the base/fingerprint without changing validation.",
       "verification": "Focused 7-test QA-record suite passed; working-tree and committed-snapshot checks against origin/main pass after refresh."
+    },
+    {
+      "id": "developer-navigation",
+      "impact": "Implementation detail obscured the first edit and test steps.",
+      "evidence": "The architecture overview had 2,204 words and repeated integration sections. Mixed sequence commands followed fixture internals.",
+      "action": "Condensed the overview to 485 words, moved instance details to a dedicated reference and put replay before coverage.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Condensed the overview to 485 words, moved instance details to a dedicated reference and put replay before coverage.",
+      "verification": "Checked moved references and preserved original section targets."
+    },
+    {
+      "id": "guide-source-drift",
+      "impact": "Readers could miss controls or start retopology with an ineligible model.",
+      "evidence": "src/viewport/bake_review.rs, src/ui/context_menu.rs, src/document/projection.rs and src/app/projection.rs define labels and entry conditions.",
+      "action": "Corrected the effect and help labels. Documented slot, thickness, visibility and unfinished path checks before preview.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Corrected the effect and help labels. Documented slot, thickness, visibility and unfinished path checks before preview.",
+      "verification": "Compared the steps with Effect::label, unavailable_menu_help, require_retopology_target and open_retopology."
+    },
+    {
+      "id": "older-anchors",
+      "impact": "Old bookmarks could fail after the audit.",
+      "evidence": "Comparison to origin/main found four missing heading targets across release instructions, the solver README and release checklist.",
+      "action": "Added explicit anchors at the corresponding destinations.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Added explicit anchors at the corresponding destinations.",
+      "verification": "Repeated the base comparison and found no missing anchors."
     }
   ]
 }

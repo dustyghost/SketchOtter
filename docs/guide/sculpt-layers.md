@@ -12,17 +12,19 @@ Open **Submodels → Sculpt Layers**. Each submodel has its own layers. Start on
 a fixed-topology sculpt mesh with one subdivision level and Dynamic Mesh and
 adaptive topology turned off.
 
-1. Enter a name and choose **New layer** to start recording. Use a supported
-   freehand brush such as Standard, Clay, Inflate, or Smooth.
+1. Enter a name and choose **New layer** to start recording. Check that **Recording into** names your layer before making a stroke.
+   Try Standard in **Freehand** mode.
 2. Use **Strength** to adjust how much a layer contributes and **Show** to
    toggle its visibility. You can adjust either control with recording on or off.
 3. Choose **Stop recording** to sculpt on the base while keeping the current
    layer values. Edits on the base stay with the submodel as you adjust layers
    or recall presets. Choose **Record** on a layer to start recording again.
 
-**Check the recording status before brushing.** Hiding the recording layer
-or setting its strength to zero pauses recording. Strokes now change the
-base sculpt. To resume, enable **Show**, raise **Strength** above zero and
+Supported freehand brushes include Standard, Clay, Inflate, Smooth, Flatten, Polish, Pinch, Crease and Restore Shape.
+
+**If strokes change the base sculpt**, check the recording status. Hiding the recording layer
+or lowering its strength below 0.001 pauses recording. To resume, enable
+**Show**, raise **Strength** to at least 0.001 and
 check that **Recording into** names the right layer. Each finished stroke
 is one Undo action.
 

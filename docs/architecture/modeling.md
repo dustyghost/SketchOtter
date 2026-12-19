@@ -4,6 +4,8 @@
 
 Start with the operation you are changing. For selection depth and visibility, see [region selection](surfaces.md#visibility-and-mask-lassos).
 
+[Quad reconstruction](#dynamic-mesh-quad-reconstruction) · [Creases](#crease-storage-and-selection) · [Drafts](#selection-and-private-drafts) · [Construction](#component-construction) · [Presets](#measured-edits-repeat-and-presets)
+
 ## Dynamic Mesh quad reconstruction
 
 Whole-surface quad remeshing reconstructs the active surface from a voxel grid. The user workflow and destructive-operation warnings remain in [Remesh a whole surface](../guide/modeling.md#remesh-a-whole-surface).

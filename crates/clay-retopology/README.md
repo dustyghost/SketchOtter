@@ -24,6 +24,8 @@ validation before integer rounding. The 60-second solve budget can reject
 a difficult input. This is a greedy experiment, not the 2013 paper's global
 optimizer; see [scope, measurements and limitations](../../docs/validation/guided-retopology/experimental-integer-grid.md).
 
+<a id="native-surface-field-retopology"></a>
+
 ## Surface field
 
 The Surface field pipeline follows Huang et al., [QuadriFlow (2018)](https://stanford.edu/~jingweih/papers/quadriflow/):

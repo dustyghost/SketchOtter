@@ -5,6 +5,8 @@ The **Native packages** workflow builds six native targets and creates a
 publish automatically. PRs that match the [workflow path filters](workflows/release.yml)
 build debug archives as test artifacts.
 
+<a id="before-the-first-public-release"></a>
+
 ## Before publishing a release
 
 Complete [the readiness review](../docs/open-source-readiness.md), including

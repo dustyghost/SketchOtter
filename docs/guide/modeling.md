@@ -2,26 +2,16 @@
 
 [Documentation home](../../README.md#documentation)
 
-Build a base shape, move its parts, and add the detail your sculpt needs.
+Start with [a primitive](#parametric-primitives) to sculpt, or [cut a square tunnel](#push-through-to-make-a-tunnel) to practise modeling.
 
-Start with [a primitive](#parametric-primitives) for a brush sculpt, or try [a square tunnel](#push-through-to-make-a-tunnel) to learn modeling with a visible result.
-
-- [Manage submodels](#submodels)
-- [Create a primitive](#parametric-primitives)
-- [Move, scale, and rotate](#model-transforms)
-- [Mirror one side onto the other](#mirror-one-side)
-- [Model with a pen](#pen-modeling) or [use the Q menu](#switch-functions-beside-the-model)
-- [Edge loops and creases](edges.md)
-- [Add mesh detail](#mesh-management)
-- [Redistribute stretched polygons](#relax-stretched-polygons)
-- [Remesh a whole surface](#remesh-a-whole-surface)
-- [Guide a retopology preview](#guide-a-retopology-preview)
-- [Recover detail after remeshing](#recover-detail-after-remeshing)
-- [Thicken an open surface](#thickness-modifier)
-- [Generate panels from polygon groups](#generate-panels-from-polygon-groups)
-- [Cut the model](#slice)
-- [Combine submodels](#merge-down)
-- [Join meshes locally](#join-meshes-locally)
+| Goal | Tools |
+| --- | --- |
+| Arrange parts | [Submodels](#submodels) · [Move, scale and rotate](#model-transforms) · [Mirror](#mirror-one-side) |
+| Edit components | [Pen modeling](#pen-modeling) · [Q menu](#switch-functions-beside-the-model) · [Edges and creases](edges.md) |
+| Improve a surface | [Add detail](#mesh-management) · [Relax polygons](#relax-stretched-polygons) · [Remesh](#remesh-a-whole-surface) |
+| Rebuild the mesh | [Guided retopology](#guide-a-retopology-preview) · [Recover detail](#recover-detail-after-remeshing) |
+| Change the shape | [Thickness](#thickness-modifier) · [Panels](#generate-panels-from-polygon-groups) · [Slice](#slice) |
+| Combine parts | [Merge down](#merge-down) · [Join locally](#join-meshes-locally) |
 
 ## Check the next action
 
@@ -29,7 +19,7 @@ The persistent operation strip names the active tool and its target, even with t
 
 - Read the short instruction before starting a gesture. Previewed edits explain how to apply or cancel them.
 - Choose **Return to sculpt** to leave Modeling, Slice, selection or transform mode through the normal tool switch.
-- An unavailable action explains its prerequisite in Search. Quick menus also have **Why are actions unavailable?**, which you can open with a pen. Keyboard selection shows the same explanation above the choices.
+- An unavailable action explains its prerequisite in Search. In a quick menu, tap **Why are … actions unavailable?** with your pen. The number tells you how many actions are disabled. Keyboard selection shows the same explanation above the choices.
 
 ## Submodels
 
@@ -890,19 +880,56 @@ Mesh operations run in the background. Cancel keeps the original surface; Undo r
 
 ## Guide a retopology preview
 
-Use **Mesh → Guided retopology…** to reconstruct a fresh quad layout from a sculpt's surface. It uses Integer grid and currently requires a closed manifold mesh. Convert parametric primitives first, show hidden faces and use a source without UVs or textures.
+Guided retopology builds a new quad model and keeps the original. Leave one of the 64 submodel slots free.
 
-The reconstruction is experimental and can reject a difficult map or reach its bounded solve limit. Preview and inspect the result before applying it. **Protect sharp bends** starts enabled; the dialog remembers changes to that choice. Layout symmetry is not currently supported, and sculpt mirror settings do not enable it.
-1. Open **Guided retopology…**, set **Target quads** (large models start at 10,000), and try **Preview layout** without guides or paint first. **Input triangle limit** defaults to 200,000; raise it to at least the displayed source count for larger tests. Preparation and reconstruction run in the background, with progress and cancellation. The count is a target, not an exact promise.
-2. To direct edges, draw and save **Surface** paths in **Editable paths**, then choose guides individually or use **Select all** under **Edge direction**. Selected paths immediately light up orange on the model, before running a preview. **Hide path overlay** hides that highlight without changing the selection. **Path strength** controls their influence. **Mirror paths** reflects them across world X = 0. Open curves and closed loops steer nearby edges; a closed guide does not guarantee a continuous edge loop.
-3. Under **Polygon density**, **Shape adaptation** ranges from uniform spacing at zero to more quads around bends at higher values. Choose **More detail** (orange) or **Less detail** (blue) and paint directly on the model. **Automatic / erase** removes that request; grey regions use automatic spacing. Paint has its own radius and strength, supports Undo, and saves with the model independently of the sculpt mask. **Density strength** scales its effect on reconstruction. Right-drag to orbit while painting; choose **Inspect** to return to ordinary preview navigation.
-4. Choose **Preview layout** again after changing controls or painting. Orbit the wireframe and inspect fingers, folds, underarms and other narrow regions. **Hide path overlay** reveals edges beneath guides. A rejected solve leaves the original intact and reports the failure; it does not publish a broken draft. **Cancel** discards the draft. Density strokes are document edits and can be undone separately.
-5. Choose **Apply as new model**. The editable result receives interpolated vertex paint, sculpt mask, density paint and selection weights. Face-group borders may move. All saved Surface paths on this model, including unselected ones, are reprojected onto the private preview. Apply moves those paths to the new model while preserving their IDs and closed/open settings. Free paths and paths on other models are unchanged. The hidden source below keeps its original topology and subdivision levels. **Cancel** restores the original paths; **Undo** reverses the mesh and path changes as one edit.
-6. To recover finer sculpted detail, subdivide the result if needed, then use **Project details…** with the model below as the reference. Reduce the result's sculpt mask where vertices should move. Save the project to keep both models.
+Prepare the source before opening **Mesh → Guided retopology…**.
 
-**Protect sharp bends** detects creases using a threshold from 1° to 180°, initially 45°, and makes quad edges follow their connected curves. Sharp corners stay fixed. Closed creases can become complete edge loops; junctions and poles can interrupt loop traversal. This does not add subdivision support loops. Turn protection off if you want the layout to flow across those bends. The path thumbnails show where each saved guide sits on the source model. The selected-guide overlay follows the preview surface. Reprojection uses the **Distance** value in Editable paths (initially 0.2 model units); if a path cannot attach safely, Preview reports its name and leaves the document unchanged.
+- Choose a closed manifold sculpt without UVs or textures. The Integer grid solver is experimental.
+- Show the active model and all its faces. Convert primitives and apply or remove temporary Thickness.
+- For a visible attached array, choose **Edit source** to work on its source or **Make editable** to convert the array.
+- Save any Surface paths you want to use as guides. Finish or cancel unfinished paths.
 
-The solver does not identify body parts. Coarse fingers and uneven poles remain limitations; inspect the output before applying it. Guides and paint refine automatic reconstruction rather than preserving the source triangulation.
+### Try a first layout
+
+1. Set **Target quads**. Large models start at 10,000. The final count can vary.
+2. Check the displayed triangle count. Raise **Input triangle limit** from 200,000 if the source exceeds it.
+3. Choose **Preview layout** without guides or paint. You can cancel while it runs.
+4. Orbit the wireframe. Check fingers, folds and narrow gaps for coarse shapes or uneven poles. The solver cannot recognise body parts.
+
+A difficult layout can fail or reach the solve limit. A failed preview leaves the original intact.
+**Cancel** discards the draft and restores the original paths. Undo density strokes separately.
+
+### Steer the edges
+
+Change one setting at a time and choose **Preview layout** again.
+
+- **Sharp bends.** Protection starts on at 45° and remembers changes. Set a threshold from 1° to 180° or turn protection off to let edges cross bends. Sharp corners stay fixed under protection. Creases can form loops, but junctions and poles can interrupt them. Protection adds no support loops.
+- **Surface paths.** To add a guide, cancel the preview, save a path in **Editable paths** and reopen Guided retopology. Under **Edge direction**, choose individual guides or **Select all**. Use the thumbnails to locate them. Orange highlights follow the preview. **Hide path overlay** reveals the edges underneath.
+- **Path strength.** Adjust how strongly open or closed guides steer nearby edges. A closed guide cannot guarantee a loop. **Mirror paths** reflects guides across world X = 0. Layout symmetry is unavailable even with sculpt mirroring enabled.
+
+### Paint the density
+
+Under **Polygon density**, set **Shape adaptation** to zero for uniform spacing or raise it for more quads around bends.
+
+1. Paint **More detail** (orange) or **Less detail** (blue). Adjust the paint radius and strength as needed.
+2. Use **Automatic / erase** to return a region to automatic spacing (grey). **Density strength** controls how much the solver follows the paint.
+3. Right-drag to orbit. Choose **Inspect** for normal navigation and preview again.
+
+Density paint saves with the model independently of the sculpt mask.
+
+### Apply and recover detail
+
+**Apply as new model** moves *all* saved Surface paths on this model, including unselected paths.
+Preview checks them against the **Distance** in Editable paths (initially 0.2 model units).
+If a path cannot attach safely, the preview names it and leaves the document unchanged.
+
+The new model keeps path IDs and open or closed settings. Free paths and other models’ paths stay put.
+Vertex paint, sculpt mask, density and selection weights transfer by interpolation. Face-group borders may shift.
+**Undo** reverses the mesh and path changes together.
+
+The hidden original below retains its topology and subdivision levels.
+Subdivide the result if needed, reduce its mask where vertices should move and [project the original detail](#recover-detail-after-remeshing).
+Save the project to keep both models.
 
 [Feasibility decision, matched wireframes and measurements](../validation/guided-retopology/README.md)
 

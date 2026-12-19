@@ -71,15 +71,13 @@ under the same camera, light, neutral material, scale and framing. Drag to orbit
 right/middle drag to pan, and wheel to zoom. **Comparison light** and **Reset
 comparison view** affect this review without changing the project camera.
 
-The effect selector distinguishes:
+Choose the effect that matches the map you want to check.
 
-- **Normal — shading detail**: decoded 16-bit tangent normal image, original
-  target positions, split normals and MikkTSpace tangents.
-- **Bump — shading from height**: gradients of the quantized scalar image;
-  geometry and silhouette stay unchanged.
-- **Displacement — changes geometry**: quantized height moves the refined
-  reference along its interpolated welded, angle-weighted vertex normals.
-  This changes geometry and silhouette. **Preview amount** scales that effect.
+| Effect | What to look for |
+| --- | --- |
+| **Normal — shading detail** | Surface detail under changing light. The preview decodes the 16-bit tangent normal image with split normals and MikkTSpace tangents. |
+| **Height — bump shading** | Relief from gradients in the quantized height image. The silhouette stays fixed. |
+| **Displacement — changes geometry** | A changing silhouette. Adjust **Preview amount** to scale how far the quantized height moves the refined reference along interpolated, welded, angle-weighted vertex normals. |
 
 Displacement uses linear refinement of the current triangles, not a subdivision
 limit surface. The selected edge refinement is reduced if needed to stay below

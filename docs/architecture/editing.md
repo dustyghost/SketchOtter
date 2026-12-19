@@ -4,12 +4,25 @@
 
 Use this reference to decide when to capture history, how to validate an edit and when a worker can commit a result.
 
+[Edit sessions](#continuous-edit-sessions) · [Mesh jobs](#mesh-workflows) · [Brushes](#brush-logical-faces) · [Adaptive editing](#local-adaptive-sculpting-and-snake) · [Transforms](#model-scenes-and-transforms) · [Primitives](#parametric-primitives)
+
 ## Continuous edit sessions
 
-`document/edit.rs` stores one typed session for material properties, primitive parameters, thickness, mask intensity or mask threshold. Material sessions include the material ID, so changing targets starts a separate edit. The mask-intensity session owns its original peak and masks, so dragging through zero retains the information needed to restore soft values. `Command::edit_kind` identifies which commands can continue a session. The dispatcher closes a session when the command changes kind; commands blocked by modal or background-job guards do not interrupt it. The first changed update records history. Repeated updates reuse that entry; unchanged controls do not create one.
+Record history on the first changed update. Reuse that entry until the session ends.
+An unchanged control adds nothing.
 
-Pointer release and focus loss finish parameter sessions at the application frame boundary. Switching models or applying a discrete document edit also finishes them. `end_primitive_edit` is specific to primitive gestures; it no longer resets unrelated mask or thickness state. Controller tests in `app/parameter_tests.rs` exercise dispatch plus these input boundaries, including switching controls, undo/redo, hidden masks on stored levels, and clearing an already-empty mask.
+| Event | Session behaviour |
+| --- | --- |
+| Same `Command::edit_kind` | Continue editing the same target |
+| Different kind, material ID, model or discrete edit | Finish the previous edit |
+| Release or focus loss | Finish at the frame boundary |
+| Command blocked by a modal or job | Leave the session open |
 
+`document/edit.rs` tracks material properties, primitive parameters, thickness, mask intensity and threshold.
+Keep the original peak and masks so dragging intensity through zero can restore soft values.
+`end_primitive_edit` ends only primitive gestures.
+
+See `app/parameter_tests.rs` for dispatch, undo, stored masks and clearing an empty mask.
 
 ## Mesh workflows
 
@@ -37,12 +50,42 @@ The nearest opposing face (agreement with the projection direction below 0.2) is
 
 `app/projection.rs` owns a cancellable worker and an immutable draft. The projection dialog blocks scene edits while retaining viewport navigation. Apply checks the display revision and exact topology/attribute compatibility, then commits one history entry with launch settings; no-op results preserve redo and dirty state. Cancel, Escape and dialog close discard the draft without editing the document. The separate Keep reference copy command is itself an undoable scene edit.
 
+### Relaxation and detail maps
+
+`sculpt/relaxation.rs` uses fixed local reference fans to protect features.
+Relaxation and projection share the bounded, cancellable preview and Apply path in `app/projection.rs` and `document/projection.rs`.
+
+`sculpt/detail_bake.rs` and `sculpt/projection/bake.rs` capture read-only candidates with signed height in model units and explicit validity.
+Follow [map export](../guide/detail-baking.md#export-and-reuse) from `ui/texture_export.rs` through `app/map_export.rs` to `persistence/map_export.rs`.
+See the [studio workflow research](../research/detail-baking-studio-workflows.md) for context.
+
 ### Worker and history boundaries
 
 The controller locks geometry edits while a worker holds its snapshot. New/Open/Quit and explicit cancellation discard the in-flight result. Mode changes, level changes, and worker completions record the entire geometry stack in history. Brush, symmetry, camera, and file actions retain their existing separate responsibilities. Automatic remeshing is triggered by a completed deformation stroke, never a mask-only stroke, and waits for release before sculpting can resume after an in-flight topology change.
 
 History entries pair a geometry snapshot with an action label shared by undo and redo. The document exposes read-only labels and counts for UI feedback. A stroke holds a provisional snapshot until its first actual geometry or mask change, then transfers it into history without another clone; an unchanged stroke discards it and preserves redo. Completed background jobs supply explicit subdivision/remesh labels when the controller commits their results.
 
+
+## Brush logical faces
+
+`sculpt/sculpt_faces.rs` supplies geometry-only logical faces to brush normals,
+Smooth and deformation guards. Validated meshes containing only triangles or
+only quads are read directly, without rebuilding triangle-to-polygon tables for
+every dab. On a validated mesh, two render triangles per quad imply complete
+quad coverage; triangle ordering and render diagonals do not affect this path.
+Mixed triangle/quad meshes retain the general polygon reconstruction. No face
+cache persists across dabs, so topology edits and Undo cannot leave stale indices.
+Both quad triangulations still participate in smoothing and safety checks.
+
+## Brush symmetry
+
+`sculpt/symmetry.rs` transforms dabs across mirror planes and radial sectors around an object-space center. The mesh evaluates all copies against one geometry snapshot and blends their displacement directions by influence, normalized to the strongest per-vertex influence. Opposing mirrored motion cancels at the symmetry seam, avoiding sideways drift and folds without multiplying brush strength.
+
+Standard blends the direction separately from depth, retaining the strongest pressure/mask-weighted displacement length so diverging normals do not weaken the seam. For soft Standard alphas, `sculpt/overlap.rs` joins closely overlapping footprints along short segments through their influence-weighted centre, bounded by the contributing centres and tapering the correction by footprint spread and contribution.
+
+It fills the central falloff valley up to the usual pressure/mask-weighted peak without accumulating depth; coincident and separated copies keep their profiles, and image/hard/square alphas are unchanged. Other tools retain displacement averaging (including intentional cancellation for mirrored Grab motion). Mask opacity retains the strongest influence.
+
+The renderer independently intersects those symmetry planes with visible surface triangles for guides.
 
 ## Clay buildup
 

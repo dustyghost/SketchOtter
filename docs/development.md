@@ -1,53 +1,40 @@
 # Development
 
-[Documentation home](../README.md#documentation)
-
-Use this guide to prepare a focused contribution, check it and update its documentation. Run commands from the repository root.
+[Install from source](installation.md#get-the-source-and-start-the-app) · [Architecture](architecture.md) · [Testing](testing.md)
 
 ## Set up a contribution
 
-1. Follow the [source installation instructions](installation.md) and launch SketchOtter from your checkout. Rustup selects the compiler pinned in `rust-toolchain.toml`.
-2. Create a branch for one change. For substantial work, agree the scope in an issue first.
-3. Find the responsible module in [Architecture](architecture.md#ownership-and-responsibilities). Read its detailed contract before changing an edit or interaction.
-4. Reproduce the problem or try the workflow you plan to improve. Choose the smallest useful check for that change.
-5. Start one [QA record](qa-workflow.md#execute-and-record) for the PR before editing. The helper needs Python 3 and Git.
-
-You should now have a working app, a clear change boundary and a way to recognise success. Keep existing version 1 projects and brush presets compatible.
-
-## Prepare a pull request
-
-1. Make the focused change and update the affected user guide when behaviour changes.
-2. Run the relevant checks described below. Review both the successful path and any affected cancellation, invalid-input or undo behaviour.
-3. Review your diff for unrelated edits, private paths, artwork and diagnostic bundles.
-4. Refresh and check your QA record against the final diff. Include it in the commit.
-5. Open a PR describing the problem, resulting behaviour and validation. Link its issue and record any checks that still need a real device or platform.
-
-PR CI runs the full configured checks. A successful build alone does not establish that a feature looks right or works on physical input hardware. Before publishing, follow the [documentation review checklist](alpha-1-documentation-review.md) and [release instructions](../.github/RELEASING.md).
+1. Launch SketchOtter from your checkout. Rustup uses `rust-toolchain.toml`.
+2. Agree substantial work in an issue. Create a branch for one change.
+3. Reproduce the problem and identify [which module owns it](architecture.md#ownership-and-responsibilities).
+4. Choose a focused check and [start a QA record](qa-workflow.md#execute-and-record) before editing. You need Python 3 and Git.
 
 ## Checks and profiling
 
-During development, filter tests by name. For example, to check that guided retopology rejects open surfaces without changing the document, run:
+Run commands from the repository root. On a memory-limited machine, [check available memory and use the build lock](testing.md#before-compiling-on-linux) first.
+
+For example, check that retopology rejects an open surface without changing the document.
 
 ```sh
-cargo test --locked --lib guided_retopology_rejects_open_surfaces_without_changing_the_document
+cargo test --locked --lib --features focused-retopology guided_retopology_rejects_open_surfaces_without_changing_the_document
 ```
 
-Check that the named test ran and passed. A mistyped filter can succeed with zero tests. Leave the following broad checks to [PR CI](../.github/workflows/ci.yml):
+Look for the named test and `1 passed`. A misspelled filter can succeed with zero tests.
+For changes to controls or appearance, [check a rendered interaction](gpu-rendering.md#validation).
 
-```sh
-cargo fmt --check
-cargo test --locked
-cargo clippy --locked --all-targets -- -D warnings
-```
+[PR CI](../.github/workflows/ci.yml) runs formatting, the full suite, Clippy, the native solver and three Mesa Vulkan groups.
+It also checks the focused test inventory, GPU selection and benchmark comparisons.
 
-CI also tests the native solver crate and checks the focused test inventory, GPU test selection and benchmark comparisons. The Mesa Vulkan checks run in three groups. For graphics setup, GPU tests and app previews, follow [GPU validation](gpu-rendering.md#validation).
+## Prepare a pull request
 
-For the supported CPU retopology compilation partition, memory precautions and
-coverage inventory, see [Testing](testing.md).
+1. Check success, cancellation, invalid input and undo where relevant. Preserve version 1 project and brush compatibility.
+2. [Update affected docs](maintaining-documentation.md). Check the diff for unrelated edits, private paths, artwork and diagnostic bundles.
+3. Refresh and validate the QA record against the final diff. Commit it with the change.
+4. Describe the problem, resulting behaviour and checks. Link the issue and flag outstanding device or platform checks.
 
-The ordinary tests cover brushes and masks, legacy JSON, project and preset saves, strokes, bounded undo/redo, failed loads, save/open protection, and simulated viewport/gizmo gestures.
+Before publishing, follow the [documentation checklist](alpha-1-documentation-review.md) and [release instructions](../.github/RELEASING.md).
 
-### Use the Taskfile
+## Use the Taskfile
 
 If you have Go Task installed, run `task --list` from the repository root.
 Use `task build` for a locked release build and `task run` (or
@@ -55,13 +42,13 @@ Use `task build` for a locked release build and `task run` (or
 provides `task check`, `task test`, `task fmt-check` and `task clippy`.
 Use `task fmt` to apply formatting. You can also run Cargo directly.
 
-### Change the Rust toolchain
+## Change the Rust toolchain
 
 `rust-toolchain.toml` pins the compiler, Clippy and rustfmt for local work, CI and releases. Rustup installs that toolchain when needed.
 
-Upgrade the pin deliberately. Run the checks above and GPU validation before committing it.
+Upgrade the pin deliberately. Check formatting, tests, Clippy and GPU validation before committing a new pin.
 
-### Measure performance
+## Measure performance
 
 See [GPU rendering and profiling](gpu-rendering.md) for viewport measurements. To measure document transforms and mask edits without a window:
 

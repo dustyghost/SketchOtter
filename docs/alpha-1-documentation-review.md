@@ -1,3 +1,6 @@
+<a id="review-the-alpha-1-documentation"></a>
+<a id="choose-the-right-release-instructions"></a>
+
 # Review documentation and release packages
 
 [Development](development.md) · [Documentation home](../README.md#documentation)

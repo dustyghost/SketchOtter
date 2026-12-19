@@ -4,6 +4,8 @@
 
 Use this reference to check which vertices, faces and stored levels a surface edit affects.
 
+[Masks](#mask-edits-and-cuts) · [Thickness](#thickness-modifier) · [Groups](#weighted-groups) · [Stroke previews](#line-and-stamp-previews) · [Cuts](#slice-tools) · [Visibility](#partial-mesh-visibility)
+
 ## Mask edits and cuts
 
 The Mask menu emits explicit invert/delete commands, gated during topology jobs. Inversion complements active and stored-level masks without changing positions. Deletion removes fully masked triangles at the per-submodel selection threshold (50% by default), retains quads only when their complete triangulation survives, and compacts remaining vertices in their original order.
@@ -22,7 +24,7 @@ The renderer caches a separate shell display mesh when thickness is enabled. The
 
 Thickness-value drags share one history entry until release. Apply generates the same shell as the preview, clears the setting, converts primitive recipes, and resets the active subdivision/topology settings in one undoable geometry transaction. Default metadata serialization keeps legacy projects unchanged.
 
-### Weighted groups
+## Weighted groups
 
 `Mesh::vertex_groups` stores named dense vertex-weight arrays (maximum 64); `Mesh::polygroups` stores optional 1-based face categories referencing that registry, with zero for ungrouped. Quad halves share one category. Both fields are default-omitted for legacy project compatibility. Registry names must match across subdivision levels. Mask threshold and thickness grouping options belong to `ModelMetadata`.
 
@@ -32,17 +34,17 @@ User-facing assignment replaces prior memberships in the selected region, preser
 
 Midpoint/center subdivision and adaptive edits interpolate weights; cuts compact them alongside geometry. Voxel remeshing uses spatial nearest-neighbor transfer for weights and face centroids for categories. History memory accounting includes the new arrays; saving enforces the same 2 GiB cap as loading.
 
-### Mask filters
+## Mask filters
 
 Mask blur and sharpen use the same transactional document path for the active mesh and each stored subdivision level, including hidden faces. Blur deduplicates polygon edges, excludes quad diagonals, and takes a half step toward each vertex's neighbour mean using the unchanged source mask. Isolated vertices and uniform masks remain unchanged. Sharpen applies `clamp(2 * mask - 0.5, 0, 1)`.
 
 Neither operation changes geometry, groups, visibility, or inactive submodels. Existing subdivision mask propagation applies when switching levels. No-op edits preserve dirty state and redo; shortcut dispatch cancels viewport input and waits for release before resuming sculpting.
 
-### Group visibility
+## Group visibility
 
 Each vertex group has a default-visible, default-omitted `visible` flag. The display cache removes hidden categorical faces and their quads from both rendering and CPU picking while retaining original vertex indices and normals. Brush edits protect hidden face vertices, including shared boundaries; adaptive collapse and relaxation preserve those boundaries. Visibility edits apply across subdivision levels and use scene history. The default document and New action assign the sphere to a Base group; loading older projects retains their original group data.
 
-### Line and stamp previews
+## Line and stamp previews
 
 `Brush::stroke_mode` defaults to Freehand and omits that default from serialized data, preserving legacy brush identities and JSON. `viewport/stroke.rs` owns pending Line/Drag Rect/Drag Dot gestures: a brush snapshot, screen endpoints, an anchored surface hit and the last down-frame pressure.
 
@@ -52,17 +54,17 @@ Drag Rect's posed radius and rotation are transient, including the radius used f
 
 Camera gestures and Grab/Snake retain their existing behavior. Line sampling is bounded to 257 dabs per gesture.
 
-### Freehand stabilization
+## Freehand stabilization
 
 `viewport/stabilizer.rs` optionally filters Freehand input through a screen-space trailing tip before the existing dab spacing and picking path. The distance is latched at stroke start. Stationary input never catches up, and release discards the trailing state without an endpoint dab. Pressure and temporary modifiers remain live inputs to the existing document pipeline. `Brush::stabilize` and `stabilizer_distance` omit their defaults, retaining legacy brush serialization and identities; Grab, Snake, and patterned modes bypass the filter.
 
-### Deformation safety
+## Deformation safety
 
 `sculpt/deformation.rs` checks every sculpt brush proposal before committing positions. Double-precision predicates check the minimum projected face area throughout the movement, including intermediate collapse even when the endpoint is correctly wound. A scale-independent triangle-quality floor prevents new slivers without rejecting existing thin topology outright.
 
 Unsafe incident vertex movements are reduced locally and rechecked together; a bounded fallback rejects the dab if it cannot be made safe. The same path serves fixed and adaptive meshes, symmetry and stamp previews, without changing mask/group data or topology. This prevents new local foldovers; it does not repair existing self-intersections or detect collisions between distant faces.
 
-### Polish sampling
+## Polish sampling
 
 `sculpt/polish.rs` estimates an area- and alpha-weighted local plane for each symmetry dab from visible, unmasked, similarly facing triangles. Polish moves vertices normally toward that plane, preserving marked creases and vertices at sharp normal discontinuities. All samples come from the same pre-dab surface; the shared stamp pipeline handles pressure, falloff, masks, inversion, and overlap blending.
 
