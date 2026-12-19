@@ -306,6 +306,7 @@ fn background_mesh_jobs_commit_once_and_cancellation_or_failure_keeps_original()
     app.dispatch(Command::Undo, &ctx); // Mesh edits are locked while the snapshot is in flight.
     assert_eq!(app.document.geometry_snapshot(), original);
     finish_mesh_job(&mut app);
+    assert!(!app.ui.mesh_busy);
     assert_eq!(app.document.mesh_settings().level(), 2);
     app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.geometry_snapshot(), original);
@@ -318,6 +319,7 @@ fn background_mesh_jobs_commit_once_and_cancellation_or_failure_keeps_original()
         "retry must not replace the draining worker"
     );
     finish_mesh_job(&mut app);
+    assert!(!app.ui.mesh_busy);
     assert_eq!(app.document.geometry_snapshot(), original);
     app.dispatch(Command::SetDynamicMesh(true), &ctx);
     app.dispatch(Command::SetRemeshResolution(16), &ctx);

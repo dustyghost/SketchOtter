@@ -1,6 +1,7 @@
 //! Resolve private tool drafts before selecting a sculpt brush from any UI route.
 use super::*;
 use crate::command::{InstanceCommand, PathCommand};
+use crate::ui::PendingToolChange;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Decision {
@@ -21,8 +22,10 @@ impl App {
             || self.document.instance_preview_active()
             || self.viewport.modeling.snap_active();
         if pending {
-            self.ui.tool_change = Some(action.clone());
-            self.ui.tool_change_error = None;
+            self.ui.tool_change = Some(PendingToolChange {
+                action: action.clone(),
+                error: None,
+            });
             self.viewport.wait_for_release();
             return true;
         }
@@ -83,7 +86,7 @@ impl App {
         if decision == Decision::Apply && !self.tool_change_can_apply() {
             return;
         }
-        let Some(action) = self.ui.tool_change.take() else {
+        let Some(mut pending) = self.ui.tool_change.take() else {
             return;
         };
         self.viewport.wait_for_release();
@@ -117,20 +120,20 @@ impl App {
             Ok(())
         };
         if let Err(error) = result {
-            self.ui.tool_change_error = Some(error.clone());
+            pending.error = Some(error.clone());
             self.ui.status = error;
-            self.ui.tool_change = Some(action);
+            self.ui.tool_change = Some(pending);
             return;
         }
         self.leave_preview_tool();
-        self.execute_action(action, ctx);
+        self.execute_action(pending.action, ctx);
     }
 
     pub(super) fn show_tool_change(&mut self, ctx: &egui::Context) {
-        let Some(action) = &self.ui.tool_change else {
+        let Some(pending) = &self.ui.tool_change else {
             return;
         };
-        let target = self.ui.action_label(action, &self.document);
+        let target = self.ui.action_label(&pending.action, &self.document);
         let can_apply = self.tool_change_can_apply();
         let running = self.paths.busy() || self.ui.projection.busy || self.ui.fusion.busy;
         let modal = egui::Modal::new(egui::Id::new("change_tool_preview")).show(ctx, |ui| {
@@ -155,7 +158,7 @@ impl App {
             if !can_apply && !running {
                 ui.weak("Keep editing to complete or correct the draft before applying it.");
             }
-            if let Some(error) = &self.ui.tool_change_error { ui.label(error); }
+            if let Some(error) = &pending.error { ui.label(error); }
             decision
         });
         let decision = modal
