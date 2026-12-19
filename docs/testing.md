@@ -96,7 +96,7 @@ Existing coverage was inventoried before adding sequences:
 
 | Existing tests | Retained responsibility |
 | --- | --- |
-| `sculpt/adaptive.rs` | Local split/collapse, group transport, candidate selection, protection and differential broad-phase/relaxation checks |
+| `sculpt/adaptive/tests.rs`, `sculpt/adaptive/group_tests.rs` | Local split/collapse, group transport, candidate selection, protection and differential broad-phase/relaxation checks |
 | `sculpt/adaptive/quads.rs` | True quad refine/coarsen, repeated adaptation, partial masks, hidden regions, symmetry and stencil protection |
 | `sculpt/remesh.rs`, `sculpt/group_tests.rs` | Closed reconstruction, resolution, unions/disconnected volumes, cancellation/open-input rejection, material/group transfer and repeated surface drift |
 | `document/tests.rs`, `document/stroke.rs` | Adaptive mode/history, invalid projects/settings, numeric setting updates and stroke boundaries |

@@ -1,0 +1,90 @@
+
+running 84 tests
+test app::mixed_invariant_tests::mixed_adaptive_sculpt_remesh_sequences ... ok
+test app::policy::tests::buttons_shortcuts_and_direct_edits_share_modal_and_job_policy ... ok
+test app::scheduling_tests::mesh_worker_uses_bounded_polling_until_completion ... ok
+test app::tests::background_mesh_jobs_commit_once_and_cancellation_or_failure_keeps_original ... ok
+test app::tests::guide_captures::region_selection_capture::create_selected_face_offscreen_review ... ignored, requires Vulkan; clicks Create face for selected vertices and edge endpoints
+test app::tests::guide_captures::region_selection_capture::extrusion_snap_join_offscreen_review ... ignored, requires Vulkan; pointer snapping, Shift override, real joins and Undo/Redo
+test app::tests::guide_captures::topology_capture::topology_regions_offscreen_review ... ignored, requires Vulkan; exercises chain bridging and face-region controls
+test app::tests::path_brush::failed_save_and_sculpt_keeps_the_invalid_draft_open_for_correction ... ok
+test app::tests::regions::topology_regions_bridge_uses_current_segments_and_presets_remain_compatible ... ok
+test app::tests::regions::topology_regions_controller_commits_immediately_with_groups_undo_redo_and_save ... ok
+test app::tests::regions::topology_regions_controller_protection_and_failed_retry_are_atomic ... ok
+test app::tests::regions::topology_regions_preserve_loose_edges_and_detached_points ... ok
+test app::tool_change::tests::untouched_surface_dialog_closes_and_instance_preview_requires_decision ... ok
+test preferences::brush_controls_tests::brush_controls_migrate_once_preserving_workspaces_and_shortcuts ... ok
+test preferences::brush_controls_tests::previous_brush_menu_gains_inner_radius_and_preserves_custom_placement ... ok
+test preferences::brush_controls_tests::tool_controls_migration_preserves_custom_names_layouts_and_backup ... ok
+test preferences::customization_tests::all_twenty_number_row_bindings_are_distinct_and_consumed ... ok
+test preferences::customization_tests::custom_layouts_brush_bindings_and_old_preferences_round_trip ... ok
+test preferences::customization_tests::duplicate_custom_bindings_and_invalid_layouts_are_rejected ... ok
+test preferences::customization_tests::old_menus_and_saved_workspaces_gain_safe_defaults ... ok
+test preferences::customization_tests::workspace_switching_remembers_live_edits_and_colours ... ok
+test preferences::interaction_shortcuts_tests::interaction_shortcuts_migrate_stock_pair_once_and_reset_to_new_defaults ... ok
+test preferences::interaction_shortcuts_tests::interaction_shortcuts_preserve_custom_unbound_and_conflicting_choices ... ok
+test preferences::materials::tests::colour_swap_shortcut_migrates_once_and_preserves_custom_keys ... ok
+test preferences::materials::tests::explicit_personal_save_updates_by_id_and_restores_hidden_preset ... ok
+test preferences::materials::tests::focused_paint_workspace_restores_layout_after_preferences_reload ... ok
+test preferences::materials::tests::material_library_copies_and_palette_survive_preferences_round_trip ... ok
+test preferences::materials::tests::material_library_migrates_presets_without_losing_custom_names_or_values ... ok
+test preferences::materials::tests::material_p_shortcut_migrates_once_without_stealing_custom_bindings ... ok
+test preferences::materials::tests::project_material_edits_and_undo_do_not_publish_personal_presets ... ok
+test preferences::migration_tests::existing_workspace_keeps_customizations_when_mesh_tools_are_added ... ok
+test preferences::pinned_menu_tests::pinned_menus_roundtrip_migrate_and_validate_saved_workspaces ... ok
+test preferences::quick_menu_migration_tests::quick_menu_migration_preserves_custom_bindings_and_moves_stock_symmetry ... ok
+test preferences::quick_menu_migration_tests::universal_key_upgrade_moves_previous_w_and_preserves_custom_t_and_unbinding ... ok
+test preferences::quick_menu_migration_tests::wireframe_upgrade_preserves_custom_keys_and_occupied_w ... ok
+test preferences::search_shortcut_migration_tests::newly_added_search_uses_ctrl_f_without_stealing_existing_bindings ... ok
+test preferences::search_shortcut_migration_tests::search_default_migrates_once_from_ctrl_k_to_ctrl_f ... ok
+test preferences::search_shortcut_migration_tests::search_migration_preserves_custom_unbound_and_conflicting_shortcuts ... ok
+test preferences::sidebar_tests::mixed_sidebar_order_and_collapsed_menus_survive_workspace_switch_and_reload ... ok
+test preferences::sidebar_tests::old_layouts_keep_their_order_and_invalid_menu_layouts_are_rejected ... ok
+test preferences::storage::tests::current_directory_wins_without_overwriting_legacy_data ... ok
+test preferences::storage::tests::legacy_alias_keeps_old_and_new_releases_on_the_same_data ... ok
+test preferences::storage::tests::legacy_recovery_is_found_even_without_preferences ... ok
+test preferences::storage::tests::new_installation_uses_sketchotter_without_creating_files ... ok
+test preferences::tests::customized_preferences_survive_disk_and_conflicts_are_rejected ... ok
+test preferences::tests::shortcut_matches_exact_modifiers_and_is_consumed_once ... ok
+test preferences::touch::tests::touch_settings_migrate_persist_and_validate ... ok
+test preferences::viewport_controls::tests::viewport_controls_persist_per_workspace_and_migrate_old_preferences ... ok
+test preferences::workspace_recovery_tests::default_layout_preserves_named_arrangement_and_shared_bindings ... ok
+test preferences::workspace_recovery_tests::floating_recovery_handles_all_window_types_without_moving_visible_windows ... ok
+test preferences::workspace_recovery_tests::fresh_workspace_collapses_advanced_panels_without_changing_saved_values ... ok
+test preferences::workspace_recovery_tests::restoring_hidden_panels_keeps_saved_workspaces_and_contents ... ok
+test preferences::workspace_recovery_tests::unnamed_layout_reset_keeps_a_restart_safe_recovery_workspace ... ok
+test preferences::zoom_hold_tests::older_preferences_get_ctrl_and_custom_hold_is_saved ... ok
+test preferences::zoom_migration_tests::zoom_bindings_upgrade_existing_preferences_without_overwriting_conflicts ... ok
+test sculpt::adaptive::group_tests::adaptive_splits_and_collapses_preserve_groups ... ok
+test sculpt::adaptive::tests::adaptive_smooth_splits_a_closed_neck_at_the_detail_scale ... ok
+test sculpt::adaptive::tests::local_refinement_is_conforming_preserves_masks_and_obeys_work_budget ... ok
+test sculpt::adaptive::tests::smooth_tangential_rebalance_reduces_uneven_vertex_area ... ok
+test sculpt::clay::tests::clay_sampled_planes_and_repeated_strokes_reflect_across_quad_diagonals ... ok
+test sculpt::modeling::snap_join::tests::extrusion_snap_join_handles_mirrored_targets_once ... ok
+test sculpt::modeling::snap_join::tests::extrusion_snap_join_protects_targets_and_rejects_obstructions ... ok
+test sculpt::modeling::snap_join::tests::extrusion_snap_join_reuses_vertices_and_preserves_faces_and_uvs ... ok
+test sculpt::modeling::topology::manual::tests::manual_topology_preserves_attributes_and_marks_only_new_caps_unmapped ... ok
+test sculpt::modeling::topology::points::tests::create_selected_face_fills_three_or_four_vertices_and_edge_endpoints ... ok
+test sculpt::modeling::topology::points::tests::create_selected_face_preserves_mirrored_wire_orientation ... ok
+test sculpt::modeling::topology::points::tests::create_selected_face_rejects_collapsed_stale_and_obstructed_points ... ok
+test sculpt::modeling::topology::region_tests::topology_regions_bridge_and_dissolve_respect_exact_symmetry ... ok
+test sculpt::modeling::topology::region_tests::topology_regions_bridge_rejects_wrong_counts_loops_stale_protection_and_obstructions ... ok
+test sculpt::modeling::topology::region_tests::topology_regions_bridge_segments_preserve_source_and_interpolate_attributes ... ok
+test sculpt::modeling::topology::region_tests::topology_regions_dissolve_protects_internal_quad_seams_and_mapped_boundaries ... ok
+test sculpt::modeling::topology::region_tests::topology_regions_dissolve_rejects_detail_seams_groups_hidden_and_nonplanarity ... ok
+test sculpt::modeling::topology::region_tests::topology_regions_dissolve_removes_planar_interior_and_preserves_unrelated_attributes ... ok
+test sculpt::modeling::topology::region_tests::topology_regions_dissolve_tessellates_concavity_and_rejects_holes ... ok
+test sculpt::modeling::topology::region_tests::topology_regions_flip_whole_shell_preserves_uv_corner_identity_and_is_reversible ... ok
+test sculpt::smooth::tests::smooth_mirrored_curved_quads_do_not_drift_with_unmirrored_diagonals ... ok
+test sculpt::stamp_normals::tests::mirrored_standard_facing_does_not_depend_on_quad_render_normals ... ok
+test viewport::gpu::display::stroke_tests::hidden_stroke_cache_rejects_visibility_group_and_topology_changes ... ok
+test viewport::gpu::display::stroke_tests::hidden_stroke_cache_release_updates_fans_for_the_next_stroke ... ok
+test viewport::gpu::display::stroke_tests::visible_cache_rejects_topology_visibility_and_attribute_changes ... ok
+test viewport::gpu::display::stroke_tests::visible_release_rebuilds_exact_fans_after_sharpness_changes ... ok
+test viewport::gpu::display::stroke_tests::visible_strokes_share_immutable_payloads_and_preserve_snapshots ... ok
+test viewport::gpu::display::tests::texture_update_reuses_geometry_and_unmodified_atlas_chunks ... ok
+test viewport::modeling::extrude_snapping::tests::extrusion_snap_join_targets_respect_depth_radius_masks_and_toggle ... ok
+
+test result: ok. 81 passed; 0 failed; 3 ignored; 0 measured; 1854 filtered out; finished in 51.24s
+
+51.25366207002662 126288

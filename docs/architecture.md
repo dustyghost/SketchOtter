@@ -31,7 +31,7 @@ The main paths through the app are:
 | Navigation or projection | `camera.rs`, `viewport/projection.rs`, `saved_camera.rs` | Live navigation is session-only; explicit bookmarks are project metadata. |
 | Gestures, picking, or drawing | `viewport/` | Picking and rendering share one immutable mesh snapshot per frame. |
 | Controls and menus | `ui/` | File and mesh operations belong outside widgets. |
-| Shortcuts, layouts, or workspaces | `preferences.rs` | Preferences are separate from the project. |
+| Shortcuts, layouts, or workspaces | `preferences.rs`, `preferences/` | Preferences are separate from the project. Migrate saved settings before validation. |
 | Pen input | `tablet.rs`, `tablet/linux.rs` | Device workers stop and join when dropped. |
 
 Desktop startup lives in `main.rs`. See [integration details](architecture/integration.md#ownership-and-responsibilities) for ownership, symmetry blending, projection, and file-dialog behavior.

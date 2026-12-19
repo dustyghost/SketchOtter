@@ -25,10 +25,10 @@ Both quad triangulations still participate in smoothing and safety checks.
 | `history.rs` | Keep geometry snapshots within 24 entries and a 1024 MiB budget, undo/redo, and invalidate redo on a new mesh edit. |
 | `sculpt/` | Geometry math, brush/alpha data, mesh deformation, project schema and validation. No egui, files, or tablet dependencies. |
 | `persistence.rs` | Read/write version 1 JSON, import image alphas, and export OBJ. |
-| `mesh_job.rs` | Compute subdivision/remesh on a cancellable background worker; deliver results for transactional controller commits. |
+| `mesh_job.rs`, `app/jobs.rs` | `PendingMeshJob` pairs the worker with its edit settings. Cancellation drops the settings immediately. The slot stays busy until the controller collects the result, which it discards on cancellation. |
 | `camera.rs` | Session-only orbit, pan, zoom, projection, field of view and camera basis. |
 | `viewport/` | Lock a drag into sculpt/orbit/gizmo mode; translate pointer movement into camera changes or dabs. Rendering/picking, the gizmo, and symmetry surface guides each have their own module. |
-| `preferences.rs` | Validate shortcut assignments and tool layout; load/save independent user preferences. |
+| `preferences.rs`, `preferences/` | Define and load settings in `preferences.rs`. Apply compatibility steps in `migration.rs` before checking shortcuts and layout in `validation.rs`. |
 | `ui/` | Render toolbar, brush controls and confirmation dialog; emit commands without file or mesh operations. |
 | `tablet.rs`, `tablet/linux.rs` | Publish normalized pressure and diagnostics; discover/read Linux devices in a worker that stops and joins when dropped. |
 
