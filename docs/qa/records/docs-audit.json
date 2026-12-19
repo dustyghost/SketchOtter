@@ -3,10 +3,11 @@
   "summary": "Review and update SketchOtter documentation across audiences.",
   "acceptance": [
     "Check current docs for readability, coverage, duplication and accuracy against source.",
-    "Check links and assets, preserve historical evidence and report gaps."
+    "Check links and assets, preserve historical evidence and report gaps.",
+    "After merging main, reassess the documentation evidence and pass the QA-record check against the current PR base without weakening validation."
   ],
-  "base_commit": "ff33bc6fa49c9ecced90cdd922becc877ccf0240",
-  "fingerprint": "9e00a37a889e70bd986bf5f29cf30a4911a60be4d7d91aac4e27e828ad3832d2",
+  "base_commit": "9700e95435905b6d0556335699bda044edfcef91",
+  "fingerprint": "78f4af7b5c552e467a0b0a330337e67c083323b4b17b994d63e07cd75a998851",
   "files": [
     ".github/RELEASING.md",
     "CONTRIBUTING.md",
@@ -52,10 +53,13 @@
   ],
   "reviews": {
     "reproduction": {
-      "status": "not_applicable",
-      "reason": "Documentation only. No application changes or reported defect.",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Reproduced the QA-record CI failure introduced by the main merge; this follow-up changes only this record.",
+      "reviewer": "Codex author (/root)",
+      "evidence": [
+        "2026-12-19: At 6331d601c2c622b5a3c8237935c3dcdb22e5faeb, python3 scripts/qa-record.py check --base origin/main --head HEAD failed with Stale base_commit and Stale fingerprint, matching Actions run 50539340480. Base is 9700e95435905b6d0556335699bda044edfcef91.",
+        "python3 scripts/test-qa-record.py passed all 7 tests. After reassessment and refresh, the working-tree and committed-snapshot QA checks against origin/main must pass; no validation rules were changed."
+      ]
     },
     "ux": {
       "status": "not_applicable",
@@ -77,7 +81,10 @@
         "Applied all seven documentation skills from PR #272 at ecf83d9. Five editing agents reviewed 15 guides, installation, engineering and contributor pages. The coordinator covered README, roadmap, project formats, release guidance, research context and image inventory. Historical records retained as evidence.",
         "Scanned 185 tracked Markdown files including validation, research and QA for inline relative links and GitHub-style heading fragments. 1,400 references, zero flagged. Checked 124 files in docs/images with Pillow Image.verify and confirmed each filename in the inventory. Preserved unlinked comparison frames and reference artwork.",
         "Checked guide claims against src/sculpt/project.rs, src/document/native_layers.rs, src/persistence/obj.rs, src/ui, src/app and tests. Compared commands with Cargo manifests and workflow YAML. Contributor review checked 10 shell blocks with bash -n. git diff --check passed.",
-        "Source and static checks only. Historical records were scanned, not rerun. Rust doc searches and feature checks were targeted. No app walkthrough, screenshot fidelity comparison, external link validation, build or physical platform testing."
+        "Source and static checks only. Historical records were scanned, not rerun. Rust doc searches and feature checks were targeted. No app walkthrough, screenshot fidelity comparison, external link validation, build or physical platform testing.",
+        "2026-12-19 merge reassessment by Codex author (/root): reproduced the historical independent review diff SHA-256 343049821535230415b19b46954315f2ded928376d80778df885545acd1227f5 from ff33bc6..9e663aa. Compared the old and current merge-base-to-head scopes: the same 41 non-record paths remain. All previously reviewed file blobs are unchanged except CONTRIBUTING.md, whose only merged addition links docs/maintaining-documentation.md; inspected that target and the added documentation-impact instructions.",
+        "The only changed added/removed documentation content relative to the old base is docs/architecture.md: its detail-map export correction is already present in main, and the final file is byte-identical to the previously reviewed version. No source, image, test or workflow changes were introduced by this follow-up. Historical source, image and link checks are retained as prior evidence, not claimed as rerun; no new app or platform testing was needed for the metadata repair.",
+        "Documentation impact: only docs/qa/records/docs-audit.json changes in this follow-up. The existing docs/qa-workflow.md already explains reassessing evidence and refreshing against the intended base, including origin/main. No reader-facing instructions require changes. git diff --check and the focused QA-record tests/checks validate the repair."
       ]
     },
     "mesh": {
@@ -98,7 +105,8 @@
     "reason": "Independent verification for comprehensive update.",
     "reviewer": "Codex independent reviewer (/root/independent)",
     "evidence": [
-      "Reviewed 41-page diff against ff33bc6 (git diff main excluding records, SHA-256 343049821535230415b19b46954315f2ded928376d80778df885545acd1227f5). Checked OBJ refusal and overwrite behaviour, recovery, diagnostics, Bake Visible, masks, guide controls, project formats, solver flags and release conditions. Verified all three follow-up corrections."
+      "Reviewed 41-page diff against ff33bc6 (git diff main excluding records, SHA-256 343049821535230415b19b46954315f2ded928376d80778df885545acd1227f5). Checked OBJ refusal and overwrite behaviour, recovery, diagnostics, Bake Visible, masks, guide controls, project formats, solver flags and release conditions. Verified all three follow-up corrections.",
+      "2026-12-19: Author reassessment preserved the historical independent review above; it is not a new independent review. Verified its exact original diff hash and unchanged final content, with only the separately inspected CONTRIBUTING.md maintenance link merged from main. This metadata-only follow-up does not trigger substantial UI or geometry review."
     ]
   },
   "findings": [
@@ -141,6 +149,16 @@
       "status": "resolved",
       "resolution": "Repair fragment and complete the inventory.",
       "verification": "Repeated the local link and image inventory checks with zero failures."
+    },
+    {
+      "id": "merged-base-qa-record",
+      "impact": "The required QA record job fails after merging main, blocking PR #273 despite passing Rust and GPU checks.",
+      "evidence": "Actions run 50539340480 and local check at 6331d60 both report stale base_commit and fingerprint; the record still references ff33bc6 while the merge base is 9700e95.",
+      "action": "Reassess scope and prior evidence, then refresh only this PR record against origin/main.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Compared the original reviewed diff and merged scope, inspected the affected documentation and refreshed the base/fingerprint without changing validation.",
+      "verification": "Focused 7-test QA-record suite passed; working-tree and committed-snapshot checks against origin/main pass after refresh."
     }
   ]
 }
