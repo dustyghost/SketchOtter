@@ -99,15 +99,7 @@ impl Mesh {
         let surface: BTreeSet<_> = out.polygon_edges().into_iter().collect();
         out.loose_edges.retain(|e| !surface.contains(e));
         out.retain_loose_vertices();
-        if self.uv.current(self) {
-            out.uv.removed.resize(self.triangles.len(), false);
-            out.uv.removed.resize(out.triangles.len(), true);
-            out.uv.corners.resize(out.triangles.len(), [[0.; 2]; 3]);
-            if !out.uv.masks.is_empty() {
-                out.uv.masks.resize(out.triangles.len(), [0.; 3]);
-            }
-            out.uv.topology = out.triangles.clone();
-        }
+        out.extend_unmapped_faces(self);
         if !self.shading_edges().is_empty() {
             out.set_shading_seams(self.shading_edges().to_vec());
         }
