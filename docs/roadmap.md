@@ -2,11 +2,17 @@
 
 [Documentation home](../README.md#documentation)
 
+## Current work
+
+Use [SketchOtter Development](https://github.com/users/dustyghost/projects/6) to see priorities, active changes and review status. [Longer term candidates](#longer-term-candidates) need scope and acceptance criteria before scheduling.
+
+## Delivered milestones
+
 The original milestones below record earlier acceptance checks. For the latest changes, see the [Alpha 8 release notes](../.github/RELEASE-NOTES.md).
 
 **Shipped:** all seven priorities, edge loops and creases, and the modeling workflows below.
 
-**Next feedback:** try perspective navigation and modeling with a mouse or tablet. Their automated and rendered checks have passed; hands-on feedback will guide interaction refinements. Stroke stabilisation passed its tablet check on 14 October 2026.
+**Feedback on delivered workflows** — try perspective navigation and modeling with a mouse or tablet. Their automated and rendered checks have passed; hands-on feedback will guide interaction refinements. Stroke stabilisation passed its tablet check on 14 October 2026.
 
 This page records delivery scope and acceptance checks. For everyday controls, start with the [user guides](../README.md#documentation). See [later workflows](#workflows-added-after-the-initial-milestones) for features added after the initial milestones.
 
@@ -212,7 +218,7 @@ Ordinary extrusion, contact fusion, vertex welding and loop dissolution have dif
 
 These tools reuse numeric input, tap repeat, presets, mask protection, exact face labels, atomic symmetry and one-step Undo. Directional actions identify the chosen side or endpoint before contact and retain it throughout the stroke. Face-center actions are direct taps. New component construction clears selection after committing. Unsupported overlapping selections reject atomically; point rings require closed visible fans and a radius below half the shortest incident edge. Larger polygons are represented by triangles, including neighboring faces that need new edge points. These operations do not perform intersection detection or Boolean fusion.
 
-Geometry and controller tests cover closed surfaces, border extension, point patches and tube extrusion, edge positions, attributes, symmetry, masks, cancellation, tap repeat, Undo and preset compatibility. The rendered exercise uses the actual controls for a symmetric creased point patch, tube extrusion, surface-edge preview and face split. See [the component construction guide](guide/modeling.md#construct-from-edges-points-and-face-centers) for controls and limits.
+Geometry and controller tests cover closed surfaces, border extension, point patches and tube extrusion, edge positions, attributes, symmetry, masks, cancellation, tap repeat, Undo and preset compatibility. The rendered exercise uses the actual controls for a symmetric creased point patch, tube extrusion, surface-edge preview and face split. See [the component construction guide](guide/extrusion.md#construct-from-edges-points-and-face-centers) for controls and limits.
 
 A comparison of edge, point and polygon workflows helped identify missing construction tools. SketchOtter uses explicit modes and visible values for these operations.
 
@@ -233,19 +239,19 @@ Community reports informed these choices. They describe individual experiences, 
 - Unexpected dynamic brush sizing motivates settings independent of sculpt brushes and retained user choices.
 - Hidden state affecting operations motivates visible protection state and actionable rejection messages.
 
-See [Modeling](guide/modeling.md#pen-modeling) for the component tools and their limits.
+See [Modeling](guide/components.md#pen-modeling) for the component tools and their limits.
 
 ## Detail projection after remeshing (#6)
 
-The Mesh panel can preserve a hidden reference copy and preview detail transfer onto the active target from another submodel or a stored subdivision level. Source/target direction is explicit, with a shortcut to the model below in grouped panel order. Distance, strength, masks, hidden-face protection, opposing-surface rejection, disconnected-part ambiguity checks and triangle safety limit movement. Apply is one undoable position edit; cancel leaves geometry intact. References use ordinary saved submodels and compatible target subdivision stacks are retained. See [Recover detail after remeshing](guide/modeling.md#recover-detail-after-remeshing).
+The Mesh panel can preserve a hidden reference copy and preview detail transfer onto the active target from another submodel or a stored subdivision level. Source/target direction is explicit, with a shortcut to the model below in grouped panel order. Distance, strength, masks, hidden-face protection, opposing-surface rejection, disconnected-part ambiguity checks and triangle safety limit movement. Apply is one undoable position edit; cancel leaves geometry intact. References use ordinary saved submodels and compatible target subdivision stacks are retained. See [Recover detail after remeshing](guide/retopology.md#recover-detail-after-remeshing).
 
 Projection transfers detail along locally averaged surface directions, with nearest-hit, distance and fold safeguards. Fine detail needs enough target vertices. It preserves topology. For reversible sculpt edits, use [Sculpt Layers](guide/sculpt-layers.md). Projection does not repair global intersections. Automated and rendered validation accompanies the implementation; physical tablet review remains a hands-on check.
 
 ## Workflows added after the initial milestones
 
 - [Texture painting and UV editing](guide/textures.md) supports UV unwrapping, island editing, image painting, and exchange with external paint apps.
-- [Editable Boolean stacks](guide/modeling.md#cut-and-combine-solids-with-a-boolean-stack) combine, subtract, and intersect submodels with voxel or surface-preserving results.
-- [Experimental guided quad retopology](guide/modeling.md#guide-a-retopology-preview) previews a new quad layout for a closed manifold mesh.
+- [Editable Boolean stacks](guide/submodels.md#cut-and-combine-solids-with-a-boolean-stack) combine, subtract, and intersect submodels with voxel or surface-preserving results.
+- [Experimental guided quad retopology](guide/retopology.md#guide-a-retopology-preview) previews a new quad layout for a closed manifold mesh.
 - [Reusable models and object brushes](guide/instances.md) covers live arrays, path assemblies, and captured objects you can place with a brush.
 - [Tube](guide/sculpting.md#draw-a-tube) creates editable curves for hoses, cables and branches.
 - [Sculpt Layers](guide/sculpt-layers.md) isolate strokes on a fixed mesh. Shape snapshots let you restore earlier details.

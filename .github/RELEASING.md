@@ -24,7 +24,7 @@ Run the regular PR CI and native packaging matrix on the final commit. Smoke
 test real desktop/GPU/input combinations and record results. Review exact
 artifact contents, source correspondence and licence notices. Configure private
 security reporting, signing and notarization as appropriate. Use the
-[release review checklist](../docs/alpha-1-documentation-review.md) to record the results.
+[release review checklist](../docs/release-checklist.md) to record the results.
 
 ## SketchOtter repository identity
 

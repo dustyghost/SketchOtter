@@ -1,6 +1,6 @@
 # Contributing
 
-Read [Development](docs/development.md) and [Architecture](docs/architecture.md)
+Start with the [engineering guide](docs/engineering.md) for a worked edit and the relevant tests. Read [Development](docs/development.md) and [Architecture](docs/architecture.md)
 before changing code. Discuss substantial changes in an issue first, keep PRs
 focused, and update the relevant guide when behaviour changes. Run focused
 checks locally; the PR workflow runs the complete configured checks.

@@ -1,6 +1,6 @@
 # Native retopology
 
-SketchOtter’s [guided retopology preview](../../docs/guide/modeling.md#guide-a-retopology-preview)
+SketchOtter’s [guided retopology preview](../../docs/guide/retopology.md#guide-a-retopology-preview)
 uses **Integer grid**. The crate also provides **Surface field** for developer
 comparisons. Both are experimental. Use the commands under
 [Run a comparison](#run-a-comparison) to choose the solver explicitly.

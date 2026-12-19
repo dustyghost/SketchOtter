@@ -40,6 +40,8 @@ Mesh deformation, subdivision, remeshing, undo, and surface picking remain CPU o
 
 ## Validation
 
+On memory-limited Linux machines, [check pressure and other builds](testing.md#before-compiling-on-linux). Run one example at a time. Set `CARGO_BUILD_JOBS=1` and `RUST_TEST_THREADS=1`, and prefix the command with `flock -n "$HOME/.cache/codex-build.lock" env` before its environment assignments. Leave the complete GPU groups to CI.
+
 The ordinary test suite retains a CPU paint path for headless UI and picking tests. CI also runs the selected ignored GPU correctness and interaction tests on Linux using Mesa lavapipe software Vulkan. Install `mesa-vulkan-drivers` and `libvulkan1` (plus the usual build dependencies). No EGL library, display server or window is required.
 
 GPU CI is split into `core`, `interactions-a`, and `interactions-b` runners. The

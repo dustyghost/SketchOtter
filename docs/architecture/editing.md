@@ -24,6 +24,20 @@ Keep the original peak and masks so dragging intensity through zero can restore 
 
 See `app/parameter_tests.rs` for dispatch, undo, stored masks and clearing an empty mask.
 
+## Stroke history and cancellation
+
+| Edit | When history changes | On interruption |
+| --- | --- | --- |
+| [Ordinary sculpt or mask](../../src/document/stroke.rs) | First deformation, topology or mask change | Applied dabs remain. Discard any uncommitted preview |
+| [Paint](../../src/document/paint.rs) | Finish after a changed stroke, including texture padding and shared uses | Restore the before-image and prior dirty flag |
+| [Relax brush](../../src/document/relax.rs) | Finish after deformation | Restore the provisional state and preserve redo |
+| [Native layer stroke](../../src/document/native_layers.rs) | Finish recording the layer delta | Roll back the layer stroke before ending the gesture |
+| [Surface edit confirmation](../../src/app/commands.rs) | After checking the captured model and revision and preparing the result | Discard cancelled or stale requests |
+
+The viewport [cancellation path](../../src/viewport/mod.rs) performs tool-specific rollback first. The Boolean from `end_stroke` reports deformation, including adaptive topology. A mask-only edit can create history while returning false.
+
+[Retention](../../src/history.rs) is shared across undo and redo. An oversized snapshot can evict itself immediately. If recovery is essential, check capacity first, as [texture edits](../../src/document/uv.rs) do.
+
 ## Mesh workflows
 
 `Geometry` owns the active `Mesh` and `MeshSettings`: lower levels in ascending order, higher levels in reverse order, and dynamic remesh settings. `sculpt/subdivision.rs` shares edge midpoints and retains original vertex indices. Going down samples that original-vertex prefix; going up interpolates the difference from the saved parent's vertices and adds it to the stored high mesh.
@@ -61,9 +75,11 @@ See the [studio workflow research](../research/detail-baking-studio-workflows.md
 
 ### Worker and history boundaries
 
-The controller locks geometry edits while a worker holds its snapshot. New/Open/Quit and explicit cancellation discard the in-flight result. Mode changes, level changes, and worker completions record the entire geometry stack in history. Brush, symmetry, camera, and file actions retain their existing separate responsibilities. Automatic remeshing is triggered by a completed deformation stroke, never a mask-only stroke, and waits for release before sculpting can resume after an in-flight topology change.
+The controller locks geometry edits while a worker holds its snapshot. New/Open/Quit and explicit cancellation discard the in-flight result. Mode changes, level changes, and worker completions record the entire geometry stack in history. Brush, symmetry, camera, and file actions retain their existing separate responsibilities.
 
-History entries pair a geometry snapshot with an action label shared by undo and redo. The document exposes read-only labels and counts for UI feedback. A stroke holds a provisional snapshot until its first actual geometry or mask change, then transfers it into history without another clone; an unchanged stroke discards it and preserves redo. Completed background jobs supply explicit subdivision/remesh labels when the controller commits their results.
+**Remeshing is explicit.** Releasing a deformation stroke leaves the sculpted surface in place, even when a legacy project enabled `auto_remesh`. Saving omits that old setting. Check `fast_remeshing_is_explicit_and_undoable` and `optimized_remeshing_is_explicit_and_undoable` in [the controller tests](../../src/app/tests.rs).
+
+History entries pair a geometry snapshot with an action label shared by undo and redo. The document exposes read-only labels and counts for UI feedback. An ordinary sculpt stroke transfers its provisional snapshot on the first real change. An unchanged stroke discards the snapshot and preserves redo. Completed background jobs supply explicit subdivision/remesh labels when the controller commits their results.
 
 
 ## Brush logical faces
@@ -150,7 +166,7 @@ Decimation reports actual removal counts and has its own undo step. Older projec
 
 ## Submodel deletion
 
-`Document::delete_submodel` removes the active model as one scene history entry and selects the next row in grouped panel order, falling back to the previous row. Other model data and visibility remain exact. The final model becomes an empty mesh with default metadata/settings, retaining the required active-model slot and version 1 file compatibility. Repeating deletion on the reset empty slot preserves history, redo and dirty state. The controller cancels gestures, clears component/group selections and the index-based projection source, and blocks deletion while jobs or modal workflows own the scene.
+[The controller](../../src/app/commands/scene.rs) rejects linked instance sources before showing confirmation and checks the display revision again on acceptance. `Document::delete_submodel` removes the active model as one scene history entry and selects the next row in grouped panel order, falling back to the previous row. Other model data and visibility remain exact. The final model becomes an empty mesh with default metadata/settings, retaining the required active-model slot and version 1 file compatibility. Repeating deletion on the reset empty slot preserves history, redo and dirty state. The controller cancels gestures, clears component/group selections and the index-based projection source, and blocks deletion while jobs or modal workflows own the scene.
 
 ## Model scenes and transforms
 

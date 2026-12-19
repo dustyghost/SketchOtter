@@ -99,6 +99,8 @@ clear to the intended reader. Add missing information where readers need it.
 
 ### Verify and report
 
+Run `python3 scripts/check-docs.py` from the repository root. It checks inline local Markdown paths, simple GitHub heading fragments, explicit anchors and the test names in the regression index. It cannot establish runtime availability, screenshot accuracy or the validity of external URLs. Check these separately.
+
 Follow changed links from their entry pages. Check relative paths, case,
 heading fragments, images and code examples. Search again for outdated terms.
 Review the final diff for accidental deletions and unrelated edits.

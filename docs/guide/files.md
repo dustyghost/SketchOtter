@@ -98,7 +98,7 @@ OBJ export stops if the mesh has painted materials. Use [PLY for vertex colours 
 
 ## UV and texture exchange
 
-OBJ preserves current face-corner UVs. If topology edits made them out of date, unwrap the mesh again before exporting. [Export texture images separately](textures.md) as PNG or EXR. For a scene with materials and texture files, see [OpenUSD and FBX export](textures.md#export-to-maya-cinema-4d-and-other-dccs).
+OBJ preserves current face-corner UVs. If topology edits made them out of date, unwrap the mesh again before exporting. [Export texture images separately](textures.md) as PNG or EXR. For a scene with materials and texture files, see [OpenUSD and FBX export](texture-export.md#export-to-maya-cinema-4d-and-other-dccs).
 
 SketchOtter reads `.clay` format versions 1–14. It chooses the save format based on scene content, including sculpt layers, snapshots, smooth levels and transparency. Older releases may be unable to reopen newer saves. Keep an original copy if you need to work across releases.
 
@@ -142,7 +142,7 @@ If a recovery save fails, earlier copies remain available and an error stays vis
 
 ## Diagnostic bundles
 
-Use a bundle to share a problem or inspect an earlier edit. **Review the files before sharing.** They can include your artwork, embedded reference images, names and system information.
+**Keep diagnostic bundles private.** Every stage can contain artwork, names or local working-file paths. The bundle can also contain embedded references and system details. To report a problem, reproduce it on a disposable project with no private assets or external file links. Share only the information needed through a private channel. [Reporting guidance](../../SECURITY.md).
 
 1. Finish any active edit or mesh operation, then choose **Settings → Export diagnostic bundle…**.
 2. Check the number of undo and redo stages. **Lowering history limits here can immediately remove stages.** Leave the limits unchanged to keep your current history.
@@ -157,7 +157,7 @@ Use a bundle to share a problem or inspect an earlier edit. **Review the files b
 | `manifest.json` | Schema version, chronological stage indices, stable edit IDs, retention/eviction counts, current settings and settings captured at each edit boundary |
 | `stage-NNN.clay` | Each retained geometry stage, ordered oldest to newest, including the current stage and available redo stages |
 
-The current stage contains your project without external texture exchange paths. Other stages preserve geometry, masks, visibility, groups, submodels, primitive recipes and subdivision levels. They use the brush library and symmetry captured at the indicated edit boundary; their earlier reference images are unavailable.
+The current stage includes the project. Treat every stage as sensitive, even if you unassigned an image before exporting. Other stages preserve geometry, masks, visibility, groups, submodels, primitive recipes and subdivision levels. They use the brush library and symmetry captured at the indicated edit boundary; their earlier reference images are unavailable.
 
 `transitions[i]` describes the edit from stage `i` to `i + 1`. Its settings include brush/preset/alpha, pressure configuration, stroke mode, symmetry and topology/remesh policy. Sculpt strokes additionally record the effective brush and first effective dab's pressure/invert state. View/input state is recorded when available from the UI; background mesh operations retain the settings at launch. `current_settings` is separate from this historical evidence. Undo and redo do not restore brush or view settings.
 
@@ -167,10 +167,10 @@ Brush, symmetry and view changes are outside geometry history. Their intermediat
 
 Export leaves the project’s save state and undo history unchanged. Existing files or folders are refused. A failed export removes the new incomplete folder. Output is limited to **128 MiB per file** and **512 MiB total**; exceeding a limit fails with an explanation. Normal `.clay` projects remain unchanged and do not contain history.
 
-The bundle includes app version/source build identity, OS family/architecture, available renderer/backend/GPU/driver information and an input-device category. It excludes project paths, device paths, credentials and environment variables. Up to 32 recent application-command/mesh-job warning categories and the current recovery-error category are available; detailed error text and a full log are not collected.
+The bundle includes app version/source build identity, OS family/architecture, available renderer/backend/GPU/driver information and an input-device category. The environment summary omits project and device paths. This does not guarantee that the project data is anonymous. Up to 32 recent application-command/mesh-job warning categories and the current recovery-error category are available; detailed error text and a full log are not collected.
 
 For tooling, `sketchotter::diagnostics::load_manifest` checks the schema version, indices, transition ordering and stage filenames. Load individual stage files with the normal validated project loader. Consumers must reject unsupported manifest versions.
 
 ## Related guides
 
-[Submodels](modeling.md#submodels) · [Brush presets](sculpting.md#save-presets-and-brush-icons) · [Workspace](workspace.md)
+[Submodels](submodels.md#submodels) · [Brush presets](sculpting.md#save-presets-and-brush-icons) · [Workspace](workspace.md)

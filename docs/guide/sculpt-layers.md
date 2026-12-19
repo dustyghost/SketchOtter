@@ -6,6 +6,20 @@ Record strokes on separate layers to vary their strength or hide them without
 losing the original shape. You can also [save combinations of layers](#layer-presets)
 or [restore part of a saved shape](#shape-snapshots-and-restore-shape).
 
+## Try a reversible repair
+
+1. Save your work and start a **New sphere**. Open **Submodels → Shape Snapshots**, enter *Round* and choose **Capture Shape**.
+2. Under **Sculpt Layers**, create a layer named *Ridge*. Check **Recording into**, then draw a broad raised line with Standard. Stop recording.
+3. Capture a **Submodel Layer Preset** with the ridge visible. Lower its strength, capture a second preset and recall the first. Check that the ridge regains its height.
+4. Select *Round* under **Shape Snapshots** and choose **Use Restore Shape**. Under **Paint onto**, choose **New restore layer**. Check the recording destination before brushing across the middle of the ridge.
+5. Stop recording and hide just the repair layer. The full ridge should reappear. Show it again, save the project, reopen it and compare the two states.
+
+![Restore Shape showing the recording destination and New restore layer button](../validation/restore-shape-short-2026-12-16/after-recovery-640.png)
+
+*Here the repair goes into Repair. Check the destination before your first stroke.*
+
+If the brush seems inactive, look under **Paint onto**. Use **Show submodel**, **Show recording layer** or **Set recording strength to 100%** when offered. **Manage shapes and layers** opens the full controls. With recording off, strokes affect the base.
+
 ## Record a layer
 
 Open **Submodels → Sculpt Layers**. Each submodel has its own layers. Start on
@@ -22,16 +36,16 @@ adaptive topology turned off.
 
 Supported freehand brushes include Standard, Clay, Inflate, Smooth, Flatten, Polish, Pinch, Crease and Restore Shape.
 
-**If strokes change the base sculpt**, check the recording status. Hiding the recording layer
+**If a stroke changes the base sculpt**, check the recording status. Hiding the recording layer
 or lowering its strength below 0.001 pauses recording. To resume, enable
 **Show**, raise **Strength** to at least 0.001 and
 check that **Recording into** names the right layer. Each finished stroke
 is one Undo action.
 
-**Delete Layer** removes one layer. **Bake Visible…** removes the entire
+**Save a separate copy before deleting or baking.** [Undo is limited by memory](sculpting.md#undo-and-redo). **Delete Layer** removes one layer. **Bake Visible…** removes the entire
 editable stack, including hidden layers. Show every layer you want to keep
 and check its strength before confirming **Bake Visible**. The visible result
-becomes the base and you can change topology again. Undo restores the stack.
+becomes the base and you can change topology again. Reopen the copy if the stack is no longer in history.
 
 ## Layer Presets
 
@@ -57,7 +71,7 @@ Select a saved shape and choose **Use Restore Shape**. The Restore Shape
 window shows the source under **Restore from**, and where your strokes will go
 under **Paint onto**. With recording off, brush over the areas you want to
 bring back on the base sculpt. To keep your repairs in a layer, start recording
-on a visible layer with nonzero strength. Brush size, strength, falloff,
+on a visible layer with strength of at least 0.001. Brush size, strength, falloff,
 pressure, masks, and hidden faces work as with ordinary sculpting.
 
 The brush needs the saved vertex topology of the original submodel. Snapshots

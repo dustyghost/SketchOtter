@@ -12,6 +12,16 @@ preserve both models, authored textures and Undo history.
 - [Export maps](#export-and-reuse) or [keep them in the project](#keep-a-bake-in-the-project)
 - [Add ambient occlusion](#optional-ambient-occlusion) or [geometry masks](#ao-and-geometry-masks)
 
+## Try one ridge before baking a whole sculpt
+
+Follow the setup below with one broad ridge on a sphere. Keep a detailed reference, then simplify the receiving sphere until the ridge is softer but still recognisable. Start at 256 pixels. Leave AO off for this first comparison.
+
+![Bake maps panel with the missing UV warning, source chooser and disabled preview](../qa/evidence/textures-workspace/workspace-bake-700x555.png)
+
+*If preview is disabled here, open UV layout, map a visible face and select a detailed source.*
+
+After baking, inspect **Coverage** at the crest and on both sides. If the ridge projects beyond the receiving surface and the crest is red, increase **Outward** a little and rebake. For a missed depression, try **Inward**. If a nearby fold starts contributing, back off and inspect the cage. Compare the shading with the detailed reference before increasing resolution.
+
 ## Prepare source and target
 
 1. Sculpt broad ridges and grooves on a **New sphere**.
@@ -162,7 +172,7 @@ and [native 2K/4K fixture](../validation/detail-bake-4k-2026-12-05/README.md).
 Those fixtures establish encoding and bounded capture, not a guarantee for
 every production asset. For optional AO, see below. Reusable export recipes are
 described in the
-[Texture library guide](textures.md#reuse-a-texture-set-export-recipe).
+[Texture library guide](texture-export.md#reuse-a-texture-set-export-recipe).
 
 ## Optional ambient occlusion
 
@@ -176,7 +186,7 @@ Select AO in the unified Export checklist to write it at its own resolution. It 
 
 ## Keep a bake in the project
 
-Use **Add baked maps to library** to keep selected normal, displacement, AO, curvature and thickness images without exporting a package first. Saved maps appear in **Project image library**, survive project save/reopen, and can be inspected or exported individually with their interpretation settings. The entire saved batch is one Undo step. See [Keep baked maps as project images](textures.md#keep-baked-maps-as-project-images).
+Use **Add baked maps to library** to keep selected normal, displacement, AO, curvature and thickness images without exporting a package first. Saved maps appear in **Project image library**, survive project save/reopen, and can be inspected or exported individually with their interpretation settings. The entire saved batch is one Undo step. See [Keep baked maps as project images](image-library.md#keep-baked-maps-as-project-images).
 
 ### AO and geometry masks
 

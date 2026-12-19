@@ -49,8 +49,11 @@ The first build downloads dependencies and takes longer than later builds. When 
 | [Tubes](docs/guide/sculpting.md#draw-a-tube) | Draw editable curves, shape the ends, branch a tube and convert it to a sculptable mesh |
 | [Editable 3D paths](docs/guide/paths.md) | Surface and free paths, one-drag rings, live brush guidance, automatic strokes, seam control |
 | [Reusable models and object brushes](docs/guide/instances.md) | Linked arrays, path assemblies, captured objects, placement, baking and fusion |
-| [Models and mesh tools](docs/guide/modeling.md) | Component editing, submodels, primitives, transform gizmos, Boolean stacks, panel cuts, retopology and detail projection |
-| [UVs, textures and GIMP](docs/guide/textures.md) | Seam-aware UVs, island editing, image painting and external texture editing |
+| [Models and mesh tools](docs/guide/modeling.md) | [Parts and primitives](docs/guide/submodels.md), [transforms](docs/guide/transforms.md), [component editing](docs/guide/components.md) and [topology repair](docs/guide/repair.md) |
+| [Remeshing](docs/guide/mesh.md) and [retopology](docs/guide/retopology.md) | Subdivision, rebuilding topology and recovering detail |
+| [UVs and texture painting](docs/guide/textures.md) | Unwrap UVs, edit islands and paint images |
+| [Manage images and edit in GIMP](docs/guide/image-library.md) | Assign or share images, reload external edits and keep baked maps |
+| [Export textures and models](docs/guide/texture-export.md) | Prepare renderer maps, OpenUSD and FBX |
 | [Detail baking](docs/guide/detail-baking.md) | Transfer surface detail to maps, inspect the preview and export the result |
 | [Paint colours and materials](docs/guide/materials.md) | Vertex painting, material swatches, colour palette/sampler, fill and saving |
 | [Edge loops and creases](docs/guide/edges.md) | Hole borders, support loops, edge selection, creasing, smooth subdivision, thickness rims |
@@ -69,11 +72,11 @@ Start with [Contributing](CONTRIBUTING.md) for submission guidelines, then choos
 | What you’re doing | Read |
 | --- | --- |
 | Setting up or checking a change | [Development](docs/development.md) and [testing](docs/testing.md) |
-| Finding the code to change | [Architecture](docs/architecture.md) |
+| Finding the code to change | [Engineering guide](docs/engineering.md) · [Architecture](docs/architecture.md) · [Worked mesh edit](docs/architecture/mesh-operation.md) |
 | Changing the viewport or measuring performance | [GPU rendering and profiling](docs/gpu-rendering.md) |
 | Adding or changing controls | [UI design rules](docs/ui-design.md) |
 | Writing a guide or updating screenshots | [Documentation style](docs/documentation-style.md) |
-| Checking delivered features and future candidates | [Roadmap](docs/roadmap.md) |
+| Checking delivered milestones and proposed work | [Roadmap](docs/roadmap.md) |
 
 When a feature changes, update its user guide alongside the code.
 

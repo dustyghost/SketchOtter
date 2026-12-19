@@ -10,6 +10,14 @@ Choose **Path Brush** in the **Brush Library** to draw and edit paths in the vie
 - [Reattach a guide after editing the mesh](#reproject-after-changing-the-mesh)
 - [Return to sculpting](#return-to-a-sculpt-brush)
 
+## Try a reusable guide
+
+1. On a new sphere choose **Path Brush → Surface**. Tap three points across the front and choose **Complete path**.
+2. Orbit a little. The curve should stay on the sphere. Select it, move the middle handle and check that both adjoining segments follow.
+3. [Follow the curve with a brush](#sculpt-along-a-saved-guide). Save the project, reopen it and select the path to adjust it again.
+
+For a cable in open space, try a [spiral](sculpting.md#make-a-spiral-or-helix) and use it as a Tube path.
+
 ## Draw and edit a path
 
 1. In **Mode**, choose **Surface** to guide a brush over the active model or **Free** to draw in space. Tap to place points or drag to sketch. Lift the pen between strokes to continue the same path. **Smooth** curves the entire path and replaces individual corner rounding. Use **Close loop** after placing at least three points, or **Open loop** to reopen it.
@@ -45,7 +53,11 @@ Edits remain a draft until **Save path** or **Save & sculpt**. Press **Escape** 
 
 In **Mesh → Editable paths**, choose **New ring**, then use **Ring axis → Auto / X / Y / Z** at the top of the panel. Touch the side of the model and drag to place the loop. **Save path** or **Save & sculpt** commits it. Selecting a saved ring shows the same axis controls; changing its axis updates a private draft until you save. Save or discard unfinished path edits before starting another ring. **New surface path** and **New free path** are available beside New ring.
 
-You can also create and edit rings with Path Brush:
+![Path Brush in Ring mode with an editable ring around a cylinder](../images/path-ring.png)
+
+*The solid arc faces you. The dotted arc continues behind the cylinder.*
+
+You can also create and edit rings with Path Brush.
 
 1. Choose **Ring** in the Path Brush **Mode** menu. **New ring · Auto** fits a planar section to the local shape. Choose **X**, **Y** or **Z** for a fixed axis.
 2. Touch the side of the model. Drag to position the loop and release to keep it. Tap elsewhere on the model to place another ring.

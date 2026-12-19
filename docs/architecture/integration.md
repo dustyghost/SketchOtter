@@ -18,7 +18,7 @@ For a stroke, the viewport sends `Dab` values to the document.
 
 ## Interaction and worker ownership
 
-**Cancel a gesture.** Drop the session in `viewport/interaction.rs` and end the document stroke.
+**Cancel a gesture.** Use [Viewport::cancel](../../src/viewport/mod.rs). It clears transient interaction state and rolls back native layer, Relax and Paint strokes before calling `end_stroke`. Calling `end_stroke` alone can commit them. See [stroke history and cancellation](editing.md#stroke-history-and-cancellation).
 Stroke buffers and previews belong to the nested sculpt session.
 Keep the renderer, path editor, model selection and reference overlay alive.
 
@@ -57,6 +57,8 @@ Block sculpting and other file actions while modal. Keep the picker open on vali
 Alpha selection starts a private adjustment draft. OBJ selection starts a cancellable worker.
 
 ## Compatibility and storage
+
+[Check the version thresholds and migration steps](storage.md) before adding a field.
 
 When saving a `.clay` project, `document.rs` takes the higher of the scene and snapshot format requirements. Check `Project::version_for_scene` and `Project::version_for_snapshots` in `sculpt/project.rs` when adding persisted data. The reader accepts versions 1–14 and checks that the version supports the features present.
 

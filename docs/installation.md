@@ -44,17 +44,17 @@ Other Linux distributions use different package names. This is not a complete dr
    cd sketchotter
    ```
 
-3. From that folder, build and run SketchOtter:
+3. From that folder, build and run SketchOtter. On a memory-limited Linux machine, follow the [build lock and job limits](testing.md#before-compiling-on-linux) first.
 
    ```sh
-   cargo run --release
+   cargo run --release --locked -j 1
    ```
 
    Rustup selects the compiler version in `rust-toolchain.toml`. The first build downloads dependencies; later builds reuse them. The pinned compiler and committed `Cargo.lock` keep builds reproducible.
 
 4. Wait for the build to finish. The SketchOtter window should open. Continue with [Make your first sculpt](guide/getting-started.md) to shape and save a small moon.
 
-To open SketchOtter again, return to the same folder and run `cargo run --release`.
+To open SketchOtter again, return to the same folder and run `cargo run --release --locked -j 1`.
 
 ## If the app does not open
 

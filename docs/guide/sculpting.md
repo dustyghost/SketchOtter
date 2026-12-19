@@ -161,9 +161,9 @@ Adaptive sculpting works through stencils on closed meshes: refinement samples t
 
 | Before reset | After reset |
 | --- | --- |
-| ![Fold study with radius 95, strength 0.65, spacing 0.30 and stabilisation enabled](../images/brush-reset-before.png) | ![Fold study keeps its name while radius returns to 60, strength to 0.25, spacing to 0.15 and stabilisation turns off](../images/brush-reset-after.png) |
+| ![Fold study with radius 95 and strength 0.65](../images/brush-reset-before.png) | ![Fold study keeps its name while radius returns to 60 and strength to 0.25](../images/brush-reset-after.png) |
 
-*Reset affects the selected preset. While Shift is held, it affects the temporary Smooth preset.*
+*Expand Stroke settings to check spacing and stabilisation. Reset affects the selected preset. While Shift is held, it affects the temporary Smooth preset.*
 
 Resetting brush settings does not undo a sculpt stroke. Use **Undo** for geometry changes.
 
@@ -189,6 +189,12 @@ Open paths have solid caps. A closed loop has a welded seam.
 To place points individually, turn on **Place points**, tap along your route,
 then choose **Apply tube** or press **Enter**. **Cancel** leaves the scene
 untouched. To reuse a saved guide, select it and choose **Tube from this path**.
+
+![Tube preview with Apply tube and Cancel available](../images/tube-preview.png)
+
+After applying, drag the points along the curve to adjust the live tube.
+
+![Applied tube with editable points along the curve](../images/tube-applied.png)
 
 ### Choose a cross-section
 
@@ -342,7 +348,7 @@ Each completed stroke is one undo step. Switching tool or view cancels an unappl
 
 ## Symmetry
 
-To copy an existing half and replace the other, use [Mirror one side](modeling.md#mirror-one-side). The controls below repeat new brush strokes.
+To copy an existing half and replace the other, use [Mirror one side](transforms.md#mirror-one-side). The controls below repeat new brush strokes.
 
 1. Open **Symmetry** in the editing toolbar row and check **Enable symmetry**.
 2. Choose X, Y, or Z mirror planes.
@@ -368,7 +374,7 @@ For Standard and Clay with the Soft alpha, closely overlapping mirrored footprin
 
 You should have a tapered protrusion that joins the original surface.
 
-Smooth can gradually soften a pulled-out bump back into the surrounding surface. Use several passes and a brush wide enough to cover its base. For a long protrusion you want to cut off cleanly, use [Slice → Trim](modeling.md#trim-away-one-side) with **Cap cuts** enabled. Trim cuts through the active model; check **Keep / Remove** before releasing.
+Smooth can gradually soften a pulled-out bump back into the surrounding surface. Use several passes and a brush wide enough to cover its base. For a long protrusion you want to cut off cleanly, use [Slice → Trim](construction.md#trim-away-one-side) with **Cap cuts** enabled. Trim cuts through the active model; check **Keep / Remove** before releasing.
 
 | Short Snake pull | After smoothing |
 | --- | --- |
@@ -380,11 +386,14 @@ Smooth can gradually soften a pulled-out bump back into the surrounding surface.
 
 Adaptive sculpting adds or removes faces near your brush, so you can add detail without subdividing the whole model. Separate parts stay separate, and mask values are preserved.
 
-1. Enable **Mesh → Adaptive sculpt**. **This discards stored subdivision levels; Undo restores them.**
+**Save a separate copy first.** Enabling Adaptive sculpt discards other subdivision levels. A large snapshot may exceed the [Undo budget](#undo-and-redo).
+If you have [sculpt layers](sculpt-layers.md), keep an editable copy and bake the visible stack before changing topology. Choose the level to keep. Use a closed, consistently oriented sculpt mesh. If the mesh has creases, decide whether you can lose them before choosing [Clear all creases](edges.md#crease-and-uncrease). That removes marks on hidden edges too.
+
+1. Enable **Mesh → Adaptive sculpt**.
 2. Choose **Triangles** for triangle adaptation, or **Quads** to retain four-sided faces during refinement, simplification and stamps.
 3. Make a short stroke and inspect the local density. Reduce **Edge size** for finer detail.
 
-Adaptive sculpting requires a closed, consistently oriented surface. Mask strokes do not change topology.
+Mask strokes do not change topology.
 
 For **Quads**, start with an all-quad mesh, such as the starting sphere or a **Dynamic mesh → Quads** remesh. A triangle or mixed mesh shows an explanation instead of converting silently.
 
@@ -408,7 +417,7 @@ Unmasked regions can still refine or simplify, but operations crossing the prote
 | Simplify while sculpting | Collapse short edges during deformation strokes and after Smooth; Smooth may also compact local loops after relaxing, but never refines |
 | Simplify ratio | Threshold for collapsing edges relative to the target |
 
-Adaptive sculpting only changes the area around a supported brush stroke. Use [whole-surface remeshing](modeling.md#remesh-a-whole-surface) when you need to rebuild or fuse the complete surface.
+Adaptive sculpting only changes the area around a supported brush stroke. Use [whole-surface remeshing](mesh.md#remesh-a-whole-surface) when you need to rebuild or fuse the complete surface.
 
 ### Redistribute polygons with Relax
 
@@ -445,7 +454,7 @@ Relax uses freehand strokes and has no subtract operation. Release commits one u
 
 Decimate removes short edges without applying a smoothing pass or adding vertices. Masks, hidden faces, sharp features and local shape checks can limit reduction. It does not have a reverse operation; use Undo to restore removed triangles.
 
-Adaptive sculpting does not fuse overlapping parts. Use [voxel remeshing](modeling.md#mesh-management) for fusion.
+Adaptive sculpting does not fuse overlapping parts. Use [voxel remeshing](mesh.md#mesh-management) for fusion.
 
 ## Seal holes
 
@@ -505,4 +514,4 @@ When the budget is full, the oldest undo steps are removed first, then the most 
 
 ## Related guides
 
-[Navigation](navigation.md) · [Masks and selection](selection.md) · [Mesh management](modeling.md#mesh-management) · [Files and presets](files.md)
+[Navigation](navigation.md) · [Masks and selection](selection.md) · [Mesh management](mesh.md#mesh-management) · [Files and presets](files.md)

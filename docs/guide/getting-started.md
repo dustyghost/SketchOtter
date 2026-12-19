@@ -78,8 +78,8 @@ Your moon is ready when you can see three distinct hollows from an angled view a
 | --- | --- |
 | Sculpt a crisp crease | [Detail brush](sculpting.md#detail-brush) |
 | Protect part of the model | [Mask lasso](selection.md#example-protect-a-region-with-a-lasso) |
-| Start from a primitive | [Primitives](modeling.md#parametric-primitives) |
-| Cut away part of the form | [Slice](modeling.md#slice) |
+| Start from a primitive | [Primitives](submodels.md#parametric-primitives) |
+| Cut away part of the form | [Slice](construction.md#slice) |
 | Work beside a drawing | [Reference images](references.md) |
 | Keep favourite tools visible | [Workspace](workspace.md) |
 

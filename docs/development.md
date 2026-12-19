@@ -1,6 +1,6 @@
 # Development
 
-[Install from source](installation.md#get-the-source-and-start-the-app) · [Architecture](architecture.md) · [Testing](testing.md)
+[Install from source](installation.md#get-the-source-and-start-the-app) · [Engineering guide](engineering.md) · [Architecture](architecture.md) · [Testing](testing.md)
 
 ## Set up a contribution
 
@@ -13,14 +13,18 @@
 
 Run commands from the repository root. On a memory-limited machine, [check available memory and use the build lock](testing.md#before-compiling-on-linux) first.
 
-For example, check that retopology rejects an open surface without changing the document.
+On Linux, for example, check that retopology rejects an open surface without changing the document.
 
 ```sh
-cargo test --locked --lib --features focused-retopology guided_retopology_rejects_open_surfaces_without_changing_the_document
+flock -n "$HOME/.cache/codex-build.lock" cargo test --locked -j 1 --lib \
+  --features focused-retopology guided_retopology_rejects_open_surfaces_without_changing_the_document \
+  -- --test-threads=1
 ```
 
 Look for the named test and `1 passed`. A misspelled filter can succeed with zero tests.
 For changes to controls or appearance, [check a rendered interaction](gpu-rendering.md#validation).
+
+Run `python3 scripts/check-docs.py` for documentation changes. It checks local links and the regression index. Inspect screenshots and try the actual steps separately.
 
 [PR CI](../.github/workflows/ci.yml) runs formatting, the full suite, Clippy, the native solver and three Mesa Vulkan groups.
 It also checks the focused test inventory, GPU selection and benchmark comparisons.
@@ -32,7 +36,7 @@ It also checks the focused test inventory, GPU selection and benchmark compariso
 3. Refresh and validate the QA record against the final diff. Commit it with the change.
 4. Describe the problem, resulting behaviour and checks. Link the issue and flag outstanding device or platform checks.
 
-Before publishing, follow the [documentation checklist](alpha-1-documentation-review.md) and [release instructions](../.github/RELEASING.md).
+Before publishing, follow the [documentation checklist](release-checklist.md) and [release instructions](../.github/RELEASING.md).
 
 ## Use the Taskfile
 
@@ -40,7 +44,7 @@ If you have Go Task installed, run `task --list` from the repository root.
 Use `task build` for a locked release build and `task run` (or
 `task build-and-run`) to build and launch it. For routine checks, the Taskfile
 provides `task check`, `task test`, `task fmt-check` and `task clippy`.
-Use `task fmt` to apply formatting. You can also run Cargo directly.
+These tasks use Cargo defaults. On constrained Linux hosts use the [locked, single-job commands](testing.md#before-compiling-on-linux) for builds and focused tests. Use `task fmt` to apply formatting. You can also run Cargo directly.
 
 ## Change the Rust toolchain
 
@@ -62,7 +66,7 @@ cargo run --release --locked --example edit_profile
 2. Run:
 
    ```sh
-   bash scripts/update-doc-screenshots.sh
+   flock -n "$HOME/.cache/codex-build.lock" env CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=1 bash scripts/update-doc-screenshots.sh
    ```
 
 3. Inspect the images in `docs/images/` and any extra frames in the temporary directory printed by the script.
@@ -87,6 +91,6 @@ The test writes `project-review.png` and `project-shaded.png` without editing th
 ## Architecture and roadmap
 
 - [Architecture](architecture.md): document ownership, sculpting algorithms, UI commands, camera/navigation, rendering/picking, persistence and tablet input.
-- [Roadmap](roadmap.md): planned sculpting improvements, priorities and completion criteria.
+- [Roadmap](roadmap.md): delivered milestones, acceptance checks and proposals. See [SketchOtter Development](https://github.com/users/dustyghost/projects/6) for current priorities.
 - [Adaptive sculpt research review](research/adaptive-sculpt-review.md): smoothing export findings, published methods, and proposed quality and performance work.
 - [UI design rules](ui-design.md): requirements for new or changed controls.

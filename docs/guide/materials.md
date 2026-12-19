@@ -22,7 +22,9 @@ The operation strip keeps the active model and Paint destination visible when it
 
 Choose **Focus Paint workspace** to keep one painting sidebar and give the model more screen space. **Restore workspace** in the top toolbar returns your previous layout, including after restarting the app. The model selector switches the active model directly from this workspace.
 
-![Focused Paint workspace with image target and inspection controls](../images/paint-focused-workspace.png)
+![Brush settings showing the model, Opacity image target and Lit material inspection](../qa/evidence/opacity-rendering/followup/opacity-900-transparent.png)
+
+*Here a stroke changes the opacity image. To paint the mesh itself, change Target to Vertices.*
 
 In **Brush settings**, **Active brush: Paint** identifies the selected brush preset. The Paint target shows the active model and whether strokes update **Vertices** or an image. Image targets show their dimensions and precision, including **32-bit float**, independently of export format. **Set up texture painting…** creates an image workflow; **UV / image view** opens the linked UV editor. Switching to a model without the selected image returns the target to Vertices.
 
@@ -81,8 +83,6 @@ Click a palette swatch to set the highlighted Primary or Secondary slot. **+ Col
 
 **Application** chooses Regular stroke, Airbrush or Spray dots, while **Stroke path** controls Freehand, Line or stamps. Continuous **Flow / second** is available for Freehand; hold the pen still to build up paint. Spray offers density and dot size as a percentage of brush radius. Use **Inspect** to switch between Lit material, Unlit colour and UV checker without editing paint.
 
-![Paint brush settings and copper example](../images/material-copper.png)
-
 **Strength**, pressure, radius, falloff, alpha, stencil and symmetry work with painting. Repeated strokes approach the chosen values. Mirrored copies do not double the strength where their footprints overlap. **Subtract**, or the configured reverse modifier, blends the selected channels toward default clay. **Escape** cancels an active stroke; release records one Undo step.
 
 **Fill all vertices** applies the selected channels at full strength to every vertex of the active model, including masked and hidden vertices. It uses the chosen material even when Subtract is selected, updates every stored subdivision level, and creates one Undo step. Other submodels are unchanged.
@@ -90,8 +90,6 @@ Click a palette swatch to set the highlighted Primary or Secondary slot. **+ Col
 **Fill unmasked vertices** applies the selected channels to the active model at the current Strength. Set Strength to 1 for the exact material values. The fill respects partial masks and hidden faces and updates stored subdivision levels in one undoable operation. The fill action can also be added to a custom menu or assigned a shortcut.
 
 Painting never moves vertices or changes topology, including when Adaptive sculpt or Dynamic mesh is enabled. Masks protect paint independently of vertex groups. Selecting Paint turns off the vertex-group colour overlay so strokes are visible. **P** toggles vertex-group colours for inspection; it never changes the paint. Existing custom P bindings are preserved, and the toggle can be reassigned in keyboard settings.
-
-![A local teal stroke over red plastic](../images/material-painted-stroke.png)
 
 ## Detail, topology and saving
 
@@ -153,10 +151,6 @@ Use **Surface options** to adjust IOR (index of refraction), specular level, emi
 Empty slots stay hidden. A layer with zero weight remains available for editing. Transmission is not available; manage image paint through the Paint target and UV / image view.
 
 Open **Subsurface scattering** for weight, RGB scattering radius and scale. Beeswax, Ivory wax, Warm skin and Deep skin include starting settings and a subtle specular layer; all colours and controls remain editable. The viewport uses a fast soft-diffuse approximation, while Blender export uses full Principled scattering. The approximation does not account for actual model thickness, so check final translucency in Blender.
-
-![Ivory wax and the expanded material library](../images/material-ivory-wax.png)
-
-![Warm skin preset](../images/material-warm-skin.png)
 
 ## Exporting paint
 

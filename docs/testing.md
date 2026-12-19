@@ -14,6 +14,32 @@ Run commands from the repository root. Choose the smallest check that exercises 
 Check visible changes in a rendered interaction. Arrange an independent review for substantial UI or geometry changes.
 Repeat a check after a relevant fix, failure or unresolved risk. Leave broad checks to CI.
 
+## Choose a regression
+
+Use one filter at a time in the default harness. Check for a named pass. The smaller retopology harness excludes many of these modules.
+
+| Change | Test filter | What to inspect |
+| --- | --- | --- |
+| Undo budget | `oversized_snapshots_are_evicted_and_redo_shares_the_budget` | Eviction and nearest retained redo |
+| Controls and shortcuts | `visibility_edit_search_shortcuts_and_stale_confirmation` | Search, dispatch and changed targets |
+| Brush | `relax_brush_pressure_masks_hidden_faces_creases_and_symmetry` | Protected regions and mirrored effects |
+| Cancellation | `relax_brush_cancel_preserves_dirty_history_and_redo` | Restoration with a live redo branch |
+| Texture sharing | `texture_stroke_shared_assets_undo_save_and_reload_are_atomic` | Identity and pixels across uses |
+| Layer strength | `native_sculpt_layers_strength_preview_is_reversible_and_commits_once` | Reversible preview and single commit |
+| File compatibility | `legacy_version_one_json_keeps_its_exact_data_shape` | Version 1 representation |
+| Remesh | `fast_remeshing_is_explicit_and_undoable` | Stroke release and legacy project settings |
+| Worker | `worker_reports_success_panics_and_cancellation_and_joins` | Completion and cancellation |
+| GPU | `gpu_offscreen_depth_wireframe_and_cache` | Use [GPU prerequisites and ignored tests](gpu-rendering.md#validation) |
+
+After the memory check below, substitute the relevant filter in this example.
+
+```sh
+flock -n "$HOME/.cache/codex-build.lock" cargo test --locked -j 1 --lib \
+  relax_brush_cancel_preserves_dirty_history_and_redo -- --test-threads=1
+```
+
+For a control change also exercise the actual widget, including a disabled or cancelled action. [Trace a complete operation](architecture/mesh-operation.md) for the distinction between handler and interaction checks.
+
 ## Before compiling on Linux
 
 ```sh
@@ -25,6 +51,14 @@ cat /proc/pressure/memory
 Check for other builds on the host. Reuse an existing `CARGO_TARGET_DIR` if available.
 Wait if the lock is busy or memory is exhausted. Use at most two Cargo jobs, one under pressure.
 Heavy tests also need `--test-threads=1`.
+
+For commands elsewhere that use Cargo defaults, apply the same lock and job limit. For example, build first and launch the finished binary after the lock is released.
+
+```sh
+flock -n "$HOME/.cache/codex-build.lock" cargo build --release --locked -j 1
+```
+
+After a successful build, run `"${CARGO_TARGET_DIR:-target}/release/sketchotter"` from the repository root. Leave release builds to CI unless you need one for testing.
 
 ## Focused retopology partition
 
