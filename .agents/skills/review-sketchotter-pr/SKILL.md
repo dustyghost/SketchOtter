@@ -20,6 +20,11 @@ mesh/history changes need operation-specific contracts. Verify reviewer identity
 and actual independence. Consider docs, compatibility and platforms in proportion
 to scope; do not demand six reviews for an unrelated small change.
 
+Check the [documentation impact assessment](../../../docs/maintaining-documentation.md)
+against the actual diff. Trace affected claims to the revised pages or
+challenge an unsupported no-impact reason. Report missing or inaccurate
+instructions that would block readers as blocking findings.
+
 Give findings with impact, evidence and suggested action. Distinguish confirmed
 defects, suspicions and preferences. Review read-only by default, coordinating
 investigation instead of launching competing builds or editing the implementer's
