@@ -197,7 +197,7 @@ impl GuidedPaths {
         }
         if self.drag.is_none() {
             let start = start?;
-            let (hit, _) = scene.pick(start)?;
+            let (hit, _) = scene.pick_brush(start)?;
             self.refresh(document);
             let proximity = brush.radius.clamp(12., 40.);
             let nearest = self

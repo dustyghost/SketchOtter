@@ -717,7 +717,7 @@ impl Scene {
         footprint: bool,
         make_samples: impl FnOnce(&Scene, Pos2, f32) -> footprint::Footprint,
     ) -> bool {
-        let Some((center, normal)) = self.pick(pos) else {
+        let Some((center, normal)) = self.pick_brush(pos) else {
             return false;
         };
         let world_radius = radius / self.scale_at(center);
@@ -835,6 +835,31 @@ impl Scene {
             .get_or_init(|| picking::Index::new(self))
             .candidates(self, bounds)
     }
+    // Inactive X-ray parts are references during a stroke. Explicit model
+    // selection and other tools still use the unfiltered frontmost surface.
+    fn brush_candidate(&self, face: usize) -> bool {
+        self.geometry.owners[face] == self.active || !self.geometry.xray_face(face)
+    }
+
+    pub(super) fn brush_owner(&self, point: Pos2) -> Option<(usize, Vec3, Vec3)> {
+        let mut hit = self.pick_surface(point)?;
+        if !self.brush_candidate(hit.2) {
+            hit = pick_faces(
+                self,
+                self.face_candidates(egui::Rect::from_min_max(point, point))
+                    .map(|f| f.0)
+                    .filter(|&face| self.brush_candidate(face)),
+                point,
+            )?;
+        }
+        Some((self.geometry.owners[hit.2], hit.0, hit.1))
+    }
+
+    pub(super) fn pick_brush(&self, point: Pos2) -> Option<(Vec3, Vec3)> {
+        let (owner, position, normal) = self.brush_owner(point)?;
+        (owner == self.active).then_some((position, normal))
+    }
+
     pub fn pick_model(&self, point: Pos2) -> Option<(usize, Vec3, Vec3)> {
         let (p, normal, face) = self.pick_surface(point)?;
         Some((self.geometry.owners[face], p, normal))
@@ -1515,6 +1540,35 @@ mod tests {
                 .any(|s| matches!(s.shape, egui::Shape::Path(_)))
         );
     }
+    #[test]
+    fn xray_brush_skips_only_inactive_references() {
+        let mut doc = Document::default();
+        for z in [1., 2.] {
+            doc.duplicate_model(false).unwrap();
+            doc.apply_transform(
+                Transform {
+                    translation: Vec3(0., 0., z),
+                    ..Default::default()
+                },
+                false,
+            )
+            .unwrap();
+            doc.end_stroke();
+        }
+        doc.select_submodel(2).unwrap();
+        doc.toggle_xray(Some(0));
+        let blocked = scene(&doc);
+        assert_eq!(blocked.brush_owner(blocked.center).unwrap().0, 1);
+        assert!(blocked.pick_brush(blocked.center).is_none());
+        doc.toggle_xray(Some(1));
+        let view = scene(&doc);
+        assert_eq!(view.pick_model(view.center).unwrap().0, 0);
+        assert_eq!(view.brush_owner(view.center).unwrap().0, 2);
+        let grid = footprint::Footprint::new(&view, view.center, 20.);
+        let hit = grid.pick(&view, grid.points.len() / 2).unwrap();
+        assert_eq!(view.geometry.owners[hit.2], 2);
+    }
+
     #[test]
     fn inactive_foreground_occludes_active_picks_and_hidden_models_disappear() {
         let mut document = Document::default();

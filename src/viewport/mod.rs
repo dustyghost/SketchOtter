@@ -1136,7 +1136,7 @@ impl Viewport {
             && options.select.is_none()
             && let Some(point) =
                 pointer.filter(|p| !gizmo_rect.contains(*p) && !navigation::contains(rect, *p))
-            && let Some((owner, _, _)) = scene.pick_model(point)
+            && let Some((owner, _, _)) = scene.brush_owner(point)
             && !options.temporary_mask
             && document.display_owner_model(owner) != Some(document.active_model_index())
         {
@@ -1221,7 +1221,7 @@ impl Viewport {
                 Gesture::Primitive
             } else if options.transform_mode == TransformMode::Sculpt
                 && document.primitive().is_none()
-                && scene.pick(pos).is_some()
+                && scene.pick_brush(pos).is_some()
             {
                 Gesture::Sculpt
             } else {
@@ -1545,7 +1545,7 @@ impl Viewport {
             && pointer.is_some_and(|pos| {
                 !gizmo_rect.contains(pos)
                     && !navigation::contains(rect, pos)
-                    && scene.pick(pos).is_some()
+                    && scene.pick_brush(pos).is_some()
             });
         if (drawing || patterned_click) && !self.session.sculpt.stroke {
             if brush.kind == Kind::Decimate && document.mesh_settings().adaptive.enabled {
@@ -1558,7 +1558,7 @@ impl Viewport {
                     .filter(|_| brush.stabilize && brush.supports_stabilization())
                     .map(|start| stabilizer::Stabilizer::new(start, brush.stabilizer_distance));
             } else if let Some(start) = pointer
-                && let Some(anchor) = scene.pick(start)
+                && let Some(anchor) = scene.pick_brush(start)
             {
                 self.session.sculpt.pending_stroke = Some(stroke::PendingStroke {
                     preview: Default::default(),
@@ -1628,7 +1628,7 @@ impl Viewport {
                     true,
                 );
                 for sample in samples {
-                    if let Some((center, normal)) = scene.pick(sample.point) {
+                    if let Some((center, normal)) = scene.pick_brush(sample.point) {
                         let mut timed = brush.clone();
                         timed.paint_effect.seconds = sample.seconds;
                         let radius = brush.radius
@@ -1775,7 +1775,7 @@ impl Viewport {
                         brush.paint_effect.seconds = sample.seconds;
                         let hit = if brush.kind == Kind::Snake {
                             if self.session.sculpt.snake.is_none()
-                                && let Some((center, normal)) = scene.pick(point)
+                                && let Some((center, normal)) = scene.pick_brush(point)
                             {
                                 let seed = document
                                     .mesh()
@@ -1802,7 +1802,7 @@ impl Viewport {
                                 .as_ref()
                                 .map(|snake| (snake.center, snake.normal))
                         } else {
-                            scene.pick(point)
+                            scene.pick_brush(point)
                         };
                         if let Some((p, n)) = hit {
                             let scale = scene.scale_at(p);

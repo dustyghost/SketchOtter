@@ -1056,6 +1056,11 @@ impl DisplayMesh {
             self.mesh.material(i)
         }
     }
+    pub(in crate::viewport) fn xray_face(&self, face: usize) -> bool {
+        let flag = self.poly_colors[face][3];
+        XRAY_CUTOUT.contains(&flag) || XRAY_TRANSPARENT.contains(&flag)
+    }
+
     pub(super) fn has_transparency(&self) -> bool {
         self.poly_colors.iter().any(transparent_colour)
     }

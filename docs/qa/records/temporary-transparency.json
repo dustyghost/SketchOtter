@@ -4,16 +4,18 @@
   "acceptance": [
     "Row toggles preserve selection and follow reordered parts",
     "Global override restores flags and respects hidden parts",
-    "Inspect rim and interior visibility and restore original shading without editing project or history"
+    "Inspect rim and interior visibility and restore original shading without editing project or history",
+    "Sculpt the selected mesh through inactive X-ray parts with either toggle. Preserve opaque occlusion, explicit selection and stroke undo."
   ],
   "base_commit": "4092d4d84b3448043076a57d18471e55fc8984b2",
-  "fingerprint": "c3f9dc5437ab6b695b2ee9ab1e98c150e91185631816c38589aab9f35cd1930d",
+  "fingerprint": "5eb009f6e84b16b73ca23163933e1047ac36c6fdb6c52eaa721737e238c8faf8",
   "files": [
     "docs/guide/submodels.md",
     "docs/qa/evidence/temporary-transparency/all.png",
     "docs/qa/evidence/temporary-transparency/normal.png",
     "docs/qa/evidence/temporary-transparency/shell.png",
     "src/app/commands.rs",
+    "src/app/tests.rs",
     "src/app/tests/guide_captures.rs",
     "src/command.rs",
     "src/document.rs",
@@ -24,9 +26,15 @@
     "src/sculpt/project.rs",
     "src/sculpt/slice.rs",
     "src/ui.rs",
+    "src/viewport/gpu.rs",
     "src/viewport/gpu/display.rs",
     "src/viewport/gpu/transparency/tests.rs",
-    "src/viewport/gpu/viewport.wgsl"
+    "src/viewport/gpu/viewport.wgsl",
+    "src/viewport/guided.rs",
+    "src/viewport/mod.rs",
+    "src/viewport/scene.rs",
+    "src/viewport/scene/footprint.rs",
+    "src/viewport/stroke.rs"
   ],
   "reviews": {
     "reproduction": {
@@ -42,7 +50,8 @@
       "reason": "Click the controls in Submodels and verify recovery",
       "reviewer": "Codex QA agent /root/qa and /root/layout_review",
       "evidence": [
-        "xray_submodel_offscreen_review clicked both checkboxes on and off at 1200x800. The core remained active when the shell was toggled. The row flag remained checked under the global override."
+        "xray_submodel_offscreen_review clicked both checkboxes on and off at 1200x800. The core remained active when the shell was toggled. The row flag remained checked under the global override.",
+        "Vulkan xray_submodel_offscreen_review also dragged the brush through the shell after clearing the global toggle. Core changed, Shell stayed intact and Undo restored Core."
       ]
     },
     "visual": {
@@ -58,14 +67,18 @@
       "reason": "Check display changes, tests and Submodels guide",
       "reviewer": "Codex QA agent /root/qa and /root/layout_review",
       "evidence": [
-        "Reviewed the diff against 4092d4d including the Submodels guide. cargo test --lib xray passed both state tests covering duplicates, hidden parts, reorder, undo, project bytes and reload. The ignored interaction test passed separately. The guide matches the controls and recovery steps."
+        "Reviewed the diff against 4092d4d including the Submodels guide. cargo test --lib xray passed both state tests covering duplicates, hidden parts, reorder, undo, project bytes and reload. The ignored interaction test passed separately. The guide matches the controls and recovery steps.",
+        "Six CPU tests passed for X-ray state, brush targeting and existing occlusion. The guide describes selecting the inner row and sculpting through inactive X-ray parts."
       ]
     },
     "mesh": {
-      "status": "not_applicable",
-      "reason": "Display only, no editing or file format changes",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Brush hit testing determines which part a stroke can edit.",
+      "reviewer": "Codex implementer",
+      "evidence": [
+        "xray_stroke_edits_only_the_selected_inner_model passed with each toggle. Verified a real vertex change, unchanged outer vertices and exact vertex restoration after undo.",
+        "xray_brush_skips_only_inactive_references passed with stacked blockers, ordinary front picking and footprint sampling. The existing foreground and footprint occlusion tests passed."
+      ]
     },
     "solver": {
       "status": "not_applicable",
@@ -80,7 +93,8 @@
     "reason": "New viewport controls and rendering",
     "evidence": [
       "Independent review of the implementation, raw test output and three Vulkan captures. Confirmed the checkbox fix and found no remaining blockers.",
-      "Layout reviewer verified the three Tube failures and subsequent passes, inspected all three refreshed renders and checked the guide against the controls. The 260 px panel fits the new layout."
+      "Layout reviewer verified the three Tube failures and subsequent passes, inspected all three refreshed renders and checked the guide against the controls. The 260 px panel fits the new layout.",
+      "Independent follow-up review by /root/layout_review inspected the brush targeting diff, guide, focused tests, Vulkan stroke and matching captures. Cursor placement checked in source and footprint tests only."
     ]
   },
   "findings": [
