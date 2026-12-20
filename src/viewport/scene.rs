@@ -18,6 +18,11 @@ struct FaceGeometry {
     origin: Vec3,
 }
 
+struct GeometryPaint {
+    render_geometry: Option<Arc<DisplayMesh>>,
+    external_background: bool,
+}
+
 #[derive(Clone)]
 pub(super) struct Scene {
     pub scale: f32,
@@ -61,6 +66,7 @@ impl Scene {
             None,
         )
     }
+    #[cfg(test)]
     #[allow(clippy::too_many_arguments)]
     pub(super) fn paint_with_renderer(
         painter: &egui::Painter,
@@ -70,7 +76,31 @@ impl Scene {
         wire: bool,
         mode: super::WireMode,
         show_triangles: bool,
+        renderer: Option<&mut Renderer>,
+    ) -> Self {
+        Self::paint_with_background(
+            painter,
+            rect,
+            document,
+            camera,
+            wire,
+            mode,
+            show_triangles,
+            renderer,
+            false,
+        )
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn paint_with_background(
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        document: &Document,
+        camera: &Camera,
+        wire: bool,
+        mode: super::WireMode,
+        show_triangles: bool,
         mut renderer: Option<&mut Renderer>,
+        external_background: bool,
     ) -> Self {
         let geometry = if let Some(renderer) = renderer.as_mut() {
             renderer.clear_scene_preview();
@@ -85,7 +115,10 @@ impl Scene {
             wire,
             mode,
             show_triangles,
-            None,
+            GeometryPaint {
+                render_geometry: None,
+                external_background,
+            },
         );
         scene
     }
@@ -103,6 +136,7 @@ impl Scene {
         model_preview: Option<&crate::sculpt::Mesh>,
         scene_preview: Option<Arc<DisplayMesh>>,
         tube_preview: Option<Arc<DisplayMesh>>,
+        external_background: bool,
     ) -> Self {
         if let Some(display) = scene_preview {
             let preview =
@@ -113,7 +147,10 @@ impl Scene {
                 wire,
                 mode,
                 show_triangles,
-                Some(display),
+                GeometryPaint {
+                    render_geometry: Some(display),
+                    external_background,
+                },
             );
             return preview;
         }
@@ -135,12 +172,15 @@ impl Scene {
                 wire,
                 mode,
                 show_triangles,
-                Some(display),
+                GeometryPaint {
+                    render_geometry: Some(display),
+                    external_background,
+                },
             );
             return scene;
         }
         let Some(stroke) = stroke.filter(|s| s.is_stamp()) else {
-            return Self::paint_with_renderer(
+            return Self::paint_with_background(
                 painter,
                 rect,
                 document,
@@ -149,6 +189,7 @@ impl Scene {
                 mode,
                 show_triangles,
                 renderer,
+                external_background,
             );
         };
         let geometry = if let Some(renderer) = renderer.as_mut() {
@@ -168,7 +209,10 @@ impl Scene {
             wire,
             mode,
             show_triangles,
-            Some(display),
+            GeometryPaint {
+                render_geometry: Some(display),
+                external_background,
+            },
         );
         scene
     }
@@ -182,6 +226,7 @@ impl Scene {
         wire: bool,
         mode: super::WireMode,
         triangles: bool,
+        external_background: bool,
     ) -> Self {
         let scene = Self::prepared(rect, camera, display.clone(), renderer.as_deref_mut(), true);
         scene.paint_geometry(
@@ -190,7 +235,10 @@ impl Scene {
             wire,
             mode,
             triangles,
-            Some(display),
+            GeometryPaint {
+                render_geometry: Some(display),
+                external_background,
+            },
         );
         scene
     }
@@ -392,7 +440,10 @@ impl Scene {
         wire: bool,
         mode: super::WireMode,
         show_triangles: bool,
-        render_geometry: Option<Arc<DisplayMesh>>,
+        GeometryPaint {
+            render_geometry,
+            external_background,
+        }: GeometryPaint,
     ) {
         let rect = self.rect;
         let scale = self.scale;
@@ -404,11 +455,13 @@ impl Scene {
         let outlines = &geometry.outlines;
         let active_vertices = geometry.active_vertices;
         let positions = &self.positions;
-        painter.rect_filled(
-            rect,
-            0.,
-            crate::preferences::viewport_background(painter.ctx()),
-        );
+        if !external_background {
+            painter.rect_filled(
+                rect,
+                0.,
+                crate::preferences::viewport_background(painter.ctx()),
+            );
+        }
         if renderer.is_none() {
             // GPU clipping happens in the render pipeline. Only the CPU
             // painter needs a filtered copy of the visible face list.
@@ -618,6 +671,7 @@ impl Scene {
                 mode,
                 show_triangles,
                 render_geometry,
+                external_background,
             );
         }
         for edge in outlines.iter() {

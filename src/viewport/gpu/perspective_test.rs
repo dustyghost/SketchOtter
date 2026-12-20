@@ -174,3 +174,93 @@ fn gpu_perspective_picking_alpha_wireframe_and_clipping() {
     }
     renderer.destroy();
 }
+
+#[test]
+#[ignore = "requires Vulkan; verifies plane texture compositing against the actual model framebuffer"]
+fn gpu_reference_planes_composite_behind_opaque_model_after_camera_changes() {
+    use crate::reference::{PlanePlacement, PlaneView, tests::image};
+
+    let size = [512, 512];
+    let rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::Vec2::splat(512.));
+    let mut capture = UiCapture::new(size);
+    let ctx = egui::Context::default();
+    let mut renderer = Renderer::new(&capture.state).unwrap();
+    let mut document = Document::default();
+    let mut reference = image();
+    let mut layout = PlanePlacement::new(PlaneView::Front, reference.pixels.size);
+    layout.size = [2.4, 2.4];
+    layout.lock_aspect = false;
+    layout.depth = 0.20;
+    layout.perspective = true;
+    layout.degrees = 12.;
+    reference.placement.plane = Some(layout);
+    reference.placement.opacity = 0.6;
+    document.add_reference(reference).unwrap();
+    let mut overlay = crate::viewport::references::ReferenceOverlay::default();
+
+    for perspective in [false, true] {
+        let camera = Camera {
+            yaw: 0.13,
+            pitch: -0.15,
+            zoom: 0.9,
+            pan: egui::vec2(12., -18.),
+            roll: -0.19,
+            perspective,
+            ..Default::default()
+        };
+        let render = |capture: &mut UiCapture,
+                      renderer: &mut Renderer,
+                      overlay: &mut crate::viewport::references::ReferenceOverlay,
+                      visible| {
+            let mut scene = None;
+            let output = ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(rect),
+                    ..Default::default()
+                },
+                |ctx| {
+                    let painter = ctx.layer_painter(egui::LayerId::background());
+                    let backdrop =
+                        overlay.paint_background(&painter, rect, camera, &document, visible);
+                    assert_eq!(backdrop, visible);
+                    scene = Some(Scene::paint_with_background(
+                        &painter,
+                        rect,
+                        &document,
+                        &camera,
+                        false,
+                        WireMode::Visible,
+                        false,
+                        Some(renderer),
+                        backdrop,
+                    ));
+                },
+            );
+            (scene.unwrap(), capture.render(&ctx, output))
+        };
+        let (_, without) = render(&mut capture, &mut renderer, &mut overlay, false);
+        let (scene, with) = render(&mut capture, &mut renderer, &mut overlay, true);
+        let mut canvas_changes = 0;
+        let mut clay_equal = 0;
+        for y in (12..500).step_by(9) {
+            for x in (12..500).step_by(9) {
+                let previous = pixel(&without, x, y);
+                let current = pixel(&with, x, y);
+                if scene
+                    .pick_model(egui::pos2(x as f32 + 0.5, y as f32 + 0.5))
+                    .is_some()
+                {
+                    assert_eq!(previous, current, "reference must not cover the clay");
+                    clay_equal += 1;
+                } else if previous != current {
+                    canvas_changes += 1;
+                }
+            }
+        }
+        assert!(clay_equal > 50);
+        assert!(
+            canvas_changes > 30,
+            "the image is actually visible outside the model"
+        );
+    }
+}
