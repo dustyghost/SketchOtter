@@ -7,7 +7,7 @@
     "Inspect rim and interior visibility and restore original shading without editing project or history"
   ],
   "base_commit": "4092d4d84b3448043076a57d18471e55fc8984b2",
-  "fingerprint": "194940b86deb3aa70ffb7047ae6535233ef7e5ba258897d46b1f123cbb96462e",
+  "fingerprint": "c3f9dc5437ab6b695b2ee9ab1e98c150e91185631816c38589aab9f35cd1930d",
   "files": [
     "docs/guide/submodels.md",
     "docs/qa/evidence/temporary-transparency/all.png",
@@ -30,15 +30,17 @@
   ],
   "reviews": {
     "reproduction": {
-      "status": "not_applicable",
-      "reason": "New feature",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "PR #277 CI job 156191747917 failed three Tube pointer interactions.",
+      "reviewer": "Codex implementer",
+      "evidence": [
+        "At 001c8a1 all three failed locally with the same assertions as CI. After moving the checkbox to the second line, cargo test --locked --lib -- tube_brush_insert_follows tube_corner_handle_snaps tube_symmetry_freehand passed all three unmodified tests."
+      ]
     },
     "ux": {
       "status": "passed",
       "reason": "Click the controls in Submodels and verify recovery",
-      "reviewer": "Codex QA agent /root/qa",
+      "reviewer": "Codex QA agent /root/qa and /root/layout_review",
       "evidence": [
         "xray_submodel_offscreen_review clicked both checkboxes on and off at 1200x800. The core remained active when the shell was toggled. The row flag remained checked under the global override."
       ]
@@ -46,7 +48,7 @@
     "visual": {
       "status": "passed",
       "reason": "Inspect nested surfaces at each setting",
-      "reviewer": "Codex QA agent /root/qa",
+      "reviewer": "Codex QA agent /root/qa and /root/layout_review",
       "evidence": [
         "Inspected docs/qa/evidence/temporary-transparency/{normal,shell,all}.png from the same nested spheres and camera under Vulkan llvmpipe. The shell hides the core, then reveals it with a bright rim, then both contours show through. No physical device or live orbit check."
       ]
@@ -54,7 +56,7 @@
     "pr": {
       "status": "passed",
       "reason": "Check display changes, tests and Submodels guide",
-      "reviewer": "Codex QA agent /root/qa",
+      "reviewer": "Codex QA agent /root/qa and /root/layout_review",
       "evidence": [
         "Reviewed the diff against 4092d4d including the Submodels guide. cargo test --lib xray passed both state tests covering duplicates, hidden parts, reorder, undo, project bytes and reload. The ignored interaction test passed separately. The guide matches the controls and recovery steps."
       ]
@@ -74,10 +76,11 @@
   },
   "independence": {
     "status": "passed",
-    "reviewer": "Codex QA agent /root/qa",
+    "reviewer": "Codex QA agent /root/qa and /root/layout_review",
     "reason": "New viewport controls and rendering",
     "evidence": [
-      "Independent review of the implementation, raw test output and three Vulkan captures. Confirmed the checkbox fix and found no remaining blockers."
+      "Independent review of the implementation, raw test output and three Vulkan captures. Confirmed the checkbox fix and found no remaining blockers.",
+      "Layout reviewer verified the three Tube failures and subsequent passes, inspected all three refreshed renders and checked the guide against the controls. The 260 px panel fits the new layout."
     ]
   },
   "findings": [
@@ -90,6 +93,16 @@
       "action": "Give the flag an explicit check mark.",
       "resolution": "Use shared checkboxes and keyboard/hover help.",
       "verification": "Independent review of the updated UI and three captures confirmed readable controls."
+    },
+    {
+      "id": "tube-sidebar",
+      "blocking": true,
+      "status": "resolved",
+      "impact": "The wider submodel row shifted the viewport between Tube pointer events.",
+      "evidence": "CI job 156191747917 and local reproduction at 001c8a1 failed smoothed insertion, corner dragging and mirrored freehand preview.",
+      "action": "Keep the model name and reorder controls on their original line.",
+      "resolution": "Placed X-ray below the eye alongside the role selector. Updated the guide and captures.",
+      "verification": "All three failing tests passed unchanged. xray_submodel_offscreen_review passed on llvmpipe with the new placement."
     }
   ]
 }

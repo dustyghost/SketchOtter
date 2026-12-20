@@ -1543,15 +1543,6 @@ impl UiState {
                         metadata.visible = !metadata.visible;
                         commands.push(Command::EditSubmodel(index, model.name.into(), metadata));
                     }
-                    let mut xray = document.xray_part(model.metadata);
-                    if design::help(
-                        design::checkbox(ui, &mut xray, "X-ray"),
-                        "Toggle temporary transparency for this submodel",
-                    )
-                    .changed()
-                    {
-                        commands.push(Command::ToggleXray(Some(index)));
-                    }
                     model_thumbnail(ui, model.display_mesh(false), active);
                     ui.vertical(|ui| {
                         let label = ui
@@ -1582,15 +1573,26 @@ impl UiState {
                     });
                 });
                 let mut role = model.metadata.boolean_role;
-                egui::ComboBox::from_id_salt("boolean_role")
-                    .selected_text(role.label())
-                    .width(94.)
-                    .show_ui(ui, |ui| {
-                        use crate::sculpt::BooleanRole::*;
-                        for choice in [Regular, Add, Subtract, Intersect] {
-                            ui.selectable_value(&mut role, choice, choice.label());
-                        }
-                    });
+                ui.horizontal(|ui| {
+                    let mut xray = document.xray_part(model.metadata);
+                    if design::help(
+                        design::checkbox(ui, &mut xray, "X-ray"),
+                        "Toggle temporary transparency for this submodel",
+                    )
+                    .changed()
+                    {
+                        commands.push(Command::ToggleXray(Some(index)));
+                    }
+                    egui::ComboBox::from_id_salt("boolean_role")
+                        .selected_text(role.label())
+                        .width(94.)
+                        .show_ui(ui, |ui| {
+                            use crate::sculpt::BooleanRole::*;
+                            for choice in [Regular, Add, Subtract, Intersect] {
+                                ui.selectable_value(&mut role, choice, choice.label());
+                            }
+                        });
+                });
                 if role != model.metadata.boolean_role {
                     let mut metadata = model.metadata.clone();
                     metadata.boolean_role = role;
