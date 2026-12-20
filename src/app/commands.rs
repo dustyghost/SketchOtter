@@ -817,6 +817,10 @@ impl App {
             }
             Command::BooleanResolution(r) => self.document.set_boolean_resolution(r),
             Command::BakeBoolean => self.bake_boolean_preview(),
+            Command::ToggleXray(index) => {
+                self.document.toggle_xray(index);
+                Ok(())
+            }
             command @ (Command::EditSubmodel(..)
             | Command::ReorderSubmodel(..)
             | Command::AddGroup(..)

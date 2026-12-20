@@ -91,6 +91,8 @@ pub struct Document {
     saved_cameras: Vec<crate::saved_camera::SavedCamera>,
     layer_snapshots: Vec<crate::sculpt::layer_snapshots::LayerSnapshot>,
     layer_identity_high_water: u64,
+    pub(crate) xray_all: bool,
+    xray_parts: Vec<std::sync::Weak<()>>,
     project_session: u64,
     shape_snapshots: Vec<crate::sculpt::shape_snapshots::ShapeSnapshot>,
     restore_shape_target: Option<u64>,
@@ -148,6 +150,8 @@ impl Default for Document {
             saved_cameras: Vec::new(),
             layer_snapshots: Vec::new(),
             layer_identity_high_water: 0,
+            xray_all: false,
+            xray_parts: Vec::new(),
             project_session: 0,
             shape_snapshots: Vec::new(),
             restore_shape_target: None,
@@ -331,6 +335,30 @@ impl Document {
             mesh_settings: geometry.settings,
         }
     }
+    pub(crate) fn xray_part(&self, metadata: &crate::sculpt::ModelMetadata) -> bool {
+        self.xray_parts
+            .iter()
+            .any(|part| part.as_ptr() == std::sync::Arc::as_ptr(&metadata.view_key))
+    }
+
+    pub(crate) fn toggle_xray(&mut self, index: Option<usize>) {
+        if let Some(index) = index {
+            let Some(model) = self.model(index) else {
+                return;
+            };
+            let key = std::sync::Arc::downgrade(&model.metadata.view_key);
+            let enabled = self.xray_part(model.metadata);
+            self.xray_parts
+                .retain(|part| part.strong_count() != 0 && !part.ptr_eq(&key));
+            if !enabled {
+                self.xray_parts.push(key);
+            }
+        } else {
+            self.xray_all = !self.xray_all;
+        }
+        self.display_changed();
+    }
+
     pub fn has_saved_path(&self) -> bool {
         self.has_saved_path
     }
@@ -358,6 +386,8 @@ impl Document {
         self.shape_snapshots.clear();
         self.restore_shape_target = None;
         self.layer_identity_high_water = 0;
+        self.xray_all = false;
+        self.xray_parts.clear();
         self.project_session = self.project_session.wrapping_add(1);
         self.stencil = None;
         self.geometry = Geometry::new(Mesh::starting_sphere());
@@ -402,6 +432,8 @@ impl Document {
         self.shape_snapshots = project.shape_snapshots;
         self.restore_shape_target = None;
         self.layer_identity_high_water = identity_high_water;
+        self.xray_all = false;
+        self.xray_parts.clear();
         self.project_session = self.project_session.wrapping_add(1);
         self.brushes = project.brushes;
         if !self.shape_snapshots.is_empty() {

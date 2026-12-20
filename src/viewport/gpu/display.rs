@@ -58,15 +58,25 @@ struct TextureSource {
     revision: u64,
 }
 
-// Face colour alpha is a discrete flag, never paint coverage. Preserve legacy
-// 0/255 (ungrouped/grouped Cutout); 64/191 encode the same states in Transparent.
+// Face colour alpha is a discrete flag, never paint coverage.
+// Low/high pairs encode ungrouped/grouped. GPU alpha packs group in bit 0,
+// material transparency in bit 1 and temporary X-ray in bit 2 (viewport.wgsl).
+const XRAY_CUTOUT: [u8; 2] = [32, 223];
+const XRAY_TRANSPARENT: [u8; 2] = [96, 159];
 fn transparent_colour(c: &[u8; 4]) -> bool {
-    matches!(c[3], 64 | 191)
+    !matches!(c[3], 0 | 255)
 }
 pub(super) fn packed_face_colour(c: &[u8; 4]) -> [f32; 4] {
     let mut result = c.map(|v| v as f32 / 255.);
     if transparent_colour(c) {
-        result[3] = 2. + f32::from(c[3] > 127);
+        let mode = if XRAY_CUTOUT.contains(&c[3]) {
+            4.
+        } else if XRAY_TRANSPARENT.contains(&c[3]) {
+            6.
+        } else {
+            2.
+        };
+        result[3] = mode + f32::from(c[3] > 127);
     }
     result
 }
@@ -586,14 +596,16 @@ impl DisplayMesh {
             let result_mesh = boolean_result.filter(|_| result_slot == Some(index));
             let mut derived_metadata = instance_metadata.clone();
             if result_mesh.is_some() {
-                derived_metadata.opacity_mode =
-                    document.model(active).unwrap().metadata.opacity_mode;
+                let source = document.model(active).unwrap();
+                derived_metadata.view_key = source.metadata.view_key.clone();
+                derived_metadata.opacity_mode = source.metadata.opacity_mode;
             } else if let Some((_, _, placement)) = resolved
                 && let crate::sculpt::instances::Source::Model(id) = placement.piece.source
                 && let Some(source) = (0..document.model_count())
                     .filter_map(|i| document.model(i))
                     .find(|m| m.metadata.model_id == id)
             {
+                derived_metadata.view_key = source.metadata.view_key.clone();
                 derived_metadata.opacity_mode = source.metadata.opacity_mode;
             }
             let model = if let Some(mesh) = result_mesh {
@@ -634,6 +646,15 @@ impl DisplayMesh {
             if !model.metadata.visible || (boolean_result.is_some() && operand(model.metadata)) {
                 continue;
             }
+            let face_flags = match (
+                document.xray_all || document.xray_part(model.metadata),
+                model.metadata.opacity_mode.is_cutout(),
+            ) {
+                (false, true) => [0, 255],
+                (false, false) => [64, 191],
+                (true, true) => XRAY_CUTOUT,
+                (true, false) => XRAY_TRANSPARENT,
+            };
             let guide = (index < document.model_count())
                 .then(|| {
                     instances
@@ -885,9 +906,7 @@ impl DisplayMesh {
                     let c = Mesh::group_color(id - 1).map(|v| (v * 255.) as u8);
                     [c[0], c[1], c[2], 255]
                 };
-                if !model.metadata.opacity_mode.is_cutout() {
-                    colour[3] = if id == 0 { 64 } else { 191 };
-                }
+                colour[3] = face_flags[usize::from(id != 0)];
                 poly_colors.push(colour);
             }
             if let Some(topology) = topology {

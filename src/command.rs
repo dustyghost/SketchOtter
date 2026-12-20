@@ -190,6 +190,7 @@ pub(crate) enum Command {
     BooleanMethod(crate::sculpt::BooleanMethod),
     BakeBoolean,
     SelectSubmodel(usize),
+    ToggleXray(Option<usize>),
     EditSubmodel(usize, String, crate::sculpt::ModelMetadata),
     ReorderSubmodel(usize, usize),
     AddGroup(String),

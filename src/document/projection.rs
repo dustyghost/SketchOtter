@@ -46,6 +46,7 @@ impl Document {
             number += 1;
         }
         reference.metadata.model_id = 0;
+        reference.metadata.view_key = Default::default();
         reference.metadata.visible = false;
         models.insert(active + 1, reference);
         self.record_edit("Keep projection reference");
@@ -147,6 +148,7 @@ impl Document {
             .find(|n| !self.submodel_names().any(|m| m == n))
             .unwrap();
         let mut result_metadata = geometry.scene.active_metadata.clone();
+        result_metadata.view_key = Default::default();
         result_metadata.model_id = if paths.is_empty() {
             0
         } else {

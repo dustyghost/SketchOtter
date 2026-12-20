@@ -15,12 +15,17 @@ Open **Submodels**. Click a row or click an inactive surface in Sculpt mode to s
 | Control | Result |
 | --- | --- |
 | Eye | Hide/show a model |
+| X-ray | See through this part while keeping its outline visible |
 | Up / down | Reorder models |
 | Duplicate | Copy the active surface, mask, and subdivision levels |
 | Delete submodel | Confirm the named model to remove it, including hidden geometry and stored levels. Save a copy first |
 | Extract masked | Copy fully selected faces into a new unmasked model |
 | Group selector | Assign the model to an organizational group |
 | Ungroup | Remove the folder while keeping its models |
+
+To inspect an eye inside a head, click **X-ray** beside the head’s visibility button. The head becomes translucent and the eye keeps its usual shading. Selection and sculpting still work as before.
+
+Choose **X-ray all visible submodels** to see through the whole assembly. Hidden parts stay hidden. Turn it off to return to the individual row settings. Click **X-ray** again on the head to restore its shading. These settings last only for the current session and leave saved materials and exports unchanged.
 
 The active model is clay-colored and inactive models blue-gray unless vertex-group colors override them. Hidden models cannot be sculpted or transformed. Inactive models display their lowest stored level without losing higher detail.
 

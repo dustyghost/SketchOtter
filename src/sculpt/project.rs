@@ -96,6 +96,10 @@ impl OpacityMode {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ModelMetadata {
+    /// Session identity for viewport flags, including models without a path ID.
+    /// Arc<()> compares equal by value, so identity never affects edit equality.
+    #[serde(skip)]
+    pub view_key: std::sync::Arc<()>,
     #[serde(default, skip_serializing_if = "OpacityMode::is_cutout")]
     pub opacity_mode: OpacityMode,
     #[serde(default, skip_serializing_if = "BooleanRole::is_regular")]
@@ -130,6 +134,7 @@ pub struct ModelMetadata {
 impl Default for ModelMetadata {
     fn default() -> Self {
         Self {
+            view_key: Default::default(),
             opacity_mode: OpacityMode::Cutout,
             boolean_role: BooleanRole::Regular,
             model_id: 0,

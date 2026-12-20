@@ -1543,6 +1543,15 @@ impl UiState {
                         metadata.visible = !metadata.visible;
                         commands.push(Command::EditSubmodel(index, model.name.into(), metadata));
                     }
+                    let mut xray = document.xray_part(model.metadata);
+                    if design::help(
+                        design::checkbox(ui, &mut xray, "X-ray"),
+                        "Toggle temporary transparency for this submodel",
+                    )
+                    .changed()
+                    {
+                        commands.push(Command::ToggleXray(Some(index)));
+                    }
                     model_thumbnail(ui, model.display_mesh(false), active);
                     ui.vertical(|ui| {
                         let label = ui
@@ -1609,6 +1618,18 @@ impl UiState {
             return;
         }
         ui.add_enabled_ui(!self.mesh_busy, |ui| {
+            let mut xray = document.xray_all;
+            if design::help(
+                design::checkbox(ui, &mut xray, "X-ray all visible submodels"),
+                "Toggle temporary transparency without changing individual flags",
+            )
+            .changed()
+            {
+                commands.push(Command::ToggleXray(None));
+            }
+            if document.xray_all {
+                ui.small("All visible parts use X-ray. Row settings resume when off.");
+            }
             Self::submodel_rows(ui, document, commands)
         });
         ui.separator();

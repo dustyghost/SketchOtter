@@ -334,7 +334,10 @@ impl Document {
                     active + offset,
                     crate::sculpt::Submodel {
                         name,
-                        metadata: metadata.clone(),
+                        metadata: crate::sculpt::ModelMetadata {
+                            view_key: Default::default(),
+                            ..metadata.clone()
+                        },
                         mesh,
                         mesh_settings: MeshSettings::default(),
                     },

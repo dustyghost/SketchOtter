@@ -118,6 +118,7 @@ impl Geometry {
                     name,
                     metadata: super::ModelMetadata {
                         model_id: 0,
+                        view_key: Default::default(),
                         ..self.scene.active_metadata.clone()
                     },
                     mesh: other,

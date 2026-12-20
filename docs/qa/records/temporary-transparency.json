@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "summary": "#276 Temporary per-submodel and global X-ray view",
+  "acceptance": [
+    "Row toggles preserve selection and follow reordered parts",
+    "Global override restores flags and respects hidden parts",
+    "Inspect rim and interior visibility and restore original shading without editing project or history"
+  ],
+  "base_commit": "4092d4d84b3448043076a57d18471e55fc8984b2",
+  "fingerprint": "194940b86deb3aa70ffb7047ae6535233ef7e5ba258897d46b1f123cbb96462e",
+  "files": [
+    "docs/guide/submodels.md",
+    "docs/qa/evidence/temporary-transparency/all.png",
+    "docs/qa/evidence/temporary-transparency/normal.png",
+    "docs/qa/evidence/temporary-transparency/shell.png",
+    "src/app/commands.rs",
+    "src/app/tests/guide_captures.rs",
+    "src/command.rs",
+    "src/document.rs",
+    "src/document/attributes.rs",
+    "src/document/panels.rs",
+    "src/document/projection.rs",
+    "src/document/scene.rs",
+    "src/sculpt/project.rs",
+    "src/sculpt/slice.rs",
+    "src/ui.rs",
+    "src/viewport/gpu/display.rs",
+    "src/viewport/gpu/transparency/tests.rs",
+    "src/viewport/gpu/viewport.wgsl"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "New feature",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "passed",
+      "reason": "Click the controls in Submodels and verify recovery",
+      "reviewer": "Codex QA agent /root/qa",
+      "evidence": [
+        "xray_submodel_offscreen_review clicked both checkboxes on and off at 1200x800. The core remained active when the shell was toggled. The row flag remained checked under the global override."
+      ]
+    },
+    "visual": {
+      "status": "passed",
+      "reason": "Inspect nested surfaces at each setting",
+      "reviewer": "Codex QA agent /root/qa",
+      "evidence": [
+        "Inspected docs/qa/evidence/temporary-transparency/{normal,shell,all}.png from the same nested spheres and camera under Vulkan llvmpipe. The shell hides the core, then reveals it with a bright rim, then both contours show through. No physical device or live orbit check."
+      ]
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Check display changes, tests and Submodels guide",
+      "reviewer": "Codex QA agent /root/qa",
+      "evidence": [
+        "Reviewed the diff against 4092d4d including the Submodels guide. cargo test --lib xray passed both state tests covering duplicates, hidden parts, reorder, undo, project bytes and reload. The ignored interaction test passed separately. The guide matches the controls and recovery steps."
+      ]
+    },
+    "mesh": {
+      "status": "not_applicable",
+      "reason": "Display only, no editing or file format changes",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "No retopology changes",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reviewer": "Codex QA agent /root/qa",
+    "reason": "New viewport controls and rendering",
+    "evidence": [
+      "Independent review of the implementation, raw test output and three Vulkan captures. Confirmed the checkbox fix and found no remaining blockers."
+    ]
+  },
+  "findings": [
+    {
+      "id": "row-state",
+      "blocking": false,
+      "status": "resolved",
+      "impact": "Active selection could obscure the row flag.",
+      "evidence": "The original selectable label shared the active row fill.",
+      "action": "Give the flag an explicit check mark.",
+      "resolution": "Use shared checkboxes and keyboard/hover help.",
+      "verification": "Independent review of the updated UI and three captures confirmed readable controls."
+    }
+  ]
+}
