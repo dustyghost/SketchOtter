@@ -1,11 +1,26 @@
 # Bake and review geometric detail
 
-[Documentation home](../../README.md) · [UV layout](textures.md)
+[Documentation home](../../README.md#documentation) · [UV layout](textures.md)
 
-**Bake details…** in **Mesh management** captures a detailed source onto the
+**Textures → Bake maps…** captures a detailed source onto the
 active UV-mapped target. Normal and bump change shading; displacement moves an
 explicit reference surface and can change its silhouette. Baking and export
 preserve both models, authored textures and Undo history.
+
+- [Prepare the two surfaces](#prepare-source-and-target)
+- [Inspect the result](#inspect-the-candidate)
+- [Export maps](#export-and-reuse) or [keep them in the project](#keep-a-bake-in-the-project)
+- [Add ambient occlusion](#optional-ambient-occlusion) or [geometry masks](#ao-and-geometry-masks)
+
+## Try one ridge before baking a whole sculpt
+
+Follow the setup below with one broad ridge on a sphere. Keep a detailed reference, then simplify the receiving sphere until the ridge is softer but still recognisable. Start at 256 pixels. Leave AO off for this first comparison.
+
+![Bake maps panel with the missing UV warning, source chooser and disabled preview](../qa/evidence/textures-workspace/workspace-bake-700x555.png)
+
+*If preview is disabled here, open UV layout, map a visible face and select a detailed source.*
+
+After baking, inspect **Coverage** at the crest and on both sides. If the ridge projects beyond the receiving surface and the crest is red, increase **Outward** a little and rebake. For a missed depression, try **Inward**. If a nearby fold starts contributing, back off and inspect the cage. Compare the shading with the detailed reference before increasing resolution.
 
 ## Prepare source and target
 
@@ -16,7 +31,7 @@ preserve both models, authored textures and Undo history.
    instead use a different stored subdivision level as the detailed source.
 4. In **UV layout**, use **Automatic unwrap** or authored seams. Baking uses the
    current layout without repacking. Use one 0–1 tile with nondegenerate UVs.
-5. Open **Bake details…**, check the receiving target name/level, and choose
+5. Open **Textures → Bake maps…**, check the receiving target name/level, and choose
    **Detailed source** explicitly. Source topology may differ from the target.
 
 Set **Inward** and **Outward** distances in model units. Start with a 256-pixel
@@ -66,15 +81,13 @@ under the same camera, light, neutral material, scale and framing. Drag to orbit
 right/middle drag to pan, and wheel to zoom. **Comparison light** and **Reset
 comparison view** affect this review without changing the project camera.
 
-The effect selector distinguishes:
+Choose the effect that matches the map you want to check.
 
-- **Normal — shading detail**: decoded 16-bit tangent normal image, original
-  target positions, split normals and MikkTSpace tangents.
-- **Bump — shading from height**: gradients of the quantized scalar image;
-  geometry and silhouette stay unchanged.
-- **Displacement — changes geometry**: quantized height moves the refined
-  reference along its interpolated welded, angle-weighted vertex normals.
-  This changes geometry and silhouette. **Preview amount** scales that effect.
+| Effect | What to look for |
+| --- | --- |
+| **Normal — shading detail** | Surface detail under changing light. The preview decodes the 16-bit tangent normal image with split normals and MikkTSpace tangents. |
+| **Height — bump shading** | Relief from gradients in the quantized height image. The silhouette stays fixed. |
+| **Displacement — changes geometry** | A changing silhouette. Adjust **Preview amount** to scale how far the quantized height moves the refined reference along interpolated, welded, angle-weighted vertex normals. |
 
 Displacement uses linear refinement of the current triangles, not a subdivision
 limit surface. The selected edge refinement is reduced if needed to stay below
@@ -84,13 +97,21 @@ Inspect seams, thin walls, misses and grazing silhouettes while orbiting.
 Coverage remains available on the reconstructed target.
 
 Changing geometry, target, source, cage or output settings discards the
-candidate. **Cancel operation**, Escape, closing the bake window, or **Discard
-and close** preserves the project. Normal/tangent generation and image
+candidate. Use **Cancel operation** to stop a running bake or **Discard bake**
+to remove a completed preview. Switching workspace tabs keeps the preview. Normal/tangent generation and image
 compression finish their current bounded stage before observing cancellation.
 
 ## Export and reuse
 
-Choose **Continue to Export…**, select the maps in the unified checklist, choose a new destination folder and **Export selected maps**. Enable **Include current bake reference geometry and validity package** in advanced settings for the complete reviewed package below, stored in `detail/`. Existing directories are never overwritten. The full reference package contains:
+1. Choose **Continue to Export…** and select the maps you want.
+2. If you need the reference meshes or full-resolution validity image, open
+   **Advanced output settings** and enable **Include current bake reference geometry and validity package**.
+3. Choose a new destination folder and select **Export selected maps**.
+   Existing directories are never overwritten.
+4. Check for `textures.json` in the exported folder. If you requested the
+   reference package, also check for `detail/bake.json`.
+
+The optional `detail/` folder contains:
 
 - `normal.png`: linear RGB UNORM16, with alpha 65535 only for valid samples.
   Padding copies RGB while keeping alpha zero. Ignore alpha for normal shading;
@@ -121,8 +142,7 @@ full detail: combining their full strengths doubles detail; the normal image
 is not a residual after displacement.
 
 Export freezes the candidate. Later scene edits cannot change files in flight.
-Failed/cancelled export removes its newly created incomplete files. A directory
-without the completed `bake.json` must not be treated as a finished bake.
+Failed/cancelled export removes its newly created incomplete files.
 
 ## Limits and validation
 
@@ -152,11 +172,11 @@ and [native 2K/4K fixture](../validation/detail-bake-4k-2026-12-05/README.md).
 Those fixtures establish encoding and bounded capture, not a guarantee for
 every production asset. For optional AO, see below. Reusable export recipes are
 described in the
-[Texture library guide](textures.md#reuse-a-texture-set-export-recipe).
+[Texture library guide](texture-export.md#reuse-a-texture-set-export-recipe).
 
 ## Optional ambient occlusion
 
-In **Bake Details**, enable **Include ambient occlusion (AO)** when you want nearby geometry to darken indirect lighting. Start with AO at 256². AO has an independent resolution up to 1024², so it can accompany 2K/4K normal and displacement. Set the maximum ray distance in model units. A distance smaller than a gap leaves it unoccluded. More rays reduce sampling variation but cost more; use 16 for checks and try 32 or 64 for the final map. At high resolutions or on dense geometry, the job can hit its work budget; reduce distance, samples or resolution, or exclude nearby meshes.
+In **Bake maps**, enable **Include ambient occlusion (AO)** when you want nearby geometry to darken indirect lighting. Start with AO at 256². AO has an independent resolution up to 1024², so it can accompany 2K/4K normal and displacement. Set the maximum ray distance in model units. A distance smaller than a gap leaves it unoccluded. More rays reduce sampling variation but cost more; use 16 for checks and try 32 or 64 for the final map. At high resolutions or on dense geometry, the job can hit its work budget; reduce distance, samples or resolution, or exclude nearby meshes.
 
 With **Include other visible models** off, only the detailed source casts occlusion, even if it is a hidden reference copy. Turn it on for nearby visible editable meshes. The receiving target, projection cage, hidden faces and hidden unrelated models are excluded. Unapplied instances are not occluders. Finish or remove any Thickness preview on an included model before baking.
 
@@ -166,12 +186,12 @@ Select AO in the unified Export checklist to write it at its own resolution. It 
 
 ## Keep a bake in the project
 
-Use **Add baked maps to library** to keep selected normal, displacement, AO, curvature and thickness images without exporting a package first. Saved maps appear in **Project image library**, survive project save/reopen, and can be inspected or exported individually with their interpretation settings. The entire saved batch is one Undo step. See [Keep baked maps as project images](textures.md#keep-baked-maps-as-project-images).
+Use **Add baked maps to library** to keep selected normal, displacement, AO, curvature and thickness images without exporting a package first. Saved maps appear in **Project image library**, survive project save/reopen, and can be inspected or exported individually with their interpretation settings. The entire saved batch is one Undo step. See [Keep baked maps as project images](image-library.md#keep-baked-maps-as-project-images).
 
 ### AO and geometry masks
 
-AO has its own resolution: **Match bake, up to1024** preserves small-bake behavior and caps AO separately for larger normal/height maps. A lower AO resolution reduces ray work. The library and exported AO file retain that actual resolution.
+Under **AO resolution**, choose the matching option to use the bake size up to 1024². A lower AO resolution reduces ray work. The library and exported AO file retain that actual resolution.
 
 **Curvature mask** stores signed cotangent mean curvature of the detailed source, interpolated onto target UVs. With outward winding, convex regions are positive; values use inverse model units. **Thickness mask** stores the nearest exit distance along the inward geometric source normal, in model units. Thickness requires a closed source with two incident triangles per indexed edge; open or non-manifold input is refused. It is a local ray measurement rather than a global minimum thickness or a guarantee for intersecting shells. Transparent pixels mark unavailable measurements.
 
-Mask resolution supports16–1024 pixels and sources up to500,000 vertices/triangles, with bounded search and cancellation. Their EXR images preserve signed/raw numeric values; previews normalize contrast for inspection only. Selected masks can be kept in the project library with the rest of the bake.
+Choose **Mask resolution** from 64, 128, 256, 512 or 1024 pixels per side. The source can have up to 500,000 vertices and 500,000 triangles. EXR files preserve the measured values. The preview adjusts contrast only for inspection. Selected masks can be kept in the project library with the rest of the bake.

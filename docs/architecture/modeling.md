@@ -2,7 +2,9 @@
 
 [Architecture overview](../architecture.md) · [Documentation home](../../README.md#documentation)
 
-Use this reference when changing these systems. Start with the overview for ownership and the shared edit rules.
+Start with the operation you are changing. For selection depth and visibility, see [region selection](surfaces.md#visibility-and-mask-lassos).
+
+[Quad reconstruction](#dynamic-mesh-quad-reconstruction) · [Creases](#crease-storage-and-selection) · [Drafts](#selection-and-private-drafts) · [Construction](#component-construction) · [Presets](#measured-edits-repeat-and-presets)
 
 ## Dynamic Mesh quad reconstruction
 

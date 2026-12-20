@@ -2221,7 +2221,8 @@ fn edge_tools_offscreen_preview() {
         g.app.ui.edges.loops = 2;
         g.app.ui.edges.width = 0.3;
         open_edge_controls(&mut g);
-        click_guide_label(&mut g, "Support loops");
+        click_sidebar_label(&mut g, "Support loops");
+        reach_sidebar_control(&mut g, "Add support loops");
         g.save("edge-loops-before");
         g.app
             .dispatch(Command::Action(Action::AddSupportLoops), &g.ctx);
@@ -2265,6 +2266,7 @@ fn edge_tools_offscreen_preview() {
             );
         }
         open_edge_controls(&mut g);
+        reach_sidebar_control(&mut g, "Remove crease");
         g.save(if crease {
             "crease-smooth-after"
         } else {
@@ -2284,6 +2286,9 @@ fn edge_tools_offscreen_preview() {
             );
             g.save("edge-help");
             g.frame(vec![egui::Event::PointerGone]);
+            // Tab through the Mesh panel without unrelated toolbar controls.
+            g.toolbar = false;
+            reach_sidebar_control(&mut g, "Edge selection");
             let mut focused_help = false;
             for _ in 0..40 {
                 g.frame(vec![
@@ -2305,6 +2310,7 @@ fn edge_tools_offscreen_preview() {
                 g.ctx.memory_mut(|m| m.surrender_focus(id));
             }
             g.app.ui.mesh_busy = true;
+            reach_sidebar_control(&mut g, "Divide");
             hover_guide_label(&mut g, "Divide");
             assert!(
                 g.text_positions
@@ -2328,22 +2334,22 @@ fn edge_tools_offscreen_preview() {
             ..Default::default()
         };
         g.app.document.replace_geometry(geometry).unwrap();
-        g.frame(vec![]);
-        g.frame(vec![
-            egui::Event::PointerMoved(Pos2::new(1080., 800.)),
-            egui::Event::MouseWheel {
-                unit: egui::MouseWheelUnit::Point,
-                delta: Vec2::new(0., -300.),
-                modifiers: egui::Modifiers::NONE,
-            },
-        ]);
-        g.frame(vec![egui::Event::PointerGone]);
+        reach_sidebar_control(&mut g, "Apply Thickness modifier");
         g.save("thickness-modifier");
     }
 }
 
 fn open_edge_controls(g: &mut Guide) {
-    click_guide_label(g, "Edges and creases");
+    click_sidebar_label(g, "Edges and creases");
+}
+
+// Component options can resize the sidebar. Project onto the front of the
+// orthographic fixture only after the new controls have settled.
+fn front_view_target(g: &mut Guide, x: f32) -> (Pos2, f32) {
+    g.frame(vec![]);
+    let rect = g.frame(vec![]).0;
+    let scale = g.app.camera.scale_at(rect.size(), Default::default());
+    (rect.center() + Vec2::new(x * scale, 0.), scale)
 }
 
 fn click_guide_modeling_checkbox(g: &mut Guide) {
@@ -2356,6 +2362,17 @@ fn click_guide_modeling_checkbox(g: &mut Guide) {
         .find(|(text, _)| text == "Modeling")
         .expect("Mesh panel Modeling checkbox is visible")
         .1;
+    g.frame(vec![
+        egui::Event::PointerMoved(point),
+        primary_event(point, true),
+    ]);
+    g.frame(vec![primary_event(point, false), egui::Event::PointerGone]);
+}
+
+// Only click a control inside the sidebar clip. Short labels such as
+// "Edge" can also appear in the toolbar or a viewport overlay.
+fn click_sidebar_label(g: &mut Guide, label: &str) {
+    let point = reach_sidebar_control(g, label);
     g.frame(vec![
         egui::Event::PointerMoved(point),
         primary_event(point, true),
@@ -2721,12 +2738,12 @@ fn modeling_workflow_offscreen_review() {
     ]);
     g.frame(vec![primary_event(center, false)]);
     assert_eq!(g.app.ui.modeling.count, 1);
-    click_guide_label(&mut g, "Selection to vertex group");
-    click_guide_label(&mut g, "Create group from selection");
+    click_sidebar_label(&mut g, "Selection to vertex group");
+    click_sidebar_label(&mut g, "Create group from selection");
     assert_eq!(g.app.document.mesh().vertex_groups.len(), 1);
     g.save("modeling-selection");
-    click_guide_label(&mut g, "Selection to vertex group");
-    click_guide_label(&mut g, "Extrude");
+    click_sidebar_label(&mut g, "Selection to vertex group");
+    click_sidebar_label(&mut g, "Extrude");
     let before = g.app.document.geometry_snapshot();
     let history = g.app.document.history_counts();
     g.app.camera.yaw = 0.2;
@@ -2768,9 +2785,9 @@ fn modeling_workflow_offscreen_review() {
     assert!(g.app.ui.modeling.active);
     g.app.camera.yaw = 0.;
     g.app.camera.pitch = 0.;
-    click_guide_label(&mut g, "Edge");
-    click_guide_label(&mut g, "Loop cut");
-    let edge = center + Vec2::new(distance / 6., 0.);
+    click_sidebar_label(&mut g, "Edge");
+    click_sidebar_label(&mut g, "Loop cut");
+    let (edge, _) = front_view_target(&mut g, 1. / 3.);
     g.frame(vec![egui::Event::PointerMoved(edge)]);
     g.save("modeling-loop-preview");
     assert_eq!(g.app.document.geometry_snapshot(), before);
@@ -2784,9 +2801,10 @@ fn modeling_workflow_offscreen_review() {
     assert_eq!(g.app.document.undo_label(), Some("Insert edge loops"));
     let single_count = g.app.document.mesh().vertices.len() - before.mesh.vertices.len();
     click_guide_label(&mut g, "Undo");
-    click_guide_label(&mut g, "+");
-    click_guide_label(&mut g, "+");
+    click_sidebar_label(&mut g, "+");
+    click_sidebar_label(&mut g, "+");
     assert_eq!(g.app.ui.modeling.loop_count, 3);
+    let (edge, _) = front_view_target(&mut g, 1. / 3.);
     g.frame(vec![
         egui::Event::PointerMoved(edge),
         primary_event(edge, true),
@@ -2889,27 +2907,28 @@ fn modeling_selection_offscreen_review() {
     g.stroke(p(-0.8, 0.), p(0.8, 0.));
     assert_eq!(g.app.ui.modeling.count, 5);
     g.save("modeling-paint-selection");
-    click_guide_label(&mut g, "Loop");
+    click_sidebar_label(&mut g, "Loop");
     g.frame(vec![egui::Event::PointerMoved(p(0., 0.18))]);
     g.save("modeling-face-loop");
     g.frame(vec![primary_event(p(0., 0.18), true)]);
     g.frame(vec![primary_event(p(0., 0.18), false)]);
     assert_eq!(g.app.ui.modeling.count, 5);
-    click_guide_label(&mut g, "Edge");
-    click_guide_label(&mut g, "Parallel edges");
-    g.frame(vec![
-        egui::Event::PointerMoved(p(0.2, 0.)),
-        primary_event(p(0.2, 0.), true),
-    ]);
-    g.frame(vec![primary_event(p(0.2, 0.), false)]);
+    click_sidebar_label(&mut g, "Edge");
+    // Mode switches can convert the current face selection to edges.
+    g.app.dispatch(Command::ClearModelSelection, &g.ctx);
+    click_sidebar_label(&mut g, "Parallel edges");
+    let (edge, _) = front_view_target(&mut g, 0.2);
+    g.frame(vec![egui::Event::PointerMoved(edge)]);
+    g.frame(vec![primary_event(edge, true)]);
+    g.frame(vec![primary_event(edge, false)]);
     assert_eq!(g.app.ui.modeling.count, 6);
     g.save("modeling-edge-ring");
-    click_guide_label(&mut g, "Loop");
-    g.frame(vec![
-        egui::Event::PointerMoved(p(0.2, 0.)),
-        primary_event(p(0.2, 0.), true),
-    ]);
-    g.frame(vec![primary_event(p(0.2, 0.), false)]);
+    g.app.dispatch(Command::ClearModelSelection, &g.ctx);
+    click_sidebar_label(&mut g, "Loop");
+    let (edge, _) = front_view_target(&mut g, 0.2);
+    g.frame(vec![egui::Event::PointerMoved(edge)]);
+    g.frame(vec![primary_event(edge, true)]);
+    g.frame(vec![primary_event(edge, false)]);
     assert_eq!(g.app.ui.modeling.count, 5);
     g.save("modeling-edge-loop");
     assert_eq!(g.app.document.geometry_snapshot(), before);
@@ -2953,7 +2972,7 @@ fn modeling_symmetry_dissolve_offscreen_review() {
     g.frame(vec![primary_event(p(0.4, 0.), false)]);
     assert_eq!(g.app.ui.modeling.count, 2);
     g.save("modeling-symmetry-selection");
-    click_guide_label(&mut g, "Extrude");
+    click_sidebar_label(&mut g, "Extrude");
     let before = g.app.document.geometry_snapshot();
     let history = g.app.document.history_counts();
     g.frame(vec![
@@ -2975,22 +2994,21 @@ fn modeling_symmetry_dissolve_offscreen_review() {
     g.app.camera.yaw = 0.;
     g.app.camera.pitch = 0.;
     assert_eq!(g.app.document.geometry_snapshot(), before);
-    click_guide_label(&mut g, "Edge");
-    click_guide_label(&mut g, "Loop");
-    g.frame(vec![
-        egui::Event::PointerMoved(p(0.2, 0.)),
-        primary_event(p(0.2, 0.), true),
-    ]);
-    g.frame(vec![primary_event(p(0.2, 0.), false)]);
+    click_sidebar_label(&mut g, "Edge");
+    // Mode switches can convert the current face selection to edges.
+    g.app.dispatch(Command::ClearModelSelection, &g.ctx);
+    click_sidebar_label(&mut g, "Loop");
+    let (edge, _) = front_view_target(&mut g, 0.2);
+    g.frame(vec![egui::Event::PointerMoved(edge)]);
+    g.frame(vec![primary_event(edge, true)]);
+    g.frame(vec![primary_event(edge, false)]);
     assert_eq!(g.app.ui.modeling.count, 10);
     g.frame(vec![egui::Event::PointerMoved(
         rect.left_top() + Vec2::new(5., 5.),
     )]);
     g.save("modeling-dissolve-before");
-    reach_sidebar_control(&mut g, "Topology");
-    click_guide_label(&mut g, "Topology");
-    reach_sidebar_control(&mut g, "Delete loop (keep surface)");
-    click_guide_label(&mut g, "Delete loop (keep surface)");
+    click_sidebar_label(&mut g, "Topology");
+    click_sidebar_label(&mut g, "Delete loop (keep surface)");
     assert_eq!(
         (
             g.app.document.mesh().vertices.len(),
@@ -3025,7 +3043,14 @@ fn modeling_milestones_offscreen_review() {
     g.app.camera.pitch = 0.;
     g.app.camera.zoom = 0.65;
     click_guide_modeling_checkbox(&mut g);
-    click_guide_label(&mut g, "Symmetry");
+    g.app.dispatch(
+        Command::SetSymmetry(Symmetry {
+            enabled: true,
+            ..Default::default()
+        }),
+        &g.ctx,
+    );
+    assert!(g.app.document.symmetry().enabled);
     let (rect, _) = g.frame(vec![]);
     let scale = rect.width().min(rect.height()) * 0.35 * g.app.camera.zoom;
     let start = rect.center() + Vec2::new(scale * 2. / 3., 0.);
@@ -3035,10 +3060,16 @@ fn modeling_milestones_offscreen_review() {
     ]);
     g.frame(vec![primary_event(start, false)]);
     assert_eq!(g.app.ui.modeling.count, 2);
-    click_guide_label(&mut g, "Inset");
+    click_sidebar_label(&mut g, "Inset");
+    let (start, scale) = front_view_target(&mut g, 2. / 3.);
     g.stroke(start, start + Vec2::new(0., -scale * 0.08));
     assert_eq!(g.app.viewport.modeling.selected.len(), 2);
-    assert!((g.app.ui.modeling.amount - 0.08).abs() < 1e-4);
+    assert!(
+        (g.app.ui.modeling.amount - 0.08).abs() < 1e-4,
+        "amount {}: {}",
+        g.app.ui.modeling.amount,
+        g.app.ui.status
+    );
     g.save("modeling-milestone-inset");
     let repeat_target = start + Vec2::new(0., -scale * 2. / 3.);
     let faces = g.app.document.mesh().quads.len();
@@ -3050,24 +3081,30 @@ fn modeling_milestones_offscreen_review() {
     g.frame(vec![primary_event(repeat_target, false)]);
     assert_eq!(g.app.document.mesh().quads.len(), faces + 8);
     assert_eq!(g.app.document.history_counts().0, history + 1);
-    assert!((g.app.ui.modeling.amount - 0.08).abs() < 1e-4);
+    assert!(
+        (g.app.ui.modeling.amount - 0.08).abs() < 1e-4,
+        "amount {}: {}",
+        g.app.ui.modeling.amount,
+        g.app.ui.status
+    );
     g.save("modeling-tap-repeat");
-    click_guide_label(&mut g, "Tool presets");
-    click_guide_label(&mut g, "Preset name");
+    click_sidebar_label(&mut g, "Tool presets");
+    click_sidebar_label(&mut g, "Preset name");
     g.frame(vec![egui::Event::Text("Measured inset".into())]);
-    click_guide_label(&mut g, "Save tool preset");
+    click_sidebar_label(&mut g, "Save tool preset");
     assert_eq!(g.app.ui.preferences.modeling_presets.len(), 1);
-    click_guide_label(&mut g, "Tool presets");
-    click_guide_label(&mut g, "Extrude");
+    click_sidebar_label(&mut g, "Tool presets");
+    click_sidebar_label(&mut g, "Extrude");
+    let (start, scale) = front_view_target(&mut g, 2. / 3.);
     g.stroke(start, start + Vec2::new(0., -scale * 0.2));
     g.frame(vec![]);
     assert_eq!(g.app.viewport.modeling.selected.len(), 2);
     crate::sculpt::ModelingSymmetry::new(g.app.document.mesh(), g.app.document.symmetry()).unwrap();
-    click_guide_label(&mut g, "Scale");
+    click_sidebar_label(&mut g, "Scale");
     g.stroke(start, start + Vec2::new(0., -15.));
     let cage = g.app.document.geometry_snapshot();
     let history = g.app.document.history_counts();
-    click_guide_label(&mut g, "Smooth preview");
+    click_sidebar_label(&mut g, "Smooth preview");
     g.frame(vec![]);
     assert_eq!(g.app.document.geometry_snapshot(), cage);
     assert_eq!(g.app.document.history_counts(), history);
@@ -3075,10 +3112,15 @@ fn modeling_milestones_offscreen_review() {
     g.app.camera.yaw = 0.35;
     g.app.camera.pitch = -0.2;
     g.save("modeling-milestone-smooth");
-    click_guide_label(&mut g, "Tool presets");
-    click_guide_label(&mut g, "Use Measured inset");
+    click_sidebar_label(&mut g, "Tool presets");
+    click_sidebar_label(&mut g, "Use Measured inset");
     assert_eq!(g.app.ui.modeling.tool, crate::viewport::ModelTool::Inset);
-    assert!((g.app.ui.modeling.amount - 0.08).abs() < 1e-4);
+    assert!(
+        (g.app.ui.modeling.amount - 0.08).abs() < 1e-4,
+        "amount {}: {}",
+        g.app.ui.modeling.amount,
+        g.app.ui.status
+    );
     assert_eq!(g.app.document.geometry_snapshot(), cage);
     g.save("modeling-milestone-preset");
 }
@@ -3102,7 +3144,14 @@ fn modeling_face_group_gap_offscreen_review() {
     g.app.camera.pitch = 0.;
     g.app.camera.zoom = 0.65;
     click_guide_modeling_checkbox(&mut g);
-    click_guide_label(&mut g, "Symmetry");
+    g.app.dispatch(
+        Command::SetSymmetry(Symmetry {
+            enabled: true,
+            ..Default::default()
+        }),
+        &g.ctx,
+    );
+    assert!(g.app.document.symmetry().enabled);
     let (rect, _) = g.frame(vec![]);
     let scale = rect.width().min(rect.height()) * 0.35 * g.app.camera.zoom;
     let start = rect.center() + Vec2::new(scale * 2. / 3., -scale * 0.8);
@@ -3116,8 +3165,8 @@ fn modeling_face_group_gap_offscreen_review() {
         .into_iter()
         .collect();
     assert_eq!(selected.len(), 10);
-    click_guide_label(&mut g, "Selection to vertex group");
-    click_guide_label(&mut g, "Create group from selection");
+    click_sidebar_label(&mut g, "Selection to vertex group");
+    click_sidebar_label(&mut g, "Create group from selection");
     assert_eq!(g.app.document.mesh().vertex_groups.len(), 1);
     for (face, polygon) in g.app.document.mesh().polygons().iter().enumerate() {
         assert_eq!(polygon.group, usize::from(selected.contains(&face)));
@@ -3148,13 +3197,20 @@ fn modeling_component_construction_offscreen_review() {
     g.app.camera.pitch = 0.;
     g.app.camera.zoom = 0.65;
     click_guide_modeling_checkbox(&mut g);
-    click_guide_label(&mut g, "Symmetry");
-    click_guide_label(&mut g, "Vertex");
-    click_guide_label(&mut g, "Split point");
+    g.app.dispatch(
+        Command::SetSymmetry(Symmetry {
+            enabled: true,
+            ..Default::default()
+        }),
+        &g.ctx,
+    );
+    assert!(g.app.document.symmetry().enabled);
+    click_sidebar_label(&mut g, "Vertex");
+    click_sidebar_label(&mut g, "Split point");
     let (rect, _) = g.frame(vec![]);
     let scale = rect.width().min(rect.height()) * 0.35 * g.app.camera.zoom;
     let point = rect.center() + Vec2::new(scale * 0.5, -scale * 0.5);
-    click_guide_label(&mut g, "Crease ring");
+    click_sidebar_label(&mut g, "Crease ring");
     g.stroke(point, point + Vec2::new(0., -scale * 0.1));
     g.app.document.mesh().validate_closed().unwrap();
     assert_ne!(g.app.document.mesh(), &mesh);
@@ -3164,8 +3220,8 @@ fn modeling_component_construction_offscreen_review() {
     g.save("modeling-point-split");
     g.app.camera.yaw = 0.;
     g.app.camera.pitch = 0.;
-    click_guide_label(&mut g, "Face");
-    click_guide_label(&mut g, "Extrude");
+    click_sidebar_label(&mut g, "Face");
+    click_sidebar_label(&mut g, "Extrude");
     let split = g.app.document.mesh().clone();
     g.stroke(point, point + Vec2::new(0., -scale * 0.35));
     assert_ne!(g.app.document.mesh(), &split);
@@ -3179,8 +3235,8 @@ fn modeling_component_construction_offscreen_review() {
         .unwrap();
     g.app.camera.yaw = 0.;
     g.app.camera.pitch = 0.;
-    click_guide_label(&mut g, "Edge");
-    click_guide_label(&mut g, "Extrude edge");
+    click_sidebar_label(&mut g, "Edge");
+    click_sidebar_label(&mut g, "Extrude edge");
     let point = rect.center() + Vec2::new(scale * 0.75, -scale * 0.5 + 2.);
     g.frame(vec![
         egui::Event::PointerMoved(point),
@@ -3200,8 +3256,8 @@ fn modeling_component_construction_offscreen_review() {
         .document
         .replace_geometry(crate::sculpt::Geometry::new(mesh.clone()))
         .unwrap();
-    click_guide_label(&mut g, "Face");
-    click_guide_label(&mut g, "Split face");
+    click_sidebar_label(&mut g, "Face");
+    click_sidebar_label(&mut g, "Split face");
     g.app.camera.yaw = 0.;
     g.app.camera.pitch = 0.;
     let point = rect.center() + Vec2::new(scale * 0.75, -scale * 0.75);
@@ -3281,7 +3337,7 @@ fn modeling_cut_and_fuse_offscreen_review() {
     g.app.camera.pitch = -0.35;
     g.app.camera.zoom = 0.9;
     click_guide_modeling_checkbox(&mut g);
-    click_guide_label(&mut g, "Cut one cell");
+    click_sidebar_label(&mut g, "Cut one cell");
     let (rect, _) = g.frame(vec![]);
     let (right, up, _) = g.app.camera.basis();
     let project = |p: crate::sculpt::Vec3| {
@@ -3301,22 +3357,22 @@ fn modeling_cut_and_fuse_offscreen_review() {
     assert_eq!(g.app.document.mesh(), &cut);
     click_guide_label(&mut g, "Undo");
     assert_eq!(g.app.document.geometry_snapshot(), before);
-    click_guide_label(&mut g, "Select");
+    click_sidebar_label(&mut g, "Select");
     g.frame(vec![
         egui::Event::PointerMoved(boundary),
         primary_event(boundary, true),
     ]);
     g.frame(vec![primary_event(boundary, false)]);
-    click_guide_label(&mut g, "Extrude and fuse");
+    click_sidebar_label(&mut g, "Extrude and fuse");
     g.app.ui.modeling.join = true;
     g.app.ui.modeling.amount = -1.2;
-    click_guide_label(&mut g, "Preview");
+    click_sidebar_label(&mut g, "Preview");
     g.save("modeling-fuse-contact-preview");
     let overlay = g.app.viewport.modeling.fuse_contact_preview().unwrap();
     assert_eq!((overlay.targets.len(), overlay.walls.len()), (1, 3));
     let preview = g.app.viewport.modeling.preview().unwrap().clone();
     assert_eq!(g.app.document.geometry_snapshot(), before);
-    click_guide_label(&mut g, "Apply amount");
+    click_sidebar_label(&mut g, "Apply amount");
     assert_eq!(g.app.document.mesh(), &preview);
 }
 
@@ -3348,7 +3404,7 @@ fn modeling_region_fuse_offscreen_review() {
         if !g.app.ui.modeling.active {
             click_guide_modeling_checkbox(&mut g);
         }
-        click_guide_label(&mut g, "Select");
+        click_sidebar_label(&mut g, "Select");
         g.app.ui.modeling.change = crate::viewport::SelectionChange::Replace;
         let (rect, _) = g.frame(vec![]);
         let scale = rect.width().min(rect.height()) * 0.35 * g.app.camera.zoom;
@@ -3362,7 +3418,7 @@ fn modeling_region_fuse_offscreen_review() {
             g.app.ui.modeling.change = crate::viewport::SelectionChange::Add;
         }
         assert_eq!(g.app.viewport.modeling.selected.len(), 2);
-        click_guide_label(&mut g, "Extrude and fuse");
+        click_sidebar_label(&mut g, "Extrude and fuse");
         g.app.ui.modeling.join = true;
         g.app.ui.modeling.amount = -0.8;
         g.app.camera.yaw = 0.4;
@@ -3370,7 +3426,7 @@ fn modeling_region_fuse_offscreen_review() {
         g.save(&format!("{name}-selection"));
         let before = g.app.document.geometry_snapshot();
         let history = g.app.document.history_counts();
-        click_guide_label(&mut g, "Apply amount");
+        click_sidebar_label(&mut g, "Apply amount");
         g.app.document.mesh().validate_closed().unwrap();
         g.save(&format!("{name}-result"));
         assert!((g.app.ui.modeling.amount + 0.3).abs() < 1e-5);
@@ -3452,12 +3508,13 @@ fn delete_submodel_offscreen_review() {
     g.app.dispatch(Command::SelectSubmodel(1), &g.ctx);
     let before = g.app.document.geometry_snapshot();
     let counts = g.app.document.history_counts();
+    reach_sidebar_control(&mut g, "Delete submodel");
     g.save("submodel-delete");
-    click_guide_label(&mut g, "Delete submodel");
+    click_sidebar_label(&mut g, "Delete submodel");
     g.save("submodel-delete-confirmation");
     click_guide_label(&mut g, "Cancel");
     assert_eq!(g.app.document.geometry_snapshot(), before);
-    click_guide_label(&mut g, "Delete submodel");
+    click_sidebar_label(&mut g, "Delete submodel");
     click_guide_label(&mut g, "Confirm delete");
     assert_eq!(g.app.document.model_count(), 1);
     assert_eq!(g.app.document.history_counts().0, counts.0 + 1);
@@ -3467,7 +3524,7 @@ fn delete_submodel_offscreen_review() {
     assert_eq!(g.app.document.geometry_snapshot(), before);
     g.app.dispatch(Command::Redo, &g.ctx);
     assert_eq!(g.app.document.geometry_snapshot(), after);
-    click_guide_label(&mut g, "Delete submodel");
+    click_sidebar_label(&mut g, "Delete submodel");
     click_guide_label(&mut g, "Confirm delete");
     assert_eq!(g.app.document.model_count(), 1);
     assert!(g.app.document.mesh().vertices.is_empty());
@@ -4424,7 +4481,11 @@ fn material_examples_manual_capture() {
     g.app.camera.yaw = 0.;
     g.app.camera.pitch = 0.;
     assert!(!g.app.ui.show_polygroups);
-    g.panel(Tool::Brush, Dock::Right);
+    g.app
+        .ui
+        .preferences
+        .dock_menu(BuiltinMenu::Materials, Dock::Right);
+    reach_sidebar_control(&mut g, "Drag to resize materials");
     g.frame(vec![]);
     let handle = g
         .text_positions
@@ -4436,11 +4497,11 @@ fn material_examples_manual_capture() {
         egui::Event::PointerMoved(handle),
         primary_event(handle, true),
     ]);
-    let end = handle + Vec2::new(0., 176.);
+    let end = handle + Vec2::new(0., 240.);
     g.frame(vec![egui::Event::PointerMoved(end)]);
     g.frame(vec![primary_event(end, false)]);
     for (index, (name, material)) in Material::examples().into_iter().enumerate() {
-        click_guide_label(&mut g, name);
+        click_sidebar_label(&mut g, name);
         let brush = g.app.document.brushes()[g.app.ui.selected].clone();
         g.app.dispatch(Command::FillAllMaterial(brush), &g.ctx);
         assert!(
@@ -4454,9 +4515,10 @@ fn material_examples_manual_capture() {
     }
     // Verify a real pointer stroke paints only its footprint and leaves geometry fixed.
     let before = g.app.document.geometry_snapshot();
+    // Contrast the local stroke with the teal Default clay assigned last.
+    click_sidebar_label(&mut g, "Red plastic");
     let mut brush = g.app.document.brushes()[g.app.ui.selected].clone();
-    brush.material = Material::examples()[1].1.clone();
-    brush.radius = 45.;
+    brush.radius = 65.;
     g.app
         .document
         .update_brush(g.app.ui.selected, brush)
@@ -4481,16 +4543,20 @@ fn material_examples_manual_capture() {
 
 /// Reveal a control through the outer sidebar, including after a previous action
 /// left the artist scrolled to a different part of the workspace.
-fn reach_sidebar_control(g: &mut Guide, label: &str) {
+fn reach_sidebar_control(g: &mut Guide, label: &str) -> Pos2 {
     let viewport_top = g.frame(vec![]).0.top();
     let visible = |g: &Guide| {
-        g.text_positions.iter().any(|(text, p)| {
-            text == label && p.y > viewport_top + 4. && p.y < g.ctx.content_rect().bottom() - 8.
+        g.visible_text_positions.iter().rev().find_map(|(text, p)| {
+            (text == label
+                && p.x >= g.size[0] as f32 - g.app.ui.preferences.right_width
+                && p.y > viewport_top + 4.
+                && p.y < g.ctx.content_rect().bottom() - 8.)
+                .then_some(*p)
         })
     };
     g.frame(vec![]);
-    if visible(g) {
-        return;
+    if let Some(point) = visible(g) {
+        return point;
     }
     let margin = g.size[0] as f32 - g.app.ui.preferences.right_width + 12.;
     g.frame(vec![
@@ -4503,8 +4569,8 @@ fn reach_sidebar_control(g: &mut Guide, label: &str) {
     ]);
     for _ in 0..45 {
         g.frame(vec![]);
-        if visible(g) {
-            return;
+        if let Some(point) = visible(g) {
+            return point;
         }
         let margin = g.size[0] as f32 - g.app.ui.preferences.right_width + 12.;
         g.frame(vec![

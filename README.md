@@ -2,22 +2,17 @@
 
 ![SketchOtter, a sculpted teal otter](docs/images/sketchotter-splash.jpg)
 
-Clay Form is now **SketchOtter**. Open your existing `.clay` projects as usual. Brushes, workspaces, preferences and recovery files remain compatible; see [data locations](docs/guide/workspace.md#where-preferences-are-stored).
-
-SketchOtter is a desktop sculpting prototype. Shape a sphere with a mouse or pen, then save your model and return to it later.
-
-![A teal bearded head sculpt in the SketchOtter workspace](docs/images/head-sculpt-workspace.png)
-
-*Head Sculpt*
-
-The source checkout builds **0.1.0-alpha.8**. Available packaged builds are listed on the [GitHub releases page](https://github.com/dustyghost/SketchOtter/releases).
-On startup, a development notice explains the current version and testing
-expectations. Choose **Continue to SketchOtter** to begin; **Don’t show again for
-this version** remembers your choice until the version changes.
+SketchOtter is a free, open-source desktop sculpting app in alpha testing. Shape a sphere with a mouse or pen, paint it and save it as an editable `.clay` project.
 
 **New to SketchOtter?** [Download a packaged build](https://github.com/dustyghost/SketchOtter/releases) or [build from source](docs/installation.md), then [make your first sculpt](docs/guide/getting-started.md) in about ten minutes.
 
-SketchOtter is free and open source under [GPLv3](LICENSE). Official downloads
+**Coming from Clay Form?** Open your existing projects as usual. See [migration and data locations](docs/sketchotter-migration.md) for brushes, workspaces, preferences and recovery files.
+
+![A teal bearded head sculpt in the SketchOtter workspace](docs/images/head-sculpt-workspace.png)
+
+The source checkout builds **0.1.0-alpha.8**. See [what changed in Alpha 8](.github/RELEASE-NOTES.md).
+
+SketchOtter is licensed under [GPLv3](LICENSE). Official downloads
 are free of charge. **Your creations belong to you:** use, sell, license or
 keep your models, textures and other artwork private without crediting SketchOtter or publishing source. Imported third-party material keeps its own terms.
 See [licensing and ownership](COPYRIGHT.md).
@@ -30,7 +25,7 @@ Windows, macOS, Linux and ARM64 artifacts, corresponding source and checksums.
 
 ## Run
 
-For a packaged build, choose the archive for your operating system and CPU from the [releases page](https://github.com/dustyghost/SketchOtter/releases).
+Extract the archive for your operating system and CPU. Open `sketchotter.exe` on Windows, `SketchOtter.app` on macOS or `sketchotter` on Linux. At the development notice, choose **Continue to SketchOtter**.
 
 Windows packages require the [Microsoft Visual C++ v14 runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist/)
 for their CPU architecture if it is not already installed.
@@ -50,10 +45,16 @@ The first build downloads dependencies and takes longer than later builds. When 
 | Guide | Topics |
 | --- | --- |
 | [Sculpting and brushes](docs/guide/sculpting.md) | Brushes, alphas, symmetry, stroke modes, adaptive sculpting, undo/redo |
+| [Sculpt layers and shape snapshots](docs/guide/sculpt-layers.md) | Record strokes separately, adjust layer strength, save presets and restore detail |
+| [Tubes](docs/guide/sculpting.md#draw-a-tube) | Draw editable curves, shape the ends, branch a tube and convert it to a sculptable mesh |
 | [Editable 3D paths](docs/guide/paths.md) | Surface and free paths, one-drag rings, live brush guidance, automatic strokes, seam control |
 | [Reusable models and object brushes](docs/guide/instances.md) | Linked arrays, path assemblies, captured objects, placement, baking and fusion |
-| [Models and mesh tools](docs/guide/modeling.md) | Component editing, submodels, primitives, transform gizmos, Boolean stacks, panel cuts, retopology and detail projection |
-| [UVs, textures and GIMP](docs/guide/textures.md) | Seam-aware UVs, island editing, image painting and external texture editing |
+| [Models and mesh tools](docs/guide/modeling.md) | [Parts and primitives](docs/guide/submodels.md), [transforms](docs/guide/transforms.md), [component editing](docs/guide/components.md) and [topology repair](docs/guide/repair.md) |
+| [Remeshing](docs/guide/mesh.md) and [retopology](docs/guide/retopology.md) | Subdivision, rebuilding topology and recovering detail |
+| [UVs and texture painting](docs/guide/textures.md) | Unwrap UVs, edit islands and paint images |
+| [Manage images and edit in GIMP](docs/guide/image-library.md) | Assign or share images, reload external edits and keep baked maps |
+| [Export textures and models](docs/guide/texture-export.md) | Prepare renderer maps, OpenUSD and FBX |
+| [Detail baking](docs/guide/detail-baking.md) | Transfer surface detail to maps, inspect the preview and export the result |
 | [Paint colours and materials](docs/guide/materials.md) | Vertex painting, material swatches, colour palette/sampler, fill and saving |
 | [Edge loops and creases](docs/guide/edges.md) | Hole borders, support loops, edge selection, creasing, smooth subdivision, thickness rims |
 | [Masks and selection](docs/guide/selection.md) | Mask editing, vertex groups, rectangle/lasso selection, visibility, splitting and deleting faces |
@@ -66,22 +67,22 @@ The guides include worked examples and app screenshots. Try [comparing view proj
 
 ## For contributors
 
-Start with the page that matches your change.
+Start with [Contributing](CONTRIBUTING.md) for submission guidelines, then choose a reference.
 
 | What you’re doing | Read |
 | --- | --- |
-| Setting up or checking a change | [Development](docs/development.md) |
-| Finding the code to change | [Architecture](docs/architecture.md) |
+| Setting up or checking a change | [Development](docs/development.md) and [testing](docs/testing.md) |
+| Finding the code to change | [Engineering guide](docs/engineering.md) · [Architecture](docs/architecture.md) · [Worked mesh edit](docs/architecture/mesh-operation.md) |
 | Changing the viewport or measuring performance | [GPU rendering and profiling](docs/gpu-rendering.md) |
 | Adding or changing controls | [UI design rules](docs/ui-design.md) |
 | Writing a guide or updating screenshots | [Documentation style](docs/documentation-style.md) |
-| Choosing the next feature | [Roadmap](docs/roadmap.md) |
+| Checking delivered milestones and proposed work | [Roadmap](docs/roadmap.md) |
 
 When a feature changes, update its user guide alongside the code.
 
 ## Scope
 
-SketchOtter supports sculpting, subdivision, voxel remeshing and local adaptive mesh refinement. You can edit faces, edges and vertices, combine submodels with Boolean stacks, generate panels from masks or polygon groups, and reuse models through live arrays and object brushes. You can also paint colour, metallic and roughness values on vertices or textures, unwrap UVs and exchange images with GIMP. Guided quad retopology is experimental. Sculpt layers are future work.
+SketchOtter supports sculpting, subdivision, voxel remeshing and local adaptive mesh refinement. You can edit faces, edges and vertices, combine submodels with Boolean stacks, generate panels from masks or polygon groups, and reuse models through live arrays and object brushes. You can also paint colour, metallic and roughness values on vertices or textures, unwrap UVs and exchange images with GIMP. Guided quad retopology is experimental.
 
 Meshes default to **1,500,000 vertices** and **3,000,000 triangles** each. Raise these limits in **Settings → Mesh capacity**, then restart SketchOtter. Settings allow up to **16 million vertices** and **32 million triangles** per mesh; usable capacity depends on your hardware and scene. Mesh and alpha file sizes remain bounded when loading. See [Change mesh capacity](docs/guide/workspace.md#change-mesh-capacity).
 

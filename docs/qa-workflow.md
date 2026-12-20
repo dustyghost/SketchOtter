@@ -38,9 +38,14 @@ or mandatory gates. Keep required acceptance checks and actual failures visible.
 
 ## Execute and record
 
+Run the commands from the repository root. Replace `short-change-name` with
+a unique lowercase name using letters, digits and hyphens. Use the intended
+PR base throughout. For example, use `origin/main` if you have fetched it
+but your local `main` is behind.
+
 1. Create a record before implementation:
    `python3 scripts/qa-record.py init short-change-name --base main`.
-   Replace the generated acceptance criteria, choose applicable reviews, and
+   Fill in the summary and acceptance criteria, choose applicable reviews and
    record pending work. Link an existing issue if there is one; story creation
    and GitHub Project membership follow `AGENTS.md`.
 2. Implement and run focused technical checks. Follow host memory/locking rules

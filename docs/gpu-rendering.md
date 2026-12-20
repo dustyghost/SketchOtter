@@ -2,7 +2,7 @@
 
 [Documentation home](../README.md#documentation)
 
-SketchOtter retains egui for the interface and uses eframe’s wgpu backend for a dedicated 3D viewport. Linux requires Vulkan; the enabled native backends also include Metal and DX12. CPU sculpting and project file formats are unchanged.
+SketchOtter retains egui for the interface and uses eframe’s wgpu backend for a dedicated 3D viewport. Linux requires Vulkan; the enabled native backends also include Metal and DX12.
 
 Use this page to choose a rendering check, export a preview, or measure a slowdown. For ownership and cache lifecycle, see [GPU architecture](architecture/integration.md#gpu-viewport).
 
@@ -40,6 +40,8 @@ Mesh deformation, subdivision, remeshing, undo, and surface picking remain CPU o
 
 ## Validation
 
+On memory-limited Linux machines, [check pressure and other builds](testing.md#before-compiling-on-linux). Run one example at a time. Set `CARGO_BUILD_JOBS=1` and `RUST_TEST_THREADS=1`, and prefix the command with `flock -n "$HOME/.cache/codex-build.lock" env` before its environment assignments. Leave the complete GPU groups to CI.
+
 The ordinary test suite retains a CPU paint path for headless UI and picking tests. CI also runs the selected ignored GPU correctness and interaction tests on Linux using Mesa lavapipe software Vulkan. Install `mesa-vulkan-drivers` and `libvulkan1` (plus the usual build dependencies). No EGL library, display server or window is required.
 
 GPU CI is split into `core`, `interactions-a`, and `interactions-b` runners. The
@@ -64,7 +66,11 @@ To run a CI group locally, use
 Set `CARGO_BUILD_JOBS=2` (or `1` under memory pressure) and use the local build
 lock when running on a memory-limited development laptop.
 
-Individual capture commands:
+### Choose an offscreen test
+
+Use the first command for the core viewport group. For an individual
+workflow, choose its command below. Confirm the named test ran, then
+inspect its output as described under [Preview images](#preview-images).
 
 ```sh
 CLAY_GPU_SOFTWARE=1 cargo test --locked --lib viewport::gpu:: -- --ignored --skip gpu_load_profile --test-threads=1
@@ -154,7 +160,7 @@ The perspective regression compares real framebuffer coverage against CPU pickin
 
 When the local ring diagnostic export is available, `CLAY_GPU_SOFTWARE=1 CLAY_RING_DIAGNOSTICS=stroke-along-ring-path cargo test --release --locked --lib exported_ring_automatic_stroke_offscreen_preview -- --ignored --nocapture` replays its final stroke with the recorded brush and adaptive settings. It writes `/tmp/clay-ring-exported.png` and `/tmp/clay-ring-fixed.png`, plus `-wire.png` versions, without changing the export. These images compare the seam and refinement around the ring; the private diagnostic files are not required by CI.
 
-For the recent brush previews, set `CLAY_DETAIL_PREVIEW=/tmp/clay-detail` when running `detail_groove_offscreen_preview` to save `-solid.png` and `-wire.png` images. Set `CLAY_NAVIGATION_PREVIEW=/tmp/clay-navigation` when running `navigation_and_smooth_offscreen_preview` to save `-standard.png` and `-smooth.png` images at 800% zoom, plus `-brush-settings.png` at 100%. These tests still run without the variables; only the image export is optional.
+For brush previews, set `CLAY_DETAIL_PREVIEW=/tmp/clay-detail` when running `detail_groove_offscreen_preview` to save `-solid.png` and `-wire.png` images. Set `CLAY_NAVIGATION_PREVIEW=/tmp/clay-navigation` when running `navigation_and_smooth_offscreen_preview` to save `-standard.png` and `-smooth.png` images at 800% zoom, plus `-brush-settings.png` at 100%. These tests still run without the variables; only the image export is optional.
 
 To regenerate all checked-in guide images, use `bash scripts/update-doc-screenshots.sh`; see the [screenshot inventory](images/README.md). The OBJ and recovery/menu previews also accept full output paths through `CLAY_OBJ_PREVIEW`, `CLAY_RECOVERY_PREVIEW`, and `CLAY_MENU_PREVIEW`, retaining their existing `/tmp/clay-*.png` defaults when unset.
 
@@ -220,7 +226,7 @@ A local sample on 2026-10-14, using an Intel Core i7-7500U with other validation
 | 75,266 | 1 | 104.101 → 4.439 | 97.703 → 0.769 | 264.345 |
 | 75,266 | 4 | 137.445 → 11.345 | 107.092 → 0.852 | 268.960 |
 
-Transforms now prepare and check coordinates without cloning inactive models or validating unchanged topology on every update. The first update still snapshots the scene for undo. These samples measure document work, not complete viewport latency: display preparation and GPU uploads still follow an edit. Bulk mask operations still clone and validate the mesh stack, and CPU picking still scans triangles. Those remain separate scaling work; this change adds no spatial index or hardware-rendering performance claim.
+Transforms now prepare and check coordinates without cloning inactive models or validating unchanged topology on every update. The first update still snapshots the scene for undo. These samples measure document work, not complete viewport latency: display preparation and GPU uploads still follow an edit. For picking costs and cache behaviour, see [Rendering behavior](#rendering-behavior).
 
 ## Surface rendering
 
@@ -257,7 +263,7 @@ For an uncapped sliced hemisphere with thickness modifier, `CLAY_SLICE_THICKNESS
 The visibility regression renders a full mesh, a hidden half, the two split submodels, and Undo. It checks framebuffer pixels and exact restoration of the hidden display:
 
 ```sh
-CLAY_VISIBILITY_PREVIEW=/tmp/clay-visibility-preview.png cargo test gpu_visibility -- --ignored --nocapture
+CLAY_VISIBILITY_PREVIEW=/tmp/clay-visibility-preview.png cargo test --locked --lib gpu_visibility -- --ignored --nocapture
 ```
 
 ### Rotation controls

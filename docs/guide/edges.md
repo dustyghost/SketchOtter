@@ -14,6 +14,8 @@ For a sharp corner, start with **Add crease**. For extra geometry around a hole,
 - [Control subdivision smoothness](#control-subdivision-smoothness)
 - [Add loops and creases to thickness](#add-loops-and-creases-to-thickness)
 
+**Save a copy first**, then choose the level to keep. Changing creases or borders discards other stored levels. A large snapshot can exceed the [Undo budget](sculpting.md#undo-and-redo).
+
 ## Choose a target
 
 | Target | Affected edges |
@@ -34,11 +36,15 @@ For these tools, a mask chooses the region to work on. **Select target borders**
 
 **Select creases** selects existing visible crease edges and enters Edge selection mode. **Select target borders** and **Expand loop** also enter this mode, so the next click adjusts the selection. **Clear selection** clears the highlight without removing creases. Orange wire edges are creased; cyan overlays are selected. Selected overlays can be seen through the model, while clicking picks the visible surface.
 
-![Creased cube with cyan selected edges and the selection and uncrease controls visible](../images/crease-selection.png)
+![Creased edges selected on the subdivided cube](../images/crease-selection.png)
+
+*Selected edges light up in cyan. Check the selection count before applying a change.*
 
 Drag empty space to orbit while selecting, using the same pan and zoom modifiers as usual. A drag that starts on the model stays in edge selection. Right-drag and the navigation frame also orbit. Edge selections are temporary: mesh edits clear them, and saving does not preserve them.
 
 ## Add support loops around a hole
+
+**Hole borders includes the outside edge of an open sheet.** To check which edges will change, choose **Select target borders** after choosing the target. The highlighted edges become the selection.
 
 1. Set **Affected edges → Hole borders**.
 2. Open **Support loops** and choose **Loop count**, from 1 to 8.
@@ -71,9 +77,17 @@ To remove creases:
 
 Removing a crease does not undo previous subdivision or restore an earlier shape. The next smoothing operation can round that edge.
 
+Compare two smooth divisions of the same cube. The first cube has no crease marks. On the second, all twelve original edges were creased before dividing.
+
+![The cube rounds off after two smooth divisions with no creases](../images/crease-smooth-before.png)
+
+![The same cube keeps its corners when the original edges are creased](../images/crease-smooth-after.png)
+
 ## Control subdivision smoothness
 
-Open **Mesh → Subdivision** and use **Divide**. Turn **Smooth** on to round the next level, or leave it off to add resolution without rounding. **Smoothness** controls the amount when Smooth is on. Changing either setting alone does not edit the model. These controls remain visible when **Edges and creases** is collapsed:
+1. Open **Mesh → Subdivision** and switch to the highest level.
+2. Turn **Smooth** on to round the next level and set **Smoothness**, or leave **Smooth** off to add resolution without rounding.
+3. Choose **Divide**. Changing the settings alone does not edit the model.
 
 | Value | Result |
 | --- | --- |
@@ -81,17 +95,17 @@ Open **Mesh → Subdivision** and use **Divide**. Turn **Smooth** on to round th
 | 0–1 | Blend between the original shape and subdivision smoothing |
 | 1 | Full smoothing of uncreased areas; hard creases remain sharp |
 
-![Uncreased cube rounded by two smooth subdivisions at Smoothness 1](../images/crease-smooth-before.png)
+![Level 2 of a rounded cube with Smooth enabled and 24 faces](../qa/evidence/unified-divide/900-smooth.png)
 
-*Uncreased: two smooth subdivisions round the cube.*
+*Start with a cube. Turn on Smooth, set Smoothness to 1 and choose Divide. The corners round off.*
 
-![Creased cube after the same two smooth subdivisions, retaining its sharp corners](../images/crease-smooth-after.png)
+![Level 3 of the same cube with Smooth disabled and 96 faces](../qa/evidence/unified-divide/900-linear.png)
 
-*Creased: the same settings keep the marked cube edges sharp.*
+*Turn Smooth off and choose Divide again. The wireframe gains faces while the silhouette stays the same. To keep a sharp rim during a smooth Divide, crease it on the original level first.*
 
 **Divide always adds an editable level.** Lower/Higher retains the coarse cage and finer sculpt detail, including when smooth and unsmoothed levels are mixed. Quads retain quad refinement and triangles retain triangle refinement. UVs, assigned paint images, masks and groups are carried forward. Undo restores the previous stack.
 
-Mark creases before dividing; each rounded level retains the crease rule used when it was created. Show all faces before dividing with Smooth on. If the surface has disconnected vertex fans or inconsistent manifold edges, repair it or turn Smooth off. See [editable subdivision levels](modeling.md#add-subdivision-levels).
+Mark creases before dividing; each rounded level retains the crease rule used when it was created. Show all faces before dividing with Smooth on. If the surface has disconnected vertex fans or inconsistent manifold edges, repair it or turn Smooth off. See [editable subdivision levels](mesh.md#add-subdivision-levels).
 
 ## Add loops and creases to thickness
 
@@ -100,17 +114,16 @@ Open **Submodels → Thickness · open meshes** to give an open surface a wall a
 1. Enable the modifier and choose a thickness.
 2. Set **Rim loops** to add up to eight loops through the wall thickness.
 3. Enable **Crease rim edges** to keep the front/rim and back/rim joins sharp.
-4. Choose **Apply Thickness modifier** when ready to edit or smoothly subdivide the resulting shell.
-
-![Thickness modifier with two rim loops, creased rim edges, and Apply visible](../images/thickness-modifier.png)
+4. Inspect the preview. **Apply Thickness modifier** converts primitives and resets subdivision levels. Choose it when ready to edit or smoothly subdivide the resulting shell.
 
 Changes update the preview. Set Rim loops to zero or turn off Crease rim edges to remove them before applying. After applying, use edge selection and Remove crease normally.
 
+![Thickness preview with two loops and rim creases](../images/thickness-modifier.png)
+
 ## Undo, saving, and limits
 
-Each changed edge operation is one undo step. It keeps the active mesh level, discards stored levels, and disables adaptive/dynamic modes; **Undo restores the complete previous state**. Other submodels are unchanged. No-op crease edits do not add history entries.
+Each changed edge operation is one undo step. It keeps the active mesh level, discards stored levels, and disables adaptive/dynamic modes; Undo can restore the previous state while its snapshot is retained. Other submodels are unchanged. No-op crease edits do not add history entries.
 
 Projects save crease marks and modifier settings. Creases survive linear/smooth subdivision, mirroring, slicing, extraction, and merging. OBJ does not store crease marks. Clear creases before enabling adaptive sculpt or voxel remeshing, which rebuild topology.
 
 Loop insertion and smooth subdivision use the existing mesh-size limits and cancellable worker. These tools do not provide automatic retopology or general self-intersection repair.
-

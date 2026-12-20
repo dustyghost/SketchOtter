@@ -4,6 +4,12 @@
 
 Open **Submodels** for arrays, copies and path assemblies. To stamp a captured part onto a surface, open the **Brush library**. Copies share their source geometry, with separate placements. Sculpting, painting or changing the source updates its linked copies.
 
+- [Repeat a model in an array](#arrays-and-individual-copies) or [rotate successive copies](#rotate-each-successive-copy)
+- [Cover selected faces](#cover-selected-faces-with-a-captured-part)
+- [Bend one model along a path](#build-a-path-object-from-one-model) or [assemble separate pieces](#assemble-separate-pieces-along-a-path-advanced)
+- [Capture and brush objects](#capture-and-brush-objects)
+- [Bake, fuse or export copies](#bake-fuse-export-and-limits)
+
 ## Arrays and individual copies
 
 Select a submodel and choose **New array…**. Its array belongs to that submodel and replaces its displayed surface. Count includes the source once: Count 1 shows one object. Duplicate the submodel to duplicate its array; hiding or deleting the owner hides or removes its array. Existing standalone arrays keep their original behavior.
@@ -87,7 +93,7 @@ Keep the source as one welded mesh. Use face selections and **Modeling → Selec
 
 The result is one connected, bent path object. The original welded loops connect Start and End to their neighbouring Middle, preserving shoulders where their widths differ. Between Middle repeats, the outer end loops must match in shape and topology. During recipe previews, invalid assignments or incompatible seams show an explanation and retain the last valid result. Incompatible source-mesh edits show a warning and omit generated copies until the source or assignments are corrected. The path must be longer than the scaled Start and End regions together. Show all source faces and groups before evaluation. Source geometry stays intact; editing it or the saved path updates the generated result. Group roles bind by name, so after renaming a group choose its new name in **Edit path assembly…**. Generated joined geometry has no UVs; the source keeps its UVs.
 
-For a separately sculptable result, use **Bake set…**. Baking removes the live recipe and retains the source model. Keep a saved project for further procedural edits. Native format v6 stores the region assignments; versions 1–5 remain readable, while older applications reject v6 saves.
+For a separately sculptable result, use **Bake set…**. Baking removes the live recipe and retains the source model. Save a copy of the project before baking if you want to edit the region assignments later.
 
 ## Assemble separate pieces along a path (advanced)
 
@@ -150,8 +156,20 @@ The two single-submodel destinations offer **Fuse overlapping surfaces**. Leave 
 
 Baking removes each baked set and its link to the source. Hidden or detached copies in that set are skipped. **Bake all…** leaves entirely hidden sets in the project. If another array still uses a source array you want to bake, include the dependent array in **Bake all…** or bake it first. One **Undo** restores the geometry and instance sets for the entire operation.
 
-Mesh exporters export the active submodel: make the array editable first, then select the result to export. Native `.clay` version 7 preserves surface regions, attached arrays, recipes, links and captured assets. Versions 1–6 remain readable; earlier app versions cannot read version 7 saves.
+For [OBJ export](files.md#export-an-obj), make the array editable first, then select the resulting submodel. Save a [native `.clay` project](files.md#uv-and-texture-exchange) before baking to preserve surface regions, attached arrays, recipes, links and captured assets.
 
-Limits: 256 copies per project, with at most eight layers per array and 16 levels of linked arrays. Layer counts multiply: a 16 × 16 pattern produces 256 copies. Scale factors must be positive; overly large, small or flat combinations are rejected before Apply. Other limits: 64 captured assets and 64 named object brushes per project; 100,000 vertices / 200,000 triangles per captured asset; one million captured source vertices in total. Instance display/baking is bounded to one million expanded vertices / two million triangles. A bent or joined assembly is limited to 250,000 expanded vertices / 500,000 triangles, with up to 4,096 boundary vertices per joining end. Generated geometry is cached across unchanged frames; projects store source geometry and recipes. A later source edit exceeding a budget or making joins incompatible produces an Instances-panel warning and omits copies until settings or source detail are corrected. Bake also respects the 64-submodel limit and configured mesh capacity.
+### Check the project limits
+
+| Resource | Limit |
+| --- | --- |
+| Copies | 256 per project. Layer counts multiply, so a 16 × 16 grid uses all 256. |
+| Arrays | 8 layers per array, 16 levels of linked arrays |
+| Captured objects and brushes | 64 assets and 64 named object brushes per project |
+| Captured geometry | 100,000 vertices and 200,000 triangles per asset, one million source vertices in total |
+| Displayed or baked copies | One million expanded vertices and two million triangles |
+| Bent or joined assembly | 250,000 expanded vertices and 500,000 triangles, up to 4,096 boundary vertices per joining end |
+| Baking | 64 submodels in the project, subject to the configured mesh capacity |
+
+Keep scale factors positive. The preview rejects extreme sizes or flattened shapes. If copies disappear after you edit the source, check the **Instances** panel for a warning. Reduce the source detail or copy count, or correct incompatible joins.
 
 Create linked array, Surface array from selected faces, Create path object and Capture object brush are available through custom menus and configurable shortcuts.
