@@ -298,6 +298,8 @@ Open **Editable paths** and choose **New spiralâ€¦**, or choose **Choose curve â
 
 Detail cuts a narrow groove with raised shoulders. Use Subtract for a sharp ridge. It supports alpha, pressure, masking, and symmetry.
 
+In **Freehand**, **Spacing** sets the distance between Detail dabs along the brush path. With **Stroke stabilisation** on, the brush follows the trailing circle. If the groove looks shallower than in earlier builds, raise **Strength** slightly. Earlier builds could stack extra dabs when you slowed down.
+
 ### Example: cut a fine fold
 
 1. Start with a fresh sphere and select **Detail**.

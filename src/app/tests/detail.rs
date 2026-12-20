@@ -315,3 +315,52 @@ fn alpha_drag_default_and_add_menu_preserve_standard_and_roundtrip() {
         StrokeMode::DragRect
     );
 }
+
+#[test]
+fn detail_freehand_spacing_survives_uneven_frames_and_release() {
+    use crate::viewport::frame_trace::{Capture, Stage};
+    for stabilize in [false, true] {
+        let mut app = App::default();
+        let ctx = egui::Context::default();
+        let index = app
+            .document
+            .brushes()
+            .iter()
+            .position(|b| b.kind == Kind::Detail)
+            .unwrap();
+        app.ui.selected = index;
+        let mut brush = app.document.brushes()[index].clone();
+        brush.radius = 60.;
+        brush.spacing = 0.08;
+        brush.stabilize = stabilize;
+        brush.stabilizer_distance = 90.;
+        app.document.update_brush(index, brush).unwrap();
+        let start = navigation_frame(&mut app, &ctx, vec![]).center();
+        let capture = Capture::start();
+        navigation_frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(start), primary_event(start, true)],
+        );
+        // Same trajectory after the stabiliser. Two steps cross a spacing boundary
+        // by just 0.2 px. The final partial step must not add a dab on release.
+        let mut end = start;
+        for x in [5., 10., 19., 20., 20.] {
+            end = start + Vec2::new(x + if stabilize { 90. } else { 0. }, 0.);
+            navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+        }
+        navigation_frame(&mut app, &ctx, vec![primary_event(end, false)]);
+        let offsets: Vec<_> = capture
+            .finish()
+            .into_iter()
+            .filter_map(|s| match s.stage {
+                Stage::Dab { point, .. } => Some(point[0] - start.x),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(offsets.len(), 5, "{offsets:?}");
+        for (actual, expected) in offsets.iter().zip([0., 4.8, 9.6, 14.4, 19.2]) {
+            assert!((actual - expected).abs() < 0.001, "{offsets:?}");
+        }
+    }
+}

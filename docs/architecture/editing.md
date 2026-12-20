@@ -34,6 +34,8 @@ See `app/parameter_tests.rs` for dispatch, undo, stored masks and clearing an em
 | [Native layer stroke](../../src/document/native_layers.rs) | Finish recording the layer delta | Roll back the layer stroke before ending the gesture |
 | [Surface edit confirmation](../../src/app/commands.rs) | After checking the captured model and revision and preparing the result | Discard cancelled or stale requests |
 
+Freehand Detail and Paint share [distance sampling](../../src/viewport/interaction.rs). Sample Detail after stabilisation, carry partial spacing across frames and interpolate pressure at each dab. A radius change preserves progress towards the next dab. Large jumps are limited to 128 Detail dabs per frame. Release drops any partial step. Continuous Paint uses its own timed deposition.
+
 The viewport [cancellation path](../../src/viewport/mod.rs) performs tool-specific rollback first. The Boolean from `end_stroke` reports deformation, including adaptive topology. A mask-only edit can create history while returning false.
 
 [Retention](../../src/history.rs) is shared across undo and redo. An oversized snapshot can evict itself immediately. If recovery is essential, check capacity first, as [texture edits](../../src/document/uv.rs) do.
