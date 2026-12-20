@@ -4,6 +4,9 @@
 
 **Mask** a region to protect it from brushes. **Hide** it to work without seeing or picking it. **Group** it to recall a selection later.
 
+- [Choose a tool with the quick menus](#quick-menus)
+- [Hold to mask](#hold-to-mask)
+- [Slice with the shared hold](#slice-with-the-shared-hold)
 - [Protect a region with a lasso](#example-protect-a-region-with-a-lasso)
 - [Protect one side through the model](#protect-one-side-through-the-model)
 - [Edit a mask](#mask-operations)
@@ -14,6 +17,12 @@
 - [Hide or isolate faces](#selection-and-visibility)
 - [Split off hidden faces](#split-hidden-faces)
 
+## Quick menus
+
+**Q** opens [Modeling](components.md#switch-functions-beside-the-model) by default. **Z** opens Select / Mask / Visibility / Slice choices; Select appears while Modeling is enabled. The selected tab decides whether the shared Ctrl+Shift hold selects components, masks, changes visibility or slices. **E** opens transform options for selected components in Modeling or the active object otherwise. All three bindings can be changed or cleared in Key settings.
+
+Choose a tab before holding **Ctrl+Shift**. While masking, changing visibility or selecting components, **Alt** reverses the operation without changing the saved preset. If your hold includes Alt, it also reverses the operation.
+
 ## Slice with the shared hold
 
 1. Press **Z** (the default quick-menu key) and choose **Slice** beside Mask and Visibility.
@@ -21,18 +30,18 @@
 3. Hold **Ctrl+Shift** over an editable model. Draw and release a line to cut, or place a path and press **Enter** to apply it while holding Ctrl+Shift.
 4. Release Ctrl+Shift to return to your previous sculpting or Modeling tool. Releasing it before applying discards an unfinished cut; **Escape** also cancels it. A completed cut is one Undo step.
 
-Slice cuts through all depths and uses the existing [Slice rules](modeling.md#slice), including its mask, symmetry and subdivision limits. Right-drag orbit, middle-drag pan and wheel zoom remain available. The menu key and shared hold follow your configured bindings. Ctrl+Shift+Z retains Redo: open the chooser with Z before holding Ctrl+Shift. Ctrl+V retains its existing behaviour.
+Slice cuts through all depths and uses the existing [Slice rules](construction.md#slice), including its mask, symmetry and subdivision limits. Right-drag orbit, middle-drag pan and wheel zoom remain available. The menu key and shared hold follow your configured bindings. Ctrl+Shift+Z retains Redo: open the chooser with Z before holding Ctrl+Shift. Ctrl+V retains its existing behaviour.
 
 ## Hold to mask
 
-1. New preferences default to **Mask → Surface brush**: hold **Ctrl+Shift** and drag to paint immediately, without opening Z first. Press **Z** to choose **Mask**, **Visibility** or **Slice**. While Modeling is enabled, **Select** also offers [component region selection](modeling.md#select-many-components-with-a-region). That tab determines what **Ctrl+Shift** does. The selected mode is remembered after restarting; existing saved choices are preserved. Mask and Visibility also remember their shape and operation; Slice reuses the current Slice settings.
+1. New preferences default to **Mask → Surface brush**: hold **Ctrl+Shift** and drag to paint immediately, without opening Z first. Press **Z** to choose **Mask**, **Visibility** or **Slice**. While Modeling is enabled, **Select** also offers [component region selection](components.md#select-many-components-with-a-region). That tab determines what **Ctrl+Shift** does. The selected mode is remembered after restarting; existing saved choices are preserved. Mask and Visibility also remember their shape and operation; Slice reuses the current Slice settings.
 2. For Mask, choose **Surface brush**, **Rectangle**, **Lasso**, **Line** or **Vertex Group**, then **Add mask** or **Erase mask**. For region shapes, choose **Visible only** to affect the visible surface, or **Through mesh** to include the back and occluded parts. Line also offers **Flip side**. Visibility offers Rectangle, Lasso, Line, Closed path and Vertex Group with Hide/Isolate.
 3. Hold **Ctrl+Shift** over the model. All brush highlights clear while the hold is active, and brush names stay unchanged. Mask painting still uses the remembered Mask brush preset. The viewport shows the active mode and shape.
 4. Paint or draw, release the pen to commit, then release Ctrl+Shift to restore the original brush highlight and sculpt or Modeling tool. **Alt** reverses the operation while held.
 
 The operation strip names the temporary mode, shape and Add/Erase or Hide/Isolate operation while the selection hold is active. Releasing the hold returns its feedback to the previous tool. Your normal brush selection stays intact.
 
-Both tabs put **Invert mask**, **Clear mask**, **Invert visibility** and **Show all** at the top. **Show all** restores the active model’s hidden faces. The popup stays open after each action.
+The Mask and Visibility tabs put **Invert mask**, **Clear mask**, **Invert visibility** and **Show all** at the top. **Show all** restores the active model’s hidden faces. The popup stays open after each action.
 
 Change **Hold for selection (Mask / visibility)** in **Settings → Key settings** to rebind the shared hold. The optional **Dedicated mask hold** remains available for existing custom bindings.
 The **Mask → Hold to mask** section exposes the same choices and a Mask brush preset selector. Surface brushing uses that preset’s pressure, strength, alpha, spacing and stroke settings independently of the ordinary sculpt brush. Surface brushing respects brush symmetry; all shapes protect explicitly hidden geometry. Rectangle, Lasso and Line do not repeat with brush symmetry. These regions work when the gesture begins in empty space and use the chosen depth setting. Existing Lasso/Line presets default to Through mesh.
@@ -91,9 +100,13 @@ Setting intensity to zero clears the mask when the drag ends. Undo or recall a g
 
 ### Delete masked geometry
 
-Choose **Delete masked** to remove faces whose vertices all meet the threshold. Other submodels stay intact.
+Save a separate copy first. [Undo has a memory limit](sculpting.md#undo-and-redo). **Delete masked acts immediately and includes hidden faces.** It can leave open boundaries and resets the active subdivision stack and adaptive/voxel settings.
 
-**Deletion can leave open boundaries and resets the active subdivision stack and adaptive/voxel settings.** Undo restores the previous state. Deleting the entire surface leaves an empty model; undo, initialize a primitive, or create a new sphere.
+1. Check the active submodel. Use **Show all** to inspect any hidden faces before deleting.
+2. Check **Selection threshold**. A triangle qualifies only if every corner has a nonzero mask at or above the threshold.
+3. Choose **Delete masked**. Other submodels stay intact. If every triangle qualified, the model has no faces left.
+
+If the previous state is no longer in Undo, reopen your saved copy. To keep the selected faces as another part, use [Split masked](#split-masked-geometry) instead.
 
 ### Modifier taps and drags
 
@@ -173,8 +186,9 @@ groups/weights, materials, UVs/textures, creases, shading boundaries and complet
 quads. Region splits clear the new part's mask, face hiding and component
 selection; the remaining source keeps its mask and visibility. **Split to parts**
 preserves masks and visibility on every part. They use the current surface and reset the
-pieces' subdivision/adaptive/voxel settings; Undo restores the original stack.
-Each complete split is one Undo/Redo step and is retained when saving/reopening.
+pieces' subdivision, adaptive and voxel settings. Saving keeps the split geometry.
+Undo can restore the stack while the edit remains in this session’s history.
+Reopening a project clears that history.
 Apply Thickness and convert primitives/array outputs before splitting.
 
 In Visibility context, **Z → Split hidden** moves the hidden faces
@@ -322,10 +336,9 @@ pieces stay in place.
 The dialog identifies the active model and hidden triangle count. Review it,
 then choose **Apply split**, or **Cancel** / **Escape** to leave the scene intact.
 
-The source retains its mask; the new part starts unmasked. Both retain group
-weights and labels, vertex paint/materials, complete quads, UV coordinates and
-masks, assigned texture images, crease edges,
-UV seam marks and shading seams. The new submodel is shown so it can be edited.
+Only the source retains its working mask. Both pieces keep group weights and
+labels, vertex paint and materials, complete quads, UV coordinates, assigned
+texture images, crease edges, UV seam marks and shading seams.
 Shared texture images remain shared; splitting does not duplicate their pixels.
 
 You need both visible and hidden faces inside a visible active model and a free
@@ -335,10 +348,11 @@ explain the reason. Convert a parametric primitive before using either operation
 
 Boundaries remain open. The dialog explains that the current subdivision level
 is retained, other stored levels are discarded, and subdivision/Adaptive/Dynamic
-Mesh settings reset on both pieces. One Undo restores the complete original
-model; Redo and saving/reopening preserve the split.
+Mesh settings reset on both pieces. Save a copy before splitting to keep the original stack. Saving after the split preserves the two pieces.
 
 ### Delete hidden faces
+
+**Save a separate copy first.** A large model may exceed the [Undo budget](sculpting.md#undo-and-redo).
 
 1. Hide unwanted faces with a Visibility tool or a vertex group's eye control.
 2. Choose **Visibility → Delete hidden**, or find **Delete hidden** in tool search.
@@ -351,19 +365,11 @@ shared boundary vertices remain where surviving faces need them. Unused vertices
 from the deleted part are removed, and cut boundaries stay open.
 
 The confirmation explains the same subdivision/settings reset. **Cancel** or
-**Escape** changes nothing; one **Undo** restores the geometry, attributes and
-visibility. No hidden faces means no edit or Undo entry. If every face is hidden,
+**Escape** changes nothing. No hidden faces means no edit or Undo entry. If every face is hidden,
 the dialog warns that deletion will leave an empty editable model in the scene.
-Undo restores its surface; use Delete submodel to remove the scene object itself.
+To recover the surface, use Undo if available or reopen your copy. Use Delete submodel to remove the scene object itself.
 Split and Delete hidden can both be assigned shortcuts or placed in custom menus.
 
 ## Related guides
 
-[Model tools](modeling.md) · [Undo and redo](sculpting.md#undo-and-redo) · [Thickness modifier](modeling.md#thickness-modifier)
-
-
-### Quick menus
-
-**Q** always opens Modeling. **Z** opens Select / Mask / Visibility / Slice choices; Select appears while Modeling is enabled. The selected tab decides whether the shared Ctrl+Shift hold selects components, masks, changes visibility or slices. **E** opens transform options for selected components in Modeling or the active object otherwise. All three bindings can be changed or cleared in Key settings.
-
-The chooser changes remembered choices without starting a gesture. Use the shared Ctrl+Shift hold to apply the selected tab’s choices. Surface brush, line and lasso masking support Add/Erase; visibility offers Rectangle, Lasso, Line and Closed path with Hide/Isolate. **Alt reverses the current operation**, including during a drag and when applying a closed path, without changing the shape, flipped side or saved preset. If Alt is itself part of a configured hold, it also reverses the operation; use a different hold to reserve Alt solely for reversal.
+[Model tools](modeling.md) · [Undo and redo](sculpting.md#undo-and-redo) · [Thickness modifier](construction.md#thickness-modifier)

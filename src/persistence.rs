@@ -89,12 +89,16 @@ pub(crate) fn same_path(a: &str, b: &str) -> bool {
     resolved(a) == resolved(b)
 }
 
+/// Read and validate project data, then reconstruct smooth surfaces.
+/// An error leaves the caller free to keep its current document intact.
 pub fn load_project(path: &str) -> Result<Project, String> {
     let mut project: Project = read_json(path)?;
     project.validate()?;
     project.restore_smooth_surfaces();
     Ok(project)
 }
+/// Validate and write the project, replacing an existing destination on success.
+/// Resolve overwrite consent before calling. The caller tracks the saved path and dirty state.
 pub fn save_project(path: &str, project: &Project) -> Result<(), String> {
     project.validate()?;
     write_json(path, project)
@@ -143,6 +147,7 @@ pub fn load_brush(path: &str) -> Result<Brush, String> {
     validate_brush(&brush)?;
     Ok(brush)
 }
+/// Validate and save one preset. Restore Shape depends on a project and cannot be exported.
 pub fn save_brush(path: &str, brush: &Brush) -> Result<(), String> {
     if brush.kind == crate::sculpt::Kind::RestoreShape {
         return Err("Restore Shape is an editing tool, not an exportable brush preset".into());
@@ -168,6 +173,8 @@ impl BrushLibrary {
         Ok(())
     }
 }
+/// Save a version 1 library, omitting the project-dependent Restore Shape tool.
+/// Assign missing identities on copies so the supplied presets remain unchanged.
 pub fn save_brush_library(path: &str, brushes: &[Brush]) -> Result<(), String> {
     let mut brushes: Vec<_> = brushes
         .iter()
@@ -184,6 +191,7 @@ pub fn save_brush_library(path: &str, brushes: &[Brush]) -> Result<(), String> {
     library.validate()?;
     write_json(path, &library)
 }
+/// Read and validate the library version, preset count and individual brushes.
 pub fn load_brush_library(path: &str) -> Result<Vec<Brush>, String> {
     let library: BrushLibrary = read_json(path)?;
     library.validate()?;
@@ -277,6 +285,8 @@ pub fn save_alpha(path: &str, alpha: &Alpha) -> Result<(), String> {
     write_bytes(std::path::Path::new(path), &bytes)
 }
 
+/// Write one mesh, replacing the destination without prompting.
+/// Reject painted material properties and stale UV corners. Export images separately.
 pub fn export_obj(path: &str, mesh: &Mesh) -> Result<(), String> {
     mesh.validate()?;
     if !mesh.materials.is_empty() {

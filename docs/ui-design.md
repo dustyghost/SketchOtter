@@ -39,7 +39,7 @@ Use `src/ui/design.rs` for shared action buttons, menus, icons, brush tiles and 
 
 ## Controls over the model
 
-Use `src/viewport/controls.rs` for the overlay palette, markers and labels.
+Use `src/viewport/controls.rs` for the overlay palette, markers, labels and hit radius. Check primitive dragging in `src/viewport/primitive.rs`.
 
 ### Colour and shape
 
@@ -53,7 +53,7 @@ Use `src/viewport/controls.rs` for the overlay palette, markers and labels.
 
 ### Placement and dragging
 
-- Stack topology controls compactly beside the model, with persistent names and current values. Drag horizontally: **12 logical pixels changes one unit**.
+- Stack topology controls compactly beside the model, with persistent names and current values. Drag horizontally: **12 logical pixels per unit**.
 - Keep exact primitive values in one collapsible **Primitive** section within **Submodels**. Hide that section after conversion.
 - Put labels on dark backing plates and keep them inside the viewport. Show direction or operation where needed.
 - Show shape labels on hover or drag. Keep topology labels visible so resolution is distinguishable from size.

@@ -315,6 +315,7 @@ impl Project {
             .chain(self.submodels.iter().map(|model| &model.mesh_settings))
             .filter_map(|settings| settings.sculpt_layers.as_ref())
     }
+    /// Check the active and inactive models for a layer stack, including empty stacks.
     pub fn has_sculpt_layers(&self) -> bool {
         self.layer_stacks().next().is_some()
     }

@@ -1,43 +1,134 @@
 # Testing on a memory-limited development machine
 
-The default `cargo test --locked` suite includes all application tests. CI also
-runs the native solver crate and the existing GPU/control checks. Do not replace
-the default invocation with `--all-features`: the `focused-retopology` feature
-selects a smaller **test compilation** partition. It changes no production code.
+[Development](development.md) · [GPU checks](gpu-rendering.md#validation) · [Replay a failure](#replay-a-failure)
 
-Local QA should be proportional: run one focused pass for the changed behavior,
-one rendered interaction check when controls or appearance change, and one
-independent review for substantial changes. Let CI run the broad suite. Repeat
-local checks only after a relevant fix, an actual failure, or a specific unresolved
-risk. Stress campaigns are optional investigations, not a routine release gate.
+Run commands from the repository root. Choose the smallest check that exercises your change.
+
+| Change | Local check |
+| --- | --- |
+| One behaviour | [Filter by test name](development.md#checks-and-profiling) and confirm it ran |
+| Retopology | [Run the smaller CPU suite](#focused-retopology-partition) |
+| Divide | [Run geometry or control checks](#focused-divide-qa) |
+| Several edits in sequence | [Check history and persistence](#mixed-edit-sequences) |
+
+Check visible changes in a rendered interaction. Arrange an independent review for substantial UI or geometry changes.
+Repeat a check after a relevant fix, failure or unresolved risk. Leave broad checks to CI.
+
+## Choose a regression
+
+Use one filter at a time in the default harness. Check for a named pass. The smaller retopology harness excludes many of these modules.
+
+| Change | Test filter | What to inspect |
+| --- | --- | --- |
+| Undo budget | `oversized_snapshots_are_evicted_and_redo_shares_the_budget` | Eviction and nearest retained redo |
+| Controls and shortcuts | `visibility_edit_search_shortcuts_and_stale_confirmation` | Search, dispatch and changed targets |
+| Brush | `relax_brush_pressure_masks_hidden_faces_creases_and_symmetry` | Protected regions and mirrored effects |
+| Cancellation | `relax_brush_cancel_preserves_dirty_history_and_redo` | Restoration with a live redo branch |
+| Texture sharing | `texture_stroke_shared_assets_undo_save_and_reload_are_atomic` | Identity and pixels across uses |
+| Layer strength | `native_sculpt_layers_strength_preview_is_reversible_and_commits_once` | Reversible preview and single commit |
+| File compatibility | `legacy_version_one_json_keeps_its_exact_data_shape` | Version 1 representation |
+| Remesh | `fast_remeshing_is_explicit_and_undoable` | Stroke release and legacy project settings |
+| Worker | `worker_reports_success_panics_and_cancellation_and_joins` | Completion and cancellation |
+| GPU | `gpu_offscreen_depth_wireframe_and_cache` | Use [GPU prerequisites and ignored tests](gpu-rendering.md#validation) |
+
+After the memory check below, substitute the relevant filter in this example.
+
+```sh
+flock -n "$HOME/.cache/codex-build.lock" cargo test --locked -j 1 --lib \
+  relax_brush_cancel_preserves_dirty_history_and_redo -- --test-threads=1
+```
+
+For a control change also exercise the actual widget, including a disabled or cancelled action. [Trace a complete operation](architecture/mesh-operation.md) for the distinction between handler and interaction checks.
+
+## Before compiling on Linux
+
+```sh
+mkdir -p "$HOME/.cache"
+free -h
+cat /proc/pressure/memory
+```
+
+Check for other builds on the host. Reuse an existing `CARGO_TARGET_DIR` if available.
+Wait if the lock is busy or memory is exhausted. Use at most two Cargo jobs, one under pressure.
+Heavy tests also need `--test-threads=1`.
+
+For commands elsewhere that use Cargo defaults, apply the same lock and job limit. For example, build first and launch the finished binary after the lock is released.
+
+```sh
+flock -n "$HOME/.cache/codex-build.lock" cargo build --release --locked -j 1
+```
+
+After a successful build, run `"${CARGO_TARGET_DIR:-target}/release/sketchotter"` from the repository root. Leave release builds to CI unless you need one for testing.
 
 ## Focused retopology partition
 
+A name filter still compiles the full harness. This feature skips unrelated test modules to reduce memory use.
+
 ```sh
-free -h
-cat /proc/pressure/memory
-# Inspect host compiler/build processes too if the sandbox hides other sessions.
-# Use an existing development CARGO_TARGET_DIR if one is available; never clean it.
-flock -n /home/mark/.cache/codex-build.lock env \
+flock -n "$HOME/.cache/codex-build.lock" env \
   CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_TEST_INCREMENTAL=false \
   cargo test --locked -j 1 --lib --features focused-retopology -- --test-threads=1
 ```
 
-If the lock is held or memory is tight, defer compilation. The application test
-crate uses 256 LLVM code-generation units even with incremental compilation off.
-This does not raise compiler concurrency. Local builds still use at most two
-Cargo jobs, one under memory pressure, and heavy tests run on one thread.
+## Focused Divide QA
 
-The partition compiles the working production modules directly. Tests are owned
-once by ordinary Rust modules; explicit `cfg(all(test, not(feature =
-"focused-retopology")))` gates omit unrelated test modules. The default harness
-includes every module, including the focused modules. Private editor internals
-stay private. Shared test instrumentation remains available in both harnesses;
-unused instrumentation/import warnings are allowed only in the focused test
-crate. The complete default Clippy run remains mandatory.
+`qa-divide` adds Divide geometry, controller and shading checks to the smaller harness.
 
-The former staging script selected 18 cases on main at `67b1352`. Coverage is
-retained and extended as follows:
+```sh
+flock -n "$HOME/.cache/codex-build.lock" cargo test --locked --lib -j 1 \
+  --features qa-divide --config profile.test.package.sketchotter.debug=0 \
+  --config profile.test.package.sketchotter.codegen-units=512 \
+  unified_divide_ -- --test-threads=1
+```
+
+For a rendered check on Linux with Vulkan, replace the last line with
+`unified_divide_controls_review -- --ignored --test-threads=1`.
+
+## Mixed edit sequences
+
+Exercise sculpting, adaptive edits, remeshing, undo and reopening saved projects together.
+
+```sh
+flock -n "$HOME/.cache/codex-build.lock" env \
+  CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_TEST_INCREMENTAL=false \
+  cargo test --locked -j 1 --lib --features focused-retopology mixed_ -- --test-threads=1
+```
+
+### Replay a failure
+
+Look in `target/invariant-failures/` or download the `mixed-invariant-replays` CI artifact.
+The JSON contains the original project and every step. Keep the failure description alongside it.
+Replace `SEED` below with the number in the filename. `CLAY_SEQUENCE_ARTIFACTS` overrides the output directory.
+
+```sh
+flock -n "$HOME/.cache/codex-build.lock" timeout 180s env \
+  CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_TEST_INCREMENTAL=false \
+  CLAY_SEQUENCE_REPLAY=target/invariant-failures/mixed-SEED-original.json \
+  cargo test --locked -j 1 --lib --features focused-retopology \
+  mixed_sequence_campaign -- --ignored --nocapture --test-threads=1
+```
+
+To reduce a failure, insert `CLAY_SEQUENCE_REDUCE=1` after `env`.
+The reducer tries up to 16 single-step deletions and keeps only reproductions of the same failure.
+A different rejected prerequisite or missing successful edit does not qualify.
+
+To generate new cases, replace the replay assignment with `CLAY_SEQUENCE_SEED=1000 CLAY_SEQUENCE_CASES=8`.
+Choose 1–32 cases. The campaign has a 120-second deadline inside the 180-second timeout.
+
+## Test coverage
+
+<details>
+<summary>Which tests run in CI?</summary>
+
+`cargo test --locked` runs the default harness and skips ignored tests.
+Keep the default suite and Clippy checks. `--all-features` selects a smaller test harness.
+Neither focused feature changes production code. CI also checks the native solver and selected GPU tests.
+
+The application test crate uses 256 code-generation units even without incremental compilation.
+The focused harness excludes unrelated test modules with `cfg` guards.
+Both harnesses share instrumentation. Only the focused test crate allows unused instrumentation and imports.
+
+Use these modules to find a relevant retopology test:
 
 | Owning module | Cases | Contract |
 | --- | ---: | --- |
@@ -46,53 +137,26 @@ retained and extended as follows:
 | `sculpt::retopology::tests` | 6 | Exact solver coordinates, real quads, sculpt-mask independence, multiple/mirrored/stale guides, cancellation/limits, signed density, opt-in whole-sculpt adapter |
 | `app::tests::guide_captures` (default harness) | 3 | `native_retopology_controls_offscreen_review`, `native_retopology_whole_sculpt_offscreen_review`, `guided_retopology_offscreen_review` |
 
-The three group tests moved from `document::tests`; the original five app tests
-and two Integer grid additions moved from `app::tests::projection`. There are no
-duplicate bodies or test-name selection rules. The GPU control test remains in ordinary graphics CI; the two existing
-manual captures and whole-sculpt adapter remain opt-in. Native solver crate
-coverage is unchanged. CI runs both default and focused harnesses and checks
-that the focused test inventory is a subset of the full inventory, includes all
-three owning CPU modules and contains no offscreen captures.
-
-PR #190 establishes this partition and the mixed invariant runner against main.
-PR #192 is stacked on #190 and updates the same shared retopology tests for the
-new default solver and path attachments. Merge #190 first, then refresh #192
-against the latest main and retarget it to main. Neither PR owns a second copy of these tests.
+CI runs the Integer grid controls test in the full graphics harness. The other
+two captures and the whole-sculpt adapter are opt-in. CI also runs the focused
+CPU tests. [The inventory check](../scripts/check-test-partitions.py) verifies
+that they are a subset of the full test list, contain no offscreen tests and
+include all tests from the first three modules above, `app::mixed_invariant_tests`
+and `sculpt::test_support`.
 
 See the [measurement record](validation/testing-batch-2026-11-22/README.md) for
 compiler/profile, guarded memory measurements and comparison with staging.
 
-## Focused Divide QA
+</details>
 
-The test-only `qa-divide` feature reuses the smaller CPU compilation harness
-and enables the Divide geometry/controller and related shading tests plus its ignored manual control
-capture. Production code is unchanged. This avoids compiling unrelated editor
-tests during memory-limited local iteration; ordinary full CI remains mandatory.
+<details>
+<summary>Which mesh failures do the sequence tests catch?</summary>
 
-```sh
-flock -n /home/mark/.cache/codex-build.lock cargo test --locked --lib -j 1 \
-  --features qa-divide --config profile.test.package.sketchotter.debug=0 \
-  --config profile.test.package.sketchotter.codegen-units=512 \
-  unified_divide_ -- --test-threads=1
-```
+Nine seeded recipes cover cube spheres, a closed high-valence bicone from #170, open fans and grids, and nearby sheets.
+They vary scale (0.01, 1, 100), symmetry, masks, visibility, groups and materials.
+Replay uses the saved steps even if the generator later changes.
 
-Run `unified_divide_controls_review` separately with `--ignored` for rendered
-control clicks and captures; it needs a Vulkan adapter. The ordinary
-`focused-retopology` inventory does not include this GPU review. Do not substitute
-`--all-features` or this local harness for the default suite or configured GPU CI.
-
-## Mixed edit sequences
-
-`app::mixed_invariant_tests` is included in both harnesses. The ordinary budget
-uses nine saved-seed recipes with small cube spheres, a closed irregular
-high-valence bicone derived from #170's fan, an open fan, open grids and two
-nearby open sheets. Scales are 0.01, 1 and 100, with mirror symmetry on/off,
-partial/full masks, hidden faces, and nonuniform group and material channels.
-The seed determines numeric brush/adaptive settings and the repeated-stroke
-count; each failure saves the complete initial Project and **explicit steps**,
-so replay does not depend on a future version of the fixture generator.
-
-Existing coverage was inventoried before adding sequences:
+For a narrower regression check, start with the relevant module under `src/`:
 
 | Existing tests | Retained responsibility |
 | --- | --- |
@@ -102,7 +166,7 @@ Existing coverage was inventoried before adding sequences:
 | `document/tests.rs`, `document/stroke.rs` | Adaptive mode/history, invalid projects/settings, numeric setting updates and stroke boundaries |
 | `sculpt/modeling/invariant_tests.rs` | #170's 36 Split/Weld sequences and pinched-vertex regressions; fixtures/oracle now shared in `sculpt/test_support.rs` |
 
-The new runner uses `Document::set_adaptive`, `apply_dab`/`end_stroke`, Dynamic
+The runner uses `Document::set_adaptive`, `apply_dab`/`end_stroke`, Dynamic
 Mesh's real `App::start_mesh_job`/poll/commit path, Undo/Redo, and the real project
 save/load/reopen functions. Every undoable edit is checked for one history entry,
 exact Undo/Redo and persistence. Rejection/no-op probes keep a live Redo branch
@@ -128,39 +192,8 @@ Expectations follow the operation:
   owned by each quad. Known-invalid fixtures include the #170 pinched vertex,
   reversed winding, invalid indices, nonfinite coordinates and invalid quad data.
 
-Focused local command (same lock/memory precautions as above):
-
-```sh
-flock -n /home/mark/.cache/codex-build.lock env \
-  CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_TEST_INCREMENTAL=false \
-  cargo test --locked -j 1 --lib --features focused-retopology mixed_ -- --test-threads=1
-```
-
-Failures write `target/invariant-failures/mixed-SEED-original.json` and an adjacent
-failure description; `CLAY_SEQUENCE_ARTIFACTS` overrides the directory. CI uploads
-these files on failure. Replay or reduce a failure without regenerating it:
-
-```sh
-# Prefix with the guarded memory-probe invocation from the measurement record
-# on the laptop. timeout also bounds an unexpectedly slow replay externally.
-flock -n /home/mark/.cache/codex-build.lock timeout 180s env \
-  CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_TEST_INCREMENTAL=false \
-  CLAY_SEQUENCE_REPLAY=target/invariant-failures/mixed-SEED-original.json \
-  cargo test --locked -j 1 --lib --features focused-retopology \
-  mixed_sequence_campaign -- --ignored --nocapture --test-threads=1
-# Add CLAY_SEQUENCE_REDUCE=1 to try at most 16 single-step deletions, keeping only
-# candidates that reproduce the same failure contract. The reduced JSON remains
-# replayable and keeps the initial fixture, seed and all retained settings.
-```
-
-The reducer has a 120-second campaign deadline and is exercised against a real
-unsupported open-adaptive request; it cannot accept missing success coverage or
-a different rejected prerequisite as the original topology/history failure.
-A larger generated campaign is opt-in using the same command with
-`CLAY_SEQUENCE_SEED=1000 CLAY_SEQUENCE_CASES=8` in place of `CLAY_SEQUENCE_REPLAY`.
-The allowed count is 1–32; the campaign deadline and external timeout remain in
-force. No performance threshold, capacity increase or full local suite is added.
-
 These are sampled, bounded correctness checks. Manifold incidence and connected
 fans do **not** prove that a surface has no self-intersections, and these tests
 provide no continuous surface-error bound or general remeshing quality proof.
+
+</details>

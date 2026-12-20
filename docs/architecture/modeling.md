@@ -2,7 +2,9 @@
 
 [Architecture overview](../architecture.md) · [Documentation home](../../README.md#documentation)
 
-Use this reference when changing these systems. Start with the overview for ownership and the shared edit rules.
+Start with the operation you are changing. For selection depth and visibility, see [region selection](surfaces.md#visibility-and-mask-lassos).
+
+[Quad reconstruction](#dynamic-mesh-quad-reconstruction) · [Creases](#crease-storage-and-selection) · [Drafts](#selection-and-private-drafts) · [Construction](#component-construction) · [Presets](#measured-edits-repeat-and-presets)
 
 ## Dynamic Mesh quad reconstruction
 
@@ -51,6 +53,8 @@ At a matching-face join, `sculpt/modeling/join.rs` follows connected coplanar si
 Adjacent holes therefore merge, and boundary cuts open notches without leaving overlapping side strips or T junctions. `sculpt/modeling/loops.rs` propagates oriented opposite edges through quads and shares interpolated vertices for 1–16 evenly spaced cuts. The seed direction sets the slide parameter consistently around a closed ring. Both preserve interpolated masks/group weights, face labels, hidden state, and surviving creases.
 
 ### Selection and private drafts
+
+`PreviewInput` distinguishes active input, temporary suspension and cancellation. A live snap survives suspension while its tool options remain available. Escape cancels it even during suspension. Keep selection history (`SelectionHistoryStep`) separate from document undo. Pass the group index only for `SelectionGroupEdit::AddTo` and `RemoveFrom` when editing a group.
 
 `viewport/modeling.rs` owns revision-bound component selection, extrusion drafts, and loop-cut drafts. A loop press latches the seed edge; ray/axis projection maps drag travel onto its parameter. Taps stay centered, wheel input adjusts the count, and preview segments are drawn over the unchanged surface until release.
 

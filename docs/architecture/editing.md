@@ -2,14 +2,41 @@
 
 [Architecture overview](../architecture.md) · [Documentation home](../../README.md#documentation)
 
-Use this reference when changing these systems. Start with the overview for ownership and the shared edit rules.
+Use this reference to decide when to capture history, how to validate an edit and when a worker can commit a result.
+
+[Edit sessions](#continuous-edit-sessions) · [Mesh jobs](#mesh-workflows) · [Brushes](#brush-logical-faces) · [Adaptive editing](#local-adaptive-sculpting-and-snake) · [Transforms](#model-scenes-and-transforms) · [Primitives](#parametric-primitives)
 
 ## Continuous edit sessions
 
-`document/edit.rs` stores one typed session for primitive parameters, thickness modifier, mask intensity, or mask threshold. The mask-intensity session owns its original peak and masks, so dragging through zero retains the information needed to restore soft values. `Command::edit_kind` identifies which commands can continue a session. The dispatcher closes a session when the command changes kind; commands blocked by modal or background-job guards do not interrupt it. The first changed update records history. Repeated updates reuse that entry; unchanged controls do not create one.
+Record history on the first changed update. Reuse that entry until the session ends.
+An unchanged control adds nothing.
 
-Pointer release and focus loss finish parameter sessions at the application frame boundary. Switching models or applying a discrete document edit also finishes them. `end_primitive_edit` is specific to primitive gestures; it no longer resets unrelated mask or thickness state. Controller tests in `app/parameter_tests.rs` exercise dispatch plus these input boundaries, including switching controls, undo/redo, hidden masks on stored levels, and clearing an already-empty mask.
+| Event | Session behaviour |
+| --- | --- |
+| Same `Command::edit_kind` | Continue editing the same target |
+| Different kind, material ID, model or discrete edit | Finish the previous edit |
+| Release or focus loss | Finish at the frame boundary |
+| Command blocked by a modal or job | Leave the session open |
 
+`document/edit.rs` tracks material properties, primitive parameters, thickness, mask intensity and threshold.
+Keep the original peak and masks so dragging intensity through zero can restore soft values.
+`end_primitive_edit` ends only primitive gestures.
+
+See `app/parameter_tests.rs` for dispatch, undo, stored masks and clearing an empty mask.
+
+## Stroke history and cancellation
+
+| Edit | When history changes | On interruption |
+| --- | --- | --- |
+| [Ordinary sculpt or mask](../../src/document/stroke.rs) | First deformation, topology or mask change | Applied dabs remain. Discard any uncommitted preview |
+| [Paint](../../src/document/paint.rs) | Finish after a changed stroke, including texture padding and shared uses | Restore the before-image and prior dirty flag |
+| [Relax brush](../../src/document/relax.rs) | Finish after deformation | Restore the provisional state and preserve redo |
+| [Native layer stroke](../../src/document/native_layers.rs) | Finish recording the layer delta | Roll back the layer stroke before ending the gesture |
+| [Surface edit confirmation](../../src/app/commands.rs) | After checking the captured model and revision and preparing the result | Discard cancelled or stale requests |
+
+The viewport [cancellation path](../../src/viewport/mod.rs) performs tool-specific rollback first. The Boolean from `end_stroke` reports deformation, including adaptive topology. A mask-only edit can create history while returning false.
+
+[Retention](../../src/history.rs) is shared across undo and redo. An oversized snapshot can evict itself immediately. If recovery is essential, check capacity first, as [texture edits](../../src/document/uv.rs) do.
 
 ## Mesh workflows
 
@@ -18,6 +45,8 @@ Pointer release and focus loss finish parameter sessions at the application fram
 This preserves high-level residual detail rather than replacing the level with a fresh subdivision. The approach uses linear triangle refinement, with no Loop smoothing or tangent-frame displacement transport. Mesh-stack topology is validated against deterministic refinement at load and before topology commits.
 
 ### Voxel remeshing
+
+The following describes triangle output. For Fast quads and Optimized quads, see [quad reconstruction](modeling.md#dynamic-mesh-quad-reconstruction).
 
 `sculpt/remesh.rs` rasterizes oriented triangles onto yz scanlines, fills their nonzero winding intervals along x, and extracts the voxel boundary using six consistently arranged tetrahedra per grid cube. A global grid-edge cache shares surface vertices; each triangle is oriented toward the outside. Winding occupancy supplies the sign for a narrow-band distance field measured against the input triangles.
 
@@ -31,16 +60,48 @@ For background on tetrahedral isosurface extraction, see [Paul Bourke's polygoni
 
 The nearest opposing face (agreement with the projection direction below 0.2) is rejected without looking through it. A closest-point query excludes the first connected component and rejects another component within 1.25 times the hit distance plus a small tolerance, capped by the requested distance. This is a conservative ambiguity heuristic, not global collision detection. Mask-weighted proposals pass through the triangle-deformation limiter with an additional shared-edge check: neighbouring faces must not become opposing, and existing folds must not become sharper. Unsafe movement is reduced locally. Reports distinguish misses, protection, orientation rejection, ambiguity, and limited movement.
 
-`document/projection.rs` preserves references as ordinary hidden submodels, so the version 1 project format needs no new fields. Submodel references use the stored active mesh, not the low-detail display. A level reference is materialized through `Geometry::set_level` on a private copy after validating correspondence. Position-only commits retain attributes and the compatible subdivision stack.
+`document/projection.rs` preserves references as ordinary hidden submodels, so the project format needs no new fields. Submodel references use the stored active mesh, not the low-detail display. A level reference is materialized through `Geometry::set_level` on a private copy after validating correspondence. Position-only commits retain attributes and the compatible subdivision stack.
 
 `app/projection.rs` owns a cancellable worker and an immutable draft. The projection dialog blocks scene edits while retaining viewport navigation. Apply checks the display revision and exact topology/attribute compatibility, then commits one history entry with launch settings; no-op results preserve redo and dirty state. Cancel, Escape and dialog close discard the draft without editing the document. The separate Keep reference copy command is itself an undoable scene edit.
 
+### Relaxation and detail maps
+
+`sculpt/relaxation.rs` uses fixed local reference fans to protect features.
+Relaxation and projection share the bounded, cancellable preview and Apply path in `app/projection.rs` and `document/projection.rs`.
+
+`sculpt/detail_bake.rs` and `sculpt/projection/bake.rs` capture read-only candidates with signed height in model units and explicit validity.
+Follow [map export](../guide/detail-baking.md#export-and-reuse) from `ui/texture_export.rs` through `app/map_export.rs` to `persistence/map_export.rs`.
+See the [studio workflow research](../research/detail-baking-studio-workflows.md) for context.
+
 ### Worker and history boundaries
 
-The controller locks geometry edits while a worker holds its snapshot. New/Open/Quit and explicit cancellation discard the in-flight result. Mode changes, level changes, and worker completions record the entire geometry stack in history. Brush, symmetry, camera, and file actions retain their existing separate responsibilities. Automatic remeshing is triggered by a completed deformation stroke, never a mask-only stroke, and waits for release before sculpting can resume after an in-flight topology change.
+The controller locks geometry edits while a worker holds its snapshot. New/Open/Quit and explicit cancellation discard the in-flight result. Mode changes, level changes, and worker completions record the entire geometry stack in history. Brush, symmetry, camera, and file actions retain their existing separate responsibilities.
 
-History entries pair a geometry snapshot with an action label shared by undo and redo. The document exposes read-only labels and counts for UI feedback. A stroke holds a provisional snapshot until its first actual geometry or mask change, then transfers it into history without another clone; an unchanged stroke discards it and preserves redo. Completed background jobs supply explicit subdivision/remesh labels when the controller commits their results.
+**Remeshing is explicit.** Releasing a deformation stroke leaves the sculpted surface in place, even when a legacy project enabled `auto_remesh`. Saving omits that old setting. Check `fast_remeshing_is_explicit_and_undoable` and `optimized_remeshing_is_explicit_and_undoable` in [the controller tests](../../src/app/tests.rs).
 
+History entries pair a geometry snapshot with an action label shared by undo and redo. The document exposes read-only labels and counts for UI feedback. An ordinary sculpt stroke transfers its provisional snapshot on the first real change. An unchanged stroke discards the snapshot and preserves redo. Completed background jobs supply explicit subdivision/remesh labels when the controller commits their results.
+
+
+## Brush logical faces
+
+`sculpt/sculpt_faces.rs` supplies geometry-only logical faces to brush normals,
+Smooth and deformation guards. Validated meshes containing only triangles or
+only quads are read directly, without rebuilding triangle-to-polygon tables for
+every dab. On a validated mesh, two render triangles per quad imply complete
+quad coverage; triangle ordering and render diagonals do not affect this path.
+Mixed triangle/quad meshes retain the general polygon reconstruction. No face
+cache persists across dabs, so topology edits and Undo cannot leave stale indices.
+Both quad triangulations still participate in smoothing and safety checks.
+
+## Brush symmetry
+
+`sculpt/symmetry.rs` transforms dabs across mirror planes and radial sectors around an object-space center. The mesh evaluates all copies against one geometry snapshot and blends their displacement directions by influence, normalized to the strongest per-vertex influence. Opposing mirrored motion cancels at the symmetry seam, avoiding sideways drift and folds without multiplying brush strength.
+
+Standard blends the direction separately from depth, retaining the strongest pressure/mask-weighted displacement length so diverging normals do not weaken the seam. For soft Standard alphas, `sculpt/overlap.rs` joins closely overlapping footprints along short segments through their influence-weighted centre, bounded by the contributing centres and tapering the correction by footprint spread and contribution.
+
+It fills the central falloff valley up to the usual pressure/mask-weighted peak without accumulating depth; coincident and separated copies keep their profiles, and image/hard/square alphas are unchanged. Other tools retain displacement averaging (including intentional cancellation for mirrored Grab motion). Mask opacity retains the strongest influence.
+
+The renderer independently intersects those symmetry planes with visible surface triangles for guides.
 
 ## Clay buildup
 
@@ -122,7 +183,7 @@ Decimation reports actual removal counts and has its own undo step. Older projec
 
 ## Submodel deletion
 
-`Document::delete_submodel` removes the active model as one scene history entry and selects the next row in grouped panel order, falling back to the previous row. Other model data and visibility remain exact. The final model becomes an empty mesh with default metadata/settings, retaining the required active-model slot and version 1 file compatibility. Repeating deletion on the reset empty slot preserves history, redo and dirty state. The controller cancels gestures, clears component/group selections and the index-based projection source, and blocks deletion while jobs or modal workflows own the scene.
+[The controller](../../src/app/commands/scene.rs) rejects linked instance sources before showing confirmation and checks the display revision again on acceptance. `Document::delete_submodel` removes the active model as one scene history entry and selects the next row in grouped panel order, falling back to the previous row. Other model data and visibility remain exact. The final model becomes an empty mesh with default metadata/settings, retaining the required active-model slot and version 1 file compatibility. Repeating deletion on the reset empty slot preserves history, redo and dirty state. The controller cancels gestures, clears component/group selections and the index-based projection source, and blocks deletion while jobs or modal workflows own the scene.
 
 ## Model scenes and transforms
 

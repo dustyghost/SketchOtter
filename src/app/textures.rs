@@ -67,16 +67,13 @@ pub(super) struct SetExportJob {
 
 impl App {
     pub(super) fn poll_texture_set_export(&mut self, ctx: &egui::Context) {
-        let Some(job) = &mut self.texture_set_export else {
+        let Some((job, result)) =
+            poll_background(ctx, &mut self.texture_set_export, |job| job.worker.poll())
+        else {
             return;
         };
-        let Some(result) = job.worker.poll() else {
-            ctx.request_repaint_after(std::time::Duration::from_millis(100));
-            return;
-        };
-        let path = job.path.clone();
+        let path = job.path;
         let includes_detail = job.includes_detail;
-        self.texture_set_export = None;
         self.ui.uv.texture_set_busy = false;
         let result = result.and_then(|prepared| prepared.finish());
         let notice = match &result {
@@ -100,7 +97,7 @@ impl App {
         path: String,
         detail: Option<crate::persistence::texture_set::DetailBundle>,
     ) -> Result<(), String> {
-        if self.texture_set_export.is_some() || self.map_export.is_some() {
+        if self.texture_export_running() {
             return Err("Wait for or cancel the current texture export.".into());
         }
         let model = self
@@ -366,14 +363,11 @@ impl App {
             .progress
             .as_ref()
             .map(|p| p.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.);
-        let Some(result) = job.worker.poll() else {
-            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        let Some((job, result)) =
+            poll_background(ctx, &mut self.texture_exchange, |job| job.worker.poll())
+        else {
             return;
         };
-        let job = self
-            .texture_exchange
-            .take()
-            .expect("completed texture exchange");
         self.ui.uv.exchange_busy = false;
         let resume_paint = job.resume_paint;
         let retry = job.retry.clone();

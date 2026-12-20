@@ -8,8 +8,8 @@
     "Investigate render copies, consolidate duplicate fixtures and preserve coverage.",
     "Record reproducible local build, memory and sculpt timings with limits."
   ],
-  "base_commit": "3ee0382e849a95665acae8978f9e2b30317782e7",
-  "fingerprint": "bf80a7a0675e0aaf3be394a48d125ab2c60f82839988fd6892611430bc9b78c5",
+  "base_commit": "f4a06ec7a6a98b06cf16022f3378420f326bcb88",
+  "fingerprint": "c3054baa4da5d7229884fa24ded9a5821dbcede4daad3979e2ca0d82807d80fc",
   "files": [
     "docs/architecture.md",
     "docs/architecture/editing.md",
@@ -78,7 +78,8 @@
         "Compared the staged code with 3ee0382. Migration order and validation stayed intact. Pending jobs own their settings until cancellation or completion. Pending tool changes own errors. CPU tests exercised cancellation, retries and modal policy.",
         "docs/qa/evidence/sculpt-editor-internals/focused.txt records 81 passing tests, three ignored Vulkan interactions and no failures. Changed Rust files passed rustfmt --edition 2024 --check --config skip_children=true and git diff --cached --check.",
         "docs/qa/evidence/sculpt-editor-internals/README.md and strokes.csv record timed build, peak RSS and CPU strokes before and after. Single samples only. No local GPU presentation or release measurement.",
-        "Updated docs/architecture.md, docs/architecture/editing.md, docs/architecture/integration.md, docs/gpu-rendering.md and docs/testing.md against module paths, cancellation and cache behavior. No workflow, control, project format or artwork changes."
+        "Updated docs/architecture.md, docs/architecture/editing.md, docs/architecture/integration.md, docs/gpu-rendering.md and docs/testing.md against module paths, cancellation and cache behavior. No workflow, control, project format or artwork changes.",
+        "Base update to f4a06ec. Compared the Rust additions and removals per file with the original 3ee0382..3422b21 diff. They match exactly. Reviewed overlapping App, worker scheduling tests and ModelRef changes. Resolved both architecture conflicts in the new layout. scripts/check-docs.py passed for 210 pages. Original tests and independent review refer to the pre-merge changes. CI verifies the combined tree."
       ]
     },
     "mesh": {

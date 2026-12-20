@@ -1,4 +1,5 @@
 use super::*;
+use crate::command::SelectionHistoryStep;
 use crate::{
     sculpt::{Geometry, Primitive, PrimitiveKind},
     viewport::{ComponentMode, RegionShape, SelectionChange},
@@ -83,9 +84,15 @@ fn region_selection_shapes_modes_depth_and_history() {
                 };
                 assert_eq!(all.len(), expected, "{mode:?} {shape:?}: {}", app.ui.status);
                 assert!(all.len() > visible.len());
-                app.dispatch(Command::ModelSelectionHistory(false), &ctx);
+                app.dispatch(
+                    Command::ModelSelectionHistory(SelectionHistoryStep::Undo),
+                    &ctx,
+                );
                 assert_eq!(app.viewport.modeling.selected, visible);
-                app.dispatch(Command::ModelSelectionHistory(true), &ctx);
+                app.dispatch(
+                    Command::ModelSelectionHistory(SelectionHistoryStep::Redo),
+                    &ctx,
+                );
                 assert_eq!(app.viewport.modeling.selected, all);
                 app.execute_action(Action::ModelRegionChange(SelectionChange::Remove), &ctx);
                 assert_eq!(app.ui.preferences.component_region_shape, shape);

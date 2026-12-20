@@ -2,6 +2,8 @@
 
 Research and proposed implementation scope for [issue #13](https://github.com/dustyghost/SketchOtter/issues/13), 29 November 2026.
 
+For the shipped controls and limits, see [Detail baking](../guide/detail-baking.md). The milestones below describe the original proposal.
+
 The proposed feature transfers a detailed sculpt onto a lighter, UV-mapped model while preserving both inputs. Success means that another application can reconstruct the intended appearance at a known scale. A completed image export alone does not establish this.
 
 These requirements are inferred from documented production tools and SketchOtter's existing contracts. They need validation with artists and representative assets; they are not findings from studio interviews.
@@ -71,10 +73,10 @@ invalid. Multiple distinct ray intersections are conservatively ambiguous.
 Normalized integer height encoding rejects clipping. A bounded search budget and
 cancellation fail without publishing a partial result.
 
-This foundation does not yet provide a Bake details panel, tangent-space normal
+The initial foundation did not provide a Bake details panel, tangent-space normal
 encoding, cage editing, padding, antialiasing, map files, or a reconstructed
 render preview. Its triangle reference is not a renderer subdivision limit surface.
-The remaining slices below are required before claiming issue #13 is delivered.
+The proposal split the remaining work into four stages.
 
 1. **Projection and encoding contract:** deterministic small fixtures for flat/raised/inset detail, separate topology, both source-selection routes, bounded hits, signed height and validity diagnostics. No production UI until the map semantics are established.
 2. **Normal workflow:** tangent generation, both Y orientations, candidate preview, cancellation, padding, export metadata and independent shading comparison. Preserve the existing material bake as a regression baseline.

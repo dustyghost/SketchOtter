@@ -32,10 +32,13 @@ fn project_file_dialog_first_save_save_as_and_overwrite_are_explicit() {
     app.document.invert_mask().unwrap();
     app.dispatch(Command::Action(Action::Save), &ctx);
     let picker = app.ui.file_picker.as_ref().unwrap();
-    assert!(picker.save);
+    assert!(matches!(picker.operation, crate::command::FileOperation::Project(op) if op.is_save()));
     assert_eq!(picker.entries[0].name, "models");
     assert!(!folder.0.join("first.clay").exists());
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     let first = folder.0.join("first.clay");
     assert!(first.is_file());
     assert!(app.document.has_saved_path());
@@ -50,7 +53,10 @@ fn project_file_dialog_first_save_save_as_and_overwrite_are_explicit() {
     let saved = std::fs::read(&first).unwrap();
     app.document.invert_mask().unwrap();
     app.dispatch(Command::Action(Action::SaveAs), &ctx);
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     assert_eq!(
         app.ui.file_picker.as_ref().unwrap().overwrite.as_ref(),
         Some(&first)
@@ -60,8 +66,14 @@ fn project_file_dialog_first_save_save_as_and_overwrite_are_explicit() {
     assert!(app.document.is_dirty());
     assert_eq!(std::fs::read(&first).unwrap(), saved);
     app.dispatch(Command::Action(Action::SaveAs), &ctx);
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
-    app.dispatch(Command::AcceptProjectFile(true), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::ConfirmOverwrite),
+        &ctx,
+    );
     assert_ne!(std::fs::read(&first).unwrap(), saved);
     assert!(!app.document.is_dirty());
 }
@@ -77,20 +89,33 @@ fn project_file_dialog_open_preserves_unsaved_work_until_a_decision() {
     app.document.invert_mask().unwrap();
     let original = app.document.geometry_snapshot();
     app.dispatch(Command::Action(Action::Open), &ctx);
-    assert!(!app.ui.file_picker.as_ref().unwrap().save);
+    assert!(
+        !matches!(app.ui.file_picker.as_ref().unwrap().operation, crate::command::FileOperation::Project(op) if op.is_save())
+    );
     assert!(app.ui.pending.is_none());
     app.dispatch(Command::CancelProjectFile, &ctx);
     assert_eq!(app.document.geometry_snapshot(), original);
     app.dispatch(Command::Action(Action::Open), &ctx);
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     assert!(app.ui.pending.is_some());
     assert!(app.ui.file_picker.is_none());
     assert_eq!(app.document.geometry_snapshot(), original);
     app.ui.pending_save_path = folder.0.join("my-work.clay").to_string_lossy().into();
     app.dispatch(Command::SaveAndContinue, &ctx);
-    assert!(app.ui.file_picker.as_ref().unwrap().resume_pending);
+    assert!(
+        app.ui.file_picker.as_ref().unwrap().operation
+            == crate::command::FileOperation::Project(
+                crate::command::ProjectOperation::SaveAndContinue
+            )
+    );
     app.ui.file_picker.as_mut().unwrap().filename = "target.clay".into();
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     assert!(
         app.ui
             .file_picker
@@ -100,7 +125,10 @@ fn project_file_dialog_open_preserves_unsaved_work_until_a_decision() {
             .contains("avoid overwriting")
     );
     app.ui.file_picker.as_mut().unwrap().filename = "my-work.clay".into();
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     assert!(app.ui.pending.is_none());
     assert!(app.ui.file_picker.is_none());
     assert_eq!(app.document.current_path(), target.to_string_lossy());
@@ -138,7 +166,10 @@ fn project_file_dialog_errors_and_modal_input_do_not_change_the_document() {
     );
     navigation_frame(&mut app, &ctx, vec![primary_event(rect.center(), false)]);
     app.ui.file_picker.as_mut().unwrap().filename = "missing-folder/file.clay".into();
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     assert!(!app.ui.file_picker.as_ref().unwrap().error.is_empty());
     assert_eq!(app.document.geometry_snapshot(), before);
     assert_eq!(app.document.history_counts(), history);
@@ -199,8 +230,13 @@ fn asset_file_dialog_actions_filter_files_and_cancel_without_edits() {
             &ctx,
         );
         let picker = app.ui.file_picker.as_ref().unwrap();
-        assert_eq!(picker.asset, Some(asset));
-        assert!(!picker.save);
+        assert_eq!(
+            picker.operation,
+            crate::command::FileOperation::Import(asset)
+        );
+        assert!(
+            !matches!(picker.operation, crate::command::FileOperation::Project(op) if op.is_save())
+        );
         assert_eq!(
             picker
                 .entries
@@ -270,11 +306,17 @@ fn asset_file_dialog_reference_errors_stay_open_then_import_and_remember_locatio
         &ctx,
     );
     app.ui.file_picker.as_mut().unwrap().filename = "Images".into();
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     assert_eq!(app.ui.file_picker.as_ref().unwrap().directory, directory);
     for name in ["missing.png", "notes.txt", "broken.png"] {
         app.ui.file_picker.as_mut().unwrap().filename = name.into();
-        app.dispatch(Command::AcceptProjectFile(false), &ctx);
+        app.dispatch(
+            Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+            &ctx,
+        );
         let picker = app.ui.file_picker.as_ref().unwrap();
         assert!(!picker.error.is_empty(), "{name}");
         assert_eq!(picker.filename, name);
@@ -282,7 +324,10 @@ fn asset_file_dialog_reference_errors_stay_open_then_import_and_remember_locatio
         assert!(!app.document.is_dirty());
     }
     app.ui.file_picker.as_mut().unwrap().filename = "front study.PNG".into();
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     assert!(app.ui.file_picker.is_none());
     assert_eq!(app.document.references().len(), 1);
     assert!(app.ui.arrange_references);
@@ -324,11 +369,17 @@ fn asset_file_dialog_imports_brushes_and_libraries_and_preserves_invalid_inputs(
         *app.ui.asset_path_mut(asset) = folder.0.join("broken.json").to_string_lossy().into();
         let before = app.document.project();
         app.dispatch(Command::Action(action), &ctx);
-        app.dispatch(Command::AcceptProjectFile(false), &ctx);
+        app.dispatch(
+            Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+            &ctx,
+        );
         assert!(!app.ui.file_picker.as_ref().unwrap().error.is_empty());
         assert!(app.document.project() == before);
         app.ui.file_picker.as_mut().unwrap().filename = filename.into();
-        app.dispatch(Command::AcceptProjectFile(false), &ctx);
+        app.dispatch(
+            Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+            &ctx,
+        );
         assert!(app.ui.file_picker.is_none());
         assert!(
             app.document
@@ -351,14 +402,20 @@ fn material_export_picker_confirms_overwrite_and_cancellation_keeps_destination(
     app.ui.path = folder.0.join("paint.clay").to_string_lossy().into();
     let original = app.document.project();
     app.dispatch(Command::BrowseExport(ExportFormat::Ply), &ctx);
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     assert!(app.export_job.is_none());
     assert_eq!(
         app.ui.file_picker.as_ref().unwrap().overwrite.as_ref(),
         Some(&path)
     );
     assert_eq!(std::fs::read(&path).unwrap(), b"previous export");
-    app.dispatch(Command::AcceptProjectFile(true), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::ConfirmOverwrite),
+        &ctx,
+    );
     app.dispatch(Command::CancelExport, &ctx);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while app.export_job.is_some() {
@@ -368,8 +425,14 @@ fn material_export_picker_confirms_overwrite_and_cancellation_keeps_destination(
     }
     assert_eq!(std::fs::read(&path).unwrap(), b"previous export");
     app.dispatch(Command::BrowseExport(ExportFormat::Ply), &ctx);
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
-    app.dispatch(Command::AcceptProjectFile(true), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::ConfirmOverwrite),
+        &ctx,
+    );
     while app.export_job.is_some() {
         app.poll_export(&ctx);
         assert!(std::time::Instant::now() < deadline);
@@ -380,7 +443,10 @@ fn material_export_picker_confirms_overwrite_and_cancellation_keeps_destination(
     assert!(app.ui.path.ends_with("paint.clay"));
     app.dispatch(Command::BrowseExport(ExportFormat::Blender), &ctx);
     app.ui.file_picker.as_mut().unwrap().filename = "paint.clay".into();
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     assert!(app.export_job.is_none());
     assert!(
         app.ui
@@ -403,12 +469,18 @@ fn interchange_picker_uses_native_extensions_and_cancel_keeps_old_export() {
         let path = folder.0.join(format!("paint.{}", format.extension()));
         std::fs::write(&path, b"previous export").unwrap();
         app.dispatch(Command::BrowseExport(format), &ctx);
-        app.dispatch(Command::AcceptProjectFile(false), &ctx);
+        app.dispatch(
+            Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+            &ctx,
+        );
         assert_eq!(
             app.ui.file_picker.as_ref().unwrap().overwrite.as_ref(),
             Some(&path)
         );
-        app.dispatch(Command::AcceptProjectFile(true), &ctx);
+        app.dispatch(
+            Command::AcceptProjectFile(crate::command::FileAcceptance::ConfirmOverwrite),
+            &ctx,
+        );
         app.dispatch(Command::CancelExport, &ctx);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         while app.export_job.is_some() {

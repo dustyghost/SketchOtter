@@ -1,6 +1,13 @@
 //! Transactional commits for the modeling tools.
 use super::*;
 use std::collections::BTreeSet;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SelectionGroupEdit {
+    Create,
+    AddTo(usize),
+    RemoveFrom(usize),
+}
 impl Document {
     pub(crate) fn require_modeling(&self) -> Result<(), String> {
         self.require_sculpt_mesh()?;
@@ -50,8 +57,7 @@ impl Document {
         vertices: &[usize],
         faces: Option<&[usize]>,
         name: &str,
-        existing: Option<usize>,
-        remove: bool,
+        edit: SelectionGroupEdit,
     ) -> Result<Option<usize>, String> {
         self.require_modeling()?;
         if self.mesh_settings().levels() != 1 {
@@ -106,7 +112,10 @@ impl Document {
         for v in selected {
             mesh.mask[v] = 1.;
         }
-        let index = if let Some(index) = existing {
+        let remove = matches!(edit, SelectionGroupEdit::RemoveFrom(_));
+        let index = if let SelectionGroupEdit::AddTo(index)
+        | SelectionGroupEdit::RemoveFrom(index) = edit
+        {
             mesh.assign_mask_to_group(index, 0.5, remove)?;
             index
         } else {

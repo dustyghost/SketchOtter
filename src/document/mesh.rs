@@ -124,6 +124,9 @@ impl Document {
         geometry.set_dynamic(enabled);
         self.replace_geometry_named(geometry, "Switch mesh mode")
     }
+    /// Validate the editable source and requested topology before changing it.
+    /// Enabling adaptation clears stored levels and disables dynamic remeshing.
+    /// Tuning values within the same mode can mark the project dirty without a new undo entry.
     pub fn set_adaptive(&mut self, settings: AdaptiveSettings) -> Result<(), String> {
         self.require_sculpt_mesh()?;
         settings.validate()?;

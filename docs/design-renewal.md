@@ -1,10 +1,12 @@
 # SketchOtter design renewal
 
-The goal is a calmer, predictable sculpting workspace, not fewer features. A
-theme change isn't finished if an artist still has to guess what is selected,
-where a result went, or whether Escape will discard work.
+Use this design brief to plan and test workspace changes. An artist should
+always know what is selected, where a result went and whether Escape will
+discard work. See [UI design rules](ui-design.md) for control specifications.
 
 ## Work streams
+
+These are the original work streams. Follow the linked issues for current status.
 
 | Stream | First slice | Remaining work |
 | --- | --- | --- |
@@ -34,17 +36,12 @@ where a result went, or whether Escape will discard work.
 
 ## Viewport background and colour customisation
 
-Today a solid viewport colour already lives in **Customize workspace →
-Workspace colours and style → Model view**. Searching for **Workspace
-appearance** reaches that section. The name doesn't read as a background
-control, and the swatch is mixed in with panel, button and text colours.
+Search for **Viewport background** or **backdrop** to reach the solid
+colour picker in **Customize workspace**. **Reset background colour**
+restores the default viewport colour for this workspace. Check that the
+theme, model material, lighting and exported maps stay unchanged.
 
-- Give it a clearly labelled **Viewport background** control in Appearance and
-  a searchable entry under “background”, “viewport colour” and “backdrop”.
-  Use the same workspace preference, not a second setting elsewhere.
-- Keep solid colours and per-workspace persistence. Show changes live and
-  provide a targeted reset without changing the app theme, model/clay
-  material, lighting, or other workspace settings.
+For future changes:
 - Consider optional **Solid / Gradient** with top and bottom swatches and a
   few useful neutral presets. Keep existing saved solid colours compatible
   and make gradients optional, not a default forced on existing projects.

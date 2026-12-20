@@ -4,6 +4,7 @@ set -euo pipefail
 
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 capture_dir=$(mktemp -d "${TMPDIR:-/tmp}/clay-doc-screenshots.XXXXXX")
+unset CLAY_GUIDE_SKIP_IMAGES
 export CLAY_GPU_SOFTWARE=1
 export LP_NUM_THREADS=${LP_NUM_THREADS:-2}
 export CLAY_PERSPECTIVE_PREVIEW="$capture_dir/perspective"
@@ -49,6 +50,8 @@ cargo test --locked --lib mesh_refinement_offscreen_review -- --ignored --test-t
 cargo test --locked --lib relax_brush_manual_capture -- --ignored --test-threads=1
 cargo test --locked --lib detail_projection_offscreen_review -- --ignored --test-threads=1
 cargo test --locked --lib alpha_library_stencil_offscreen_review -- --ignored --test-threads=1
+cargo test --locked --lib modeling_cut_and_fuse_offscreen_review -- --ignored --test-threads=1
+cargo test --locked --lib material_examples_manual_capture -- --ignored --test-threads=1
 cargo test --locked --lib modeling_region_fuse_offscreen_review -- --ignored --test-threads=1
 cargo test --locked --lib gpu_lasso_preview_and_commit -- --ignored
 cargo test --locked --lib gpu_rotation_controls_and_primitive_regeneration -- --ignored
@@ -59,14 +62,19 @@ cp "$capture_dir/mesh-capacity.png" docs/images/mesh-capacity.png
 cp "$capture_dir/perspective-orthographic.png" docs/images/view-orthographic.png
 cp "$capture_dir/perspective-ui.png" docs/images/view-perspective.png
 cp "$capture_dir/detail-solid.png" docs/images/detail-groove.png
-cp "$capture_dir/lasso-mask-3.png" docs/images/mask-lasso-preview.png
-cp "$capture_dir/lasso-mask-5.png" docs/images/mask-lasso-result.png
-cp "$capture_dir/lasso-hide-3.png" docs/images/hide-lasso-preview.png
-cp "$capture_dir/lasso-hide-5.png" docs/images/hide-lasso-result.png
+cp "$capture_dir/lasso-mask-4.png" docs/images/mask-lasso-preview.png
+cp "$capture_dir/lasso-mask-6.png" docs/images/mask-lasso-result.png
+cp "$capture_dir/lasso-hide-4.png" docs/images/hide-lasso-preview.png
+cp "$capture_dir/lasso-hide-6.png" docs/images/hide-lasso-result.png
 cp "$capture_dir/rotation-4.png" docs/images/rotation-controls.png
-for name in partial-chain-bridge-applied face-region-selected face-region-dissolve-applied point-extrude-orthographic delete-vertices-options-1100 delete-loop-options-1100 delete-loop-keep-surface-1100 delete-loop-leave-gap-1100 modeling-topology-q-1100 modeling-selection-z-1100 create-face-applied connect-vertices-applied camera-overwrite-1100 precision-selection-growth precision-snap-preview surface-keep surface-replace progressive-rotation relax-brush-wire-before relax-brush-wire-after relax-brush-controls split-point-octagon-preview relaxation-controls-preview relaxation-wire-before relaxation-wire-after alpha-library alpha-editor alpha-surface-stencil alpha-adaptive-spiral alpha-stencil-controls submodel-delete detail-projection-preview modeling-separate-fuse-result modeling-region-fuse-result modeling-new-mesh-warning modeling-move-gizmo modeling-scale-gizmo modeling-rotate-gizmo modeling-point-split modeling-point-tube modeling-edge-construction-preview modeling-face-split modeling-face-group-gap modeling-tap-repeat modeling-milestone-inset modeling-milestone-smooth modeling-milestone-preset modeling-symmetry-selection modeling-symmetry-extrude modeling-dissolve-before modeling-dissolve-after modeling-paint-selection modeling-face-loop modeling-edge-ring modeling-edge-loop modeling-loop-drag modeling-boundary-join modeling-loop-preview modeling-selection modeling-extrusion-preview modeling-tunnel edge-loops-before edge-loops-after crease-smooth-before crease-smooth-after crease-selection thickness-modifier mirror-before mirror-after brush-reset-before brush-reset-after first-sculpt-before first-sculpt-after symmetry-stroke primitive-cube slice-trim-preview slice-trim-result reference-images obj-import menu-placement recovery-dialog; do
+for name in partial-chain-bridge-applied face-region-selected face-region-dissolve-applied point-extrude-orthographic delete-vertices-options-1100 delete-loop-options-1100 delete-loop-keep-surface-1100 delete-loop-leave-gap-1100 modeling-topology-q-1100 modeling-selection-z-1100 create-face-applied connect-vertices-applied camera-overwrite-1100 precision-selection-growth precision-snap-preview surface-keep surface-replace progressive-rotation relax-brush-wire-before relax-brush-wire-after relax-brush-controls split-point-octagon-preview relaxation-controls-preview relaxation-wire-before relaxation-wire-after alpha-library alpha-editor alpha-surface-stencil alpha-adaptive-spiral alpha-stencil-controls submodel-delete submodel-delete-confirmation detail-projection-preview modeling-cut-one-cell-preview modeling-fuse-contact-preview modeling-region-fuse-selection modeling-separate-fuse-result modeling-region-fuse-result modeling-new-mesh-warning modeling-move-gizmo modeling-scale-gizmo modeling-rotate-gizmo modeling-point-split modeling-point-tube modeling-edge-construction-preview modeling-face-split modeling-face-group-gap modeling-tap-repeat modeling-milestone-inset modeling-milestone-smooth modeling-milestone-preset modeling-symmetry-selection modeling-symmetry-extrude modeling-dissolve-before modeling-dissolve-after modeling-paint-selection modeling-face-loop modeling-edge-ring modeling-edge-loop modeling-loop-drag modeling-boundary-join modeling-loop-preview modeling-selection modeling-extrusion-preview modeling-tunnel edge-loops-before edge-loops-after crease-smooth-before crease-smooth-after crease-selection thickness-modifier mirror-before mirror-after brush-reset-before brush-reset-after first-sculpt-before first-sculpt-after symmetry-stroke primitive-cube slice-trim-preview slice-trim-result reference-images obj-import menu-placement recovery-dialog; do
     cp "$capture_dir/guides/$name.png" "docs/images/$name.png"
 done
+# Material::examples order is also the built-in asset ID order (zero-based here).
+cp "$capture_dir/guides/material-4.png" docs/images/material-copper.png
+cp "$capture_dir/guides/material-8.png" docs/images/material-ivory-wax.png
+cp "$capture_dir/guides/material-9.png" docs/images/material-warm-skin.png
+cp "$capture_dir/guides/material-painted-stroke.png" docs/images/material-painted-stroke.png
 cp "$capture_dir/guides/cleanup-decimate-controls.png" docs/images/adaptive-settings.png
 cp "$capture_dir/guides/cleanup-before.png" docs/images/smooth-pull-before.png
 cp "$capture_dir/guides/cleanup-smoothed.png" docs/images/smooth-pull-after.png

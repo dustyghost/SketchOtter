@@ -154,3 +154,16 @@ fn recovery_completion_is_polled_without_another_input_event() {
             > Some(BACKGROUND_POLL_INTERVAL)
     );
 }
+
+#[test]
+fn file_worker_slot_is_retained_until_terminal_poll() {
+    let ctx = egui::Context::default();
+    let mut slot = Some("snapshot");
+    let pending = poll_background::<_, ()>(&ctx, &mut slot, |_| None);
+    assert!(pending.is_none());
+    assert_eq!(slot, Some("snapshot"));
+    let done = poll_background::<_, ()>(&ctx, &mut slot, |_| Some(Err("cancelled".into())));
+    assert_eq!(done, Some(("snapshot", Err("cancelled".into()))));
+    assert!(slot.is_none());
+    assert!(poll_background::<_, ()>(&ctx, &mut slot, |_| panic!("retired worker")).is_none());
+}

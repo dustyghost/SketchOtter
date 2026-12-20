@@ -1,4 +1,7 @@
 use super::*;
+use crate::command::SelectionHistoryStep;
+use crate::command::SelectionResize;
+use crate::document::SelectionGroupEdit;
 use crate::{
     sculpt::{Geometry, Primitive, PrimitiveKind, Vec3},
     viewport::{ComponentMode, ModelTool, SelectionChange},
@@ -224,7 +227,10 @@ fn modeling_face_edge_vertex_selection_and_groups_are_explicit() {
     assert_eq!(app.ui.modeling.count, 1);
     assert_eq!(app.document.geometry_snapshot(), before);
     assert_eq!(app.document.history_counts(), history);
-    app.dispatch(Command::GroupModelSelection(None, false), &ctx);
+    app.dispatch(
+        Command::GroupModelSelection(SelectionGroupEdit::Create),
+        &ctx,
+    );
     assert_eq!(
         app.document.mesh().vertex_groups[0]
             .weights
@@ -235,7 +241,10 @@ fn modeling_face_edge_vertex_selection_and_groups_are_explicit() {
     );
     assert_eq!(app.document.mesh().mask, before.mesh.mask);
     assert_eq!(app.document.history_counts().0, history.0 + 1);
-    app.dispatch(Command::GroupModelSelection(Some(0), true), &ctx);
+    app.dispatch(
+        Command::GroupModelSelection(SelectionGroupEdit::RemoveFrom(0)),
+        &ctx,
+    );
     assert!(app.document.mesh().vertex_groups.is_empty());
     let scale = rect.width().min(rect.height()) * 0.35;
     app.dispatch(Command::ModelingComponent(ComponentMode::Edge), &ctx);
@@ -251,7 +260,10 @@ fn modeling_face_edge_vertex_selection_and_groups_are_explicit() {
         rect.center() + Vec2::new(scale / 3., scale / 3.),
     );
     assert_eq!(app.ui.modeling.count, 1);
-    app.dispatch(Command::GroupModelSelection(None, false), &ctx);
+    app.dispatch(
+        Command::GroupModelSelection(SelectionGroupEdit::Create),
+        &ctx,
+    );
     assert_eq!(
         app.document.mesh().vertex_groups[0]
             .weights
@@ -384,7 +396,7 @@ fn modeling_partial_quad_group_preserves_quad_labels_and_masks() {
     let quad = app.document.mesh().quads[0];
     let before = app.document.mesh().mask.clone();
     app.document
-        .group_model_selection(&quad[..3], None, "Corners", None, false)
+        .group_model_selection(&quad[..3], None, "Corners", SelectionGroupEdit::Create)
         .unwrap();
     app.document.mesh().validate().unwrap();
     assert_eq!(
@@ -1425,7 +1437,10 @@ fn modeling_face_group_assignment_keeps_unselected_gaps_and_neighbors() {
     tap(&mut app, &ctx, rect.center());
     let middle = app.viewport.modeling.selected_faces()[0];
     app.ui.modeling.group_name = "Middle".into();
-    app.dispatch(Command::GroupModelSelection(None, false), &ctx);
+    app.dispatch(
+        Command::GroupModelSelection(SelectionGroupEdit::Create),
+        &ctx,
+    );
     assert_eq!(app.document.mesh().polygons()[middle].group, 1);
     tap(&mut app, &ctx, outer);
     let selected: std::collections::BTreeSet<_> =
@@ -1443,7 +1458,10 @@ fn modeling_face_group_assignment_keeps_unselected_gaps_and_neighbors() {
     let before = app.document.geometry_snapshot();
     let history = app.document.history_counts().0;
     app.ui.modeling.group_name = "Outer".into();
-    app.dispatch(Command::GroupModelSelection(None, false), &ctx);
+    app.dispatch(
+        Command::GroupModelSelection(SelectionGroupEdit::Create),
+        &ctx,
+    );
     for (i, face) in app.document.mesh().polygons().iter().enumerate() {
         let expected = if selected.contains(&i) {
             2
@@ -1466,7 +1484,10 @@ fn modeling_face_group_assignment_keeps_unselected_gaps_and_neighbors() {
     assert_eq!(app.document.geometry_snapshot(), before);
     navigation_frame(&mut app, &ctx, vec![]);
     tap(&mut app, &ctx, outer);
-    app.dispatch(Command::GroupModelSelection(Some(0), false), &ctx);
+    app.dispatch(
+        Command::GroupModelSelection(SelectionGroupEdit::AddTo(0)),
+        &ctx,
+    );
     for (i, face) in app.document.mesh().polygons().iter().enumerate() {
         let expected = if selected.contains(&i) {
             1
@@ -1479,7 +1500,10 @@ fn modeling_face_group_assignment_keeps_unselected_gaps_and_neighbors() {
         );
     }
     let added = app.document.geometry_snapshot();
-    app.dispatch(Command::GroupModelSelection(Some(0), true), &ctx);
+    app.dispatch(
+        Command::GroupModelSelection(SelectionGroupEdit::RemoveFrom(0)),
+        &ctx,
+    );
     for (i, face) in app.document.mesh().polygons().iter().enumerate() {
         let expected = if selected.contains(&i) {
             0
@@ -1909,7 +1933,10 @@ fn modeling_group_reassignment_compacts_indices_and_keeps_the_target_selected() 
     let (mut app, ctx, rect) = setup();
     tap(&mut app, &ctx, rect.center());
     app.ui.modeling.group_name = "First".into();
-    app.dispatch(Command::GroupModelSelection(None, false), &ctx);
+    app.dispatch(
+        Command::GroupModelSelection(SelectionGroupEdit::Create),
+        &ctx,
+    );
     let center = app.viewport.modeling.selected_faces()[0];
     let scale = rect.width().min(rect.height()) * 0.35;
     tap(
@@ -1918,11 +1945,17 @@ fn modeling_group_reassignment_compacts_indices_and_keeps_the_target_selected() 
         rect.center() + Vec2::new(scale * 2. / 3., 0.),
     );
     app.ui.modeling.group_name = "Target".into();
-    app.dispatch(Command::GroupModelSelection(None, false), &ctx);
+    app.dispatch(
+        Command::GroupModelSelection(SelectionGroupEdit::Create),
+        &ctx,
+    );
     assert_eq!(app.ui.modeling.group, 1);
     let before = app.document.geometry_snapshot();
     tap(&mut app, &ctx, rect.center());
-    app.dispatch(Command::GroupModelSelection(Some(1), false), &ctx);
+    app.dispatch(
+        Command::GroupModelSelection(SelectionGroupEdit::AddTo(1)),
+        &ctx,
+    );
     assert_eq!(app.document.mesh().vertex_groups.len(), 1);
     assert_eq!(app.document.mesh().vertex_groups[0].name, "Target");
     assert_eq!(app.document.mesh().polygons()[center].group, 1);
@@ -1931,7 +1964,10 @@ fn modeling_group_reassignment_compacts_indices_and_keeps_the_target_selected() 
         app.ui.selected_vertex_group,
         Some((app.document.active_model_index(), 0))
     );
-    app.dispatch(Command::GroupModelSelection(None, false), &ctx);
+    app.dispatch(
+        Command::GroupModelSelection(SelectionGroupEdit::Create),
+        &ctx,
+    );
     assert_eq!(
         app.document.mesh().vertex_groups.len(),
         2,
@@ -2862,8 +2898,11 @@ fn modeling_manual_topology_interacts_with_selection_history_and_snapping() {
     app.viewport.modeling.selected = [Component::Vertex(q[0]), Component::Vertex(q[2])].into();
     let before = app.document.geometry_snapshot();
     let history = app.document.history_counts();
-    app.dispatch(Command::ModelResizeSelection(true), &ctx);
-    app.dispatch(Command::ModelSelectionHistory(false), &ctx);
+    app.dispatch(Command::ModelResizeSelection(SelectionResize::Grow), &ctx);
+    app.dispatch(
+        Command::ModelSelectionHistory(SelectionHistoryStep::Undo),
+        &ctx,
+    );
     assert_eq!(app.viewport.modeling.selected.len(), 2);
     app.execute_action(Action::ModelTool(ModelTool::Move), &ctx);
     app.dispatch(Command::ModelSnap, &ctx);
@@ -2877,7 +2916,7 @@ fn modeling_manual_topology_interacts_with_selection_history_and_snapping() {
     assert!(
         !app.viewport
             .modeling
-            .can_restore_selection(&app.document, false)
+            .can_restore_selection(&app.document, SelectionHistoryStep::Undo)
     );
     app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.geometry_snapshot(), before);
@@ -2910,7 +2949,7 @@ fn precision_selection_controls_history_and_tool_choices() {
     assert!(
         !app.viewport
             .modeling
-            .can_restore_selection(&app.document, false)
+            .can_restore_selection(&app.document, SelectionHistoryStep::Undo)
     );
 }
 

@@ -9,6 +9,8 @@ impl Document {
         }
         Ok(())
     }
+    /// Propagate active image changes to matching IDs in the library, stored levels
+    /// and other models. Independent copies must have distinct IDs before editing.
     pub(crate) fn sync_texture_uses(&mut self) {
         Self::sync_geometry_texture_uses(&mut self.geometry);
     }
@@ -58,6 +60,8 @@ impl Document {
     ) -> Result<(), String> {
         self.assign_texture_capture(textures, None)
     }
+    /// Prepare layout inheritance and image assignments on one candidate.
+    /// Preserve displaced images in the library and check undo capacity before commit.
     pub(crate) fn assign_texture_capture(
         &mut self,
         textures: Vec<crate::sculpt::texture::Texture>,

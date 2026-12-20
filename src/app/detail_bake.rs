@@ -361,8 +361,8 @@ impl App {
         }
         self.ui.detail_bake.progress =
             self.detail_bake.progress.load(Ordering::Relaxed) as f32 / 1000.;
-        if let Some(result) = self.detail_bake.worker.as_mut().and_then(|w| w.poll()) {
-            self.detail_bake.worker = None;
+        if let Some((_, result)) = poll_background(ctx, &mut self.detail_bake.worker, |w| w.poll())
+        {
             self.ui.detail_bake.busy = false;
             match result {
                 Ok(candidate) if self.detail_bake.key.is_some() => {
@@ -383,8 +383,8 @@ impl App {
                 Err(error) => self.ui.detail_bake.notice = error,
             }
         }
-        if let Some(result) = self.detail_bake.export.as_mut().and_then(|w| w.poll()) {
-            self.detail_bake.export = None;
+        if let Some((_, result)) = poll_background(ctx, &mut self.detail_bake.export, |w| w.poll())
+        {
             self.ui.detail_bake.exporting = false;
             self.ui.detail_bake.notice = match result {
                 Ok(directory) => {
@@ -398,14 +398,10 @@ impl App {
                 Err(error) => error,
             };
         }
-        if let Some(result) = self.detail_bake.open_folder.as_mut().and_then(|w| w.poll()) {
-            self.detail_bake.open_folder = None;
-            if let Err(error) = result {
-                self.ui.detail_bake.notice = error;
-            }
-        }
-        if self.detail_bake.busy() || self.detail_bake.open_folder.is_some() {
-            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        if let Some((_, Err(error))) =
+            poll_background(ctx, &mut self.detail_bake.open_folder, |w| w.poll())
+        {
+            self.ui.detail_bake.notice = error;
         }
     }
 }

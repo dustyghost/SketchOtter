@@ -11,6 +11,8 @@ pub struct Geometry {
     pub settings: MeshSettings,
 }
 impl Geometry {
+    /// Wrap a mesh in a single-model scene with default settings. This constructor
+    /// does not validate the mesh or create a worker result.
     pub fn new(mesh: Mesh) -> Self {
         Self {
             mesh,

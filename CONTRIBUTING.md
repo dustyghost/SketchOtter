@@ -1,6 +1,6 @@
 # Contributing
 
-Read [Development](docs/development.md) and [Architecture](docs/architecture.md)
+Start with the [engineering guide](docs/engineering.md) for a worked edit and the relevant tests. Read [Development](docs/development.md) and [Architecture](docs/architecture.md)
 before changing code. Discuss substantial changes in an issue first, keep PRs
 focused, and update the relevant guide when behaviour changes. Run focused
 checks locally; the PR workflow runs the complete configured checks.
@@ -15,11 +15,15 @@ required notices. Do not contribute proprietary code, brush packs, models,
 fonts, logos, credentials or private diagnostic bundles without the necessary
 rights. Tool-generated material needs the same review.
 
-When dependencies change, regenerate the third-party notices and review the
+Every PR needs one [QA record](docs/qa-workflow.md). Start it before making
+changes, then check it against your final diff.
+
+When dependencies change, [regenerate the third-party notices](legal/README.md) and review the
 licence diff. Include source, version, licence and attribution for new assets.
 Do not claim support for a platform without recording its build and runtime
 validation. Report bugs with the version, OS, GPU and minimal reproduction;
-review diagnostic bundles for private artwork and paths before sharing them.
+keep diagnostic bundles private. For vulnerabilities, follow the
+[security policy](SECURITY.md).
 
 Be respectful, constructive and welcoming. Disagreement should focus on the
 work, and harassment is not acceptable.

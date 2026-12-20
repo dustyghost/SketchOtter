@@ -35,6 +35,8 @@ impl Document {
         settings.topology = topology_settings(&geometry);
         self.history.record_owned(geometry, label, Some(settings));
     }
+    /// Validate both limits before applying them to the shared undo and redo budget.
+    /// Lowering a limit can immediately evict snapshots. Raising it cannot recover them.
     pub fn set_history_retention(&mut self, retention: Retention) -> Result<(), String> {
         retention.validate()?;
         self.history.retention = retention;
@@ -47,6 +49,8 @@ impl Document {
 
     /// Export borrows the document. It never ends an edit, marks saved or traverses undo/redo.
     /// The destination must be new; failure removes only the directory this call created.
+    /// Treat every stage as private project data. Inspect assets and external file
+    /// associations before sharing any exported content.
     pub fn export_diagnostics(
         &self,
         directory: &Path,
@@ -104,17 +108,27 @@ impl Document {
                         symmetry: settings.map_or_else(Symmetry::default, |s| s.symmetry.clone()),
                     }
                 };
-                for mesh in std::iter::once(&mut project.mesh)
+                let meshes = std::iter::once(&mut project.mesh)
                     .chain(project.mesh_settings.lower.iter_mut())
                     .chain(project.mesh_settings.upper.iter_mut())
                     .chain(project.submodels.iter_mut().flat_map(|m| {
                         std::iter::once(&mut m.mesh)
                             .chain(m.mesh_settings.lower.iter_mut())
                             .chain(m.mesh_settings.upper.iter_mut())
-                    }))
+                    }));
+                // Library images can outlive all mesh assignments, including in redo stages.
+                for texture in meshes
+                    .flat_map(|mesh| &mut mesh.uv.textures)
+                    .chain(&mut project.scene.texture_library)
                 {
-                    for texture in &mut mesh.uv.textures {
-                        texture.exchange = None;
+                    texture.exchange = None;
+                }
+                // Keep shared object meshes borrowed unless their exported copy needs editing.
+                for asset in &mut project.scene.instances.assets {
+                    if asset.mesh.uv.textures.iter().any(|t| t.exchange.is_some()) {
+                        for texture in &mut std::sync::Arc::make_mut(&mut asset.mesh).uv.textures {
+                            texture.exchange = None;
+                        }
                     }
                 }
                 project.validate()?;
