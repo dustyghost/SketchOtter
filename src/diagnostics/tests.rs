@@ -328,3 +328,51 @@ fn only_the_current_stage_contains_current_reference_images() {
     assert_eq!(current.references.len(), 1);
     assert!(earlier.references.is_empty());
 }
+
+#[test]
+fn diagnostic_stages_strip_library_links_without_changing_project() {
+    use crate::sculpt::texture::{Channel, Exchange, Texture};
+    let temp = Temp::new();
+    let mut doc = document();
+    let mut image = Texture::new(Channel::Color, 16, &Material::default()).unwrap();
+    image.exchange = Some(Exchange {
+        path: "/private/example.png".into(),
+        layered_path: Some("/private/layers.psd".into()),
+        baseline: image.fingerprint(),
+    });
+    doc.capture_object("Stud".into(), Vec3::default(), 0, 2)
+        .unwrap();
+    let mut source = doc.project();
+    std::sync::Arc::make_mut(&mut source.scene.instances.assets[0].mesh)
+        .uv
+        .textures
+        .push(image.clone());
+    doc.replace_project(source, "example.clay").unwrap();
+    doc.save_texture_asset(image.clone()).unwrap();
+    stroke(&mut doc, 0.2);
+    stroke(&mut doc, 0.4);
+    doc.undo();
+    let original = doc.project();
+    let counts = doc.history_counts();
+    let folder = temp.0.join("library");
+    doc.export_diagnostics(&folder, Default::default()).unwrap();
+    assert!(doc.project() == original);
+    assert_eq!(doc.history_counts(), counts);
+    assert_eq!(original.scene.texture_library, [image.clone()]);
+    image.exchange = None;
+    let manifest = load_manifest(&folder).unwrap();
+    assert_eq!(manifest.current_stage, 2);
+    assert_eq!(manifest.stages.len(), 4);
+    for stage in &manifest.stages {
+        let path = folder.join(&stage.file);
+        let loaded = load_project(path.to_str().unwrap()).unwrap();
+        assert_eq!(
+            loaded.scene.instances.assets[0].mesh.uv.textures,
+            [image.clone()]
+        );
+        if stage.index > 0 {
+            assert_eq!(loaded.scene.texture_library, [image.clone()]);
+        }
+        assert!(!std::fs::read_to_string(path).unwrap().contains("/private/"));
+    }
+}

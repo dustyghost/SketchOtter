@@ -2,6 +2,13 @@
 use super::*;
 use crate::sculpt::{Extrusion, LoopCut, Mesh, ModelingSymmetry, Symmetry};
 use std::collections::{BTreeMap, BTreeSet};
+/// Input for one preview frame. Only a live snap can survive suspension.
+pub(super) enum PreviewInput {
+    Active,
+    Suspended,
+    Cancel,
+}
+
 mod edit;
 mod extrude_snapping;
 mod move_snapping;
@@ -527,27 +534,25 @@ impl ModelingState {
             .ok()
             .map(|r| &r.mesh)
     }
-    pub fn update_preview(
+    pub(super) fn update_preview(
         &mut self,
         document: &Document,
         point: Option<Pos2>,
         options: Option<ModelingOptions>,
-        enabled: bool,
-        escape: bool,
+        input: PreviewInput,
     ) {
         self.sync(document);
-        if !enabled
-            && !escape
-            && self.snap_active()
-            && let Some(options) = options
-        {
-            self.sync_snap(document, options);
-            return;
-        }
-        if !enabled || escape || options.is_none() {
-            self.cancel();
-            return;
-        }
+        let options = match (input, options) {
+            (PreviewInput::Active, Some(options)) => options,
+            (PreviewInput::Suspended, Some(options)) if self.snap_active() => {
+                self.sync_snap(document, options);
+                return;
+            }
+            _ => {
+                self.cancel();
+                return;
+            }
+        };
         if self
             .symmetry
             .as_ref()
@@ -585,7 +590,6 @@ impl ModelingState {
                     .collect();
             }
         }
-        let options = options.unwrap();
         self.sync_snap(document, options);
         if !self.boundary_preview_ready(document, options.protect_mask, options.new_group)
             || options.tool != ModelTool::Select

@@ -4,7 +4,7 @@ use crate::{
     background_job::BackgroundJob,
     persistence::map_export::{Recipe, Source},
 };
-use std::{path::PathBuf, time::Duration};
+use std::path::PathBuf;
 pub(super) struct Job {
     worker: BackgroundJob<PathBuf>,
 }
@@ -14,8 +14,7 @@ impl App {
         recipe: Recipe,
         directory: String,
     ) -> Result<(), String> {
-        if self.map_export.is_some() || self.texture_set_export.is_some() || self.detail_bake.busy()
-        {
+        if self.texture_export_running() || self.detail_bake.busy() {
             return Err("Wait for or cancel the current export or bake operation.".into());
         }
         let infos = crate::ui::texture_export::source_infos(
@@ -143,14 +142,10 @@ impl App {
         }
     }
     pub(super) fn poll_map_export(&mut self, ctx: &egui::Context) {
-        let Some(job) = &mut self.map_export else {
+        let Some((_, result)) = poll_background(ctx, &mut self.map_export, |job| job.worker.poll())
+        else {
             return;
         };
-        let Some(result) = job.worker.poll() else {
-            ctx.request_repaint_after(Duration::from_millis(100));
-            return;
-        };
-        self.map_export = None;
         self.ui.texture_export.busy = false;
         self.ui.uv.texture_set_busy = false;
         self.ui.detail_bake.exporting = false;

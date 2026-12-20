@@ -403,12 +403,18 @@ fn discoverable_workspace_offscreen_review() {
                 capture.render(&ctx, output);
             }
             assert!(app.ui.file_picker.is_some());
-            app.dispatch(Command::AcceptProjectFile(true), &ctx);
+            app.dispatch(
+                Command::AcceptProjectFile(crate::command::FileAcceptance::ConfirmOverwrite),
+                &ctx,
+            );
             assert!(path.exists());
             app.dispatch(Command::Action(Action::New), &ctx);
             app.ui.path = path.to_string_lossy().into_owned();
             app.dispatch(Command::Action(Action::Open), &ctx);
-            app.dispatch(Command::AcceptProjectFile(false), &ctx);
+            app.dispatch(
+                Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+                &ctx,
+            );
             assert_eq!(app.document.geometry_snapshot(), sculpt);
             let output = frame(&mut app, &ctx, size, vec![]);
             let rgba = capture.render(&ctx, output);

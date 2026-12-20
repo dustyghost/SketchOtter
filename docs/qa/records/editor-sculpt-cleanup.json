@@ -1,17 +1,47 @@
 {
   "version": 1,
-  "summary": "Clarify adaptive stroke phases and editor state checks",
+  "summary": "Clarify adaptive phases, file and modeling intent, preview transitions, GPU pipelines and worker lifecycle. Protect diagnostic exports.",
   "acceptance": [
     "Replace ambiguous adaptive phase flags while retaining brush ordering, triangle and quad rules, budgets and undo.",
     "Reduce duplicated editor state checks without changing command availability, precedence or feedback.",
-    "Audit screenshot CI coverage without duplicating existing work."
+    "Audit screenshot CI coverage without duplicating existing work.",
+    "Strip working-file links from all diagnostic stages, preserving pixels, project and history.",
+    "Preserve file choices, confirmations, cancel and pending actions, selection, snap and preview behavior, GPU depth and worker completion."
   ],
-  "base_commit": "9700e95435905b6d0556335699bda044edfcef91",
-  "fingerprint": "d7651eb25e4b1f607f0c62cbd5285184bbf52ce69080a71dd1853720e0162325",
+  "base_commit": "4092d4d84b3448043076a57d18471e55fc8984b2",
+  "fingerprint": "4efae96bec176f588024b0cd84f3a615cdc256cbfb6fd95497d26206847f4454",
   "files": [
     "docs/architecture/editing.md",
+    "docs/architecture/integration.md",
+    "docs/architecture/modeling.md",
+    "docs/gpu-rendering.md",
+    "docs/guide/files.md",
     "src/app.rs",
+    "src/app/actions.rs",
+    "src/app/commands.rs",
+    "src/app/commands/modeling.rs",
+    "src/app/detail_bake.rs",
+    "src/app/exports.rs",
+    "src/app/files.rs",
+    "src/app/files/native_tests.rs",
+    "src/app/map_export.rs",
+    "src/app/scheduling_tests.rs",
+    "src/app/tests/alphas.rs",
+    "src/app/tests/files.rs",
+    "src/app/tests/guide_captures.rs",
+    "src/app/tests/modeling.rs",
+    "src/app/tests/obj.rs",
+    "src/app/tests/region_selection.rs",
+    "src/app/tests/workspace.rs",
+    "src/app/textures.rs",
+    "src/command.rs",
+    "src/diagnostics/tests.rs",
+    "src/document.rs",
+    "src/document/diagnostics.rs",
+    "src/document/modeling.rs",
+    "src/document/retopology.rs",
     "src/document/stroke.rs",
+    "src/document/tests.rs",
     "src/sculpt/adaptive.rs",
     "src/sculpt/adaptive/quads.rs",
     "src/sculpt/alpha/tests.rs",
@@ -20,45 +50,62 @@
     "src/sculpt/mod.rs",
     "src/sculpt/tests.rs",
     "src/sculpt/topology_benchmarks.rs",
+    "src/ui/customization/tests.rs",
+    "src/ui/files.rs",
+    "src/ui/modeling.rs",
+    "src/viewport/gpu.rs",
+    "src/viewport/mod.rs",
+    "src/viewport/modeling.rs",
+    "src/viewport/modeling/edit.rs",
+    "src/viewport/modeling/selection_growth.rs",
+    "src/viewport/modeling/snapping.rs",
     "src/viewport/stroke/preview.rs"
   ],
   "reviews": {
     "reproduction": {
-      "status": "not_applicable",
-      "reason": "Preventive cleanup without a reported failure.",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Unassigned library images could retain local paths in exported history.",
+      "reviewer": "Codex /root and /root/docs_reader",
+      "evidence": [
+        "diagnostic_stages_strip_library_links_without_changing_project failed before the fix on a retained Exchange. Extended the fixture with an object brush. All four exported stages reload without the fixture paths. Pixel data, source project and history counts match."
+      ]
     },
     "ux": {
-      "status": "not_applicable",
-      "reason": "No interaction, control or message changes intended.",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Check file confirmation, pending actions and modeling transactions.",
+      "reviewer": "Codex /root and /root/docs_reader",
+      "evidence": [
+        "project_file_dialog_offscreen_review and modeling_workflow_offscreen_review exercised the chooser and modeling controls. Focused native chooser, overwrite, pending action, selection, snap, boundary and history checks passed."
+      ]
     },
     "visual": {
-      "status": "not_applicable",
-      "reason": "No rendering or layout change.",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Check depth, batching, clipping and visible controls.",
+      "reviewer": "Codex /root and /root/docs_reader",
+      "evidence": [
+        "Software Vulkan passed gpu_offscreen_depth_wireframe_and_cache, gpu_batches_preserve_face_colors_and_depth, gpu_composite_preserves_dpi_clipping_and_srgb and detail_bake_controls_interaction. Reviewed chooser and modeling captures. No physical tablet or hardware GPU check locally."
+      ]
     },
     "pr": {
       "status": "passed",
-      "reason": "Check routing, coverage and documentation impact.",
-      "reviewer": "Codex /root/independent",
+      "reason": "Check expanded scope against main including diagnostic copies, worker ownership and file routes.",
+      "reviewer": "Codex /root and /root/docs_reader",
       "evidence": [
         "Reviewed docs/architecture/editing.md against document/stroke.rs, viewport/stroke/preview.rs and triangle/quad implementations. No changes to controls, file formats, commands or guide workflows.",
         "python3 scripts/test-gpu-ci.py passed all 9 tests. scripts/gpu-ci-tests.json already omits manual Clay, Detail and Inflate captures and retains mesh_refinement_offscreen_review. scripts/run-gpu-ci.py selects core viewport GPU tests. All four relaxation regressions remain in src/sculpt/relaxation.rs.",
         "git diff --check and rustfmt --edition 2024 --check --config skip_children=true on changed Rust files passed.",
-        "Focused Rust harness sketchotter-75c8f67531b6f261 passed tube_alpha_library_modal_and_selection_do_not_change_brush_alpha, search_typing_and_outside_pointer_drag_cannot_sculpt_or_run_shortcuts, tab_toggles_zen_only_with_viewport_focus, project_file_dialog_errors_and_modal_input_do_not_change_the_document and plain_search_shortcuts_leave_text_input_intact_but_ctrl_f_stays_global. Checked guard polarity and repeat consumption against the original."
+        "Focused Rust harness sketchotter-75c8f67531b6f261 passed tube_alpha_library_modal_and_selection_do_not_change_brush_alpha, search_typing_and_outside_pointer_drag_cannot_sculpt_or_run_shortcuts, tab_toggles_zen_only_with_viewport_focus, project_file_dialog_errors_and_modal_input_do_not_change_the_document and plain_search_shortcuts_leave_text_input_intact_but_ctrl_f_stays_global. Checked guard polarity and repeat consumption against the original.",
+        "Expanded local pass with one compiler job and one test thread. Three targeted Rust tests and 68 further tests passed, plus six software Vulkan checks. Documentation links, changed-file rustfmt and git diff --check passed. Final simplification directly matches folder-opening errors after polling. Reviewed that edit statically after the build. CI covers the final revision."
       ]
     },
     "mesh": {
       "status": "passed",
-      "reason": "Check adaptive stroke sequencing and history.",
-      "reviewer": "Codex /root/independent",
+      "reason": "Preserve adaptive timing and the boundary between draft and committed edits.",
+      "reviewer": "Codex /root and /root/docs_reader",
       "evidence": [
         "Compared triangle and quad collapse timing, refinement and shared frame budgets against the original. Document edits and detailed previews both surround deformation with the same named passes.",
-        "cargo test --locked -j 1 --lib with focused filters and --test-threads=1 passed adaptive_smooth_collapses_only_after_smoothing_and_never_refines, adaptive_quads_refine_coarsen_and_repeat_without_cracks, smooth_then_decimate_preserves_masks_and_undoes_as_separate_strokes, alpha_adaptive_stencil_preview_matches_commit_and_undo_in_both_projections and snake_drag_extends_beyond_model_with_adaptive_topology_and_one_undo_step."
+        "cargo test --locked -j 1 --lib with focused filters and --test-threads=1 passed adaptive_smooth_collapses_only_after_smoothing_and_never_refines, adaptive_quads_refine_coarsen_and_repeat_without_cracks, smooth_then_decimate_preserves_masks_and_undoes_as_separate_strokes, alpha_adaptive_stencil_preview_matches_commit_and_undo_in_both_projections and snake_drag_extends_beyond_model_with_adaptive_topology_and_one_undo_step.",
+        "Modeling walkthrough checks unchanged geometry during preview, cancel, one undo entry on commit and restoration. Boundary, precision snapping, selection growth, adaptive triangle/quad and stencil checks passed."
       ]
     },
     "solver": {
@@ -70,10 +117,11 @@
   },
   "independence": {
     "status": "passed",
-    "reason": "Review adaptive editing and editor policy independently.",
-    "reviewer": "Codex /root/independent",
+    "reason": "Independent review of expanded diff, geometry contracts, UX and rendered output.",
+    "reviewer": "Codex /root/docs_reader",
     "evidence": [
-      "Read-only review of git diff HEAD (blob 0ba4334494f09f80a3274ad639f8ef10a35fb475 before staging), test sources and supplied output for 10 Rust and 9 GPU CI tooling checks. Confirmed corrected docs. No separate builds, rendered review or full suite."
+      "Read-only review of git diff HEAD (blob 0ba4334494f09f80a3274ad639f8ef10a35fb475 before staging), test sources and supplied output for 10 Rust and 9 GPU CI tooling checks. Confirmed corrected docs. No separate builds, rendered review or full suite.",
+      "Reviewed git diff origin/main and raw red, fixed, focused and software Vulkan logs with file and modeling captures. No competing builds."
     ]
   },
   "findings": [
@@ -86,6 +134,16 @@
       "action": "Distinguish topology and stamp limits in the architecture notes.",
       "resolution": "Documented phase order and separate stamp, collapse and flip budgets.",
       "verification": "Independent reviewer compared the revised table with Budget::default, adapt_stenciled, adapt_quads and both stamp preparation paths."
+    },
+    {
+      "id": "diagnostic-texture-links",
+      "blocking": true,
+      "status": "resolved",
+      "impact": "Shared diagnostic stages could disclose texture working paths.",
+      "evidence": "A library image without a mesh assignment retained PNG and layered paths in an exported undo stage.",
+      "action": "Clear exchange metadata from every stage copy.",
+      "resolution": "Include library images and copy-on-write object meshes alongside active and inactive mesh levels.",
+      "verification": "The diagnostic regression reloads undo, current and redo files and checks that image data survives and the source project is unchanged."
     }
   ]
 }

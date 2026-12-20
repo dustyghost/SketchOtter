@@ -108,17 +108,27 @@ impl Document {
                         symmetry: settings.map_or_else(Symmetry::default, |s| s.symmetry.clone()),
                     }
                 };
-                for mesh in std::iter::once(&mut project.mesh)
+                let meshes = std::iter::once(&mut project.mesh)
                     .chain(project.mesh_settings.lower.iter_mut())
                     .chain(project.mesh_settings.upper.iter_mut())
                     .chain(project.submodels.iter_mut().flat_map(|m| {
                         std::iter::once(&mut m.mesh)
                             .chain(m.mesh_settings.lower.iter_mut())
                             .chain(m.mesh_settings.upper.iter_mut())
-                    }))
+                    }));
+                // Library images can outlive all mesh assignments, including in redo stages.
+                for texture in meshes
+                    .flat_map(|mesh| &mut mesh.uv.textures)
+                    .chain(&mut project.scene.texture_library)
                 {
-                    for texture in &mut mesh.uv.textures {
-                        texture.exchange = None;
+                    texture.exchange = None;
+                }
+                // Keep shared object meshes borrowed unless their exported copy needs editing.
+                for asset in &mut project.scene.instances.assets {
+                    if asset.mesh.uv.textures.iter().any(|t| t.exchange.is_some()) {
+                        for texture in &mut std::sync::Arc::make_mut(&mut asset.mesh).uv.textures {
+                            texture.exchange = None;
+                        }
                     }
                 }
                 project.validate()?;

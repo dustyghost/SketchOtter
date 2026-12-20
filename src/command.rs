@@ -24,6 +24,44 @@ pub(crate) enum AssetKind {
     Brush,
     BrushLibrary,
 }
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ProjectOperation {
+    Open,
+    SaveAs,
+    SaveAndContinue,
+}
+
+impl ProjectOperation {
+    pub(crate) fn is_save(self) -> bool {
+        !matches!(self, Self::Open)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FileOperation {
+    Project(ProjectOperation),
+    Import(AssetKind),
+    Export(crate::persistence::material_export::ExportFormat),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FileAcceptance {
+    Choose,
+    ConfirmOverwrite,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SelectionResize {
+    Grow,
+    Shrink,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SelectionHistoryStep {
+    Undo,
+    Redo,
+}
+
 pub(crate) enum CameraCommand {
     Save(String),
     Update(usize),
@@ -57,11 +95,11 @@ pub(crate) enum Command {
     Action(crate::action::Action),
     Request(PendingAction),
     Save,
-    BrowseProject(bool),
+    BrowseProject(ProjectOperation),
     BrowseTextureExportFolder(bool),
     BrowseAsset(AssetKind),
     NavigateProjectFiles(String),
-    AcceptProjectFile(bool),
+    AcceptProjectFile(FileAcceptance),
     CancelProjectFile,
     Export,
     BrowseExport(crate::persistence::material_export::ExportFormat),
@@ -98,8 +136,8 @@ pub(crate) enum Command {
     ModelSnapCancel,
     ModelSnapRetarget,
     ClearModelSelection,
-    ModelResizeSelection(bool),
-    ModelSelectionHistory(bool),
+    ModelResizeSelection(SelectionResize),
+    ModelSelectionHistory(SelectionHistoryStep),
     ModelSelectLoop,
     ModelDissolveLoops,
     ModelApply,
@@ -111,7 +149,7 @@ pub(crate) enum Command {
     ModelRepeat,
     ModelTopology(crate::sculpt::TopologyEdit),
     ModelBoundary,
-    GroupModelSelection(Option<usize>, bool),
+    GroupModelSelection(crate::document::SelectionGroupEdit),
     Undo,
     Redo,
     ClearMask,

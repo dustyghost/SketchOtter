@@ -142,7 +142,7 @@ If a recovery save fails, earlier copies remain available and an error stays vis
 
 ## Diagnostic bundles
 
-**Keep diagnostic bundles private.** Every stage can contain artwork, names or local working-file paths. The bundle can also contain embedded references and system details. To report a problem, reproduce it on a disposable project with no private assets or external file links. Share only the information needed through a private channel. [Reporting guidance](../../SECURITY.md).
+**Keep diagnostic bundles private.** New exports remove texture working-file links from every stage. Older bundles may still contain those paths. Even a new bundle can reveal artwork, names and other local paths. The bundle can also contain embedded references and system details. To report a problem, reproduce it on a disposable project with no private assets or external file links. Share only the information needed through a private channel. [Reporting guidance](../../SECURITY.md).
 
 1. Finish any active edit or mesh operation, then choose **Settings → Export diagnostic bundle…**.
 2. Check the number of undo and redo stages. **Lowering history limits here can immediately remove stages.** Leave the limits unchanged to keep your current history.

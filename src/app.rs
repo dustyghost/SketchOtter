@@ -1,4 +1,5 @@
 //! Application controller: coordinates UI commands, document changes, and IO adapters.
+use crate::command::SelectionHistoryStep;
 use crate::{
     camera::Camera,
     command::{Command, PendingAction},
@@ -144,6 +145,20 @@ impl FrameTrace {
             self.last_egui_frame
         );
     }
+}
+
+/// Poll a file or bake job without releasing its slot on a cancellation request.
+/// The feature owns validation and commit, including stale-result checks.
+fn poll_background<J, T>(
+    ctx: &egui::Context,
+    slot: &mut Option<J>,
+    poll: impl FnOnce(&mut J) -> Option<Result<T, String>>,
+) -> Option<(J, Result<T, String>)> {
+    let Some(result) = poll(slot.as_mut()?) else {
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        return None;
+    };
+    Some((slot.take().expect("polled occupied job slot"), result))
 }
 
 const BACKGROUND_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(33);
@@ -336,6 +351,10 @@ impl App {
             }
         }
     }
+    fn texture_export_running(&self) -> bool {
+        self.map_export.is_some() || self.texture_set_export.is_some()
+    }
+
     fn background_work_pending(&self) -> bool {
         self.tube_junction_weld.busy()
             || self.mesh_job.is_some()
@@ -683,11 +702,11 @@ impl App {
         self.ui.modeling.selection_undo = self
             .viewport
             .modeling
-            .can_restore_selection(&self.document, false);
+            .can_restore_selection(&self.document, SelectionHistoryStep::Undo);
         self.ui.modeling.selection_redo = self
             .viewport
             .modeling
-            .can_restore_selection(&self.document, true);
+            .can_restore_selection(&self.document, SelectionHistoryStep::Redo);
         self.ui.modeling.preview_amount = self.viewport.modeling.preview_amount();
         self.ui.modeling.boundary_preview_ready = self.viewport.modeling.boundary_preview_ready(
             &self.document,
@@ -1290,11 +1309,11 @@ impl App {
         self.ui.modeling.selection_undo = self
             .viewport
             .modeling
-            .can_restore_selection(&self.document, false);
+            .can_restore_selection(&self.document, SelectionHistoryStep::Undo);
         self.ui.modeling.selection_redo = self
             .viewport
             .modeling
-            .can_restore_selection(&self.document, true);
+            .can_restore_selection(&self.document, SelectionHistoryStep::Redo);
         if temporary_visibility {
             let rect = self.ui.viewport_menu.viewport_rect.unwrap_or(ui.max_rect());
             let galley = ui.painter().layout(

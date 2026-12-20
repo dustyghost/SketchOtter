@@ -1958,7 +1958,10 @@ fn guide_workflows_offscreen_preview() {
         g.panel(Tool::Submodels, Dock::Right);
         g.app.ui.obj_path = format!("{}/docs/examples/pyramid.obj", env!("CARGO_MANIFEST_DIR"));
         g.app.dispatch(Command::Action(Action::ImportObj), &g.ctx);
-        g.app.dispatch(Command::AcceptProjectFile(false), &g.ctx);
+        g.app.dispatch(
+            Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+            &g.ctx,
+        );
         finish_mesh_job(&mut g.app);
         assert_eq!(g.app.document.model_count(), 2);
         g.app.ui.obj_path = "docs/examples/pyramid.obj".into();
@@ -2447,7 +2450,9 @@ fn project_file_dialog_offscreen_review() {
     assert!(g.app.ui.file_picker.is_none());
     click_guide_label(&mut g, "Project");
     click_guide_label(&mut g, "Save as…");
-    assert!(g.app.ui.file_picker.as_ref().unwrap().save);
+    assert!(
+        matches!(g.app.ui.file_picker.as_ref().unwrap().operation, crate::command::FileOperation::Project(op) if op.is_save())
+    );
     g.save("project-save-dialog");
     click_guide_label(&mut g, "Save project");
     assert!(g.app.ui.file_picker.as_ref().unwrap().overwrite.is_some());
@@ -2481,8 +2486,8 @@ fn asset_file_dialog_offscreen_review() {
         g.app.ui.reference_path = images.to_string_lossy().into();
         click_guide_label(&mut g, "Add image…");
         assert_eq!(
-            g.app.ui.file_picker.as_ref().unwrap().asset,
-            Some(crate::command::AssetKind::Reference)
+            g.app.ui.file_picker.as_ref().unwrap().operation,
+            crate::command::FileOperation::Import(crate::command::AssetKind::Reference)
         );
         g.save(&format!("reference-picker-{}", size[0]));
         assert!(!g.text_positions.iter().any(|(text, _)| text == "notes.txt"));
@@ -4886,8 +4891,10 @@ fn material_controls_offscreen_review() {
     click_guide_label(&mut g, "Export");
     click_guide_label(&mut g, "PLY…");
     assert_eq!(
-        g.app.ui.file_picker.as_ref().unwrap().export,
-        Some(crate::persistence::material_export::ExportFormat::Ply)
+        g.app.ui.file_picker.as_ref().unwrap().operation,
+        crate::command::FileOperation::Export(
+            crate::persistence::material_export::ExportFormat::Ply
+        )
     );
     g.save("material-export-picker");
     g.app.dispatch(Command::CancelProjectFile, &g.ctx);
@@ -5253,7 +5260,10 @@ fn interchange_export_controls_offscreen_review() {
         click_guide_label(&mut g, "Project");
         click_guide_label(&mut g, "Export");
         click_guide_label(&mut g, label);
-        assert_eq!(g.app.ui.file_picker.as_ref().unwrap().export, Some(format));
+        assert_eq!(
+            g.app.ui.file_picker.as_ref().unwrap().operation,
+            crate::command::FileOperation::Export(format)
+        );
         g.frame(vec![]);
         g.save(capture);
         click_guide_label(&mut g, "Cancel");

@@ -11,6 +11,22 @@ use eframe::{
 use std::sync::{Arc, Mutex};
 use wgpu::util::DeviceExt;
 
+#[derive(Clone, Copy)]
+enum SurfacePass {
+    Front,
+    Offset,
+    Back,
+}
+
+#[derive(Clone, Copy)]
+enum PipelineKind {
+    Surface(SurfacePass),
+    BasicSurface(SurfacePass),
+    WireSurface,
+    Lines,
+    XrayLines,
+}
+
 /// Inspect stored paint independently of the scene lights.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum InspectionMode {
@@ -589,8 +605,19 @@ impl Gpu {
             label: Some("viewport WGSL"),
             source: wgpu::ShaderSource::Wgsl(include_str!("gpu/viewport.wgsl").into()),
         });
-        let make_pipeline = |vertex_entry: &str, xray: bool, back: bool, offset: bool| {
-            let line = vertex_entry == "line_vertex";
+        use PipelineKind::*;
+        use SurfacePass::*;
+        let make_pipeline = |kind: PipelineKind| {
+            let (vertex_entry, fragment_entry) = match kind {
+                Surface(_) => ("surface_vertex", "surface_fragment"),
+                BasicSurface(_) => ("basic_surface_vertex", "surface_fragment"),
+                WireSurface => ("wire_surface_vertex", "wire_surface_fragment"),
+                Lines | XrayLines => ("line_vertex", "line_fragment"),
+            };
+            let line = matches!(kind, Lines | XrayLines);
+            let back = matches!(kind, Surface(Back) | BasicSurface(Back));
+            let offset = matches!(kind, Surface(Offset) | BasicSurface(Offset));
+            let xray = matches!(kind, XrayLines);
             let attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 2 => Float32x3, 3 => Float32x3];
             let buffers = [wgpu::VertexBufferLayout {
                 array_stride: 48,
@@ -647,13 +674,7 @@ impl Gpu {
                 multisample: Default::default(),
                 fragment: Some(wgpu::FragmentState {
                     module: &shader,
-                    entry_point: Some(if line {
-                        "line_fragment"
-                    } else if vertex_entry == "wire_surface_vertex" {
-                        "wire_surface_fragment"
-                    } else {
-                        "surface_fragment"
-                    }),
+                    entry_point: Some(fragment_entry),
                     compilation_options: Default::default(),
                     targets: &[Some(wgpu::ColorTargetState {
                         format: COLOR,
@@ -669,15 +690,15 @@ impl Gpu {
                 cache: None,
             })
         };
-        let surface = make_pipeline("surface_vertex", false, false, false);
-        let offset_surface = make_pipeline("surface_vertex", false, false, true);
-        let backs = make_pipeline("surface_vertex", false, true, false);
-        let basic_surface = make_pipeline("basic_surface_vertex", false, false, false);
-        let basic_offset_surface = make_pipeline("basic_surface_vertex", false, false, true);
-        let basic_backs = make_pipeline("basic_surface_vertex", false, true, false);
-        let wire_surface = make_pipeline("wire_surface_vertex", false, false, false);
-        let lines = make_pipeline("line_vertex", false, false, false);
-        let xray_lines = make_pipeline("line_vertex", true, false, false);
+        let surface = make_pipeline(Surface(Front));
+        let offset_surface = make_pipeline(Surface(Offset));
+        let backs = make_pipeline(Surface(Back));
+        let basic_surface = make_pipeline(BasicSurface(Front));
+        let basic_offset_surface = make_pipeline(BasicSurface(Offset));
+        let basic_backs = make_pipeline(BasicSurface(Back));
+        let wire_surface = make_pipeline(WireSurface);
+        let lines = make_pipeline(Lines);
+        let xray_lines = make_pipeline(XrayLines);
         let transparency = transparency::Pipelines::new(device, &pipeline_layout, &shader);
         let composite_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("viewport composite"),

@@ -7,10 +7,10 @@ impl App {
             return;
         }
         let path = std::path::Path::new(&self.ui.path).with_extension(format.extension());
-        self.browse_files(path.to_string_lossy().into(), true, false, None);
-        if let Some(picker) = &mut self.ui.file_picker {
-            picker.export = Some(format);
-        }
+        self.browse_files(
+            path.to_string_lossy().into(),
+            crate::command::FileOperation::Export(format),
+        );
     }
     pub(super) fn start_export(
         &mut self,
@@ -40,11 +40,7 @@ impl App {
         Ok(())
     }
     pub(super) fn poll_export(&mut self, ctx: &egui::Context) {
-        let Some(job) = &mut self.export_job else {
-            return;
-        };
-        if let Some(result) = job.poll() {
-            self.export_job = None;
+        if let Some((_, result)) = poll_background(ctx, &mut self.export_job, |job| job.poll()) {
             self.ui.export_busy = false;
             self.ui.status = match result.and_then(|(path, bytes)| {
                 bytes.write(&path)?;
@@ -53,8 +49,6 @@ impl App {
                 Ok(path) => format!("Exported {}", path.display()),
                 Err(e) => e,
             };
-        } else {
-            ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
     }
 }
