@@ -10,6 +10,8 @@ impl Document {
             self.begin_stroke();
         }
     }
+    /// Start an ordinary stroke and capture its initial geometry once.
+    /// Repeated calls during the stroke keep the same undo boundary.
     pub fn begin_stroke(&mut self) {
         self.begin_stroke_with_snapshot(true);
     }
@@ -24,6 +26,10 @@ impl Document {
             self.adaptive_budget = AdaptiveBudget::default();
         }
     }
+    /// Finish pending paint, layer and Relax work and release provisional state.
+    /// Returns whether the stroke recorded deformation or adaptive topology changes.
+    /// A mask-only stroke can create undo history and still return false.
+    /// Cancel reversible tools before calling this method to discard their drafts.
     pub fn end_stroke(&mut self) -> bool {
         self.finish_paint_stroke();
         let deformed = self.stroke_active && self.stroke_deformed;
@@ -44,6 +50,8 @@ impl Document {
     pub fn symmetry(&self) -> &Symmetry {
         &self.symmetry
     }
+    /// Validate before changing symmetry. A changed setting finishes the active stroke
+    /// and marks the project dirty without recording a separate mesh edit.
     pub fn set_symmetry(&mut self, symmetry: Symmetry) -> Result<(), String> {
         symmetry.validate()?;
         if self.symmetry != symmetry {
@@ -53,6 +61,9 @@ impl Document {
         }
         Ok(())
     }
+    /// Apply a brush sample using the current symmetry settings.
+    /// For ordinary sculpting the result signals deformation or topology changes.
+    /// A false result can still mean the mask changed. Finish the stroke once after all samples.
     pub fn apply_dab(&mut self, brush: &Brush, dab: Dab) -> bool {
         self.apply_dab_stenciled(brush, dab, None)
     }

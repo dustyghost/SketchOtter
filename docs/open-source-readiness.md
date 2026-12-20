@@ -28,7 +28,7 @@ and other creations belong to their creators. Merely using SketchOtter does not
 put output under GPL, require credit, or require publishing it. Imported
 third-party material retains its own terms.
 
-The full Cargo metadata inventory contained 344 external packages. Filtering
+At the initial review, the full Cargo metadata inventory contained 344 external packages. Filtering
 the build graph to six native targets and excluding development-only packages
 left 251 external packages. Licence records can exceed the package count:
 multiple notices and font-specific terms must also be retained. Notices are
@@ -83,11 +83,11 @@ macOS retains the existing HOME/.config location to avoid an unplanned migration
 
 ## Repository/IP inspection
 
-- Gitleaks 8.30.1 scanned all 95 currently reachable commits with redacted
+- Gitleaks 8.30.1 scanned the 95 commits reachable at the initial review with redacted
   reporting and found no matching secrets. Repeat on the final public revision.
 - Reviewed tracked paths and historical names. No tracked vendored SDK/library
   tree, font binaries, credentials or proprietary brush-pack archives were found.
-- Visually reviewed contact sheets of all 157 tracked PNGs. They show app test
+- Visually reviewed contact sheets of the 157 PNGs tracked at the time. They show app test
   scenes, procedural alphas, simple geometry/reference studies and material
   comparisons. This thumbnail review cannot establish provenance by itself.
 - docs/images/README.md documents procedural front/side reference renders and
@@ -118,7 +118,7 @@ so their notice review matters even when distributing a different platform's bin
 4. Decide Windows signing and Apple Developer ID/notarization. Current Windows
    archives are unsigned and macOS bundles are only ad-hoc signed. Do not ask
    users to disable OS security globally.
-5. Enable private vulnerability reporting and repository security controls;
+5. Verify [private vulnerability reporting](../SECURITY.md) and repository security controls;
    add dependency-advisory scanning and maintain a response process.
 6. Keep contributor guidance, issue templates and release notes current.
    Maintain an asset provenance ledger for new external material. Contributions

@@ -46,12 +46,16 @@ impl<T: Send + 'static> BackgroundJob<T> {
             worker: Some(worker),
         })
     }
+    /// Request cooperative cancellation. This does not wait for the worker to exit.
     pub fn cancel(&self) {
         self.cancelled.store(true, Ordering::Relaxed);
     }
     pub fn is_cancelled(&self) -> bool {
         self.cancelled.load(Ordering::Relaxed)
     }
+    /// Return None while work is pending. A terminal poll joins the worker and
+    /// returns cancellation in preference to an already queued successful result.
+    /// Retire the handle after receiving a terminal result.
     pub fn poll(&mut self) -> Option<Result<T, String>> {
         let result = match self.receiver.try_recv() {
             Ok(result) => result,

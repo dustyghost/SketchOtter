@@ -2,11 +2,25 @@
 
 [Documentation home](../../README.md#documentation) · [Sculpting and brushes](sculpting.md)
 
-Choose **Path Brush** in the **Brush Library** to draw and edit paths in the viewport. Paths belong to a submodel and save with the project. You can use saved paths as sculpt guides or as routes for [assemblies of reusable models](instances.md#assemble-pieces-along-a-path).
+Choose **Path Brush** in the **Brush Library** to draw and edit paths in the viewport. Paths belong to a submodel and save with the project. You can use saved paths as sculpt guides or as routes for [assemblies of reusable models](instances.md#assemble-separate-pieces-along-a-path-advanced).
+
+- [Draw and edit a path](#draw-and-edit-a-path) or [make a ring](#draw-a-ring-with-one-pen-drag)
+- [Transform the path](#move-rotate-and-scale-the-whole-path) or [round a corner](#round-individual-corners)
+- [Guide a stroke by hand](#sculpt-along-a-saved-guide) or [stroke the entire path](#apply-a-brush-to-the-entire-path)
+- [Reattach a guide after editing the mesh](#reproject-after-changing-the-mesh)
+- [Return to sculpting](#return-to-a-sculpt-brush)
+
+## Try a reusable guide
+
+1. On a new sphere choose **Path Brush → Surface**. Tap three points across the front and choose **Complete path**.
+2. Orbit a little. The curve should stay on the sphere. Select it, move the middle handle and check that both adjoining segments follow.
+3. [Follow the curve with a brush](#sculpt-along-a-saved-guide). Save the project, reopen it and select the path to adjust it again.
+
+For a cable in open space, try a [spiral](sculpting.md#make-a-spiral-or-helix) and use it as a Tube path.
 
 ## Draw and edit a path
 
-1. Select **Surface** or **Free** in the brush's **Mode** menu. Tap to place points or drag to sketch. Lift the pen between strokes to continue the same path. **Smooth** curves the entire path and replaces individual corner rounding. Use **Close loop** after placing at least three points, or **Open loop** to reopen it.
+1. In **Mode**, choose **Surface** to guide a brush over the active model or **Free** to draw in space. Tap to place points or drag to sketch. Lift the pen between strokes to continue the same path. **Smooth** curves the entire path and replaces individual corner rounding. Use **Close loop** after placing at least three points, or **Open loop** to reopen it.
 2. Drag **Orbit**, **Pan**, or **Zoom** beside the viewport gizmo. During the drag the viewport shows which camera action is active. Release to resume the same draft. Right-drag, middle-drag, and the wheel also navigate.
 3. Tap **Complete path** in the top-left tool strip or press **Enter**. This saves the path as one undo step. Tap **Cancel** to discard the draft. Press **Escape** during a drag to cancel that gesture.
 4. Tap an existing guide or a visible handle to edit it. Grab a point to move it. **Insert point** lets you tap the selected guide to add a point. If a draft is already underway, use **Resume draft** after editing the saved guide. Press **Delete** or tap **Delete…** to open the confirmation for the selected path.
@@ -39,7 +53,11 @@ Edits remain a draft until **Save path** or **Save & sculpt**. Press **Escape** 
 
 In **Mesh → Editable paths**, choose **New ring**, then use **Ring axis → Auto / X / Y / Z** at the top of the panel. Touch the side of the model and drag to place the loop. **Save path** or **Save & sculpt** commits it. Selecting a saved ring shows the same axis controls; changing its axis updates a private draft until you save. Save or discard unfinished path edits before starting another ring. **New surface path** and **New free path** are available beside New ring.
 
-You can also create and edit rings with Path Brush:
+![Path Brush in Ring mode with an editable ring around a cylinder](../images/path-ring.png)
+
+*The solid arc faces you. The dotted arc continues behind the cylinder.*
+
+You can also create and edit rings with Path Brush.
 
 1. Choose **Ring** in the Path Brush **Mode** menu. **New ring · Auto** fits a planar section to the local shape. Choose **X**, **Y** or **Z** for a fixed axis.
 2. Touch the side of the model. Drag to position the loop and release to keep it. Tap elsewhere on the model to place another ring.
@@ -61,6 +79,8 @@ Live guidance uses the active brush's normal radius, spacing, strength, pressure
 
 ## Apply a brush to the entire path
 
+Save or discard your draft first. Select a **Surface** path on the active model. For a free path, [attach it to the surface](#reproject-after-changing-the-mesh) first.
+
 Choose **Stroke entire path** in the Mesh controls to automatically apply the active brush to the last selected or manually used guide. The same button appears near the top of Editable paths for its selected saved path.
 
 **Use active brush size** is enabled by default. The automatic stroke uses the selected brush’s radius, strength, spacing, alpha, falloff, pressure curve, masks, and symmetry. Radius is converted from pixels using the current viewport and zoom, then held constant in model units for the operation. In perspective view, the nearest side of the path sets that size. Disable **Use active brush size** to choose a fixed **Custom radius (model units)** instead.
@@ -69,7 +89,7 @@ Expand **Automatic stroke settings** to adjust brush size, strength, or spacing;
 
 Adaptive sculpt uses the current mesh settings and refines along the complete route. The dialog shows whether adaptive is on. It does not enable adaptive when you have it turned off.
 
-The result commits as one undo step when it finishes. **Undo** and **Redo** work from the buttons at the top of the dialog or your shortcuts while the dialog stays open. Save or discard draft edits first; cancel a running stroke or wait for it to finish. Undo discards an unapplied preview before restoring committed history. **Cancel stroke** discards unfinished work. If you want to inspect a result before committing, choose **Preview stroke**, then **Apply stroke** or **Cancel preview**.
+The result commits as one undo step when it finishes. **Undo** and **Redo** work from the buttons at the top of the dialog or your shortcuts while the dialog stays open. Cancel a running stroke or wait for it to finish before undoing. Undo discards an unapplied preview before restoring committed history. **Cancel stroke** discards unfinished work. If you want to inspect a result before committing, choose **Preview stroke**, then **Apply stroke** or **Cancel preview**.
 
 The route is sampled on the target surface before the automatic stroke runs. Closed routes divide the entire perimeter into equal intervals without an extra relief dab at the seam; drag brushes finish the closing movement. Brush alpha, masks, and supported symmetry settings affect the result. Disable an enabled stencil before using this automatic preview.
 

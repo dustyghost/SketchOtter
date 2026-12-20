@@ -35,6 +35,8 @@ impl Document {
         settings.topology = topology_settings(&geometry);
         self.history.record_owned(geometry, label, Some(settings));
     }
+    /// Validate both limits before applying them to the shared undo and redo budget.
+    /// Lowering a limit can immediately evict snapshots. Raising it cannot recover them.
     pub fn set_history_retention(&mut self, retention: Retention) -> Result<(), String> {
         retention.validate()?;
         self.history.retention = retention;
@@ -47,6 +49,8 @@ impl Document {
 
     /// Export borrows the document. It never ends an edit, marks saved or traverses undo/redo.
     /// The destination must be new; failure removes only the directory this call created.
+    /// Treat every stage as private project data. Inspect assets and external file
+    /// associations before sharing any exported content.
     pub fn export_diagnostics(
         &self,
         directory: &Path,

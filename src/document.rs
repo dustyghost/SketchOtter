@@ -272,6 +272,7 @@ impl Document {
     pub fn redo_label(&self) -> Option<&'static str> {
         self.history.redo_label()
     }
+    /// Return retained undo and redo counts, in that order, after budget eviction.
     pub fn history_counts(&self) -> (usize, usize) {
         self.history.counts()
     }
@@ -281,6 +282,9 @@ impl Document {
     pub fn can_redo(&self) -> bool {
         self.history.can_redo()
     }
+    /// Build a saveable snapshot without marking the document saved.
+    /// Use committed geometry during native layer and duplicate-transform previews.
+    /// The version accounts for inactive models and saved snapshots. Live undo history stays local.
     pub fn project(&self) -> Project {
         let geometry = self
             .layer_stroke_dirty_before
@@ -329,11 +333,15 @@ impl Document {
     pub fn has_saved_path(&self) -> bool {
         self.has_saved_path
     }
+    /// Adopt the destination and clear the dirty flag. Call only after successful project IO.
+    /// This method writes no files.
     pub fn mark_saved(&mut self, path: &str) {
         self.has_saved_path = true;
         self.current_path = path.into();
         self.dirty = false;
     }
+    /// Replace the scene, clear history and reset the save path.
+    /// The caller must resolve unsaved work before starting a new document.
     pub fn new_sphere(&mut self) {
         self.cancel_native_layer_strength();
         self.array_source_edit = None;
@@ -404,6 +412,8 @@ impl Document {
         self.mark_saved(path);
         Ok(())
     }
+    /// End pending edits and restore the nearest retained geometry if available.
+    /// A successful swap marks the document dirty and can evict older history.
     pub fn undo(&mut self) {
         self.cancel_native_layer_strength();
         self.cancel_native_layer_stroke();
@@ -420,6 +430,8 @@ impl Document {
             self.reconcile_paint_target();
         }
     }
+    /// End pending edits and reapply the nearest retained change if available.
+    /// A newly committed geometry edit discards the previous redo branch.
     pub fn redo(&mut self) {
         self.cancel_native_layer_strength();
         self.cancel_native_layer_stroke();

@@ -166,6 +166,9 @@ impl Document {
     /// Delete the active model as one scene edit. The final model becomes an
     /// empty, ordinary mesh slot because projects always own one active model.
     /// Returns false when that slot is already empty and reset.
+    /// Remove the active model or reset the final slot to an empty mesh.
+    /// Returns false for a linked source in use or an already empty final slot.
+    /// Resolve confirmation in the controller before calling this method.
     pub fn delete_submodel(&mut self) -> bool {
         if self.instance_source_in_use(self.active_model_index()) {
             return false;

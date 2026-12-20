@@ -24,7 +24,7 @@ Adding enters **Arrange images**. The file is embedded in the project, so moving
 1. Add a front and a side study. Try the supplied [front](../examples/front-study.png) and [side](../examples/side-study.png) images of a simple ellipsoid.
 2. In **Arrange images**, drag them to the upper-left and lower-left corners. Resize with each image's lower-right handle.
 3. Select the side image, set **Opacity** to **70%**, and enable **Lock position and size**.
-4. Choose **Done**. Orbit the model; the images stay in place.
+4. Choose **Done arranging**. Orbit the model; the images stay in place.
 
 ![Front and side ellipsoid references beside the sculpt with Side study selected and locked at 70 percent opacity](../images/reference-images.png)
 
@@ -36,7 +36,7 @@ Adding enters **Arrange images**. The file is embedded in the project, so moving
 
 Choose **Arrange images** to edit placements. Primary drags move images; they do not sculpt. Right-drag orbit, middle-drag pan, and wheel zoom still work.
 
-**Done** returns to sculpting. **Escape** cancels an unfinished placement and exits Arrange mode. Completed placements stay. Focus loss, tool changes, or viewport resizing cancel an unfinished drag.
+**Done arranging** returns to sculpting. **Escape** cancels an unfinished placement and exits Arrange mode. Completed placements stay. Focus loss, tool changes, or viewport resizing cancel an unfinished drag.
 
 ### Lock, fade, or hide
 
@@ -51,9 +51,9 @@ Choose **Arrange images** to edit placements. Primary drags move images; they do
 | Show references | Temporarily hide/show the collection |
 | Remove image, beside the selected image name | Remove it from the project, including hidden or locked images |
 
-**Remove image** removes the embedded copy and frees its project image allowance. It leaves the original file on disk untouched; save the project to keep the removal. Use the visibility checkboxes when you only want to hide an image.
+**You cannot undo removal.** To hide a reference temporarily, clear its visibility checkbox. **Remove image** deletes the embedded copy and frees its project image allowance. It leaves the original file on disk untouched; save the project to keep the removal.
 
-Choose **Done** before sculpting again. Outside Arrange mode, images let sculpting and navigation gestures pass through them. If images overlap, select the one you need in the list; later images appear on top.
+Choose **Done arranging** before sculpting again. Outside Arrange mode, images let sculpting and navigation gestures pass through them. If images overlap, select the one you need in the list; later images appear on top.
 
 ## Save and customize
 
@@ -66,8 +66,8 @@ Pin/dock the References menu like other menus. Reference controls and actions ca
 ### Image limits
 
 - Up to **8 images** per project.
-- Up to **2048 × 2048** and **16 MB** per source image.
-- Up to **8 megapixels** and **16 MB** of embedded PNG data combined.
+- Up to **2048 × 2048** and **16 MiB** per source image.
+- Up to **8,388,608 pixels** and **16 MiB** of embedded PNG data combined.
 
 Invalid/oversized images report an error without being added. These are screen overlays; attaching images to 3D front/side planes is not implemented.
 

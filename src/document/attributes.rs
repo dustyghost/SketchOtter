@@ -465,6 +465,9 @@ impl Document {
             None
         }
     }
+    /// Remove hidden faces from the active editable mesh and reset its mesh settings.
+    /// A surface with no hidden faces leaves history intact. All-hidden input can
+    /// produce an empty surface. The caller owns confirmation and stale-target checks.
     pub fn delete_hidden(&mut self) -> Result<(), String> {
         self.require_sculpt_mesh()?;
         // A genuine no-op must not end gestures, mark dirty or consume Redo.

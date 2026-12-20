@@ -4,6 +4,7 @@
 
 Paint colours, roughness and metallic effects onto the model, then adjust shared materials or lighting to inspect the result.
 
+- [Try the complete workflow](#try-the-complete-workflow)
 - [Understand paint detail and saving](#detail-topology-and-saving)
 - [Adjust the lighting](#shading)
 - [Combine shared surfaces and layers](#shared-surfaces-and-layers)
@@ -21,13 +22,17 @@ The operation strip keeps the active model and Paint destination visible when it
 
 Choose **Focus Paint workspace** to keep one painting sidebar and give the model more screen space. **Restore workspace** in the top toolbar returns your previous layout, including after restarting the app. The model selector switches the active model directly from this workspace.
 
-![Focused Paint workspace with image target and inspection controls](../images/paint-focused-workspace.png)
+![Brush settings showing the model, Opacity image target and Lit material inspection](../qa/evidence/opacity-rendering/followup/opacity-900-transparent.png)
+
+*Here a stroke changes the opacity image. To paint the mesh itself, change Target to Vertices.*
 
 In **Brush settings**, **Active brush: Paint** identifies the selected brush preset. The Paint target shows the active model and whether strokes update **Vertices** or an image. Image targets show their dimensions and precision, including **32-bit float**, independently of export format. **Set up texture painting…** creates an image workflow; **UV / image view** opens the linked UV editor. Switching to a model without the selected image returns the target to Vertices.
 
-The **Tool controls** menu (formerly Brush controls) shows the selected stroke material’s preview and name alongside the brush settings, even while another sculpting brush is selected. Click the preview to open Materials. Primary, Secondary and Swap live in this same menu, including its **S** popup; there is no separate appearance row above the main toolbar. The expanded UV editor also keeps these controls in its sidebar.
+The **Tool controls** menu shows the selected stroke material’s preview and name alongside the brush settings, even while another sculpting brush is selected. Click the preview to open Materials. Primary, Secondary and Swap live in this same menu, including its **S** popup. The expanded UV editor also keeps these controls in its sidebar.
 
-**Primary** is the colour used for strokes; **Secondary** holds a standby colour. Both have their own picker in Tool controls and the Colours menu. **Swap colours** (or **X**) exchanges them, including any sampled HDR values. In Colours, click a slot’s label to target the palette, **+ Colour** and **Sample colour** at that slot. These controls do not recolour existing paint or edit a shared material. Image painting currently exposes base colour only; roughness and metallic remain available as vertex material properties. With Vertices selected, **Paint channels** offers **Whole material**, **Colour only**, **Roughness only** or **Metallic only**.
+**Primary** is the colour used for strokes; **Secondary** holds a standby colour. Both have their own picker in Tool controls and the Colours menu. **Swap colours** (or **X**) exchanges them, including any sampled HDR values. In Colours, click a slot’s label to target the palette, **+ Colour** and **Sample colour** at that slot. These controls do not recolour existing paint or edit a shared material.
+
+With **Vertices** selected, **Paint channels** offers **Whole material**, **Colour only**, **Roughness only** or **Metallic only**. For [image painting](textures.md#paint-an-image), choose **Base colour**, **Roughness**, **Metallic**, **Emission** or **Opacity** in **Paint & images**.
 
 Open **Materials** to choose a rendered material swatch. Drag **Drag to resize materials** to change the swatch area; larger libraries scroll within it. Choosing a material affects future strokes. Open **Edit shared project material** deliberately when you want to update existing painted uses; it shows how many models and vertices share that definition.
 
@@ -46,10 +51,16 @@ There is one set of stroke inputs per Paint preset. The independent menus edit t
 ### Try the complete workflow
 
 1. Keep a sculpting brush active. Open **Materials**, choose Copper or create a **New project material**, and explicitly **Assign material to model**.
-2. Open **Colours**, select a palette colour, and check that the model has not changed. Choose **Paint with these inputs**, select **Vertices**, and make a stroke. Undo restores that stroke.
+2. Open **Colours**, select a palette colour, and check that the model has not changed. Choose **Paint with these inputs**, select **Vertices**, and make a stroke. Undo removes that stroke.
 3. Open **Textures → Open texture library**. Create/import a colour image, generate UVs if prompted, **Assign selected to model**, then **Paint assigned image**. The Paint panel names the image receiving pixels.
 4. Reopen Materials, choose the material used on the model, and expand **Edit shared project material**. Read the model/vertex usage count before changing shared settings. Undo restores the definition and all its painted uses. Changing a shared material does not repaint texture pixels.
 5. Save `.clay`, reopen it, and inspect the project material, library images and model assignment. The personal palette remains in preferences; project appearance and image edits use project Undo.
+
+![Copper assigned to the sphere with the material library open](../images/material-copper.png)
+
+In a separate example, start with **Default clay**, choose **Red plastic** and use **Paint with these inputs** on **Vertices**. The teal surface should remain visible outside the stroke.
+
+![A red plastic stroke on teal clay](../images/material-painted-stroke.png)
 
 New models start with a teal sculpting material (roughness 0.53, metallic 0). The warm Matte clay preset remains available in the material library. **View → Show vertex group colors** starts off so the material is visible; enable it when you want to inspect group colours.
 
@@ -68,6 +79,10 @@ New models start with a teal sculpting material (roughness 0.53, metallic 0). Th
 | Warm skin | Warm skin with a subtle surface sheen | 0.62 | 0 |
 | Deep skin | Deep brown skin with a subtle surface sheen | 0.58 | 0 |
 
+![Ivory wax under the same viewport lights](../images/material-ivory-wax.png)
+
+![Warm skin with a softer highlight](../images/material-warm-skin.png)
+
 These are editable starting values. Ceramic uses a simple glossy dielectric; satin aluminium uses isotropic roughness, without directional brush marks or a separate coating layer. Inside **Edit shared project material**, edit **Shared colour**, **Roughness**, **Metallic** or **Material name** to update the named project material and its painted uses. Shared slider changes apply when you release the pointer; Escape cancels a drag. **Copy material** creates an independent project definition for future strokes, leaving earlier paint linked to its original material.
 
 Project material edits, copies and resets stay in the `.clay` project and support Undo. **Save to personal library** explicitly publishes the current settings for future projects. Personal library saves and palette changes persist in preferences independently of project Undo.
@@ -78,8 +93,6 @@ Click a palette swatch to set the highlighted Primary or Secondary slot. **+ Col
 
 **Application** chooses Regular stroke, Airbrush or Spray dots, while **Stroke path** controls Freehand, Line or stamps. Continuous **Flow / second** is available for Freehand; hold the pen still to build up paint. Spray offers density and dot size as a percentage of brush radius. Use **Inspect** to switch between Lit material, Unlit colour and UV checker without editing paint.
 
-![Paint brush settings and copper example](../images/material-copper.png)
-
 **Strength**, pressure, radius, falloff, alpha, stencil and symmetry work with painting. Repeated strokes approach the chosen values. Mirrored copies do not double the strength where their footprints overlap. **Subtract**, or the configured reverse modifier, blends the selected channels toward default clay. **Escape** cancels an active stroke; release records one Undo step.
 
 **Fill all vertices** applies the selected channels at full strength to every vertex of the active model, including masked and hidden vertices. It uses the chosen material even when Subtract is selected, updates every stored subdivision level, and creates one Undo step. Other submodels are unchanged.
@@ -88,11 +101,9 @@ Click a palette swatch to set the highlighted Primary or Secondary slot. **+ Col
 
 Painting never moves vertices or changes topology, including when Adaptive sculpt or Dynamic mesh is enabled. Masks protect paint independently of vertex groups. Selecting Paint turns off the vertex-group colour overlay so strokes are visible. **P** toggles vertex-group colours for inspection; it never changes the paint. Existing custom P bindings are preserved, and the toggle can be reassigned in keyboard settings.
 
-![A local teal stroke over red plastic](../images/material-painted-stroke.png)
-
 ## Detail, topology and saving
 
-Paint is stored on vertices, so the mesh resolution determines the finest colour boundary you can draw. Subdivide before painting fine details. For image detail independent of mesh density, use [UVs and texture painting](textures.md). Vertex painting and texture images are separate targets.
+Vertex paint is stored on vertices, so the mesh resolution determines the finest colour boundary you can draw. Subdivide before painting fine details. For image detail independent of mesh density, use [UVs and texture painting](textures.md). Vertex painting and texture images are separate targets.
 
 Subdivision and newly created modeling vertices interpolate the painted channels. Slicing, extraction, mirroring, thickness and merging carry the values to their corresponding vertices. Adaptive edge splits interpolate endpoints; edge collapse averages them. Coarse topology can soften small painted features. Voxel remeshing samples the nearest original triangle and interpolates its values; close or overlapping sheets can sample the other surface, so inspect the result and Undo if needed. Detail projection keeps the target's paint while changing its shape.
 
@@ -134,11 +145,11 @@ Lighting controls do not edit paint or geometry.
 
 The default viewport lighting uses a three-point studio rig: a neutral key, a weaker slightly cool fill, and a rear rim light, with restrained ambient fill. All three follow the camera. Use **Reset studio lighting** to apply this rig to an existing setup. Roughness changes highlight width; metallic changes the diffuse/specular balance and tints metal reflections. The same material appearance is used for the active and inactive painted models. Unpainted inactive models retain their blue-grey selection tint.
 
-The initial surface is opaque. UV image painting supports base colour, roughness and metallic as separate targets. Use the [texture workflow](textures.md#paint-an-image) to compare painted image values under the studio rig without editing the underlying material settings. Normal maps, height/displacement maps, anisotropy and arbitrary shader graphs are not editable material channels yet. The viewport does not simulate scene reflections, cast shadows or indirect lighting. See the [material channel contract](../materials.md) for Blender mapping and validation.
+The initial surface is opaque. To cut holes or paint partial transparency, choose an [opacity image and rendering mode](textures.md#emission-opacity-and-specular-maps). Use the [texture workflow](textures.md#paint-an-image) to compare painted image values under the studio rig without editing the underlying material settings. Normal maps, height/displacement maps, anisotropy and arbitrary shader graphs are not editable material channels yet. The viewport does not simulate scene reflections, cast shadows or indirect lighting. See the [material channel contract](../materials.md) for Blender mapping and validation.
 
 ## Shared surfaces and layers
 
-Editing a named material now updates surfaces painted with it, in proportion to each stroke's contribution. **Copy material** creates an independent version before you experiment. Rename it with **Material name**. These definitions travel with the project, and Undo restores changes to both the definition and painted surfaces.
+Editing a named material updates surfaces painted with it, in proportion to each stroke's contribution. **Copy material** creates an independent version before you experiment. Rename it with **Material name**. These definitions travel with the project, and Undo restores changes to both the definition and painted surfaces.
 
 Use **Surface options** to adjust IOR (index of refraction), specular level, emission colour and emission strength. **Material layers** combines up to three additional surfaces over the base.
 
@@ -151,14 +162,10 @@ Empty slots stay hidden. A layer with zero weight remains available for editing.
 
 Open **Subsurface scattering** for weight, RGB scattering radius and scale. Beeswax, Ivory wax, Warm skin and Deep skin include starting settings and a subtle specular layer; all colours and controls remain editable. The viewport uses a fast soft-diffuse approximation, while Blender export uses full Principled scattering. The approximation does not account for actual model thickness, so check final translucency in Blender.
 
-![Ivory wax and the expanded material library](../images/material-ivory-wax.png)
-
-![Warm skin preset](../images/material-warm-skin.png)
-
 ## Exporting paint
 
 Choose **Project → Export → PLY…** for geometry and base vertex colours, or **Project → Export → Blender…** for the full painted material stack and editable named definitions. Blender export needs Blender 4.0 or newer installed on `PATH`. Export runs in the background and can be cancelled. Choose a destination in the file dialog; replacing a file requires confirmation.
 
 **Project → Export → Blender… → Include viewport lights** optionally exports your current lights and ambient fill. It starts unchecked; leaving it off keeps the neutral preview light used by Blender export. Directional lights become Sun lights and point lights retain their positions, colours and distance falloff. Camera-relative lights are frozen at their current world positions. Blender’s shadows, reflections and material shading can make the final appearance differ. OBJ and PLY do not export this light setup.
 
-Both formats export the active model at its current mesh level, including hidden faces. PLY does not contain roughness, metallic, emission or layers. Keep a `.clay` project for the full scene and subdivision levels. In Blender, edit the labelled values inside the node group named after your material. Changes coming back from Blender are part of the later exchange flow.
+Both formats export the active model at its current mesh level, including hidden faces. PLY does not contain roughness, metallic, emission or layers. Keep a `.clay` project for the full scene and subdivision levels. In Blender, edit the labelled values inside the node group named after your material. Edits made in Blender do not sync back to SketchOtter.

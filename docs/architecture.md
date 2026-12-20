@@ -1,166 +1,68 @@
 # Architecture
 
-[Documentation home](../README.md#documentation) · [Desktop and scripting API direction](design-renewal.md#api-contract-for-future-scripting)
+[Documentation home](../README.md#documentation) · [Development](development.md) · [Scripting plans](design-renewal.md#api-contract-for-future-scripting)
 
-Start here to find the owner of a change. Follow the linked references when you need an algorithm, validation rule, or interaction contract.
+`App` coordinates the desktop session. `Document` owns the scene and its edit history.
+For example, a brush stroke changes the mesh. Orbiting the same mesh changes only the camera.
 
-SketchOtter uses immediate-mode egui: controls are described each frame. One application controller coordinates actions, and one document owner holds persistent scene data.
-
-There is no MVC framework, ECS, event bus or plugin layer. Start with the ownership table below rather than looking for those abstractions.
-
-The main paths through the app are:
-
-- **Controls:** UI widgets send commands to the application controller, which coordinates document edits, file operations, and tablet input.
-- **Sculpting:** viewport gestures send sculpt dabs to the document, which uses the brush and mesh algorithms and records history.
-- **Navigation:** viewport gestures update the camera.
-- **Display:** rendering and picking read the document’s mesh data.
+```text
+egui control ── command ──► App ── edit ──► Document ◄── dab ── viewport
+                                               │                   │
+                                         mesh snapshot          navigation
+                                               ▼                   ▼
+                                       drawing + picking         camera
+```
 
 ## Ownership and responsibilities
 
-| If you are changing… | Start in… | Keep in mind |
-| --- | --- | --- |
-| Commands, files, or background jobs | `app.rs`, `app/`, `command/`, `background_job.rs` | `app/policy.rs` shares availability rules between controls and dispatch; feature handlers execute after edit-boundary checks. |
-| Persistent scene state or edits | `document.rs`, `document/` | Document content is private. Views receive read-only data. |
-| Undo and redo | `history.rs` | History is bounded to 24 entries and 1024 MiB. |
-| Brushes, topology, or validation | `sculpt/` | Scene data lives in `sculpt/geometry.rs`; subdivision algorithms live in `sculpt/subdivision.rs`. |
-| Project files, image alphas, or OBJ export | `persistence.rs` | Preserve version 1 compatibility. |
-| Subdivision or remesh jobs | `mesh_job.rs` | Compute privately; commit through the controller. |
-| Surface relaxation | `sculpt/relaxation.rs`, `app/projection.rs`, `document/projection.rs` | Fixed local reference fans, protected features, bounded cancellable work, shared preview/apply lifecycle. |
-| Detail projection | `sculpt/projection.rs`, `document/projection.rs`, `app/projection.rs` | Preserve reference submodels; preview privately and commit once. |
-| Raw detail-map capture | `sculpt/detail_bake.rs`, `sculpt/projection/bake.rs`, `document/projection.rs` | Read-only candidates with signed model-unit height and explicit validity; [studio scope](research/detail-baking-studio-workflows.md). For [map export](guide/detail-baking.md#export-and-reuse), follow `ui/texture_export.rs` to `app/map_export.rs` and `persistence/map_export.rs`. |
-| Navigation or projection | `camera.rs`, `viewport/projection.rs`, `saved_camera.rs` | Live navigation is session-only; explicit bookmarks are project metadata. |
-| Gestures, picking, or drawing | `viewport/` | Picking and rendering share one immutable mesh snapshot per frame. |
-| Controls and menus | `ui/` | File and mesh operations belong outside widgets. |
-| Shortcuts, layouts, or workspaces | `preferences.rs` | Preferences are separate from the project. |
-| Pen input | `tablet.rs`, `tablet/linux.rs` | Device workers stop and join when dropped. |
+Start in `src/main.rs` for desktop startup. All paths below are relative to `src/`.
 
-Desktop startup lives in `main.rs`. See [integration details](architecture/integration.md#ownership-and-responsibilities) for ownership, symmetry blending, projection, and file-dialog behavior.
-
-## Rules to preserve
-
-- **One gesture, one undo step.** A stroke or continuous parameter edit records history on its first real change. No-op edits preserve redo and dirty state.
-- **Validate before changing the document.** Invalid geometry, failed loads, cancelled workers, and stale drafts leave the existing document intact.
-- **Preview privately.** Drafts and modifier previews do not mutate persistent geometry. Commit through a document method.
-- **Keep indices in sync.** Display, picking, and surface guides use the same frame snapshot, including during adaptive topology changes.
-- **Keep navigation separate.** Camera changes and temporary handles do not dirty the document or create history. Explicit saved-camera edits dirty only project metadata and preserve geometry history, including redo.
-- **Respect protected geometry.** Hidden faces and their boundary vertices remain protected during edits; each algorithm's reference describes its additional checks.
+| What are you changing? | Start here |
+| --- | --- |
+| Controls drawn each frame | `ui/` for egui widgets, `preferences.rs` for layouts and shortcuts |
+| Command availability and dispatch | `app/policy.rs`, `command.rs`, `app/` |
+| Scene changes and undo | `document.rs`, `document/`, `history.rs` |
+| Brushes, mesh algorithms and validation | `sculpt/`, especially `sculpt/geometry.rs` |
+| Gestures, projection and picking | `viewport/`, `camera.rs` |
+| Projects and asset exchange | `persistence.rs`, `persistence/` |
+| Worker cancellation and completion | `background_job.rs`, `mesh_job.rs` |
+| Pen pressure and diagnostics | `tablet.rs`, `tablet/pen.rs`, `tablet/linux.rs`, [Windows input](windows-pen-input.md) |
 
 ## Extending the app
 
-1. Put geometry data and algorithms in `sculpt/`.
-2. Add the persistent operation to `Document`.
-3. Route the user operation through a command handled by `App`.
-4. Expose settings in `ui/` and gesture handling in `viewport/` as needed.
-5. Check no-op, cancellation, undo, and invalid-input behavior alongside the successful edit.
+[Trace Delete hidden from menu to tests](architecture/mesh-operation.md) and check the [attribute preservation table](architecture/mesh-operation.md#decide-what-survives).
 
-For a reusable shortcut or custom control, also add an `Action`, catalogue label, availability check and dispatch mapping. Declare default shortcuts explicitly in `Action::default_shortcut`; catalogue order does not determine bindings.
+To add a mesh operation, implement the algorithm in `sculpt/`. Keep it independent of egui, files and devices.
+Expose a `Document` method that validates and commits the result. Have `App` handle the command.
+Widgets request the operation and the viewport handles gestures.
 
-See [custom interface actions](architecture/integration.md#custom-interface-actions) for the complete registration and preference rules. The result should be a command that follows the same availability, preference and dispatch rules as existing controls.
+For a shortcut or reusable button, [register an action](architecture/integration.md#register-an-action).
+Introduce a trait when you need a second implementation.
 
-Introduce a trait when a second implementation needs one. Current concrete modules are enough for the existing app.
+## Rules to preserve
+
+- **Undo once per gesture.** Capture the previous state before mutation. [Commit timing depends on the tool](architecture/editing.md#stroke-history-and-cancellation). A no-op preserves redo and the dirty flag.
+- **Keep previews private.** Failed loads, invalid geometry, stale results and cancellation must leave the scene intact.
+- **Share one snapshot per frame.** Drawing, picking and surface guides need matching indices even when a stroke changes topology.
+- **Protect hidden faces** and their boundary vertices. Check the tool’s mask and selection rules too.
+
+[Choose a test](testing.md) for the successful edit, invalid input, cancellation and undo.
 
 ## Compatibility and storage
 
-New `.clay` projects use version 7; versions 1–6 remain readable, including version 3 UVs and texture images, version 4 standalone instance recipes and version 5 attached arrays. Version 7 adds surface-array recipes with guide identity, logical face indices and a connectivity fingerprint. Vertex deformation preserves assignments; connectivity changes suspend them until explicit reselection. Replacement affects a cached display mesh, leaving the source intact. The `.brush.json` format remains version 1. Optional fields omit defaults, keeping older single-model files valid. The live camera and undo history are not saved in a project. Explicit named views are stored in the optional `saved_cameras` field; projects without it default to an empty library. Preferences use an independent versioned JSON file.
+Keep version 1 projects and brushes readable. A project’s required version depends on its scene and snapshots.
+Check the [format rules and legacy fixture](architecture/integration.md#compatibility-and-storage) before adding fields.
 
-`sculpt/instances.rs` owns bounded placement recipes and baking. `SceneSettings.instances` stores stable source references and per-slot overrides; captured meshes use `Arc<Mesh>`. `document/instances.rs` owns private previews and transactional commits. Rendering expands positions in a shared display snapshot and reuses source shading. `viewport/objects.rs` handles placement gestures; `app/instances.rs` routes commands and cancellable baking. Referenced source/path deletion is blocked until consumers are baked or removed. Previews never enter save/recovery snapshots. Source and expanded-display limits are separate.
-
-Array recipes in `sculpt/instances/arrays.rs` compose ordered layers or refer to another array by stable ID. Format 5 adds an optional stable submodel owner, spacing units and an affine output transform. An enabled attached recipe replaces its owner's displayed surface; its count includes the source once. Legacy recipes have no owner and keep their standalone semantics. Relative spacing resolves cached source bounds through the same resolver used by display, picking, detachment and baking. Current-owner baking replaces the original rather than adding it twice. Ownership follows duplication, selection and reordering; deletion removes the owned recipe but still guards external dependants.
-
-The resolver memoizes shared inputs, preserving leaf slots across hidden/detached parts. Layers multiply placements, never meshes; cycles, missing sources, excessive depth, counts and degenerate transforms are rejected. Old single-layer projects use identity defaults. Rigid placements keep their original frame; anisotropic transforms compose a full linear basis so rotations between scaled layers can produce shear. `viewport/arrays.rs` owns ordered handle pointer events, stopping on release even when later hover arrives in that frame. It commits one bounded history entry per completed drag; previews change recipes without cloning source meshes. Source shading persists across recipe edits in a 64 MiB cache and invalidates on source edits. Camera-only frames reuse evaluated display geometry. Panel, inline and custom-menu controls operate on the same selected-owner recipe; source and per-copy editing have separate highlights.
-
-Named object brushes in `sculpt/instances/brushes.rs` store ordered asset IDs, so one captured mesh can belong to multiple kits. Choosing a member changes the next placement source and its orientation; an active stroke holds its source and settings through release. The asset's last-used options commit in the same transaction as the stroke. Project brushes embed their sources. The personal library stores independent, versioned `.objects.json` files beside preferences; the shelf lists encoded names without opening meshes. Import validates all members, remaps asset and texture IDs and installs the complete kit in one undo step. The palette reuses cached thumbnail geometry and draws visible rows only.
-
-Optional path bending and neighbour welding live in `sculpt/instances/path_output.rs` and its `weld` module. The document's resolved-instance cache owns transient world-space meshes for these modes; ordinary copies retain shared source shading. End-boundary analysis is shared per source/forward axis during generation. Welds join only consecutive compatible end loops, remove internal caps, and compact the result without voxel remeshing. The renderer, picking, selection overlay, view fitting and bake worker use the same generated geometry. Generated meshes are never persisted or copied into history; recipes retain the bend/fit/join settings and tolerance.
-
-`sculpt/instances/thickness.rs` evaluates a bounded positive cross-section multiplier by normalized arc distance. It supports uniform size, end-to-end taper and a piecewise profile; closed curves wrap continuously at the seam. `viewport/path_thickness.rs` places inline controls at endpoints, path control points and section centres, caching route samples and handle locations independently of thickness and camera edits. Dragging updates the existing private instance preview and synchronizes the sidebar editor; it neither moves the path nor records history before Apply. Profiles retain normalized distances across route and repeat edits. Source topology, shading caches for ordinary instances and generated-mesh budgets are unchanged.
-
-Whole-path transforms use `sculpt/paths/transform.rs` for shape-preserving uniform transforms and explicit surface detachment. The path editor owns the private transform draft and pending linked-section scale. Its viewport gizmos reuse projected mesh rotation rings and cached route samples for the start pivot. Saving commits the route and optional linked recipe scaling atomically, invalidating resolved-instance geometry through the existing document revision. Source meshes remain shared and unchanged. Retained surface routes, corner rounding and normals transform with the path; Escape restores the pre-drag draft.
-
-Use `tests/fixtures/v1-project.json` to check legacy compatibility. See [storage details](architecture/integration.md#compatibility-and-storage) for references, shared image buffers, and fixture coverage.
+<a id="saved-cameras"></a>
+Live navigation and temporary handles leave history and project state alone.
+[Saved cameras](architecture/integration.md#saved-cameras) change project metadata and preserve redo.
 
 ## Find the detailed contract
 
-These references retain the implementation limits, data mappings, and failure behavior needed for changes in each subsystem.
-
-| Reference | Read it when working on… |
-| --- | --- |
-| [Editing and history](architecture/editing.md) | Edit sessions, subdivision, remesh, adaptive sculpting, Snake, scene transforms, primitives, brush libraries |
-| [Surfaces, masks, and cuts](architecture/surfaces.md) | Mask deletion, thickness, weighted groups, stroke previews, deformation safety, slices, visibility, merging |
-| [Edges and modeling](architecture/modeling.md) | Edge loops, creases, smooth subdivision, component selection, construction, symmetry, modeling drafts and presets |
-| [Application integration](architecture/integration.md) | Ownership, symmetry, projection, files, references, preferences, GPU lifecycle, custom menus and actions |
-| [GPU rendering](gpu-rendering.md) | Render passes, offscreen correctness tests, screenshot exports, performance profiles |
-
-<!-- Keep existing inbound section links usable after moving the detailed contracts. -->
-
-## Continuous edit sessions
-
-[Session boundaries, baseline masks, and history rules →](architecture/editing.md#continuous-edit-sessions)
-
-## Mesh workflows
-
-[Subdivision detail transport, voxel remeshing, worker commits, and history labels →](architecture/editing.md#mesh-workflows)
-
-## Local adaptive sculpting and Snake
-
-[Topology budgets, manifold checks, stamp refinement, and Snake behavior →](architecture/editing.md#local-adaptive-sculpting-and-snake)
-
-## Model scenes and transforms
-
-[Scene ordering, display revisions, protected picking, and transform gestures →](architecture/editing.md#model-scenes-and-transforms)
-
-## Parametric primitives
-
-[Recipe validation, conversion, brush icons, and library identities →](architecture/editing.md#parametric-primitives)
-
-## GPU viewport
-
-[Buffers, invalidation, shader agreement, and wgpu resource lifecycle →](architecture/integration.md#gpu-viewport)
-
-## Mask edits and cuts
-
-[Mask inversion, deletion, and empty-model behavior →](architecture/surfaces.md#mask-edits-and-cuts)
-
-## Thickness modifier
-
-[Shell generation, preview picking, and Apply →](architecture/surfaces.md#thickness-modifier)
-
-### Weighted groups
-
-[Weight/category storage, visibility, stroke modes, and deformation safeguards →](architecture/surfaces.md#weighted-groups)
-
-## Slice tools
-
-[Plane/path cuts, capping, rounding drafts, and shell rims →](architecture/surfaces.md#slice-tools)
-
-## Partial mesh visibility
-
-[Rectangle/lasso drafts, level propagation, Split Hidden, and Merge Down →](architecture/surfaces.md#partial-mesh-visibility)
-
-### Custom interface actions
-
-[Menus, sidebars, workspaces, shortcut registration, and gesture priority →](architecture/integration.md#custom-interface-actions)
-
-## Edge loops, creases, and smooth subdivision
-
-[Edge targeting, crease propagation, Catmull–Clark, and transaction rules →](architecture/modeling.md#edge-loops-creases-and-smooth-subdivision)
-
-<a id="pen-modeling"></a>
-
-## Modeling
-
-[Selection, construction, joins, symmetry, transforms, measured drafts, and presets →](architecture/modeling.md#pen-modeling)
-
-## Interaction and worker ownership
-
-The viewport retains its renderer, path editor, model selection, and reference overlay. Temporary gesture state belongs to `viewport/interaction.rs`; cancelling drops that session and ends the document stroke. Stroke buffers and previews belong to the nested sculpt session.
-
-Mesh, projection, and path workers use `BackgroundJob<T>` for cancellation, panic reporting, and completion. Mesh cancellation keeps the worker tracked until it finishes, preventing overlapping cancel/retry jobs. Mesh workers return `ValidatedGeometry`; document commits consume that result without rebuilding subdivision levels on the UI thread. Synchronous document operations still validate before committing.
-
-History caches settings allocation estimates per entry and counts shared alpha/icon buffers once across undo and redo. Estimates exclude allocator overhead and the live document; diagnostic serialization retains separate export size limits.
-
-### Saved cameras
-
-`camera.rs` converts the live view to/from the UI-independent `saved_camera::View`. It stores angles, projection, field of view, perspective radius, zoom and pan normalised by the viewport's shorter dimension. Orbit uses the fixed model-space origin, so no separate movable pivot is introduced. Restoration validates the complete view before replacing live camera state; it uses the shared gesture teardown and waits for release.
-
-`document/cameras.rs` validates a bounded library of named bookmarks before changing project metadata. It does not clone geometry, invalidate display caches or record sculpt history. Project save/load, recovery, new-project reset and current-stage diagnostics carry the library; geometry Undo/Redo leaves it intact. `ui/cameras.rs` emits commands through the common availability policy. The launcher remains in the viewport in Zen mode, and the window owns pointer input only within its bounds. The window confirms bookmark overwrites, retains invalid rename drafts, and keeps save controls above the scrolling list. Session UI tracks the active bookmark by its unique name (updated on rename/delete); tolerant view comparison distinguishes current framing from deliberate navigation without adding persistent camera IDs.
+- **Editing** — <a id="continuous-edit-sessions"></a>[Edit sessions](architecture/editing.md#continuous-edit-sessions) · <a id="mesh-workflows"></a>[Mesh workflows](architecture/editing.md#mesh-workflows) · <a id="local-adaptive-sculpting-and-snake"></a>[Adaptive sculpting and Snake](architecture/editing.md#local-adaptive-sculpting-and-snake) · <a id="model-scenes-and-transforms"></a>[Scenes and transforms](architecture/editing.md#model-scenes-and-transforms) · <a id="parametric-primitives"></a>[Primitives](architecture/editing.md#parametric-primitives)
+- **Surfaces** — <a id="mask-edits-and-cuts"></a>[Masks](architecture/surfaces.md#mask-edits-and-cuts) · <a id="thickness-modifier"></a>[Thickness](architecture/surfaces.md#thickness-modifier) · <a id="weighted-groups"></a>[Weighted groups](architecture/surfaces.md#weighted-groups) · <a id="slice-tools"></a>[Slice](architecture/surfaces.md#slice-tools) · <a id="partial-mesh-visibility"></a>[Visibility and merging](architecture/surfaces.md#partial-mesh-visibility)
+- **Modeling** — <a id="edge-loops-creases-and-smooth-subdivision"></a>[Edges and subdivision](architecture/modeling.md#edge-loops-creases-and-smooth-subdivision) · <a id="modeling"></a><a id="pen-modeling"></a>[Modeling tools](architecture/modeling.md#pen-modeling)
+- **Integration** — <a id="gpu-viewport"></a>[GPU viewport](architecture/integration.md#gpu-viewport) · <a id="custom-interface-actions"></a>[Custom controls](architecture/integration.md#custom-interface-actions)
+- **Instances** — [Arrays, object brushes and path assemblies](architecture/instances.md)
+- **Application** — <a id="interaction-and-worker-ownership"></a>[Gestures and workers](architecture/integration.md#interaction-and-worker-ownership) · [File dialogs](architecture/integration.md#file-actions-and-confirmation)
+- **Rendering** — [GPU checks and profiles](gpu-rendering.md) · [Migration notes](wgpu-migration.md)

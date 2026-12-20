@@ -264,6 +264,8 @@ impl Manifest {
 }
 
 /// Read and validate a manifest without trusting stage filenames from external bundles.
+/// Pass the bundle directory. This validates the manifest alone. Load each
+/// stage separately with the project loader before using its contents.
 pub fn load_manifest(directory: &Path) -> Result<Manifest, String> {
     let manifest: Manifest =
         crate::persistence::read_json(&directory.join("manifest.json").to_string_lossy())?;
