@@ -25,7 +25,7 @@ impl Mesh {
         self.manual_topology_checked(TopologyEdit::Fill, edges, &[], &symmetry, options, cancel)
     }
 
-    fn manual_topology_checked(
+    pub(super) fn manual_topology_checked(
         &self,
         edit: TopologyEdit,
         edges: &[[usize; 2]],
@@ -258,12 +258,19 @@ impl Mesh {
                 super::grid::fill(self, &mut out, &cycle, normal, scale, options)?;
                 continue;
             }
-            if options.strategy == CapStrategy::Quads && options.sculpt && cycle.len() > 128 {
-                super::dense_quads::fill(self, &mut out, &cycle, cancel)?;
-                continue;
-            }
-            if options.strategy == CapStrategy::Adaptive && options.sculpt && cycle.len() > 128 {
-                super::dense_quads::fill_triangles(self, &mut out, &cycle, options, cancel)?;
+            if cycle.len() > 128
+                && matches!(options.strategy, CapStrategy::Quads | CapStrategy::Adaptive)
+            {
+                // Share the dense fixed-rim solver without widening Modeling's
+                // documented depth and resource limits or changing Basic/Grid.
+                if !options.sculpt {
+                    checked_boundary_projection(self, &cycle, false)?;
+                }
+                if options.strategy == CapStrategy::Quads {
+                    super::dense_quads::fill(self, &mut out, &cycle, cancel)?;
+                } else {
+                    super::dense_quads::fill_triangles(self, &mut out, &cycle, options, cancel)?;
+                }
                 continue;
             }
             if options.strategy == CapStrategy::Quads && options.sculpt {
@@ -642,6 +649,64 @@ mod tests {
             let dense = fill(CapStrategy::Adaptive, 30);
             assert!(dense.triangles.len() > coarse.triangles.len());
             assert!(dense.vertices.len() > mesh.vertices.len());
+        }
+    }
+
+    #[test]
+    fn adaptive_boundary_fairing_limit_bounds_displacement_on_small_and_dense_rims() {
+        for sides in [7, 160] {
+            let points: Vec<_> = (0..sides)
+                .map(|i| {
+                    let a = std::f32::consts::TAU * i as f32 / sides as f32;
+                    [a.cos(), a.sin(), 0.]
+                })
+                .collect();
+            let mesh = tube(&points);
+            let edges: Vec<_> = (0..sides).map(|i| [i, (i + 1) % sides]).collect();
+            let symmetry = ModelingSymmetry::new(&mesh, &Symmetry::default()).unwrap();
+            let spacing = if sides > 128 { 100 } else { 50 };
+            let cap = |fairing_limit, fairing| {
+                mesh.fill_model_boundary(
+                    &edges,
+                    &symmetry,
+                    CapOptions {
+                        strategy: CapStrategy::Adaptive,
+                        spacing,
+                        fairing,
+                        fairing_limit,
+                        ..Default::default()
+                    },
+                )
+                .unwrap_or_else(|reason| panic!("{sides} rim edges: {reason}"))
+            };
+            let unfaired = cap(0, 100);
+            assert_eq!(unfaired, cap(100, 0));
+            assert!(unfaired.vertices.len() > mesh.vertices.len());
+            let mut lengths: Vec<_> = edges
+                .iter()
+                .map(|&[i, j]| (mesh.vertices[i] - mesh.vertices[j]).len())
+                .collect();
+            lengths.sort_by(f32::total_cmp);
+            let target = lengths[sides / 2] * spacing as f32 / 100.;
+            let max_movement = |limit: u32| {
+                let faired = cap(limit, 100);
+                assert_eq!(faired.triangles, unfaired.triangles);
+                assert_eq!(&faired.vertices[..mesh.vertices.len()], &mesh.vertices);
+                let movement = faired
+                    .vertices
+                    .iter()
+                    .zip(&unfaired.vertices)
+                    .map(|(&a, &b)| (a - b).len())
+                    .fold(0_f32, f32::max);
+                assert!(movement <= target * limit as f32 / 100. + 1e-6);
+                movement
+            };
+            let low = max_movement(1);
+            let high = max_movement(15);
+            eprintln!(
+                "{sides} rim edges · target {target:.6} · peak movement at 1%: {low:.6}, at 15%: {high:.6}"
+            );
+            assert!(high > low + 1e-5, "{sides} rim edges: {low} vs {high}");
         }
     }
 

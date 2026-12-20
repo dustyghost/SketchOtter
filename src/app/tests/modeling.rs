@@ -2725,6 +2725,126 @@ fn modeling_boundary_preview_cancels_and_applies_as_one_edit() {
 }
 
 #[test]
+fn modeling_dense_boundary_preview_preserves_the_rim_and_untouched_opening() {
+    use crate::{
+        sculpt::{CapStrategy, Mesh, Symmetry, fusion::boundaries},
+        viewport::Component,
+    };
+    let (mut app, ctx, _) = setup();
+    let count = 256;
+    // Multiple collinear samples on every side are valid rim edges, not
+    // vertices the cap can drop to work around the boundary-only seed.
+    let points: Vec<_> = (0..count)
+        .map(|i| {
+            let t = (i % (count / 4)) as f32 / (count / 4) as f32;
+            let (x, y) = match i / (count / 4) {
+                0 => (-1. + 2. * t, -1.),
+                1 => (1., -1. + 2. * t),
+                2 => (1. - 2. * t, 1.),
+                _ => (-1., 1. - 2. * t),
+            };
+            Vec3(x, y, 0.2 * x + 0.1 * y)
+        })
+        .collect();
+    let mut mesh = Mesh {
+        vertices: points
+            .iter()
+            .copied()
+            .chain(points.iter().map(|p| Vec3(p.0, p.1, -1.)))
+            .collect(),
+        mask: vec![0.; count * 2],
+        ..Default::default()
+    };
+    for i in 0..count {
+        let j = (i + 1) % count;
+        let [a, b, c, d] = [j, i, i + count, j + count];
+        mesh.quads.push([a, b, c, d]);
+        mesh.triangles.extend([[a, b, c], [a, c, d]]);
+        mesh.polygroups.extend([0; 2]);
+    }
+    app.document.replace_geometry(Geometry::new(mesh)).unwrap();
+    app.dispatch(Command::SetSymmetry(Symmetry::default()), &ctx);
+    app.dispatch(Command::ModelingComponent(ComponentMode::Edge), &ctx);
+    app.viewport.modeling.selected = (0..count)
+        .map(|i| Component::Edge([i.min((i + 1) % count), i.max((i + 1) % count)]))
+        .collect();
+
+    let before = app.document.geometry_snapshot();
+    let history = app.document.history_counts();
+    app.ui.modeling.cap_options.strategy = CapStrategy::Adaptive;
+    app.dispatch(Command::ModelPreviewBoundary, &ctx);
+    assert!(app.viewport.modeling.boundary_preview_busy());
+    app.dispatch(Command::ModelCancelBoundary, &ctx);
+    assert!(!app.viewport.modeling.boundary_preview_busy());
+    assert!(app.viewport.modeling.preview().is_none());
+    assert_eq!(app.document.history_counts(), history);
+
+    app.dispatch(Command::ModelPreviewBoundary, &ctx);
+    assert!(app.viewport.modeling.boundary_preview_busy());
+    app.ui.modeling.cap_options.spacing = 125;
+    navigation_frame(&mut app, &ctx, vec![]);
+    assert!(!app.viewport.modeling.boundary_preview_busy());
+    assert!(app.viewport.modeling.preview().is_none());
+    assert_eq!(app.document.geometry_snapshot(), before);
+    assert_eq!(app.document.history_counts(), history);
+    app.ui.modeling.cap_options.spacing = 100;
+
+    for strategy in [CapStrategy::Adaptive, CapStrategy::Quads] {
+        app.ui.modeling.cap_options.strategy = strategy;
+        app.dispatch(Command::ModelPreviewBoundary, &ctx);
+        assert!(app.viewport.modeling.boundary_preview_busy());
+        assert!(app.viewport.modeling.preview().is_none());
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+        while app.viewport.modeling.boundary_preview_busy() {
+            navigation_frame(&mut app, &ctx, vec![]);
+            assert!(
+                std::time::Instant::now() < deadline,
+                "dense boundary worker did not finish"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        let candidate = app
+            .viewport
+            .modeling
+            .preview()
+            .unwrap_or_else(|| panic!("{strategy:?}: {}", app.ui.status));
+        assert_eq!(
+            &candidate.vertices[..before.mesh.vertices.len()],
+            &before.mesh.vertices
+        );
+        assert_eq!(
+            &candidate.triangles[..before.mesh.triangles.len()],
+            &before.mesh.triangles
+        );
+        assert!(candidate.vertices.len() > before.mesh.vertices.len());
+        assert_eq!(
+            candidate.quads.len() > before.mesh.quads.len(),
+            strategy == CapStrategy::Quads
+        );
+        let remaining = boundaries(candidate).unwrap();
+        assert_eq!(remaining.len(), 1);
+        assert_eq!(remaining[0].vertices.len(), count);
+        assert!(
+            remaining[0]
+                .vertices
+                .iter()
+                .all(|&v| v >= count && v < count * 2)
+        );
+        assert_eq!(app.document.geometry_snapshot(), before);
+        assert_eq!(app.document.history_counts(), history);
+    }
+
+    let expected = app.viewport.modeling.preview().unwrap().clone();
+    app.dispatch(Command::ModelApplyBoundary, &ctx);
+    assert_eq!(app.document.mesh(), &expected);
+    assert_eq!(app.document.history_counts().0, history.0 + 1);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.geometry_snapshot(), before);
+    app.dispatch(Command::Redo, &ctx);
+    assert_eq!(app.document.mesh(), &expected);
+}
+
+#[test]
 fn modeling_manual_topology_failed_connect_preserves_geometry_history_and_redo() {
     use crate::{sculpt::TopologyEdit, viewport::Component};
     let (mut app, ctx, _) = setup();

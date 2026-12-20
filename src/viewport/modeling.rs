@@ -330,6 +330,7 @@ pub(crate) struct ModelingState {
     edit_drag: Option<EditDrag>,
     fuse_amount_preview: Option<FuseAmountPreview>,
     boundary_preview: Option<BoundaryPreview>,
+    boundary_job: Option<BoundaryJob>,
     snap_preview: Option<snapping::SnapPreview>,
     selection_drag: Option<SelectionDrag>,
     loop_preview: Option<LoopPreview>,
@@ -344,6 +345,15 @@ struct BoundaryPreview {
     mesh: Mesh,
     show_opening: bool,
     summary: String,
+    request: BoundaryRequest,
+}
+
+struct BoundaryJob {
+    worker: crate::background_job::BackgroundJob<Mesh>,
+    request: BoundaryRequest,
+}
+
+struct BoundaryRequest {
     options: crate::sculpt::CapOptions,
     selected: BTreeSet<Component>,
     symmetry: Symmetry,
@@ -555,8 +565,10 @@ impl ModelingState {
         {
             // A newly built boundary preview already validated the current symmetry.
             let boundary_preview = self.boundary_preview.take();
+            let boundary_job = self.boundary_job.take();
             self.cancel();
             self.boundary_preview = boundary_preview;
+            self.boundary_job = boundary_job;
             self.symmetry = Some((
                 document.symmetry().clone(),
                 ModelingSymmetry::new(document.mesh(), document.symmetry()),
@@ -587,8 +599,9 @@ impl ModelingState {
         }
         let options = options.unwrap();
         self.sync_snap(document, options);
-        if !self.boundary_preview_ready(document, options.protect_mask, options.new_group)
-            || options.tool != ModelTool::Select
+        if options.tool != ModelTool::Select
+            || (!self.boundary_preview_busy()
+                && !self.boundary_preview_ready(document, options.protect_mask, options.new_group))
         {
             self.cancel_boundary();
         }

@@ -16,6 +16,8 @@ pub(crate) struct CapOptions {
     /// Target interior spacing as a percentage of median rim edge length.
     pub spacing: u32,
     pub fairing: u32,
+    /// Maximum displacement from the unfared cap, as a percentage of target spacing.
+    pub fairing_limit: u32,
     pub grid_span: usize,
     pub grid_offset: usize,
     /// Sculpt-only height-field repair; Modeling keeps its existing tolerance.
@@ -28,10 +30,24 @@ impl Default for CapOptions {
             strategy: CapStrategy::Basic,
             spacing: 100,
             fairing: 30,
+            fairing_limit: 15,
             grid_span: 0,
             grid_offset: 0,
             sculpt: false,
         }
+    }
+}
+
+impl CapOptions {
+    pub(super) fn validate_adaptive(self) -> Result<(), String> {
+        if !(25..=200).contains(&self.spacing) || self.fairing > 100 || self.fairing_limit > 100 {
+            return Err("Cap spacing must be 25–200%; fairing and movement limit 0–100%".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn fairing_limit_at(self, target: f32) -> f32 {
+        target * (self.fairing_limit as f32 / 100.)
     }
 }
 
@@ -182,9 +198,7 @@ pub(super) fn adaptive_cap(
     options: CapOptions,
     cancel: &dyn Fn() -> bool,
 ) -> Result<(), String> {
-    if !(25..=200).contains(&options.spacing) || options.fairing > 100 {
-        return Err("Cap spacing must be 25–200% and fairing 0–100%".into());
-    }
+    options.validate_adaptive()?;
     let mut lengths: Vec<_> = (0..cycle.len())
         .map(|i| (source.vertices[cycle[i]] - source.vertices[cycle[(i + 1) % cycle.len()]]).len())
         .collect();
@@ -231,12 +245,12 @@ pub(super) fn adaptive_cap(
         return Err("Adaptive cap exceeds the mesh triangle limit".into());
     }
     improve_adaptive_triangles(mesh, &mut refined, first_vertex);
-    if options.fairing > 0 {
+    if options.fairing > 0 && options.fairing_limit > 0 {
         fair_cap_interior(
             mesh,
             &refined,
             first_vertex,
-            target * 0.15,
+            options.fairing_limit_at(target),
             options.fairing as f32 / 100.,
         );
     }
