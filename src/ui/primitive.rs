@@ -39,6 +39,52 @@ fn resolution_control(ui: &mut egui::Ui, label: &str, value: &mut u32, min: u32,
         });
     });
 }
+fn shell_controls(ui: &mut egui::Ui, p: &mut Primitive) {
+    ui.spacing_mut().slider_width = (ui.available_width() - 150.).clamp(60., 100.);
+    for (label, value, range, hint) in [
+        (
+            "Widening / turn",
+            &mut p.widening,
+            1.5..=4.,
+            "Growth factor for each turn",
+        ),
+        (
+            "Axis distance",
+            &mut p.axis_distance,
+            0. ..=1.,
+            "Spread the coils apart",
+        ),
+        (
+            "Drop / turn",
+            &mut p.drop_per_turn,
+            0. ..=2.,
+            "Raise the spire out of the coil plane",
+        ),
+        (
+            "Unfurl",
+            &mut p.unfurl,
+            0. ..=1.,
+            "Unwind the coil into a straight horn",
+        ),
+        (
+            "Taper",
+            &mut p.taper,
+            0. ..=0.9,
+            "Narrow the tip while keeping the mouth fixed",
+        ),
+    ] {
+        let slider = ui.add(egui::Slider::new(value, range).text(label));
+        design::help(search::setting_response(slider, "Primitive shell"), hint);
+    }
+    let cap = design::checkbox(ui, &mut p.filled, "Closed end");
+    design::help(
+        search::setting_response(cap, "Primitive shell"),
+        "Cap the wide mouth of the shell",
+    );
+    resolution_control(ui, "Per turn", &mut p.segments, 12, 256);
+    resolution_control(ui, "Sides", &mut p.rings, 6, 128);
+}
+
 impl UiState {
     pub(crate) fn submodel_confirmation_open(&self) -> bool {
         self.primitive_warning.is_some()
@@ -113,12 +159,12 @@ impl UiState {
             .default_open(true).open(forced).show(ui, |ui| {
                     ui.label("Drag shape handles in the viewport, or use these precise controls. Convert when ready to sculpt.");
                     let mut kind=params.kind;
-                    egui::ComboBox::from_id_salt("primitive_shape").selected_text(kind.label()).show_ui(ui,|ui| {
+                    egui::ComboBox::from_id_salt("primitive_shape").height(400.).selected_text(kind.label()).show_ui(ui,|ui| {
                         for option in Kind::ALL {ui.selectable_value(&mut kind,option,option.label());}
                     });
                     if kind!=params.kind { let mut replacement=Primitive::for_kind(kind);replacement.center=params.center;replacement.basis=params.basis;params=replacement; }
                     ui.separator();
-                    if matches!(kind,Kind::Cube|Kind::Plane|Kind::Grid|Kind::UvSphere|Kind::Icosphere) {
+                    if matches!(kind,Kind::Cube|Kind::Plane|Kind::Grid|Kind::Shell|Kind::UvSphere|Kind::Icosphere) {
                         axis_control(ui, 0, |ui| { search::setting_response(ui.add(egui::Slider::new(&mut params.size.0,0.05..=10.).text("Width")), "Primitive width"); });
                         axis_control(ui, 1, |ui| { search::setting_response(ui.add(egui::Slider::new(&mut params.size.1,0.05..=10.).text("Height")), "Primitive height"); });
                         if !matches!(kind,Kind::Plane|Kind::Grid) {axis_control(ui, 2, |ui| { search::setting_response(ui.add(egui::Slider::new(&mut params.size.2,0.05..=10.).text("Depth")), "Primitive depth"); });}
@@ -150,6 +196,7 @@ impl UiState {
                             axis_control(ui, 1, |ui| { resolution_control(ui,"Height spans",&mut params.divisions[1],1,128); });
                             search::setting_response(design::checkbox(ui, &mut params.filled,"Cap ends"), "Primitive fill and caps");
                         }
+                        Kind::Shell=>shell_controls(ui, &mut params),
                         Kind::Torus=>{
                             search::setting_response(ui.add(egui::Slider::new(&mut params.radius,0.05..=10.).text("Major radius")), "Primitive radius");
                             params.tube_radius=params.tube_radius.min(params.radius-0.01);

@@ -627,6 +627,12 @@ pub(super) const SETTINGS: &[(&str, &str, Destination, &str)] = &[
         "Adjust depth on a matching parametric primitive. Create or select that primitive first; revealing this control does not replace the model.",
     ),
     (
+        "Primitive shell",
+        "Shell nautilus spiral widening axis distance drop per turn unfurl taper closed end",
+        Destination::Menu(BuiltinMenu::Primitive),
+        "Select Shell in the primitive shape list to adjust the coil, taper and mouth.",
+    ),
+    (
         "Primitive radius",
         "Radius Base radius Major radius shape sphere cube cylinder cone torus dimensions resolution",
         Destination::Menu(BuiltinMenu::Primitive),
@@ -976,6 +982,7 @@ pub(super) fn setting_section(name: &str) -> Option<&'static str> {
         "Primitive width" => Some("primitive_dimensions"),
         "Primitive height" => Some("primitive_dimensions"),
         "Primitive depth" => Some("primitive_dimensions"),
+        "Primitive shell" => Some("primitive_dimensions"),
         "Primitive radius" => Some("primitive_dimensions"),
         "Primitive top radius" => Some("primitive_dimensions"),
         "Primitive tube radius" => Some("primitive_dimensions"),

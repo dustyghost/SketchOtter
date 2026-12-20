@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "summary": "#280 Add a parametric Shell primitive",
+  "acceptance": [
+    "Preview a compact nautilus, open spiral, raised spire and unwound horn.",
+    "Vary taper without moving the mouth. Toggle a welded cap.",
+    "Convert the preview, undo and reopen the editable recipe."
+  ],
+  "base_commit": "36fd871fd838fde6710b6a411d50cffaa678b43a",
+  "fingerprint": "f2099e6027919373344399973baa48ca70b1c078c8bc82d03321075fe8d71809",
+  "files": [
+    "docs/guide/submodels.md",
+    "src/document/tests.rs",
+    "src/sculpt/primitive.rs",
+    "src/ui/primitive.rs",
+    "src/ui/search/settings.rs",
+    "src/viewport/primitive.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "New primitive without bug or solver changes",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "passed",
+      "reason": "Shape picker and sliders",
+      "reviewer": "Codex /root",
+      "evidence": [
+        "A temporary interactive Guide test at 1220\u00d7920 clicked Cube \u2192 Shell in the docked Primitive panel, enabled Closed end and scrolled to click Convert to sculpting mesh. The selection changed, the cap was enabled and the converted mesh exactly matched its preview. software Vulkan, synthetic pointer input only.",
+        "Viewport resolution handle drag and Undo test passed for every shape. The search alias regression passed. Individual shape sliders were reviewed visually and through recipe changes, not each dragged.",
+        "The rendered exercise preceded the help-only change. The changed controls use the same responses for focus and hover."
+      ]
+    },
+    "visual": {
+      "status": "passed",
+      "reason": "Shell silhouette and controls",
+      "reviewer": "Codex /root",
+      "evidence": [
+        "Inspected local /tmp/picker.png, coil.png, cap.png and converted.png from the same llvmpipe view. The expanded picker shows Shell, the labels fit the panel, the compact spiral has an open mouth and its flat cap persists after conversion.",
+        "Inspected /tmp/gap.png, spire.png and horn.png with wider framing and oblique camera. Axis distance 0.55 separates the coils, drop 1.5 lifts the tip and Unfurl 1 straightens the tapered body. Open surfaces are single sided."
+      ]
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Stacked implementation and submodels guide",
+      "reviewer": "Codex /root",
+      "evidence": [
+        "Reviewed the diff from 36fd871 (#279), including recipe defaults for legacy data, picker and viewport resolution bounds. Updated docs/guide/submodels.md against the panel and conversion flow. scripts/check-docs.py checked 210 pages, 1780 references and 10 filters. Changed Rust files passed rustfmt --check and git diff --check. Full suite and platform checks left to CI."
+      ]
+    },
+    "mesh": {
+      "status": "passed",
+      "reason": "Open and capped geometry and history",
+      "reviewer": "Codex /root",
+      "evidence": [
+        "cargo +1.99.0 test --offline --locked --lib primitive passed 21 tests, one unrelated GPU rotation test ignored. Local /tmp/focus. Checked three unfurl values, diameter ratio, taper and rim positions, closed edge incidence, winding, positive area and volume, invalid input, saved project restoration, conversion and Undo. No general self-intersection proof.",
+        "Corrected the initial straight horn test to compare ring centres because rim coordinates vary with radius. The corrected check passed."
+      ]
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "New primitive without bug or solver changes",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "New geometry and interactive controls",
+    "reviewer": "Codex /root/qa",
+    "evidence": [
+      "Read-only review of the six-file diff against 36fd871, temporary Guide harness, test logs and all seven Vulkan captures. Reviewed the submodels guide and rechecked the focused help change."
+    ]
+  },
+  "findings": [
+    {
+      "id": "picker",
+      "blocking": false,
+      "status": "resolved",
+      "impact": "Shell required scrolling even in a tall window.",
+      "evidence": "The original 1220\u00d7920 picker clipped the list after Icosphere.",
+      "action": "Allow a taller shape menu.",
+      "resolution": "Raised the popup height limit to 400 points.",
+      "verification": "Inspected picker.png and selected Shell in the interactive run."
+    },
+    {
+      "id": "focus-help",
+      "blocking": false,
+      "status": "resolved",
+      "impact": "Keyboard users could miss slider and cap hints.",
+      "evidence": "Independent review found hover-only help.",
+      "action": "Use shared help for focus and hover.",
+      "resolution": "Routed all five sliders and Closed end through design::help.",
+      "verification": "Rechecked the focus branch in src/ui/design.rs and the revised call sites. No direct keyboard test."
+    }
+  ]
+}

@@ -16,9 +16,10 @@ pub enum PrimitiveKind {
     Cone,
     Torus,
     Grid,
+    Shell,
 }
 impl PrimitiveKind {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Plane,
         Self::Cube,
         Self::Circle,
@@ -28,6 +29,7 @@ impl PrimitiveKind {
         Self::Cone,
         Self::Torus,
         Self::Grid,
+        Self::Shell,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -40,6 +42,7 @@ impl PrimitiveKind {
             Self::Cone => "Cone",
             Self::Torus => "Torus",
             Self::Grid => "Grid",
+            Self::Shell => "Shell",
         }
     }
 }
@@ -56,6 +59,11 @@ pub struct Primitive {
     pub radius: f32,
     pub top_radius: f32,
     pub tube_radius: f32,
+    pub widening: f32,
+    pub axis_distance: f32,
+    pub drop_per_turn: f32,
+    pub unfurl: f32,
+    pub taper: f32,
     pub filled: bool,
     pub triangulated: bool,
     pub center: Vec3,
@@ -74,6 +82,11 @@ impl Default for Primitive {
             radius: 1.,
             top_radius: 0.,
             tube_radius: 0.25,
+            widening: 3.,
+            axis_distance: 0.,
+            drop_per_turn: 0.,
+            unfurl: 0.,
+            taper: 0.,
             filled: true,
             triangulated: false,
             center: Vec3::default(),
@@ -91,6 +104,9 @@ impl Primitive {
             result.divisions = [1; 3];
         }
 
+        if kind == PrimitiveKind::Shell {
+            result.filled = false;
+        }
         result
     }
     pub fn validate(&self) -> Result<(), String> {
@@ -111,6 +127,12 @@ impl Primitive {
             || !(0.01..=25.).contains(&self.tube_radius)
             || (self.kind == PrimitiveKind::Torus
                 && (self.tube_radius >= self.radius || self.rings < 3))
+            || !(1.5..=4.).contains(&self.widening)
+            || !(0. ..=1.).contains(&self.axis_distance)
+            || !(0. ..=2.).contains(&self.drop_per_turn)
+            || !(0. ..=1.).contains(&self.unfurl)
+            || !(0. ..=0.9).contains(&self.taper)
+            || (self.kind == PrimitiveKind::Shell && (self.segments < 12 || self.rings < 6))
             || !finite(self.center)
             || self.basis.iter().any(|v| !finite(*v))
         {
@@ -160,6 +182,7 @@ impl Primitive {
                 },
                 self.filled,
             ),
+            PrimitiveKind::Shell => shell(self),
             PrimitiveKind::Torus => torus(self.segments, self.rings, self.radius, self.tube_radius),
         };
 
@@ -437,6 +460,74 @@ fn cylinder(n: u32, spans: u32, bottom_radius: f32, top_radius: f32, caps: bool)
     }
     mesh
 }
+// Integrate a rotating tangent with exponentially increasing speed. Unfurl
+// changes only its angular rate, so even a straight horn retains its length.
+fn shell(p: &Primitive) -> Mesh {
+    let mut mesh = empty();
+    let steps = 3 * p.segments as usize;
+    let sides = p.rings as usize;
+    let k = p.widening.ln();
+    let omega = TAU * (1. - p.unfurl);
+    let speed = TAU * 0.68 * (1. + p.axis_distance);
+    // Leave clearance between adjacent turns at zero axis distance.
+    let mouth = 0.64 * (p.widening - 1.) / (p.widening + 1.);
+    let path = |turn: f32| {
+        let scale = (k * turn).exp();
+        let (sin, cos) = (omega * turn).sin_cos();
+        let radial = Vec3(cos, sin, 0.);
+        let tangent = Vec3(-sin, cos, 0.);
+        let xy = (radial * omega + tangent * k) * (speed * scale / (k * k + omega * omega));
+        let center = xy + Vec3(0., 0., -p.drop_per_turn * (scale - 1.) / k);
+        (center, radial, scale)
+    };
+    // Centre the path independently of taper and tessellation.
+    let (mut low, mut high) = (path(0.).0, path(0.).0);
+    for i in 1..=96 {
+        let Vec3(x, y, z) = path(-(i as f32) / 32.).0;
+        low = Vec3(low.0.min(x), low.1.min(y), low.2.min(z));
+        high = Vec3(high.0.max(x), high.1.max(y), high.2.max(z));
+    }
+    let offset = (low + high) * 0.5;
+    for i in 0..=steps {
+        let t = i as f32 / steps as f32;
+        let (center, radial, scale) = path(3. * (t - 1.));
+        let radius = mouth * scale * (1. - p.taper * (1. - t));
+        for j in 0..sides {
+            let (sin, cos) = (TAU * j as f32 / sides as f32).sin_cos();
+            vertex(
+                &mut mesh,
+                center - offset + (radial * cos + Vec3(0., 0., sin)) * radius,
+            );
+        }
+    }
+    for i in 0..steps {
+        for j in 0..sides {
+            let a = i * sides + j;
+            let d = i * sides + (j + 1) % sides;
+            let (b, c) = (a + sides, d + sides);
+            mesh.quads.push([a, b, c, d]);
+            mesh.triangles.extend([[a, b, c], [a, c, d]]);
+        }
+    }
+    // Always seal the narrow tip. The mouth shares its rim with the optional cap.
+    for (row, turn) in [(0, -3.), (steps, 0.)] {
+        if row == steps && !p.filled {
+            continue;
+        }
+        let center = vertex(&mut mesh, path(turn).0 - offset);
+        for j in 0..sides {
+            let a = row * sides + j;
+            let b = row * sides + (j + 1) % sides;
+            mesh.triangles.push(if row == 0 {
+                [center, a, b]
+            } else {
+                [center, b, a]
+            });
+        }
+    }
+    mesh
+}
+
 fn torus(n: u32, r: u32, major: f32, minor: f32) -> Mesh {
     let mut mesh = empty();
     for i in 0..n {
@@ -470,6 +561,50 @@ fn torus(n: u32, r: u32, major: f32, minor: f32) -> Mesh {
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod tests {
     use super::*;
+    #[test]
+    fn shell_taper_preserves_mouth_and_cap_closes_coil_and_horn() {
+        let mut p = Primitive::for_kind(PrimitiveKind::Shell);
+        let n = p.rings as usize;
+        for unfurl in [0., 0.5, 1.] {
+            p.unfurl = unfurl;
+            p.filled = false;
+            p.taper = 0.;
+            let open = p.mesh().unwrap();
+            assert!(open.validate_closed().is_err());
+            let rim = open.vertices.len() - 1 - n;
+            let diameter =
+                |m: &Mesh, start: usize| (m.vertices[start] - m.vertices[start + n / 2]).len();
+            assert!(
+                (diameter(&open, rim) / diameter(&open, rim - n * p.segments as usize) - 3.).abs()
+                    < 1e-4
+            );
+            if unfurl == 1. {
+                let tip = *open.vertices.last().unwrap();
+                assert!(open.vertices.chunks_exact(n).all(|ring| {
+                    let center = (ring[0] + ring[n / 2]) * 0.5;
+                    (center.0 - tip.0).abs() < 1e-5 && (center.2 - tip.2).abs() < 1e-5
+                }));
+            }
+            p.taper = 0.8;
+            let tapered = p.mesh().unwrap();
+            assert!(diameter(&tapered, 0) < diameter(&open, 0) * 0.21);
+            assert_eq!(tapered.vertices[rim..], open.vertices[rim..]);
+            p.filled = true;
+            let closed = p.mesh().unwrap();
+            closed.validate_closed().unwrap();
+            assert_eq!(closed.triangles.len(), tapered.triangles.len() + n);
+            assert!(closed.triangles.starts_with(&tapered.triangles));
+            let mut volume = 0.;
+            for face in &closed.triangles {
+                let [a, b, c] = face.map(|i| closed.vertices[i]);
+                assert!((b - a).cross(c - a).len() > 1e-9);
+                volume += a.dot(b.cross(c));
+            }
+            assert!(volume > 0.);
+        }
+        p.unfurl = f32::NAN;
+        assert!(p.mesh().is_err());
+    }
     #[test]
     fn solid_primitives_are_closed_outward_and_have_no_collapsed_faces() {
         for kind in [

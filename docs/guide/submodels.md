@@ -70,7 +70,17 @@ The eye only hides a model; **Delete submodel** removes it from the project. Aft
 3. Choose a shape and adjust its controls.
 4. Choose **Convert to sculpting mesh** when ready to use brushes or mesh operations.
 
-Available shapes: Plane, Cube, Circle, UV sphere, Icosphere, Cylinder, Cone, Torus, and Grid.
+Available shapes: Plane, Cube, Circle, UV sphere, Icosphere, Cylinder, Cone, Torus, Grid, and Shell.
+
+### Shape a shell
+
+Choose **Shell** in the shape list for a flat nautilus with an open mouth. Start with **Widening / turn** at 3 and the other shell sliders at zero.
+
+- Change **Widening / turn** to set how much larger each successive turn gets. Increase **Axis distance** to open gaps between the turns.
+- Increase **Drop / turn** to raise a spire. Orbit the view to see it from the side.
+- Drag **Unfurl** toward 1 to straighten the coil into a horn. Increase **Taper** to narrow the tip while keeping the mouth the same size.
+- Use **Per turn** for resolution along the coil and **Sides** for resolution around the opening.
+- Enable **Closed end** to cap the mouth before converting for adaptive sculpting. The narrow tip is always closed.
 
 ### Adjust dimensions and resolution
 

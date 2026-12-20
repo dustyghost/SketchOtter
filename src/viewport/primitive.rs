@@ -33,6 +33,8 @@ impl Resolution {
     fn limits(self, p: &Primitive) -> (u32, u32) {
         match self {
             Self::Spans(_) => (1, 128),
+            Self::Segments if p.kind == Kind::Shell => (12, 256),
+            Self::Rings if p.kind == Kind::Shell => (6, 128),
             Self::Segments => (3, 256),
             Self::Rings => (if p.kind == Kind::Torus { 3 } else { 2 }, 128),
             Self::Subdivisions => (1, 6),
@@ -193,6 +195,10 @@ fn handles(p: &Primitive) -> Vec<Handle> {
         Kind::UvSphere => vec![
             (Resolution::Segments, "Segments"),
             (Resolution::Rings, "Rings"),
+        ],
+        Kind::Shell => vec![
+            (Resolution::Segments, "Per turn"),
+            (Resolution::Rings, "Sides"),
         ],
         Kind::Torus => vec![
             (Resolution::Segments, "Ring spans"),
