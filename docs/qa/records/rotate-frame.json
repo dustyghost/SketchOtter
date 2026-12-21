@@ -8,8 +8,8 @@
     "After Apply, each distinct shape change has its own model Undo and Redo step within configured history limits. Shared source coordinates count once.",
     "Align the stock symmetry toggle with viewport icons and preserve customised layouts"
   ],
-  "base_commit": "886e25c2153927cd68c93115950d0bdf21e9451e",
-  "fingerprint": "0dab0b7e701ee33000a63c4ea82a52aeb255424ca5666020aea3240d433135a5",
+  "base_commit": "f37aa333b976f3f298ccd9d80110848610dd4dda",
+  "fingerprint": "7f6f41f15d8da3612aa1c2c1b849f30f1508e47256deff48506f6f7db72d3085",
   "files": [
     "docs/guide/navigation.md",
     "docs/guide/sculpting.md",

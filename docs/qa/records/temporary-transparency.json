@@ -7,8 +7,8 @@
     "Inspect rim and interior visibility and restore original shading without editing project or history",
     "Sculpt the selected mesh through inactive X-ray parts with either toggle. Preserve opaque occlusion, explicit selection and stroke undo."
   ],
-  "base_commit": "565787724ab6e5995d2c6f90ed97228d2fe5b9ec",
-  "fingerprint": "4c671128f55cdad8369b34a53d7314946e087f8e33a06b4ddf01fde100e6a5b0",
+  "base_commit": "6afc93705aecba83d593dbc3296e5870ec415b6f",
+  "fingerprint": "4dc71837fd571f2eb10709b3f8c4bf0a784571a873df37c15d7d3ecfc23d9f5f",
   "files": [
     "docs/guide/submodels.md",
     "docs/qa/evidence/temporary-transparency/all.png",
