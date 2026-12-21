@@ -307,3 +307,56 @@ fn surface_boolean_method_offscreen_review() {
     g.app.dispatch(Command::Undo, &g.ctx);
     assert_eq!(g.app.document.geometry_snapshot(), stack);
 }
+
+#[test]
+#[ignore = "Vulkan modifier editor interaction and rendered layout"]
+fn cage_editor_offscreen() {
+    let dir = std::env::temp_dir().join("sketchotter-cage-review");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut g = Guide::new(&dir, [1280, 900]);
+    g.interactive = true;
+    g.panel(Tool::Submodels, Dock::Right);
+    let mesh = Primitive {
+        size: Vec3(0.8, 1.8, 0.7),
+        divisions: [4, 16, 4],
+        ..Default::default()
+    }
+    .mesh()
+    .unwrap();
+    g.app
+        .document
+        .replace_geometry(Geometry::new(mesh.clone()))
+        .unwrap();
+    g.app.camera.zoom = 0.63;
+    click_guide_label(&mut g, "Deformation frame");
+    g.frame(vec![]);
+    click_guide_label(&mut g, "Edit modifiers");
+    g.frame(vec![]);
+    g.save("editor");
+    click_guide_label(&mut g, "Taper");
+    g.frame(vec![]);
+    let pos = g
+        .text_positions
+        .iter()
+        .find(|(s, _)| s == "Amount")
+        .unwrap()
+        .1
+        - egui::vec2(34., 0.);
+    g.frame(vec![
+        egui::Event::PointerMoved(pos),
+        primary_event(pos, true),
+    ]);
+    let to = pos + egui::vec2(100., 0.);
+    g.frame(vec![egui::Event::PointerMoved(to)]);
+    g.frame(vec![primary_event(to, false)]);
+    g.save("taper");
+    assert_eq!(&mesh, g.app.document.mesh());
+    click_guide_label(&mut g, "Apply");
+    assert_ne!(&mesh, g.app.document.mesh());
+    g.frame(vec![]);
+    click_guide_label(&mut g, "Edit modifiers");
+    g.frame(vec![]);
+    click_guide_label(&mut g, "Remove");
+    click_guide_label(&mut g, "Cancel");
+    assert_ne!(&mesh, g.app.document.mesh());
+}

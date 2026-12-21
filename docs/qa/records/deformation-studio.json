@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "summary": "Extend Deformation frame and preserve editable operations",
+  "acceptance": [
+    "Exact endpoints and bend safety",
+    "Numeric and interactive tools with limits, symmetry, lattice and editable curve",
+    "Preview, cancel, undo and reopen editable stack without losing subsequent edits",
+    "Update transform guide"
+  ],
+  "base_commit": "4092d4d84b3448043076a57d18471e55fc8984b2",
+  "fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
+  "files": [],
+  "reviews": {
+    "reproduction": {
+      "status": "pending",
+      "reason": "Deformation controls and geometry change",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "pending",
+      "reason": "Deformation controls and geometry change",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "pending",
+      "reason": "Deformation controls and geometry change",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "pending",
+      "reason": "Deformation controls and geometry change",
+      "reviewer": "",
+      "evidence": []
+    },
+    "mesh": {
+      "status": "pending",
+      "reason": "Deformation controls and geometry change",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "No retopology changes",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "required",
+    "reason": "Assess change scope",
+    "reviewer": "",
+    "evidence": []
+  },
+  "findings": []
+}

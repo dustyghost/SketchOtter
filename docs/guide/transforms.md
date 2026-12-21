@@ -79,6 +79,31 @@ Choose **X**, **Y** or **Z** in the transform controls. Drag **B** sideways to b
 
 **Respect mask** reduces each vertex’s displacement by its mask weight. Hidden faces and all stored subdivision levels follow the frame. The frame works independently of brush symmetry. Each commit refits the frame to the new bounds. Toggle **Deformation frame** again to hide it. Projects store the resulting geometry, and linked instances follow edits to their source.
 
+#### Edit a deformation before applying it
+
+1. With **Deformation frame** active, choose **Edit modifiers** at the bottom right of the viewport. The editor opens on the last operation, or a new Bend on an untouched model.
+2. Choose **Add** to keep the previous operation and start another. Choose a tool. Switching tools on the selected row replaces that operation.
+3. Choose an axis and drag **Amount** sideways or enter an exact value in the panel. On Bend, Pose and Shear, drag **Direction** sideways to rotate the working plane or choose **Flip**. **Origin** sets the fixed cross section as a percentage of the active interval.
+4. Adjust **Start** and **End** to limit the affected region. Use **Soft falloff** to blend the edges into the unchanged surface. At 25%, each blend occupies a quarter of the interval. Hard limits can leave a sharp step.
+5. Choose **Apply** to commit the whole preview in one undo step. **Reset** clears the selected operation's settings. **Cancel**, **Esc** or leaving the tool discards the preview.
+
+| Tool | How to use it |
+| --- | --- |
+| Bend and Twist | Enter a signed angle. Bend limits the angle using the width of the frame. Turning off the limit can fold the inside surface. Inspect tight bends, especially with masks or several modifiers. |
+| Taper and Flare | Change the width progressively. Flare builds up more quickly near the far end. |
+| Bulge | Expand the middle or use a negative percentage to pinch it. |
+| Stretch | Use a negative percentage to squash. **Preserve volume** compensates across the other two axes for a full, unmasked stretch. |
+| Shear | Offset the far end in model units. |
+| Pose | Place the joint with **Origin**. The positive side rotates with a soft transition. Choose **End** to move the negative side. |
+| Curve | Drag four points to shape a cubic curve. The first and last anchor its ends. The middle two steer the tangents. |
+| Lattice | Choose a 2³, 3³ or 4³ grid. Drag points, or select a point by number and enter X, Y and Z offsets. Reducing resolution can change the shape. |
+
+For Curve and Lattice, Shift-click to select several points. Drag an unselected point to start a new selection. **Motion** constrains dragging to one axis. Orbit if the axis points straight at you. **Mirror** reflects the positive side across the middle of the chosen frame axis. Edit points on the positive side when mirroring. **Respect mask** is stored separately on each modifier.
+
+Select a numbered operation to change it. Use **Earlier** or **Later** to reorder, clear **Enabled** to compare, or **Remove** to delete it. Each operation keeps its original frame. The stack stores up to 64 operations per submodel and saves the original positions with the project. This increases file size. Removing all operations and applying restores the original shape.
+
+Save a project copy before sculpting, changing masks or changing topology if you need to revisit the stack. When the mesh or mask changes, the next stack starts from the current shape to protect the newer work. Bake sculpt layers before deforming.
+
 ### Example: rotate a cube and keep its recipe
 
 1. Create the cube shown above: **1.4 × 0.8 × 1.0**, with **2** spans per axis.

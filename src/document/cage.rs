@@ -1,45 +1,102 @@
 use super::*;
-use crate::sculpt::cage::{Adjustment, Cage};
+use crate::sculpt::cage::{Adjustment, Cage, Modifier, Stack};
+use std::sync::Arc;
 
+fn signature(mesh: &Mesh, vertices: &[crate::sculpt::Vec3]) -> u64 {
+    let mut hash = crate::sculpt::sculpt_layers::topology_key(mesh);
+    for (p, w) in vertices.iter().zip(&mesh.mask) {
+        for value in [p.0, p.1, p.2, *w] {
+            hash = (hash ^ u64::from(value.to_bits())).wrapping_mul(0x100000001b3);
+        }
+    }
+    hash
+}
 impl Document {
+    fn cage_levels(&self) -> impl Iterator<Item = &Mesh> {
+        let settings = self.mesh_settings();
+        settings
+            .lower
+            .iter()
+            .chain(std::iter::once(self.mesh()))
+            .chain(settings.upper.iter().rev())
+    }
+    pub(crate) fn deformation_stack(&self) -> Stack {
+        if let Some(s) = &self.mesh_settings().deformations
+            && s.source.len() == self.mesh_settings().levels()
+            && s.signature.len() == s.source.len()
+            && s.edits.len() <= 64
+            && s.edits.iter().all(Modifier::valid)
+            && self.cage_levels().enumerate().all(|(i, m)| {
+                s.source[i].len() == m.vertices.len() && signature(m, &m.vertices) == s.signature[i]
+            })
+        {
+            return (**s).clone();
+        }
+        Stack {
+            source: Arc::new(self.cage_levels().map(|m| m.vertices.clone()).collect()),
+            edits: vec![],
+            signature: vec![],
+        }
+    }
     pub(crate) fn apply_cage(
         &mut self,
         cage: Cage,
         edit: Adjustment,
         respect_mask: bool,
     ) -> Result<(), String> {
+        let mut stack = self.deformation_stack();
+        stack.edits.push(Modifier::quick(cage, edit, respect_mask));
+        self.commit_deformations(stack, true)
+    }
+    pub(crate) fn commit_deformations(
+        &mut self,
+        mut stack: Stack,
+        quick: bool,
+    ) -> Result<(), String> {
         self.require_sculpt_mesh()?;
         if !self.active_visible() {
             return Err("Show the submodel to deform it".into());
         }
-        let mut changed = false;
-        let levels = std::iter::once(&self.geometry.mesh)
-            .chain(&self.geometry.settings.lower)
-            .chain(&self.geometry.settings.upper)
-            .map(|mesh| {
-                let vertices = cage.vertices(mesh, edit, respect_mask)?;
-                changed |= vertices != mesh.vertices;
-                Ok(vertices)
-            })
-            .collect::<Result<Vec<_>, String>>()?;
-        if changed {
-            self.end_stroke();
-            self.end_edit();
-            self.record_edit("Deform with frame");
-            for (mesh, vertices) in std::iter::once(&mut self.geometry.mesh)
-                .chain(&mut self.geometry.settings.lower)
-                .chain(&mut self.geometry.settings.upper)
-                .zip(levels)
-            {
-                mesh.vertices = vertices;
-            }
-            self.dirty = true;
-            self.display_changed();
+        if self.mesh_settings().sculpt_layers.is_some() {
+            return Err("Bake sculpt layers before deforming".into());
         }
+        let mut changed = false;
+        stack.signature.clear();
+        let mut levels = Vec::new();
+        for (i, m) in self.cage_levels().enumerate() {
+            let vertices = stack.evaluate(i, &m.mask)?;
+            changed |= vertices != m.vertices;
+            stack.signature.push(signature(m, &vertices));
+            levels.push(vertices);
+        }
+        let retained = (!stack.edits.is_empty()).then(|| Arc::new(stack));
+        if !changed
+            && (quick
+                || self.mesh_settings().deformations == retained
+                || self.mesh_settings().deformations.is_none())
+        {
+            return Ok(());
+        }
+        self.end_stroke();
+        self.end_edit();
+        self.record_edit("Deform with frame");
+        let g = &mut self.geometry;
+        for (mesh, vertices) in g
+            .settings
+            .lower
+            .iter_mut()
+            .chain(std::iter::once(&mut g.mesh))
+            .chain(g.settings.upper.iter_mut().rev())
+            .zip(levels)
+        {
+            mesh.vertices = vertices;
+        }
+        g.settings.deformations = retained;
+        self.dirty = true;
+        self.display_changed();
         Ok(())
     }
 }
-
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod tests {
     use super::*;
@@ -86,5 +143,39 @@ mod tests {
             assert_eq!(document.geometry_snapshot(), after);
             document.undo();
         }
+    }
+
+    #[test]
+    fn cage_reopened_stack_replays_and_rejects_stale_sources() {
+        let mut doc = Document::default();
+        doc.replace_geometry(Geometry::new(Mesh::sphere())).unwrap();
+        let original = doc.mesh().clone();
+        let c = Cage::fit(&original).unwrap();
+        doc.apply_cage(c, Adjustment::Twist(Axis::Y, 0.7), false)
+            .unwrap();
+        let twisted = doc.mesh().clone();
+        doc.apply_cage(c, Adjustment::Bend(Axis::Y, 0.3), false)
+            .unwrap();
+        let project = serde_json::from_slice(&serde_json::to_vec(&doc.project()).unwrap()).unwrap();
+        let mut reopened = Document::default();
+        reopened
+            .replace_project(project, "frame.clay".into())
+            .unwrap();
+        let mut stack = reopened.deformation_stack();
+        assert_eq!(stack.edits.len(), 2);
+        stack.edits.pop();
+        reopened.commit_deformations(stack, false).unwrap();
+        assert_eq!(reopened.mesh(), &twisted);
+        reopened.geometry.mesh.vertices[0].0 += 1.;
+        let new_stack = reopened.deformation_stack();
+        assert!(new_stack.edits.is_empty());
+        assert_eq!(new_stack.source[0], reopened.mesh().vertices);
+        let mut invalid = new_stack;
+        let mut m = Modifier::new(c, Axis::Y, false);
+        m.n = 0;
+        invalid.edits.push(m);
+        let count = reopened.history_counts();
+        assert!(reopened.commit_deformations(invalid, false).is_err());
+        assert_eq!(count, reopened.history_counts());
     }
 }

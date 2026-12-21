@@ -1,7 +1,9 @@
 //! A fitted trilinear lattice and two continuous axial deformations.
+mod modifier;
 use super::{Axis, Mesh, Vec3};
+pub(crate) use modifier::*;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Cage {
     pub low: Vec3,
     pub high: Vec3,
@@ -25,7 +27,9 @@ impl Cage {
         // Leave a usable frame around planes and lines as well as solids.
         let span = high - low;
         let pad = span.0.max(span.1).max(span.2).max(1e-4) * 0.035;
-        let margin = Vec3(pad, pad, pad);
+
+        let extend = |s: f32| if s == 0. { pad } else { 0. };
+        let margin = Vec3(extend(span.0), extend(span.1), extend(span.2));
         Some(Self {
             low: low - margin,
             high: high + margin,
@@ -47,68 +51,9 @@ impl Cage {
         )
     }
 
+    #[cfg(all(test, not(feature = "focused-retopology")))]
     pub fn point(self, p: Vec3, edit: Adjustment) -> Vec3 {
-        let span = self.high - self.low;
-        let local = p - self.low;
-        match edit {
-            Adjustment::Pull(i, delta) => {
-                let t = [local.0 / span.0, local.1 / span.1, local.2 / span.2];
-                let weight = t
-                    .into_iter()
-                    .enumerate()
-                    .map(|(axis, t)| {
-                        let t = t.clamp(0., 1.);
-                        if i & (1 << axis) == 0 { 1. - t } else { t }
-                    })
-                    .product::<f32>();
-                p + delta * weight
-            }
-            Adjustment::Bend(_, 0.) | Adjustment::Twist(_, 0.) => p,
-            Adjustment::Bend(axis, angle) | Adjustment::Twist(axis, angle) => {
-                let along = axis.vector();
-                let length = span.dot(along);
-                let h = local.dot(along);
-                let base = (self.low + self.high) * 0.5 - along * (length * 0.5);
-                let radial = p - (base + along * h);
-                let a = angle * (h / length);
-                if matches!(edit, Adjustment::Twist(..)) {
-                    p + (radial.rotated(along, a) - radial)
-                } else {
-                    let toward = match axis {
-                        Axis::X => Axis::Y,
-                        Axis::Y => Axis::X,
-                        Axis::Z => Axis::X,
-                    }
-                    .vector();
-                    let radius = length / angle;
-                    // Half-angle form stays accurate for small bends.
-                    let offset = toward * (2. * radius * (0.5 * a).sin().powi(2))
-                        + along * (radius * a.sin() - h);
-                    p + offset + (radial.rotated(along.cross(toward), a) - radial)
-                }
-            }
-        }
-    }
-
-    pub fn vertices(
-        self,
-        mesh: &Mesh,
-        edit: Adjustment,
-        respect_mask: bool,
-    ) -> Result<Vec<Vec3>, String> {
-        mesh.vertices
-            .iter()
-            .zip(&mesh.mask)
-            .map(|(&p, &mask)| {
-                let mobility = if respect_mask { 1. - mask } else { 1. };
-                let next = p + (self.point(p, edit) - p) * mobility;
-                if [next.0, next.1, next.2].into_iter().all(f32::is_finite) {
-                    Ok(next)
-                } else {
-                    Err("Frame adjustment exceeds the coordinate range".into())
-                }
-            })
-            .collect()
+        Modifier::quick(self, edit, false).point(p)
     }
 }
 
