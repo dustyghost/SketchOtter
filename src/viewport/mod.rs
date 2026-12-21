@@ -35,6 +35,7 @@ mod navigation;
 mod path_follow;
 pub(crate) mod path_thickness;
 mod primitive;
+pub(crate) use primitive::names_id as primitive_names_id;
 mod references;
 mod region_selection;
 mod scene;

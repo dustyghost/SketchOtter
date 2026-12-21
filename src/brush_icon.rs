@@ -12,6 +12,17 @@ pub(crate) fn capture_part(mesh: &Mesh, camera: &Camera) -> Result<BrushIcon, St
     render(mesh, camera, IconStyle::Material)
 }
 
+pub(crate) fn primitive(mesh: &Mesh, camera: &Camera, wire: bool) -> Result<BrushIcon, String> {
+    render(
+        mesh,
+        camera,
+        if wire {
+            IconStyle::Wire
+        } else {
+            IconStyle::Clay
+        },
+    )
+}
 enum IconStyle {
     Clay,
     Wire,

@@ -628,9 +628,9 @@ pub(super) const SETTINGS: &[(&str, &str, Destination, &str)] = &[
     ),
     (
         "Primitive spiral",
-        "Spiral screw spring flat coil helix bolt thread pitch wire radius head hex socket",
+        "Spiral screw spring flat coil helix bolt nut washer shank clearance thread pitch wire radius head hex socket drive phillips torx allen flat slot",
         Destination::Menu(BuiltinMenu::Primitive),
-        "Select Spiral in the primitive shape picker, then choose Flat, Spring or Screw.",
+        "Open Mechanical in the Primitive menu and select Spiral, Spring, Screw, Bolt, Nut or Washer.",
     ),
     (
         "Primitive shell",
@@ -724,7 +724,7 @@ pub(super) const SETTINGS: &[(&str, &str, Destination, &str)] = &[
     ),
     (
         "Primitive fill and caps",
-        "Fill circle Cap ends Triangle topology triangulated geometry",
+        "Fill circle Cap ends Cap top Cap bottom Inner hole Solid base Open tip Triangle topology triangulated geometry",
         Destination::Menu(BuiltinMenu::Primitive),
         "Find fill, end cap and triangle topology options for the selected parametric shape.",
     ),

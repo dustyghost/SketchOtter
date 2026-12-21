@@ -1,6 +1,6 @@
 use super::{Primitive, design, egui, resolution_control, search};
 use crate::sculpt::{
-    Aperture, Head, RidgeProfile, Spiral, SpiralControl as C, SpiralMode as Mode, Thread,
+    Aperture, Drive, Head, RidgeProfile, SpiralControl as C, SpiralMode as Mode, Thread,
 };
 
 fn scalar(ui: &mut egui::Ui, label: &str, x: &mut f32, range: std::ops::RangeInclusive<f32>) {
@@ -26,37 +26,79 @@ pub(super) fn spiral_controls(ui: &mut egui::Ui, p: &mut Primitive) {
     ui.spacing_mut().slider_width = (ui.available_width() - 150.).clamp(60., 100.);
     let s = &mut *p.spiral;
     ui.horizontal_wrapped(|ui|{
-        for (mode,name) in [(Mode::Flat,"Flat"),(Mode::Spring,"Spring"),(Mode::Screw,"Screw")]{
+        for (mode,name) in [(Mode::Flat,"Flat"),(Mode::Spring,"Spring"),(Mode::Screw,"Screw"),(Mode::Bolt,"Bolt"),(Mode::Nut,"Nut"),(Mode::Washer,"Washer")]{
             let b=ui.selectable_label(s.mode==mode,name);
             let b=search::setting_response(b,"Primitive spiral");
-            if b.clicked() && s.mode!=mode{*s=Spiral::new(mode);}
+            if b.clicked() && s.mode!=mode{s.change_mode(mode);}
             design::help(b,"Switch to this shape and load its starting values. Undo restores your previous settings");
         }
     });
-    let screw = s.mode == Mode::Screw;
+    super::openings(ui, p);
+    let s = &mut *p.spiral;
+    if s.mode.shaft() {
+        let previous = s.head;
+        let mut drive = s.drive_kind();
+        choose(
+            ui,
+            "Head",
+            &mut s.head,
+            &[
+                (Head::None, "Headless"),
+                (Head::Round, "Cylindrical"),
+                (Head::Hex, "Hex"),
+                (Head::Square, "Square"),
+                (Head::Countersunk, "Countersunk"),
+                (Head::Pan, "Pan"),
+                (Head::Button, "Button"),
+                (Head::Raised, "Raised countersunk"),
+                (Head::Wing, "Wing"),
+            ],
+        );
+        if previous != s.head {
+            s.drive = Some(drive);
+        }
+        choose(
+            ui,
+            "Drive",
+            &mut drive,
+            &[
+                (Drive::None, "None"),
+                (Drive::Slot, "Flat slot"),
+                (Drive::Phillips, "Phillips"),
+                (Drive::Pozidriv, "Pozidriv"),
+                (Drive::Allen, "Allen / Hex socket"),
+                (Drive::Torx, "Torx"),
+                (Drive::Robertson, "Robertson"),
+                (Drive::TriWing, "Tri-wing"),
+                (Drive::Security, "Security Torx"),
+            ],
+        );
+        if drive != s.drive_kind() {
+            s.drive = Some(drive);
+        }
+    }
     for &c in C::ALL {
         if !c.visible(s) {
             continue;
         }
         let mut v = c.value(s);
-        scalar(ui, c.label(), &mut v, c.range());
+        scalar(ui, c.title(s), &mut v, c.range());
         if v != c.value(s) {
             c.set(s, v);
         }
-        if c == C::Tip {
-            break;
-        }
     }
-    design::checkbox(
-        ui,
-        &mut s.left,
-        if s.mode == Mode::Flat {
-            "Clockwise"
-        } else {
-            "Left handed"
-        },
-    );
-    if screw {
+    if s.mode != Mode::Washer {
+        design::checkbox(
+            ui,
+            &mut s.left,
+            if s.mode == Mode::Flat {
+                "Clockwise"
+            } else {
+                "Left handed"
+            },
+        );
+    }
+    if s.mode.hardware() && s.mode != Mode::Washer {
         choose(
             ui,
             "Thread",
@@ -74,25 +116,7 @@ pub(super) fn spiral_controls(ui: &mut egui::Ui, p: &mut Primitive) {
             s.pitch * s.turns,
             s.pitch * s.starts as f32
         ));
-        choose(
-            ui,
-            "Head",
-            &mut s.head,
-            &[
-                (Head::None, "None"),
-                (Head::Round, "Round"),
-                (Head::Hex, "Hex"),
-            ],
-        );
-        if s.head != Head::None {
-            for c in [C::HeadSize, C::HeadHeight] {
-                let mut value = c.value(s);
-                scalar(ui, c.label(), &mut value, c.range());
-                c.set(s, value);
-            }
-            design::checkbox(ui, &mut s.socket, "Hex socket");
-        }
-    } else {
+    } else if !s.mode.hardware() {
         let diameter = 2. * s.wire * s.taper.max(1.) * s.aspect.max(1.);
         let spacing = (s.end - s.start).abs() / s.turns;
         if s.start.min(s.end) <= diameter * 0.5
@@ -106,7 +130,9 @@ pub(super) fn spiral_controls(ui: &mut egui::Ui, p: &mut Primitive) {
         }
     }
     ui.collapsing("Resolution", |ui| {
-        resolution_control(ui, "Per turn", &mut p.segments, 12, 128);
+        if p.spiral.mode != Mode::Washer {
+            resolution_control(ui, "Per turn", &mut p.segments, 12, 128);
+        }
         resolution_control(ui, "Sides", &mut p.rings, 6, 96);
         let (rows, n) = p.spiral.spans(p);
         ui.weak(format!("{rows} spans × {n} sides"));
@@ -179,7 +205,7 @@ pub(super) fn growth_controls(ui: &mut egui::Ui, p: &mut Primitive) {
                 p.filled = false;
             }
             if g.hollow {
-                scalar(ui, "Wall fraction", &mut g.wall, 0.01..=0.9);
+                scalar(ui, "Wall fraction", &mut g.wall, 0.01..=0.99);
             }
         });
     }
@@ -235,4 +261,42 @@ pub(super) fn growth_controls(ui: &mut egui::Ui, p: &mut Primitive) {
             });
         }
     });
+}
+
+pub(super) fn shape_controls(ui: &mut egui::Ui, p: &mut Primitive) {
+    use crate::sculpt::{Dial, PrimitiveKind as K};
+    ui.spacing_mut().slider_width = (ui.available_width() - 150.).clamp(60., 100.);
+    for &d in Dial::list(p.kind) {
+        let (name, min, max, hint) = d.spec();
+        let mut x = d.value(p);
+        let r = ui.add(
+            egui::Slider::new(&mut x, min..=max)
+                .clamping(egui::SliderClamping::Edits)
+                .text(name)
+                .max_decimals(3),
+        );
+        if r.changed() {
+            d.set(p, x)
+        }
+        design::help(r, hint);
+    }
+    if p.kind == K::RoundedBox {
+        resolution_control(ui, "Corner steps", &mut p.subdivisions, 1, 6);
+        return;
+    }
+    let (around, along, min, max) = match p.kind {
+        K::Gear => ("Teeth", "Height spans", 2, 32),
+        K::Lathe => ("Sides", "Profile steps", 2, 32),
+        K::Pipe => ("Tube sides", "Bend steps", 4, 128),
+        K::Capsule => ("Sides", "Cap steps", 2, 128),
+        _ => ("Sides", "Height spans", 2, 128),
+    };
+    resolution_control(
+        ui,
+        around,
+        &mut p.segments,
+        3,
+        if p.kind == K::Gear { 96 } else { 256 },
+    );
+    resolution_control(ui, along, &mut p.rings, min, max);
 }

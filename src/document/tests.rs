@@ -956,11 +956,20 @@ mod primitive_tests {
     #[test]
     fn spiral_and_shell_profiles_persist_and_convert() {
         use crate::sculpt::{Spiral, SpiralMode};
-        for kind in [PrimitiveKind::Spiral, PrimitiveKind::Shell] {
+        for kind in [
+            PrimitiveKind::Spiral,
+            PrimitiveKind::Shell,
+            PrimitiveKind::Gear,
+            PrimitiveKind::Pipe,
+            PrimitiveKind::Prism,
+            PrimitiveKind::Capsule,
+            PrimitiveKind::RoundedBox,
+            PrimitiveKind::Lathe,
+        ] {
             let mut p = Primitive::for_kind(kind);
             if kind == PrimitiveKind::Spiral {
                 *p.spiral = Spiral::new(SpiralMode::Screw);
-            } else {
+            } else if kind == PrimitiveKind::Shell {
                 p.shell_preset("Whelk");
                 p.growth.curves[1].points[1].factor = 1.35;
             }

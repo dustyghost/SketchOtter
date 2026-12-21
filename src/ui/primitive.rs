@@ -1,5 +1,6 @@
 //! Primitive replacement warning and inline submodel parameter controls.
 mod forms;
+mod picker;
 use super::{Action, ActionResponse, UiState};
 use super::{design, search};
 use crate::{
@@ -8,6 +9,65 @@ use crate::{
     sculpt::{Primitive, PrimitiveKind as Kind},
 };
 use eframe::egui;
+pub(super) fn new_shape(ui: &mut egui::Ui) -> Option<Primitive> {
+    picker::show(ui, None)
+}
+fn openings(ui: &mut egui::Ui, p: &mut Primitive) {
+    if p.adjustable_hole() {
+        let mut hole = p.hole() * 100.;
+        let response = ui.add(
+            egui::Slider::new(&mut hole, 0. ..=p.hole_limit() * 100.)
+                .clamping(egui::SliderClamping::Edits)
+                .suffix("%")
+                .text("Inner hole"),
+        );
+        if response.changed() {
+            p.set_hole(hole / 100.);
+        }
+        design::help(
+            search::setting_response(response, "Primitive fill and caps"),
+            "Increase to hollow the centre. Zero removes the inner wall. Capped ends form rims around the opening.",
+        );
+    }
+    if p.has_caps() {
+        let mut caps = p.caps();
+        let labels = if matches!(p.kind, Kind::Pipe | Kind::Spiral) {
+            ["Cap start", "Cap end"]
+        } else {
+            ["Cap bottom", "Cap top"]
+        };
+        ui.horizontal_wrapped(|ui| {
+            for (i, label) in labels.into_iter().enumerate() {
+                if p.kind == Kind::Cone && i == 1 && p.cone_top() == 0. {
+                    continue;
+                }
+                let r = ui.checkbox(&mut caps[i], label);
+                design::help(
+                    search::setting_response(r, "Primitive fill and caps"),
+                    "Cover this end. With a hole, join the inner and outer walls at the rim.",
+                );
+            }
+        });
+        if caps != p.caps() {
+            p.shape.caps = Some(caps);
+        }
+        if caps[0] && p.cup() {
+            design::help(
+                design::checkbox(ui, &mut p.shape.solid_base, "Solid base"),
+                "Close the floor inside the bottom rim to make a cup.",
+            );
+        }
+        if p.kind == Kind::Cone && p.cone_top() > p.top_radius {
+            ui.weak("The hole opens the tip to 5% of the base radius.");
+        }
+    }
+    if p.kind == Kind::Shell && !p.bivalve {
+        design::help(
+            design::checkbox(ui, &mut p.shape.open_tip, "Open tip"),
+            "Remove the sealed tip. With a hollow wall the tip becomes a second opening.",
+        );
+    }
+}
 fn axis_control(ui: &mut egui::Ui, axis: usize, add: impl FnOnce(&mut egui::Ui)) {
     ui.scope(|ui| {
         let color = crate::viewport::AXIS_COLORS[axis];
@@ -86,17 +146,7 @@ fn shell_controls(ui: &mut egui::Ui, p: &mut Primitive) {
         if slider.changed() {
             control.set(p, value);
         }
-        let hint = match control {
-            Shell::Turns => "Coil length before unfurling. Lower widening for more turns",
-            Shell::Widening => "Growth factor per turn. Reduce turns for faster growth",
-            Shell::Distance => "Spread the turns away from the axis",
-            Shell::Drop => "Raise the spire or reverse its direction below zero",
-            Shell::Unfurl => "Unwind the coil into a straight horn",
-            Shell::Taper => {
-                "0 keeps both ends equally wide, 1 follows coil growth, above 1 narrows the tip"
-            }
-            Shell::Aperture => "Opening height relative to width. 1 gives a round opening",
-        };
+        let hint = control.hint();
         design::help(search::setting_response(slider, "Primitive shell"), hint);
     }
     let cap = design::checkbox(ui, &mut p.filled, "Closed end");
@@ -140,7 +190,7 @@ impl UiState {
             }
             return (commands, Some(response.response.rect));
         }
-        if let Some((_, name)) = &self.primitive_warning {
+        if let Some((_, name, shape)) = &self.primitive_warning {
             let response=egui::Modal::new(egui::Id::new("replace_with_primitive")).show(ctx,|ui| {
                 ui.set_max_width(380.);
                 ui.heading(if self.modeling_primitive.is_some() {"Start a new modeling mesh?"} else {"Replace submodel with a primitive?"});
@@ -150,6 +200,7 @@ impl UiState {
                     for (axis,label) in ["X spans","Y spans","Z spans"].into_iter().enumerate() { resolution_control(ui,label,&mut primitive.divisions[axis],1,16); }
                     ui.weak("3 spans per axis is a useful starting point for face extrusion and loops.");
                 } else {
+                    if let Some(p)=shape{ui.strong(picker::name(p));}
                     ui.label("The new shape stays parametric until you convert it to a sculpting mesh. Undo can restore the previous model.");
                 }
                 ui.horizontal(|ui| {
@@ -181,17 +232,20 @@ impl UiState {
             .primitive_controls_requested
             .then_some(true)
             .or_else(|| search::requested_section(ui.ctx(), "primitive_dimensions"));
-        let response = egui::CollapsingHeader::new(format!("Primitive · {}", current.kind.label()))
+        let response = egui::CollapsingHeader::new(format!("Primitive · {}", picker::name(current)))
             .id_salt(("primitive_controls", document.active_model_index()))
             .default_open(true).open(forced).show(ui, |ui| {
-                    ui.label("Drag shape handles in the viewport, or use these precise controls. Convert when ready to sculpt.");
-                    let mut kind=params.kind;
-                    egui::ComboBox::from_id_salt("primitive_shape").height(470.).selected_text(kind.label()).show_ui(ui,|ui| {
-                        for option in Kind::ALL {ui.selectable_value(&mut kind,option,option.label());}
-                    });
-                    if kind!=params.kind { let mut replacement=Primitive::for_kind(kind);replacement.center=params.center;replacement.basis=params.basis;params=replacement; }
+                    if let Some(next)=picker::show(ui,Some(&params)){params=next;}
+                    let id=crate::viewport::primitive_names_id();
+                    let mut names=ui.ctx().data(|d|d.get_temp(id).unwrap_or(false));
+                    let toggle=design::checkbox(ui,&mut names,"Show handle names");
+                    if toggle.changed(){ui.ctx().data_mut(|d|d.insert_temp(id,names));}
+                    design::help(toggle,"Keep handle names on the model for this session. Hover or drag for values and directions.");
+
+                    let kind=params.kind;
                     ui.separator();
-                    if matches!(kind,Kind::Cube|Kind::Plane|Kind::Grid|Kind::Shell|Kind::Spiral|Kind::UvSphere|Kind::Icosphere) {
+                    if kind!=Kind::Spiral {openings(ui,&mut params);}
+                    if !crate::sculpt::Dial::list(kind).is_empty() || matches!(kind,Kind::Cube|Kind::Plane|Kind::Grid|Kind::Shell|Kind::Spiral|Kind::UvSphere|Kind::Icosphere) {
                         axis_control(ui, 0, |ui| { search::setting_response(ui.add(egui::Slider::new(&mut params.size.0,0.05..=10.).text("Width")), "Primitive width"); });
                         axis_control(ui, 1, |ui| { search::setting_response(ui.add(egui::Slider::new(&mut params.size.1,0.05..=10.).text("Height")), "Primitive height"); });
                         if !matches!(kind,Kind::Plane|Kind::Grid) {axis_control(ui, 2, |ui| { search::setting_response(ui.add(egui::Slider::new(&mut params.size.2,0.05..=10.).text("Depth")), "Primitive depth"); });}
@@ -221,8 +275,9 @@ impl UiState {
                             axis_control(ui, 1, |ui| { search::setting_response(ui.add(egui::Slider::new(&mut params.size.1,0.05..=10.).text("Height")), "Primitive height"); });
                             resolution_control(ui,"Sides",&mut params.segments,3,256);
                             axis_control(ui, 1, |ui| { resolution_control(ui,"Height spans",&mut params.divisions[1],1,128); });
-                            search::setting_response(design::checkbox(ui, &mut params.filled,"Cap ends"), "Primitive fill and caps");
+
                         }
+                        Kind::Pipe|Kind::Capsule|Kind::Lathe|Kind::RoundedBox|Kind::Prism|Kind::Gear=>forms::shape_controls(ui,&mut params),
                         Kind::Shell=>shell_controls(ui, &mut params),
                         Kind::Spiral=>forms::spiral_controls(ui,&mut params),
                         Kind::Torus=>{

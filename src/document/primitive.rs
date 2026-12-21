@@ -20,7 +20,12 @@ impl Document {
         }
     }
     pub fn initialize_primitive(&mut self) -> Result<(), String> {
-        let mut primitive = crate::sculpt::Primitive::default();
+        self.initialize_shape(crate::sculpt::Primitive::default())
+    }
+    pub(crate) fn initialize_shape(
+        &mut self,
+        mut primitive: crate::sculpt::Primitive,
+    ) -> Result<(), String> {
         let mut min = crate::sculpt::Vec3(f32::INFINITY, f32::INFINITY, f32::INFINITY);
         let mut max = crate::sculpt::Vec3(f32::NEG_INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
         for p in &self.mesh().vertices {

@@ -80,7 +80,7 @@ pub(crate) struct UiState {
     pub library_path: String,
     pub(crate) delete_warning: Option<(u64, String)>,
     pub(crate) surface_edit_warning: Option<SurfaceEditWarning>,
-    pub(crate) primitive_warning: Option<(usize, String)>,
+    pub(crate) primitive_warning: Option<(usize, String, Option<Box<crate::sculpt::Primitive>>)>,
     pub(crate) primitive_controls_requested: bool,
     pub(crate) modeling_primitive: Option<(crate::sculpt::Primitive, u64)>,
     pub transform_mode: crate::viewport::TransformMode,

@@ -259,6 +259,7 @@ impl App {
                 | Command::TransformMode(_)
                 | Command::TransformOperation(_)
                 | Command::RequestPrimitive
+                | Command::RequestShape(_)
                 | Command::Undo
                 | Command::Redo
         ) {
@@ -641,10 +642,11 @@ impl App {
                         .unwrap()
                         .name
                         .into(),
+                    None,
                 ));
                 Ok(())
             }
-            Command::RequestPrimitive => {
+            request @ (Command::RequestPrimitive | Command::RequestShape(_)) => {
                 self.ui.modeling_primitive = None;
                 self.ui.selection_tool = None;
                 self.ui.slice_active = false;
@@ -659,6 +661,10 @@ impl App {
                             .unwrap()
                             .name
                             .into(),
+                        match request {
+                            Command::RequestShape(p) => Some(Box::new(p)),
+                            _ => None,
+                        },
                     ));
                 }
                 Ok(())
@@ -670,7 +676,7 @@ impl App {
             }
             Command::ConfirmPrimitive => {
                 let modeling = self.ui.modeling_primitive.take();
-                if let Some((index, name)) = self.ui.primitive_warning.take() {
+                if let Some((index, name, shape)) = self.ui.primitive_warning.take() {
                     if modeling
                         .as_ref()
                         .is_some_and(|(_, revision)| *revision != self.document.display_revision())
@@ -694,7 +700,7 @@ impl App {
                                     "Modeling cube ready · Undo restores the previous model".into();
                             })
                     } else {
-                        self.document.initialize_primitive().map(|()| {self.ui.primitive_controls_requested=true;self.ui.transform_mode=crate::viewport::TransformMode::Sculpt;self.ui.status="Parametric primitive: drag shape handles or edit parameters; convert when ready to sculpt".into();})
+                        self.document.initialize_shape(*shape.unwrap_or_default()).map(|()| {self.ui.primitive_controls_requested=true;self.ui.transform_mode=crate::viewport::TransformMode::Sculpt;self.ui.status="Parametric primitive: drag shape handles or edit parameters; convert when ready to sculpt".into();})
                     }
                 } else {
                     Ok(())

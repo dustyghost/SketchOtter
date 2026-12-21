@@ -9,6 +9,9 @@ pub enum SpiralMode {
     Flat,
     Spring,
     Screw,
+    Bolt,
+    Nut,
+    Washer,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Thread {
@@ -22,6 +25,24 @@ pub enum Head {
     None,
     Round,
     Hex,
+    Square,
+    Countersunk,
+    Pan,
+    Button,
+    Raised,
+    Wing,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Drive {
+    None,
+    Slot,
+    Phillips,
+    Pozidriv,
+    Allen,
+    Torx,
+    Robertson,
+    TriWing,
+    Security,
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -44,7 +65,17 @@ pub struct Spiral {
     pub head: Head,
     pub head_size: f32,
     pub head_height: f32,
+    // Pre-drive projects stored a checkbox, ignored for headless screws.
     pub socket: bool,
+    pub drive: Option<Drive>,
+    pub drive_width: f32,
+    pub drive_depth: f32,
+    pub rotation: f32,
+    pub bevel: f32,
+    pub roundness: f32,
+    pub angle: f32,
+    pub shank: f32,
+    pub clearance: f32,
 }
 impl Default for Spiral {
     fn default() -> Self {
@@ -73,6 +104,15 @@ impl Spiral {
             head_size: 1.95,
             head_height: 0.26,
             socket: true,
+            drive: None,
+            drive_width: 0.46,
+            drive_depth: 0.58,
+            rotation: 0.,
+            bevel: 0.07,
+            roundness: 0.9,
+            angle: 90.,
+            shank: 0.,
+            clearance: 0.025,
         };
         match mode {
             SpiralMode::Flat => {}
@@ -82,11 +122,28 @@ impl Spiral {
                 s.turns = 5.;
                 s.wire = 0.10;
             }
-            SpiralMode::Screw => {
+            SpiralMode::Screw | SpiralMode::Bolt | SpiralMode::Nut | SpiralMode::Washer => {
                 s.start = 0.28;
                 s.end = 0.28;
                 s.turns = 8.;
                 s.pitch = 0.22;
+                if mode == SpiralMode::Screw {
+                    s.tip = 0.10;
+                }
+                if mode != SpiralMode::Screw {
+                    s.drive = Some(Drive::None);
+                }
+                if mode == SpiralMode::Bolt {
+                    s.shank = 0.32;
+                }
+                if mode == SpiralMode::Nut {
+                    s.turns = 2.;
+                    s.head_size = 1.55;
+                }
+                if mode == SpiralMode::Washer {
+                    s.head_height = 0.1;
+                    s.head_size = 1.8;
+                }
             }
         }
         s
@@ -100,12 +157,21 @@ impl Spiral {
     pub fn spans(&self, p: &Primitive) -> (usize, usize) {
         let rows = (p.segments as f32 * self.turns).ceil() as usize;
         let columns = p.rings as usize;
-        if self.mode == SpiralMode::Screw {
+        if self.mode == SpiralMode::Washer {
+            return (1, columns.max(36));
+        }
+        if self.mode.hardware() {
+            let sides = if self.mode.shaft()
+                && (self.head == Head::Square
+                    || self.rotation != 0.
+                    || !matches!(self.drive_kind(), Drive::None | Drive::Allen))
+            {
+                columns.max(72).div_ceil(12) * 12
+            } else {
+                columns.max(36).div_ceil(6) * 6
+            };
             // Resolve sharp profiles and sample every hex corner.
-            (
-                rows.max((32. * self.turns).ceil() as usize),
-                columns.max(36).div_ceil(6) * 6,
-            )
+            (rows.max((32. * self.turns).ceil() as usize), sides)
         } else {
             (rows.max(4), columns)
         }
@@ -125,7 +191,11 @@ impl Spiral {
         let mut ends = [Vec3::default(); 2];
         let sign = if self.left { -1. } else { 1. };
         let height = self.turns * self.pitch;
-        let screw = self.mode == SpiralMode::Screw;
+        if matches!(self.mode, SpiralMode::Nut | SpiralMode::Washer) {
+            return self.collar(rows, n, p.caps());
+        }
+        let screw = self.mode.shaft();
+        let mut centers = Vec::new();
         for i in 0..=rows {
             let t = i as f32 / rows as f32;
             let theta = self.phase.to_radians() + sign * TAU * t * self.turns;
@@ -144,6 +214,9 @@ impl Spiral {
             } else {
                 radial * radius + axis * ((t - 0.5) * rise)
             };
+            if !screw && p.hole() > 0. {
+                centers.push(center);
+            }
             if i == 0 {
                 ends[0] = center;
             }
@@ -161,7 +234,12 @@ impl Spiral {
                 let (s, c) = (TAU * u).sin_cos();
                 let offset = if screw {
                     let phase = t * self.turns + sign * u * self.starts as f32 - self.phase / 360.;
-                    let runout = (t.min(1. - t) * self.turns * 2.).min(1.);
+                    let shank = if self.mode == SpiralMode::Bolt {
+                        self.shank
+                    } else {
+                        0.
+                    };
+                    let runout = (t.min(1. - t - shank) * self.turns * 2.).clamp(0., 1.);
                     let point = if self.tip > 0. {
                         0.035 + 0.965 * (t / self.tip).min(1.)
                     } else {
@@ -176,61 +254,247 @@ impl Spiral {
                 vertex(&mut mesh, center + offset);
             }
         }
-        if screw && self.head != Head::None {
-            let top = height * 0.5;
-            let r = self.end * self.head_size;
-            let h = self.head_height;
-            let mut ring = |y: f32, radius: f32, hex: bool| {
+        if screw {
+            ends[1] = self.head_mesh(&mut mesh, n, height * 0.5);
+        }
+        let outer = mesh.vertices.len() / n;
+        if p.hole() == 0. {
+            return super::openings::rings(mesh, n, Some(ends), outer, p.caps());
+        }
+        if screw {
+            // Keep a straight bore within the narrowest shaft, point or drive.
+            let r = mesh
+                .vertices
+                .iter()
+                .map(|v| v.0.hypot(v.2))
+                .fold(f32::INFINITY, f32::min)
+                * p.hole();
+            for center in ends.into_iter().rev() {
                 for j in 0..n {
-                    let angle = TAU * j as f32 / n as f32;
-                    let scale = if hex {
-                        (PI / 6.).cos() / ((angle.rem_euclid(PI / 3.)) - PI / 6.).cos()
-                    } else {
-                        1.
-                    };
-                    vertex(
-                        &mut mesh,
-                        Vec3(
-                            angle.cos() * radius * scale,
-                            y,
-                            angle.sin() * radius * scale,
-                        ),
+                    let a = TAU * j as f32 / n as f32;
+                    vertex(&mut mesh, center + Vec3(r * a.cos(), 0., r * a.sin()));
+                }
+            }
+        } else {
+            for (i, &center) in centers.iter().enumerate().rev() {
+                for j in 0..n {
+                    let v = center + (mesh.vertices[i * n + j] - center) * p.hole();
+                    vertex(&mut mesh, v);
+                }
+            }
+        }
+        super::openings::rings(mesh, n, None, outer, p.caps())
+    }
+}
+impl SpiralMode {
+    pub fn shaft(self) -> bool {
+        matches!(self, Self::Screw | Self::Bolt)
+    }
+    pub fn hardware(self) -> bool {
+        self.shaft() || matches!(self, Self::Nut | Self::Washer)
+    }
+}
+impl Spiral {
+    pub fn change_mode(&mut self, mode: SpiralMode) {
+        if self.mode == mode {
+            return;
+        }
+        let mut next = Self::new(mode);
+        if self.mode.hardware() && mode.hardware() {
+            next.start = self.start;
+            next.end = if mode.shaft() && self.mode.shaft() {
+                self.end
+            } else {
+                self.start
+            };
+            next.pitch = self.pitch;
+            next.left = self.left;
+            next.starts = self.starts;
+            next.depth = self.depth;
+            next.thread = self.thread;
+            next.crest = self.crest;
+            next.phase = self.phase;
+            next.clearance = self.clearance;
+        }
+        *self = next;
+    }
+    pub fn drive_kind(&self) -> Drive {
+        self.drive
+            .unwrap_or(if self.socket && self.head != Head::None {
+                Drive::Allen
+            } else {
+                Drive::None
+            })
+    }
+    pub fn shoulder_rows(&self) -> usize {
+        match self.head {
+            Head::None => 0,
+            Head::Button | Head::Pan | Head::Raised => 10,
+            _ => 3,
+        }
+    }
+    fn collar(&self, rows: usize, n: usize, caps: [bool; 2]) -> Mesh {
+        let mut m = empty();
+        let washer = self.mode == SpiralMode::Washer;
+        let half = if washer {
+            self.head_height
+        } else {
+            self.pitch * self.turns
+        } * 0.5;
+        let core = self.start + self.depth + self.clearance;
+        let outer = core * self.head_size;
+        let mut ring = |y: f32, r: f32| {
+            for j in 0..n {
+                let a = TAU * j as f32 / n as f32;
+                let d = if washer { r } else { r * polygon(a, 6.) };
+                vertex(&mut m, Vec3(d * a.cos(), y, d * a.sin()));
+            }
+        };
+        for (y, r) in [
+            (-half, 0.94),
+            (-half * 0.82, 1.),
+            (half * 0.82, 1.),
+            (half, 0.94),
+        ] {
+            ring(y, outer * r)
+        }
+        for i in (0..=rows).rev() {
+            let t = i as f32 / rows as f32;
+            for j in 0..n {
+                let u = j as f32 / n as f32;
+                let phase = t * self.turns
+                    + (if self.left { -1. } else { 1. }) * u * self.starts as f32
+                    - self.phase / 360.;
+                let r = if washer {
+                    core
+                } else {
+                    self.start + self.clearance + self.depth * self.thread_height(phase)
+                };
+                let (sin, cos) = (TAU * u).sin_cos();
+                vertex(&mut m, Vec3(cos * r, (2. * t - 1.) * half, sin * r));
+            }
+        }
+        super::openings::rings(m, n, None, 4, caps)
+    }
+    fn head_mesh(&self, mesh: &mut Mesh, n: usize, top: f32) -> Vec3 {
+        use Head::*;
+        let head = self.head;
+        let r = self.end * self.head_size;
+        let h = self.head_height;
+        let mut ring = |y: f32, radius: f32, outline: Head| {
+            for j in 0..n {
+                let a = TAU * j as f32 / n as f32;
+                let scale = match outline {
+                    Hex => polygon(a, 6.),
+                    Square => polygon(a, 4.) * 1.15,
+                    Wing => 1. + 1.45 * a.cos().powi(8),
+                    _ => 1.,
+                };
+                vertex(
+                    mesh,
+                    Vec3(a.cos() * radius * scale, y, a.sin() * radius * scale),
+                );
+            }
+        };
+        let sink = if matches!(head, Countersunk | Raised) {
+            (r - self.end) / (self.angle.to_radians() / 2.).tan()
+        } else {
+            0.
+        };
+        let base = top + sink;
+        let crown = if head == None { top } else { base + h };
+        if head != None {
+            ring(base, r, head);
+            if matches!(head, Button | Pan | Raised) {
+                let rise = match head {
+                    Button => 0.85,
+                    Pan => 0.45,
+                    _ => 0.74,
+                } * self.roundness;
+                for i in 0..=8 {
+                    let a = PI * 0.5 * i as f32 / 8.;
+                    ring(
+                        base + h * (1. - rise + rise * a.sin()),
+                        r * (1. - (1. - a.cos()) * (self.bevel + 0.3 * rise)),
+                        head,
                     );
                 }
-            };
-            let hex = self.head == Head::Hex;
-            ring(top, r, hex);
-            ring(top + h * 0.88, r, hex);
-            ring(top + h, r * 0.93, hex);
-            let floor = if self.socket {
-                ring(top + h, r * 0.46, true);
-                ring(top + h * 0.42, r * 0.46, true);
-                top + h * 0.42
             } else {
-                top + h
+                ring(base + h * 0.88, r, head);
+                ring(crown, r * (1. - self.bevel), head);
+            }
+        }
+        let drive = self.drive_kind();
+        if drive == Drive::None {
+            return Vec3(0., crown, 0.);
+        }
+        // A headless drive must stay inside even a tapered shaft.
+        let (radius, floor) = if head == None {
+            (
+                self.end.min(self.start) * self.drive_width,
+                top - 0.2 * top * self.drive_depth,
+            )
+        } else {
+            let limit = match head {
+                Button | Pan | Raised => 1. - self.bevel - 0.3 * self.roundness,
+                Square => 0.81 * (1. - self.bevel),
+                Hex => 0.86 * (1. - self.bevel),
+                _ => 1. - self.bevel,
             };
-            ends[1] = Vec3(0., floor, 0.);
-        }
-        let last = mesh.vertices.len() / n - 1;
-        for i in 0..last {
+            let floor = if self.drive_depth == 0.58 {
+                base + h * 0.42
+            } else {
+                base + h * (1. - self.drive_depth)
+            };
+            (r * self.drive_width.min(limit * 0.95), floor)
+        };
+        for y in [crown, floor] {
             for j in 0..n {
-                let a = i * n + j;
-                let d = i * n + (j + 1) % n;
-                let (b, c) = (a + n, d + n);
-                mesh.quads.push([a, b, c, d]);
-                mesh.triangles.extend([[a, b, c], [a, c, d]]);
+                let a = TAU * j as f32 / n as f32;
+                let scale = drive.radius(a - self.rotation.to_radians());
+                vertex(
+                    mesh,
+                    Vec3(a.cos() * radius * scale, y, a.sin() * radius * scale),
+                );
             }
         }
-        for (row, center) in [(0, ends[0]), (last, ends[1])] {
-            let k = vertex(&mut mesh, center);
-            for j in 0..n {
-                let a = row * n + j;
-                let b = row * n + (j + 1) % n;
-                mesh.triangles
-                    .push(if row == 0 { [k, a, b] } else { [k, b, a] });
+        if drive == Drive::Security {
+            for y in [floor, crown] {
+                for j in 0..n {
+                    let a = TAU * j as f32 / n as f32;
+                    vertex(
+                        mesh,
+                        Vec3(a.cos() * radius * 0.23, y, a.sin() * radius * 0.23),
+                    );
+                }
+            }
+            Vec3(0., crown, 0.)
+        } else {
+            Vec3(0., floor, 0.)
+        }
+    }
+}
+fn polygon(a: f32, sides: f32) -> f32 {
+    let half = PI / sides;
+    half.cos() / ((a.rem_euclid(2. * half)) - half).cos()
+}
+impl Drive {
+    fn radius(self, a: f32) -> f32 {
+        let arm = |angle: f32, w: f32| (w / angle.sin().abs()).min(1.);
+        let cross = |angle: f32| arm(angle, 0.21).max(arm(angle + PI / 2., 0.21));
+        match self {
+            Self::None => 0.,
+            Self::Allen => polygon(a, 6.),
+            Self::Slot => arm(a, 0.17),
+            Self::Phillips => cross(a),
+            Self::Pozidriv => cross(a).max(cross(a + PI / 4.) * 0.63),
+            Self::Robertson => polygon(a, 4.),
+            Self::Torx | Self::Security => 0.82 + 0.18 * (6. * a).cos(),
+            Self::TriWing => {
+                let b = (a + PI / 3.).rem_euclid(TAU / 3.) - PI / 3.;
+                arm(b, if b < 0. { 0.11 } else { 0.32 }).max(0.35)
             }
         }
-        mesh
     }
 }
 macro_rules! controls{
@@ -262,19 +526,48 @@ controls! {
     Depth,depth,"Thread depth",0.005,0.6;
     Crest,crest,"Thread width",0.25,1.;
     Tip,tip,"Point length",0.,0.75;
+    Shank,shank,"Shank fraction",0.,0.95;
+    Clearance,clearance,"Clearance",0.,0.3;
     HeadSize,head_size,"Head radius ×",1.3,4.;
     HeadHeight,head_height,"Head height",0.03,1.5;
+    Bevel,bevel,"Head bevel",0.01,0.22;
+    Roundness,roundness,"Roundness",0.1,1.;
+    Angle,angle,"Countersink (°)",50.,140.;
+    Width,drive_width,"Drive width",0.12,0.78;
+    Recess,drive_depth,"Drive depth",0.08,0.9;
+    Rotation,rotation,"Drive rotation (°)",0.,360.;
 }
 impl SpiralControl {
     pub fn visible(self, s: &Spiral) -> bool {
+        use SpiralMode::*;
+        let head = s.mode.shaft() && s.head != Head::None;
         match self {
-            Self::Wire | Self::Taper | Self::Aspect => s.mode != SpiralMode::Screw,
-            Self::Pitch => s.mode != SpiralMode::Flat,
-            Self::Depth | Self::Crest | Self::Tip => s.mode == SpiralMode::Screw,
-            Self::HeadSize | Self::HeadHeight => {
-                s.mode == SpiralMode::Screw && s.head != Head::None
+            Self::Wire | Self::Taper | Self::Aspect => !s.mode.hardware(),
+            Self::Pitch => !matches!(s.mode, Flat | Washer),
+            Self::Depth => s.mode.hardware(),
+            Self::Crest => s.mode.hardware() && s.mode != Washer,
+            Self::Tip => s.mode == Screw,
+            Self::Shank => s.mode == Bolt,
+            Self::Clearance => matches!(s.mode, Nut | Washer),
+            Self::HeadSize => head || matches!(s.mode, Nut | Washer),
+            Self::HeadHeight => head || s.mode == Washer,
+            Self::Bevel => head,
+            Self::Roundness => head && matches!(s.head, Head::Button | Head::Pan | Head::Raised),
+            Self::Angle => head && matches!(s.head, Head::Countersunk | Head::Raised),
+            Self::Width | Self::Recess | Self::Rotation => {
+                s.mode.shaft() && s.drive_kind() != Drive::None
             }
-            _ => true,
+            Self::End => !matches!(s.mode, Nut | Washer),
+            Self::Turns | Self::Phase => s.mode != Washer,
+            Self::Start => true,
+        }
+    }
+    pub fn title(self, s: &Spiral) -> &'static str {
+        match (s.mode, self) {
+            (SpiralMode::Nut | SpiralMode::Washer, Self::HeadSize) => "Outer radius ×",
+            (SpiralMode::Washer, Self::HeadHeight) => "Thickness",
+            (SpiralMode::Nut | SpiralMode::Washer, Self::Start) => "Inner hole",
+            _ => self.label(),
         }
     }
 }
@@ -378,5 +671,104 @@ mod tests {
         closed(&p);
         p.growth.curves[1].points.clear();
         assert!(p.mesh().is_err());
+    }
+    #[test]
+    fn fastener_combinations_and_forms_are_closed() {
+        let mut p = Primitive::for_kind(PrimitiveKind::Spiral);
+        *p.spiral = Spiral::new(SpiralMode::Screw);
+        p.spiral.turns = 0.5;
+        for head in [
+            Head::None,
+            Head::Round,
+            Head::Hex,
+            Head::Square,
+            Head::Pan,
+            Head::Button,
+            Head::Countersunk,
+            Head::Raised,
+            Head::Wing,
+        ] {
+            p.spiral.head = head;
+            let mut signatures = std::collections::HashSet::new();
+            for drive in [
+                Drive::None,
+                Drive::Slot,
+                Drive::Phillips,
+                Drive::Pozidriv,
+                Drive::Allen,
+                Drive::Torx,
+                Drive::Robertson,
+                Drive::TriWing,
+                Drive::Security,
+            ] {
+                p.spiral.drive = Some(drive);
+                closed(&p);
+                let mesh = p.mesh().unwrap();
+                let signature: Vec<_> = mesh
+                    .vertices
+                    .iter()
+                    .rev()
+                    .take(180)
+                    .map(|v| [v.0.to_bits(), v.1.to_bits(), v.2.to_bits()])
+                    .collect();
+                assert!(signatures.insert(signature), "{head:?} {drive:?}");
+            }
+        }
+        for kind in [
+            PrimitiveKind::Pipe,
+            PrimitiveKind::Lathe,
+            PrimitiveKind::Prism,
+            PrimitiveKind::Gear,
+            PrimitiveKind::Capsule,
+            PrimitiveKind::RoundedBox,
+        ] {
+            let mut shape = Primitive::for_kind(kind);
+            closed(&shape);
+            for &d in super::super::Dial::list(kind) {
+                let (_, lo, hi, _) = d.spec();
+                d.set(&mut shape, lo);
+                closed(&shape);
+                let before = shape.mesh().unwrap();
+                d.set(&mut shape, hi);
+                closed(&shape);
+                assert_ne!(shape.mesh().unwrap().vertices, before.vertices);
+            }
+        }
+    }
+    #[test]
+    fn matching_bolt_nut_and_washer() {
+        let mut p = Primitive::for_kind(PrimitiveKind::Spiral);
+        *p.spiral = Spiral::new(SpiralMode::Bolt);
+        p.spiral.starts = 2;
+        p.spiral.left = true;
+        p.spiral.pitch = 0.31;
+        p.spiral.phase = 37.;
+        closed(&p);
+        let bolt = p.mesh().unwrap();
+        let (rows, n) = p.spiral.spans(&p);
+        assert!(
+            bolt.vertices[(rows - 12) * n..(rows - 11) * n]
+                .iter()
+                .all(|v| (v.0.hypot(v.2) - p.spiral.start).abs() < 1e-5)
+        );
+        p.spiral.change_mode(SpiralMode::Nut);
+        assert_eq!(p.spiral.pitch, 0.31);
+        closed(&p);
+        let nut = p.mesh().unwrap();
+        let nr = p.spiral.spans(&p).0;
+        for j in 0..n {
+            let a = bolt.vertices[(nr / 2) * n + j];
+            let b = nut.vertices[(4 + nr / 2) * n + j];
+            assert!((b.0.hypot(b.2) - a.0.hypot(a.2) - p.spiral.clearance).abs() < 1e-5);
+        }
+        p.spiral.change_mode(SpiralMode::Washer);
+        closed(&p);
+        assert!(
+            p.mesh()
+                .unwrap()
+                .vertices
+                .iter()
+                .all(|v| v.0.hypot(v.2) > p.spiral.start + p.spiral.depth)
+        );
     }
 }

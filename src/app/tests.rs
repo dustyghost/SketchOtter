@@ -3917,3 +3917,20 @@ mod touch;
 mod viewport_controls;
 
 mod regions;
+
+#[test]
+fn primitive_tile_confirmation_is_atomic() {
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    let before = app.document.geometry_snapshot();
+    let p = crate::sculpt::Primitive::for_kind(crate::sculpt::PrimitiveKind::Lathe);
+    app.dispatch(Command::RequestShape(p.clone()), &ctx);
+    assert_eq!(app.document.geometry_snapshot(), before);
+    app.dispatch(Command::CancelPrimitive, &ctx);
+    assert!(!app.document.can_undo());
+    app.dispatch(Command::RequestShape(p.clone()), &ctx);
+    app.dispatch(Command::ConfirmPrimitive, &ctx);
+    assert_eq!(app.document.primitive().unwrap().kind, p.kind);
+    app.document.undo();
+    assert_eq!(app.document.geometry_snapshot(), before);
+}

@@ -1,14 +1,18 @@
 //! Editable primitive recipes and deterministic, welded triangle generation.
 mod bivalve;
 mod detail;
+mod openings;
+mod shapes;
 mod spiral;
 use super::{Mesh, Transform, Vec3};
 pub use bivalve::Valve;
 pub(crate) use bivalve::ValveControl;
 pub use detail::{Aperture, Growth, Profile as RidgeProfile};
 use serde::{Deserialize, Serialize};
+pub(crate) use shapes::Dial;
+pub use shapes::Shape;
 pub(crate) use spiral::SpiralControl;
-pub use spiral::{Head, Spiral, SpiralMode, Thread};
+pub use spiral::{Drive, Head, Spiral, SpiralMode, Thread};
 use std::{
     collections::HashMap,
     f32::consts::{PI, TAU},
@@ -26,9 +30,15 @@ pub enum PrimitiveKind {
     Grid,
     Shell,
     Spiral,
+    Capsule,
+    RoundedBox,
+    Pipe,
+    Gear,
+    Prism,
+    Lathe,
 }
 impl PrimitiveKind {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 17] = [
         Self::Plane,
         Self::Cube,
         Self::Circle,
@@ -40,6 +50,12 @@ impl PrimitiveKind {
         Self::Grid,
         Self::Shell,
         Self::Spiral,
+        Self::Capsule,
+        Self::RoundedBox,
+        Self::Pipe,
+        Self::Gear,
+        Self::Prism,
+        Self::Lathe,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -54,6 +70,12 @@ impl PrimitiveKind {
             Self::Grid => "Grid",
             Self::Shell => "Shell",
             Self::Spiral => "Spiral",
+            Self::Capsule => "Capsule",
+            Self::RoundedBox => "Rounded Box",
+            Self::Pipe => "Pipe / Elbow",
+            Self::Gear => "Gear",
+            Self::Prism => "Polygon / Prism",
+            Self::Lathe => "Lathe",
         }
     }
 }
@@ -81,6 +103,7 @@ pub struct Primitive {
     pub bivalve: bool,
     pub valve: Valve,
     pub spiral: Box<Spiral>,
+    pub shape: Box<Shape>,
     pub growth: Box<Growth>,
     pub filled: bool,
     pub triangulated: bool,
@@ -110,6 +133,7 @@ impl Default for Primitive {
             bivalve: false,
             valve: Valve::default(),
             spiral: Box::default(),
+            shape: Box::default(),
             growth: Box::default(),
             filled: true,
             triangulated: false,
@@ -131,6 +155,19 @@ pub(crate) enum ShellControl {
     Aperture,
 }
 impl ShellControl {
+    pub(crate) fn hint(self) -> &'static str {
+        match self {
+            Self::Turns => "Coil length before unfurling. Lower widening for more turns",
+            Self::Widening => "Growth factor per turn. Reduce turns for faster growth",
+            Self::Distance => "Spread the turns away from the axis",
+            Self::Drop => "Raise the spire or reverse its direction below zero",
+            Self::Unfurl => "Unwind the coil into a straight horn",
+            Self::Taper => {
+                "0 keeps both ends equally wide, 1 follows coil growth, above 1 narrows the tip"
+            }
+            Self::Aperture => "Opening height relative to width. 1 gives a round opening",
+        }
+    }
     pub const ALL: [Self; 7] = [
         Self::Turns,
         Self::Widening,
@@ -201,6 +238,19 @@ impl Primitive {
         if kind == PrimitiveKind::Shell {
             result.filled = false;
         }
+        match kind {
+            PrimitiveKind::Prism => {
+                result.segments = 6;
+                result.rings = 8;
+            }
+            PrimitiveKind::Gear => {
+                result.segments = 16;
+                result.rings = 3;
+            }
+            PrimitiveKind::Lathe => result.rings = 6,
+            PrimitiveKind::Capsule => result.rings = 10,
+            _ => {}
+        }
         result
     }
     pub fn validate(&self) -> Result<(), String> {
@@ -231,6 +281,16 @@ impl Primitive {
             || !(0.2..=3.).contains(&self.aperture)
             || !self.valve.valid()
             || !self.spiral.valid()
+            || !(0. ..=0.97).contains(&self.shape.hole)
+            || (self.kind == PrimitiveKind::Gear && !(0. ..=0.86).contains(&self.shape.bore))
+            || (self.kind == PrimitiveKind::Pipe && !(0.02999..=1.).contains(&self.shape.wall))
+            || Dial::list(self.kind).iter().any(|d| {
+                let (_, lo, hi, _) = d.spec();
+                !(lo..=hi).contains(&d.value(self))
+            })
+            || (self.kind == PrimitiveKind::Pipe && self.rings < 4)
+            || (self.kind == PrimitiveKind::Gear && (self.segments > 96 || self.rings > 32))
+            || (self.kind == PrimitiveKind::Lathe && self.rings > 32)
             || !self.growth.valid()
             || (self.kind == PrimitiveKind::Spiral
                 && (!(12..=128).contains(&self.segments) || !(6..=96).contains(&self.rings)))
@@ -275,22 +335,18 @@ impl Primitive {
             PrimitiveKind::Plane | PrimitiveKind::Grid => {
                 grid(self.divisions[0], self.divisions[1])
             }
-            PrimitiveKind::Circle => circle(self.segments, self.radius, self.filled),
+            PrimitiveKind::Circle => circle(self.segments, self.radius, self.filled, self.hole()),
             PrimitiveKind::UvSphere => uv_sphere(self.segments, self.rings),
 
             PrimitiveKind::Icosphere => icosphere(self.subdivisions)?,
-            PrimitiveKind::Cylinder | PrimitiveKind::Cone => cylinder(
-                self.segments,
-                self.divisions[1],
-                self.radius,
-                if self.kind == PrimitiveKind::Cylinder {
-                    self.radius
-                } else {
-                    self.top_radius
-                },
-                self.filled,
-            ),
+            PrimitiveKind::Cylinder | PrimitiveKind::Cone => cylinder(self),
             PrimitiveKind::Spiral => self.spiral.mesh(self),
+            PrimitiveKind::Capsule
+            | PrimitiveKind::RoundedBox
+            | PrimitiveKind::Pipe
+            | PrimitiveKind::Gear
+            | PrimitiveKind::Prism
+            | PrimitiveKind::Lathe => shapes::mesh(self),
             PrimitiveKind::Shell if self.bivalve => self.valve.mesh(&self.growth)?,
             PrimitiveKind::Shell => shell(self),
             PrimitiveKind::Torus => torus(self.segments, self.rings, self.radius, self.tube_radius),
@@ -413,13 +469,23 @@ fn grid(x: u32, y: u32) -> Mesh {
     }
     mesh
 }
-fn circle(n: u32, radius: f32, filled: bool) -> Mesh {
+fn circle(n: u32, radius: f32, filled: bool, hole: f32) -> Mesh {
     let mut mesh = empty();
     for i in 0..n {
         let a = TAU * i as f32 / n as f32;
         vertex(&mut mesh, Vec3(radius * a.cos(), radius * a.sin(), 0.));
     }
-    if filled {
+    if filled && hole > 0. {
+        let n = n as usize;
+        for j in 0..n {
+            let v = mesh.vertices[j] * hole;
+            vertex(&mut mesh, v);
+        }
+        for j in 0..n {
+            let k = (j + 1) % n;
+            quad(&mut mesh, [j, k, k + n, j + n], Vec3(0., 0., 1.));
+        }
+    } else if filled {
         let c = vertex(&mut mesh, Vec3::default());
         for i in 0..n {
             triangle(
@@ -516,7 +582,9 @@ fn icosphere(level: u32) -> Result<Mesh, String> {
     }
     Ok(mesh)
 }
-fn cylinder(n: u32, spans: u32, bottom_radius: f32, top_radius: f32, caps: bool) -> Mesh {
+fn cylinder(p: &Primitive) -> Mesh {
+    let (n, spans, bottom_radius, top_radius, caps) =
+        (p.segments, p.divisions[1], p.radius, p.cone_top(), p.caps());
     let mut mesh = empty();
     let mut rows = Vec::new();
     for j in 0..=spans {
@@ -536,6 +604,9 @@ fn cylinder(n: u32, spans: u32, bottom_radius: f32, top_radius: f32, caps: bool)
             );
         }
     }
+    if p.hole() > 0. {
+        return openings::profile(p, mesh, n as usize, [Vec3(0., -1., 0.), Vec3(0., 1., 0.)]);
+    }
     for j in 0..spans as usize {
         for i in 0..n as usize {
             let next = (i + 1) % n as usize;
@@ -552,8 +623,11 @@ fn cylinder(n: u32, spans: u32, bottom_radius: f32, top_radius: f32, caps: bool)
             }
         }
     }
-    if caps {
-        for (j, sign) in [(0, -1.), (spans as usize, 1.)] {
+    {
+        for (j, sign, cap) in [(0, -1., caps[0]), (spans as usize, 1., caps[1])] {
+            if !cap {
+                continue;
+            }
             let row = &rows[j];
             if row.len() == 1 {
                 continue;
@@ -680,13 +754,14 @@ fn shell(p: &Primitive) -> Mesh {
     if hollow {
         for (i, &center) in centers.iter().enumerate() {
             let t = i as f32 / steps as f32;
-            let thickness = (g.wall * g.factor(4, t) + g.lip * t.powi(32) * 0.35).clamp(0.01, 0.95);
+            let thickness = (g.wall * g.factor(4, t) + g.lip * t.powi(32) * 0.35)
+                .clamp(0.01, 0.95_f32.max(g.wall));
             for j in 0..sides {
                 let u = j as f32 / sides as f32;
                 let (a, b, d) = g.detail(t, u, stations[i], g.ribs, g.rings);
                 let attenuation = 1. + g.smooth_inside * (a * g.relief + b * g.ridge + d).max(0.);
                 let delta = mesh.vertices[i * sides + j] - center;
-                let recess = if i == 0 {
+                let recess = if i == 0 && !p.shape.open_tip {
                     (centers[1] - centers[0]) * 0.35
                 } else {
                     Vec3::default()
@@ -710,6 +785,9 @@ fn shell(p: &Primitive) -> Mesh {
             face([a, b, c, d]);
             if hollow {
                 face([a + layer, d + layer, c + layer, b + layer]);
+                if i == 0 && p.shape.open_tip {
+                    face([a, d, d + layer, a + layer]);
+                }
                 if i + 1 == steps {
                     face([c, b, b + layer, c + layer]);
                 }
@@ -725,11 +803,13 @@ fn shell(p: &Primitive) -> Mesh {
                 .push(if reverse { [k, b, a] } else { [k, a, b] });
         }
     };
-    cap(0, centers[0], false);
+    if !p.shape.open_tip {
+        cap(0, centers[0], false);
+    }
     if p.filled {
         cap(steps * sides, centers[steps], true);
     }
-    if hollow {
+    if hollow && !p.shape.open_tip {
         // Recess the inside bottom to leave a solid tip.
         let bottom = centers[0] + (centers[1] - centers[0]) * 0.35;
         cap(layer, bottom, true);
