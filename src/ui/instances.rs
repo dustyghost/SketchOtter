@@ -10,7 +10,7 @@ mod brushes;
 mod path_editor;
 mod surface;
 mod thickness;
-pub(super) use thickness::tube_profile_chart;
+pub(super) use thickness::{growth_chart, tube_profile_chart};
 
 pub(crate) struct Controls {
     pub editor: Option<Set>,

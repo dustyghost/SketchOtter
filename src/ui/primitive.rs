@@ -1,4 +1,5 @@
 //! Primitive replacement warning and inline submodel parameter controls.
+mod forms;
 use super::{Action, ActionResponse, UiState};
 use super::{design, search};
 use crate::{
@@ -41,46 +42,72 @@ fn resolution_control(ui: &mut egui::Ui, label: &str, value: &mut u32, min: u32,
 }
 fn shell_controls(ui: &mut egui::Ui, p: &mut Primitive) {
     ui.spacing_mut().slider_width = (ui.available_width() - 150.).clamp(60., 100.);
-    for (label, value, range, hint) in [
-        (
-            "Widening / turn",
-            &mut p.widening,
-            1.5..=4.,
-            "Growth factor for each turn",
-        ),
-        (
-            "Axis distance",
-            &mut p.axis_distance,
-            0. ..=1.,
-            "Spread the coils apart",
-        ),
-        (
-            "Drop / turn",
-            &mut p.drop_per_turn,
-            0. ..=2.,
-            "Raise the spire out of the coil plane",
-        ),
-        (
-            "Unfurl",
-            &mut p.unfurl,
-            0. ..=1.,
-            "Unwind the coil into a straight horn",
-        ),
-        (
-            "Taper",
-            &mut p.taper,
-            0. ..=0.9,
-            "Narrow the tip while keeping the mouth fixed",
-        ),
-    ] {
-        let slider = ui.add(egui::Slider::new(value, range).text(label));
+    forms::presets(ui, p);
+    ui.horizontal(|ui| {
+        ui.selectable_value(&mut p.bivalve, false, "Spiral");
+        design::help(
+            search::setting_response(
+                ui.selectable_value(&mut p.bivalve, true, "Bivalve"),
+                "Primitive shell",
+            ),
+            "Shape one clam, scallop or mussel valve with a hollow underside",
+        );
+    });
+    if p.bivalve {
+        for control in crate::sculpt::ValveControl::ALL {
+            let (label, range, hint) = control.spec();
+            let mut value = control.value(&p.valve);
+            let mut slider = egui::Slider::new(&mut value, range)
+                .text(label)
+                .clamping(egui::SliderClamping::Edits);
+            if control.count() {
+                slider = slider.integer();
+            } else {
+                slider = slider.max_decimals(3);
+            }
+            let response = ui.add(slider);
+            if response.changed() {
+                control.set(&mut p.valve, value);
+            }
+            design::help(search::setting_response(response, "Primitive shell"), hint);
+        }
+        forms::growth_controls(ui, p);
+        return;
+    }
+    use crate::sculpt::ShellControl as Shell;
+    for control in Shell::ALL {
+        let mut value = control.value(p);
+        let slider = ui.add(
+            egui::Slider::new(&mut value, control.range(p))
+                .text(control.label())
+                .clamping(egui::SliderClamping::Edits)
+                .max_decimals(3),
+        );
+        if slider.changed() {
+            control.set(p, value);
+        }
+        let hint = match control {
+            Shell::Turns => "Coil length before unfurling. Lower widening for more turns",
+            Shell::Widening => "Growth factor per turn. Reduce turns for faster growth",
+            Shell::Distance => "Spread the turns away from the axis",
+            Shell::Drop => "Raise the spire or reverse its direction below zero",
+            Shell::Unfurl => "Unwind the coil into a straight horn",
+            Shell::Taper => {
+                "0 keeps both ends equally wide, 1 follows coil growth, above 1 narrows the tip"
+            }
+            Shell::Aperture => "Opening height relative to width. 1 gives a round opening",
+        };
         design::help(search::setting_response(slider, "Primitive shell"), hint);
     }
     let cap = design::checkbox(ui, &mut p.filled, "Closed end");
+    if cap.changed() && p.filled {
+        p.growth.hollow = false;
+    }
     design::help(
         search::setting_response(cap, "Primitive shell"),
         "Cap the wide mouth of the shell",
     );
+    forms::growth_controls(ui, p);
     resolution_control(ui, "Per turn", &mut p.segments, 12, 256);
     resolution_control(ui, "Sides", &mut p.rings, 6, 128);
 }
@@ -159,12 +186,12 @@ impl UiState {
             .default_open(true).open(forced).show(ui, |ui| {
                     ui.label("Drag shape handles in the viewport, or use these precise controls. Convert when ready to sculpt.");
                     let mut kind=params.kind;
-                    egui::ComboBox::from_id_salt("primitive_shape").height(400.).selected_text(kind.label()).show_ui(ui,|ui| {
+                    egui::ComboBox::from_id_salt("primitive_shape").height(470.).selected_text(kind.label()).show_ui(ui,|ui| {
                         for option in Kind::ALL {ui.selectable_value(&mut kind,option,option.label());}
                     });
                     if kind!=params.kind { let mut replacement=Primitive::for_kind(kind);replacement.center=params.center;replacement.basis=params.basis;params=replacement; }
                     ui.separator();
-                    if matches!(kind,Kind::Cube|Kind::Plane|Kind::Grid|Kind::Shell|Kind::UvSphere|Kind::Icosphere) {
+                    if matches!(kind,Kind::Cube|Kind::Plane|Kind::Grid|Kind::Shell|Kind::Spiral|Kind::UvSphere|Kind::Icosphere) {
                         axis_control(ui, 0, |ui| { search::setting_response(ui.add(egui::Slider::new(&mut params.size.0,0.05..=10.).text("Width")), "Primitive width"); });
                         axis_control(ui, 1, |ui| { search::setting_response(ui.add(egui::Slider::new(&mut params.size.1,0.05..=10.).text("Height")), "Primitive height"); });
                         if !matches!(kind,Kind::Plane|Kind::Grid) {axis_control(ui, 2, |ui| { search::setting_response(ui.add(egui::Slider::new(&mut params.size.2,0.05..=10.).text("Depth")), "Primitive depth"); });}
@@ -197,6 +224,7 @@ impl UiState {
                             search::setting_response(design::checkbox(ui, &mut params.filled,"Cap ends"), "Primitive fill and caps");
                         }
                         Kind::Shell=>shell_controls(ui, &mut params),
+                        Kind::Spiral=>forms::spiral_controls(ui,&mut params),
                         Kind::Torus=>{
                             search::setting_response(ui.add(egui::Slider::new(&mut params.radius,0.05..=10.).text("Major radius")), "Primitive radius");
                             params.tube_radius=params.tube_radius.min(params.radius-0.01);

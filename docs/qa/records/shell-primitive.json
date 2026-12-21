@@ -1,62 +1,80 @@
 {
   "version": 1,
-  "summary": "#280 Add a parametric Shell primitive",
+  "summary": "#280 Parametric Shell and standalone Spiral for coils, springs and screw threads",
   "acceptance": [
     "Preview a compact nautilus, open spiral, raised spire and unwound horn.",
     "Vary taper without moving the mouth. Toggle a welded cap.",
-    "Convert the preview, undo and reopen the editable recipe."
+    "Convert the preview, undo and reopen the editable recipe.",
+    "Zero taper gives equal end widths, existing recipes retain their shape, and shape edits are available on the model.",
+    "Bivalve generates a cupped, closed valve with fan, hinge, asymmetry, ribs, growth rings, wall thickness and on-model edits. Preserve spiral recipes.",
+    "Shell details, growth profiles, hollow spiral and paired valves. Separate Spiral primitive for coils, helixes and threaded shafts. Preserve legacy recipes and handle editing."
   ],
   "base_commit": "36fd871fd838fde6710b6a411d50cffaa678b43a",
-  "fingerprint": "f2099e6027919373344399973baa48ca70b1c078c8bc82d03321075fe8d71809",
+  "fingerprint": "9e795037735876571dda9dcbdfbc608c29695b4dff4152fe140d53f946690d29",
   "files": [
     "docs/guide/submodels.md",
     "src/document/tests.rs",
+    "src/sculpt/mod.rs",
     "src/sculpt/primitive.rs",
+    "src/sculpt/primitive/bivalve.rs",
+    "src/sculpt/primitive/detail.rs",
+    "src/sculpt/primitive/spiral.rs",
+    "src/ui/instances.rs",
+    "src/ui/instances/thickness.rs",
     "src/ui/primitive.rs",
+    "src/ui/primitive/forms.rs",
     "src/ui/search/settings.rs",
+    "src/viewport/mod.rs",
     "src/viewport/primitive.rs"
   ],
   "reviews": {
     "reproduction": {
-      "status": "not_applicable",
-      "reason": "New primitive without bug or solver changes",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Old zero taper still scaled the tip by growth.",
+      "reviewer": "Codex /root",
+      "evidence": [
+        "At 5657877 the default scale at turn -3 is exp(-3 ln 3), giving a 1/27 diameter ratio even at zero. Geometry calculation only.",
+        "5657877 builds only swept rings. Flattening the mouth cannot create a single cupped valve with a joined rim."
+      ]
     },
     "ux": {
       "status": "passed",
-      "reason": "Shape picker and sliders",
+      "reason": "Control-level input and history",
       "reviewer": "Codex /root",
       "evidence": [
-        "A temporary interactive Guide test at 1220\u00d7920 clicked Cube \u2192 Shell in the docked Primitive panel, enabled Closed end and scrolled to click Convert to sculpting mesh. The selection changed, the cap was enabled and the converted mesh exactly matched its preview. software Vulkan, synthetic pointer input only.",
-        "Viewport resolution handle drag and Undo test passed for every shape. The search alias regression passed. Individual shape sliders were reviewed visually and through recipe changes, not each dragged.",
-        "The rendered exercise preceded the help-only change. The changed controls use the same responses for focus and hover."
+        "shell_handles_drag_and_undo exercised all seven handles. shell_cap_toggles_on_click_with_or_without_prior_press verified both click paths and Undo. The temporary Guide check verified panel display kept the precise recipe. Physical input and end-to-end desktop routing remain manual.",
+        "The temporary Guide test clicked Bivalve, Spiral and Bivalve again and checked preservation of an edited valve. Control-level drags exercised all ten handles and Undo. Physical input remains untested.",
+        "Temporary spiral_review_capture clicked Spring then Screw and checked state. It loaded four prior projects and verified their primitive recipes. The control-level test dragged active Spiral controls and Shell relief controls and checked single Undo. Individual graph keys and hardware pointer input were not tested."
       ]
     },
     "visual": {
       "status": "passed",
-      "reason": "Shell silhouette and controls",
+      "reason": "Inspected software Vulkan renders of shell and spiral controls and silhouettes.",
       "reviewer": "Codex /root",
       "evidence": [
-        "Inspected local /tmp/picker.png, coil.png, cap.png and converted.png from the same llvmpipe view. The expanded picker shows Shell, the labels fit the panel, the compact spiral has an open mouth and its flat cap persists after conversion.",
-        "Inspected /tmp/gap.png, spire.png and horn.png with wider framing and oblique camera. Axis distance 0.55 separates the coils, drop 1.5 lifts the tip and Unfurl 1 straightens the tapered body. Open surfaces are single sided."
+        "Inspected /tmp/shell-edit/{natural,spire,full,equal,tube}.png from shell_review_capture. The default coil, side view of raised turns, full and short even coils and straight tube show visible handles and distinct outlines. The full coil used zoom 0.25, other views 0.72. The bottom hint is partly covered. See /tmp/shell-edit/preview.log.",
+        "Inspected six 1220 by 960 software Vulkan views in /tmp/bivalve/rounded.jpg and original PNGs. Roundness softens the lip corners. Smooth and ribbed outlines differ, inside view shows the cupped wall, and the shell hint now clears the buttons.",
+        "Inspected twelve 1260 \u00d7 990 software Vulkan captures in the local spiral-development run folder. The flat coil, spring, V thread, pointed double start, recessed socket, ridge patterns and paired valves are visible. Tightened Whelk and Turritella after the first captures and rechecked the new views. Synthetic scenes and differing camera angles."
       ]
     },
     "pr": {
       "status": "passed",
-      "reason": "Stacked implementation and submodels guide",
+      "reason": "Reviewed the diff from 36fd871 including click routing, search and guide",
       "reviewer": "Codex /root",
       "evidence": [
-        "Reviewed the diff from 36fd871 (#279), including recipe defaults for legacy data, picker and viewport resolution bounds. Updated docs/guide/submodels.md against the panel and conversion flow. scripts/check-docs.py checked 210 pages, 1780 references and 10 filters. Changed Rust files passed rustfmt --check and git diff --check. Full suite and platform checks left to CI."
+        "Checked changed Rust formatting and whitespace. python3 scripts/check-docs.py checked 210 pages and 1780 references. Focused checks only. Full CI pending.",
+        "Inspected the Bivalve additions and updated docs/guide/submodels.md and search labels. Changed Rust files passed rustfmt and git diff --check. No full CI run.",
+        "Reviewed the merge-base diff including new modules, controls, search, guide and the shared chart labels. Changed Rust files passed rustfmt, Git whitespace checks and scripts/check-docs.py passed. No full CI run."
       ]
     },
     "mesh": {
       "status": "passed",
-      "reason": "Open and capped geometry and history",
+      "reason": "Preview topology, shape, roundtrip, history and conversion checks.",
       "reviewer": "Codex /root",
       "evidence": [
-        "cargo +1.99.0 test --offline --locked --lib primitive passed 21 tests, one unrelated GPU rotation test ignored. Local /tmp/focus. Checked three unfurl values, diameter ratio, taper and rim positions, closed edge incidence, winding, positive area and volume, invalid input, saved project restoration, conversion and Undo. No general self-intersection proof.",
-        "Corrected the initial straight horn test to compare ring centres because rim coordinates vary with radius. The corrected check passed."
+        "cargo test --locked --offline -j 1 --lib primitive -- --test-threads=1 passed 25 tests, one GPU rotation test ignored. /tmp/shell-edit/test.log includes equal and oval diameters through unfurl, preserved rim, closed incidence, old recipe loading, conversion and Undo. No general intersection guarantee.",
+        "28 primitive tests passed before Roundness, with one unrelated rotation test ignored. Reran bivalve_closed_wall_and_winding, bivalve_handles_drag_and_undo and bivalve_roundtrip_and_conversion after rounding. All passed. The separate Vulkan switch test passed. See /tmp/bivalve/first/test.log, test.log and preview.log. Sampled projected triangle areas positive in 96 combinations. Wall separation is axial.",
+        "cargo test --locked --offline -j 1 --lib primitive -- --test-threads=1 ran 34 passes and one unrelated GPU rotation skip. Checked closed winding, screw pitch and diameter change, profiles, hollow walls, paired valves, limits, Undo and conversion. Tested a 166 degree serrated fan and full opening. See local spiral-development/test.log. Mesh closure does not exclude intersecting turns."
       ]
     },
     "solver": {
@@ -68,10 +86,12 @@
   },
   "independence": {
     "status": "passed",
-    "reason": "New geometry and interactive controls",
-    "reviewer": "Codex /root/qa",
+    "reason": "Independent review of changed shell geometry and control behavior",
+    "reviewer": "Codex /root/shell_review",
     "evidence": [
-      "Read-only review of the six-file diff against 36fd871, temporary Guide harness, test logs and all seven Vulkan captures. Reviewed the submodels guide and rechecked the focused help change."
+      "Reviewed final click routing, test and preview logs, temporary capture helper and five renders. Confirmed no remaining blocking findings. Desktop interactions are outside the harness.",
+      "Codex /root/shell_review checked the Bivalve diff, guide, initial and rounded captures, test logs and projected triangle areas. No outstanding blockers.",
+      "Codex /root/shell_review independently examined the Spiral implementation, legacy rerender arithmetic, valve geometry, guide, final logs and rendered contact sheet. No outstanding blocking findings."
     ]
   },
   "findings": [
@@ -94,6 +114,66 @@
       "action": "Use shared help for focus and hover.",
       "resolution": "Routed all five sliders and Closed end through design::help.",
       "verification": "Rechecked the focus branch in src/ui/design.rs and the revised call sites. No direct keyboard test."
+    },
+    {
+      "id": "rounding",
+      "impact": "Opening a panel could change existing values",
+      "evidence": "Default egui slider clamping rounds during display",
+      "action": "Only clamp edits",
+      "resolution": "Use SliderClamping::Edits",
+      "verification": "Independent source review confirmed the change.",
+      "blocking": true,
+      "status": "resolved"
+    },
+    {
+      "id": "clip",
+      "impact": "Tiny viewports risk a panic or unreachable controls",
+      "evidence": "Shrinking a rectangle below zero makes clamp invalid",
+      "action": "Guard invalid rectangles and avoid navigation",
+      "resolution": "Inset the placement area and skip negative rectangles",
+      "verification": "Independent review confirmed the guard and standard gizmo exclusion.",
+      "blocking": true,
+      "status": "resolved"
+    },
+    {
+      "id": "coarse",
+      "impact": "Coarse coils may intersect",
+      "evidence": "Sampled Widening 1.5, Turns 3, Taper 0, Unfurl 0.1 at 12 spans",
+      "action": "Document higher resolution and spacing",
+      "resolution": "Added recovery advice before conversion",
+      "verification": "Independent outline check found no crossing for that sample at 48 spans.",
+      "blocking": false,
+      "status": "resolved"
+    },
+    {
+      "id": "shell-hint",
+      "blocking": false,
+      "status": "resolved",
+      "impact": "Bottom buttons cover part of the viewport hint.",
+      "evidence": "Observed at 1160 \u00d7 880 in all five renders.",
+      "action": "Raise the shell hint above the bottom controls.",
+      "resolution": "Raised the Shell hint above the viewport buttons.",
+      "verification": "Checked the Spiral and Bivalve captures at 1220 by 960."
+    },
+    {
+      "id": "exact-preview",
+      "impact": "Existing projects could fail exact preview validation.",
+      "evidence": "Changed angle computation and valve wave expressions rounded differently.",
+      "action": "Preserve original operations for neutral settings.",
+      "resolution": "Kept the original evaluation order for existing recipes.",
+      "verification": "Four saved shell projects reopened as editable primitives in the final preview check.",
+      "status": "resolved",
+      "blocking": true
+    },
+    {
+      "id": "folded-lip",
+      "impact": "Valve cells could invert near the rim.",
+      "evidence": "Independent projected-area checks found folds with fan angle 166 and serration 1 or a descending width multiplier.",
+      "action": "Use slice-based adjustments and reject inverted cells.",
+      "resolution": "Reworked scaling and added a per-cell test, drag error feedback and hinge separation.",
+      "verification": "wide_serrated_valve_and_full_opening passed with both cases.",
+      "status": "resolved",
+      "blocking": true
     }
   ]
 }

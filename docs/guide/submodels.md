@@ -70,17 +70,60 @@ The eye only hides a model; **Delete submodel** removes it from the project. Aft
 3. Choose a shape and adjust its controls.
 4. Choose **Convert to sculpting mesh** when ready to use brushes or mesh operations.
 
-Available shapes: Plane, Cube, Circle, UV sphere, Icosphere, Cylinder, Cone, Torus, Grid, and Shell.
+Available shapes: Plane, Cube, Circle, UV sphere, Icosphere, Cylinder, Cone, Torus, Grid, Shell and Spiral.
+
+### Make a flat spiral, spring or screw
+
+Choose **Spiral** in the primitive shape list. Use **Shell → Spiral** for a growing seashell instead. Hover over teal circles to identify them and drag left or right. Press **F** to fit a long shape. Switching between Flat, Spring and Screw loads that mode’s starting values. Undo restores the previous settings.
+
+- **Flat** winds a wire in the XY plane. Set **Turns**, **Start radius** and **End radius**. If adjacent turns overlap, reduce **Wire radius**, increase the difference between the radii or use fewer turns. Equal radii retrace a circle.
+- **Spring** rises along Y. **Pitch** sets the rise per turn. Match the start and end radii for a cylinder or change one for a conical spring. **Wire aspect** flattens the cross-section and **End scale** tapers it. **Phase** rotates the start.
+- **Screw** builds a threaded shaft. Keep the two radii equal for a straight shaft. Set **Point length** above zero for a tapered tip. **Thread depth** raises the crest above the shaft. **Thread width** controls the fraction of each pitch covered by a thread. Try V, rounded, trapezoid or square threads. **Left handed** reverses the helix.
+- Set **Starts** to 2 for two interleaved threads. Shaft length equals **Pitch** times **Turns**. The advance of one thread over a full revolution (lead) equals pitch times starts. The head adds to the length. Choose **None**, **Round** or **Hex** under **Head**. Orbit above the head to see the optional **Hex socket**.
+
+These dimensions precede overall scaling. Use **Resolution** to adjust tessellation. The screw enforces minimum sampling and rounds the side count up to a multiple of six. Check the surface in wireframe before converting. Screws are sculpting meshes with approximate profiles, without manufacturing tolerances.
 
 ### Shape a shell
 
-Choose **Shell** in the shape list for a flat nautilus with an open mouth. Start with **Widening / turn** at 3 and the other shell sliders at zero.
+Choose **Shell** in the shape list. Select **Spiral** for a coil or horn, or **Bivalve** for one cupped half of a clam. Each mode remembers its shape settings. Both share the ridge profile, texture, lip controls and growth curves. In Sculpt mode, hover over a teal circle to see its name and value. Drag left to decrease it or right to increase it. The lines point to the part of the shell each circle controls. Use the **Primitive** panel for precise values.
 
-- Change **Widening / turn** to set how much larger each successive turn gets. Increase **Axis distance** to open gaps between the turns.
-- Increase **Drop / turn** to raise a spire. Orbit the view to see it from the side.
-- Drag **Unfurl** toward 1 to straighten the coil into a horn. Increase **Taper** to narrow the tip while keeping the mouth the same size.
-- Use **Per turn** for resolution along the coil and **Sides** for resolution around the opening.
-- Enable **Closed end** to cap the mouth before converting for adaptive sculpting. The narrow tip is always closed.
+**Load shell preset…** replaces shape settings and growth curves while keeping size and placement. Try Ammonite for transverse ridges, Conch for spines, Turritella for an eight-turn spire or Oyster for an irregular valve.
+
+#### Make a clam or scallop
+
+1. Select **Bivalve**. Orbit to see the domed outside, hollow inside and joined rim. Drag the **Cupping** circle near the middle to deepen the bowl.
+2. Adjust **Fan angle** to spread the lip and **Hinge width** to change the short, straight edge. **Asymmetry** bends the fan to either side.
+3. Set **Roundness** to 1 and **Radial ribs** to 0 for a rounded clam with growth lines. Set **Growth rings** to 0 as well for a smooth surface. For a scallop, lower **Roundness** to 0, try 14 ribs and raise **Rib height**. **Growth rings** and **Ring height** add curved ridges across the fan. Set either count to zero to remove that pattern. Increase the count again to see changes in height. Resolution adjusts automatically.
+4. Check **Wall thickness** from the side. It measures the gap between the surfaces along the local depth axis. The rim is already joined, so you can **Convert to sculpting mesh** without a cap.
+
+Open **Hinge and pair** to move the hinge, extend the ears, shift the cup or serrate the rim. Select **Paired valves** and drag **Opening** to see the inside. The pair consists of two separate closed surfaces in one editable primitive. Ease the width curve or hinge settings if an edit would fold the lip.
+
+For a narrow mussel, try **Fan angle** at 38, **Asymmetry** at 0.45 and **Radial ribs** at 0.
+
+#### Make a spiral or horn
+
+Select **Spiral** to start with a flat nautilus and an open mouth.
+
+1. Start with **Taper** at 1 for natural growth. Drag it to 0 for the same base width from tip to mouth before growth curves, flaring and surface detail. The inner turns spread out to make room. Above 1 the tip narrows further. The mouth stays put.
+2. Set **Turns** for the length of the coil. Try 0.5 for a short curl. Lower **Widening / turn** to 2 to reach eight turns, or reduce **Turns** to allow faster growth.
+3. Increase **Axis distance** to open gaps. Drag **Drop / turn** away from zero to raise a spire. Negative values reverse the direction. Orbit to see the height.
+4. Set **Mouth aspect** below 1 to flatten the opening or above 1 to stretch it along the coil axis. A value of 1 gives a circle before scaling.
+5. Drag **Unfurl** to 1 to straighten the coil. Try **Turns** at 0.5 and **Taper** at 0 for a short tube, then raise **Taper** for a horn.
+
+If the shell grows beyond the view, press **F** to fit the visible models from the front. **Undo** reverses a handle drag. Projects saved with the earlier Shell controls keep their shape. Their old Taper values read one unit higher.
+
+Use the diamond handles for **Per turn** (resolution along the coil) and **Sides** (resolution around the opening). The tip is always sealed. Click the gold square at the mouth or enable **Closed end** in the panel to cap the mouth before converting for adaptive sculpting, or choose **Hollow wall** to keep an open mouth. Inspect tight coils from several angles before conversion. If turns intersect, raise **Per turn** for smoother curves or increase **Axis distance**.
+
+#### Shape the mouth and add ridges
+
+In **Shell → Spiral**, expand **Coil and opening**. Reverse the winding, vary the pitch of a raised spire, or choose an oval, triangular or teardrop opening. Rotate the opening or extend a **Siphonal canal**. **Whorl overlap** enlarges the turns and can create intersections. Inspect tight turns before conversion.
+
+Choose **Hollow wall** to keep the mouth open with an inner surface, joined rim and sealed tip. **Wall fraction** is relative to the local radius. A hollow shell can be converted for sculpting without a cap. Choosing **Closed end** instead removes the inner surface and fills the mouth.
+
+1. Expand **Ridges and texture**. Set **Longitudinal ribs** above zero for fluting and **Growth ridges** above zero for bands around the spiral. Bivalves use **Radial ribs** and **Growth rings** in the main panel.
+2. Change **Profile**, **Rib width** and **Sharpness**. Twist shifts the ribs along the growth path. **Growth bias** redistributes the bands. **End falloff** softens both ends. Add spines along ribs or change **Seed** to vary noise and irregularity.
+3. Use **Lip and interior** to flare the rim, thicken the lip and add waves. **Smooth inside** reduces relief on the inside of a wall.
+4. Under **Growth curves**, choose Width, Ridge height, Ridge spacing, Twist or Wall thickness. Drag keys on the chart or use **Add key**. Curves run from tip or hinge to rim. The 1× line leaves the underlying control unchanged. A multiplier needs a nonzero setting, so set Twist before shaping its curve. Use **Reset curve** to restore a flat multiplier.
 
 ### Adjust dimensions and resolution
 
@@ -93,7 +136,7 @@ Use the **Primitive** menu or **Submodels → Primitive**. Pin/dock the menu to 
 | Handle | Controls |
 | --- | --- |
 | Axis-colored square | Size along X (red), Y (green), or Z (blue) |
-| Teal circle | Radius |
+| Teal circle | Radius or shell shape |
 | Diamond | Resolution; drag left/right |
 | White hover ring | The highlighted handle |
 

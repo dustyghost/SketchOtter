@@ -1,6 +1,14 @@
 //! Editable primitive recipes and deterministic, welded triangle generation.
+mod bivalve;
+mod detail;
+mod spiral;
 use super::{Mesh, Transform, Vec3};
+pub use bivalve::Valve;
+pub(crate) use bivalve::ValveControl;
+pub use detail::{Aperture, Growth, Profile as RidgeProfile};
 use serde::{Deserialize, Serialize};
+pub(crate) use spiral::SpiralControl;
+pub use spiral::{Head, Spiral, SpiralMode, Thread};
 use std::{
     collections::HashMap,
     f32::consts::{PI, TAU},
@@ -17,9 +25,10 @@ pub enum PrimitiveKind {
     Torus,
     Grid,
     Shell,
+    Spiral,
 }
 impl PrimitiveKind {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Plane,
         Self::Cube,
         Self::Circle,
@@ -30,6 +39,7 @@ impl PrimitiveKind {
         Self::Torus,
         Self::Grid,
         Self::Shell,
+        Self::Spiral,
     ];
     pub fn label(self) -> &'static str {
         match self {
@@ -43,6 +53,7 @@ impl PrimitiveKind {
             Self::Torus => "Torus",
             Self::Grid => "Grid",
             Self::Shell => "Shell",
+            Self::Spiral => "Spiral",
         }
     }
 }
@@ -63,7 +74,14 @@ pub struct Primitive {
     pub axis_distance: f32,
     pub drop_per_turn: f32,
     pub unfurl: f32,
+    // Stored relative to natural growth so existing recipes keep their exact profile.
     pub taper: f32,
+    pub turns: f32,
+    pub aperture: f32,
+    pub bivalve: bool,
+    pub valve: Valve,
+    pub spiral: Box<Spiral>,
+    pub growth: Box<Growth>,
     pub filled: bool,
     pub triangulated: bool,
     pub center: Vec3,
@@ -87,6 +105,12 @@ impl Default for Primitive {
             drop_per_turn: 0.,
             unfurl: 0.,
             taper: 0.,
+            turns: 3.,
+            aperture: 1.,
+            bivalve: false,
+            valve: Valve::default(),
+            spiral: Box::default(),
+            growth: Box::default(),
             filled: true,
             triangulated: false,
             center: Vec3::default(),
@@ -94,6 +118,76 @@ impl Default for Primitive {
         }
     }
 }
+// Keep panel, viewport and saved-recipe bounds in sync. Limit cumulative
+// growth to keep the first rings distinct at ordinary model scales.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum ShellControl {
+    Turns,
+    Widening,
+    Distance,
+    Drop,
+    Unfurl,
+    Taper,
+    Aperture,
+}
+impl ShellControl {
+    pub const ALL: [Self; 7] = [
+        Self::Turns,
+        Self::Widening,
+        Self::Distance,
+        Self::Drop,
+        Self::Unfurl,
+        Self::Taper,
+        Self::Aperture,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Turns => "Turns",
+            Self::Widening => "Widening / turn",
+            Self::Distance => "Axis distance",
+            Self::Drop => "Drop / turn",
+            Self::Unfurl => "Unfurl",
+            Self::Taper => "Taper",
+            Self::Aperture => "Mouth aspect",
+        }
+    }
+    pub fn range(self, p: &Primitive) -> std::ops::RangeInclusive<f32> {
+        match self {
+            Self::Turns => 0.25..=(512_f32.log(p.widening)).min(8.),
+            Self::Widening => 1.1..=512_f32.powf(1. / p.turns).min(8.),
+            Self::Distance => 0. ..=4.,
+            Self::Drop => -6. ..=6.,
+            Self::Unfurl => 0. ..=1.,
+            Self::Taper => 0. ..=1.9,
+            Self::Aperture => 0.2..=3.,
+        }
+    }
+    pub fn value(self, p: &Primitive) -> f32 {
+        match self {
+            Self::Turns => p.turns,
+            Self::Widening => p.widening,
+            Self::Distance => p.axis_distance,
+            Self::Drop => p.drop_per_turn,
+            Self::Unfurl => p.unfurl,
+            Self::Taper => p.taper + 1.,
+            Self::Aperture => p.aperture,
+        }
+    }
+    pub fn set(self, p: &mut Primitive, value: f32) {
+        let range = self.range(p);
+        let value = value.clamp(*range.start(), *range.end());
+        match self {
+            Self::Turns => p.turns = value,
+            Self::Widening => p.widening = value,
+            Self::Distance => p.axis_distance = value,
+            Self::Drop => p.drop_per_turn = value,
+            Self::Unfurl => p.unfurl = value,
+            Self::Taper => p.taper = value - 1.,
+            Self::Aperture => p.aperture = value,
+        }
+    }
+}
+
 impl Primitive {
     pub fn for_kind(kind: PrimitiveKind) -> Self {
         let mut result = Self {
@@ -127,11 +221,19 @@ impl Primitive {
             || !(0.01..=25.).contains(&self.tube_radius)
             || (self.kind == PrimitiveKind::Torus
                 && (self.tube_radius >= self.radius || self.rings < 3))
-            || !(1.5..=4.).contains(&self.widening)
-            || !(0. ..=1.).contains(&self.axis_distance)
-            || !(0. ..=2.).contains(&self.drop_per_turn)
+            || !(1.1..=8.).contains(&self.widening)
+            || !(0.25..=8.).contains(&self.turns)
+            || self.widening.powf(self.turns) > 512.001
+            || !(0. ..=4.).contains(&self.axis_distance)
+            || !(-6. ..=6.).contains(&self.drop_per_turn)
             || !(0. ..=1.).contains(&self.unfurl)
-            || !(0. ..=0.9).contains(&self.taper)
+            || !(-1. ..=0.9).contains(&self.taper)
+            || !(0.2..=3.).contains(&self.aperture)
+            || !self.valve.valid()
+            || !self.spiral.valid()
+            || !self.growth.valid()
+            || (self.kind == PrimitiveKind::Spiral
+                && (!(12..=128).contains(&self.segments) || !(6..=96).contains(&self.rings)))
             || (self.kind == PrimitiveKind::Shell && (self.segments < 12 || self.rings < 6))
             || !finite(self.center)
             || self.basis.iter().any(|v| !finite(*v))
@@ -162,6 +264,12 @@ impl Primitive {
     }
     pub fn mesh(&self) -> Result<Mesh, String> {
         self.validate()?;
+        if self.kind == PrimitiveKind::Shell && !self.bivalve && self.growth.hollow {
+            let (rows, cols) = self.growth.spans(self);
+            if 2 * (rows + 1) * cols + 2 > super::capacity::max_vertices() {
+                return Err("Hollow shell exceeds mesh capacity. Reduce Per turn or Sides.".into());
+            }
+        }
         let mut mesh = match self.kind {
             PrimitiveKind::Cube => cube(self.divisions),
             PrimitiveKind::Plane | PrimitiveKind::Grid => {
@@ -182,6 +290,8 @@ impl Primitive {
                 },
                 self.filled,
             ),
+            PrimitiveKind::Spiral => self.spiral.mesh(self),
+            PrimitiveKind::Shell if self.bivalve => self.valve.mesh(&self.growth)?,
             PrimitiveKind::Shell => shell(self),
             PrimitiveKind::Torus => torus(self.segments, self.rings, self.radius, self.tube_radius),
         };
@@ -464,8 +574,9 @@ fn cylinder(n: u32, spans: u32, bottom_radius: f32, top_radius: f32, caps: bool)
 // changes only its angular rate, so even a straight horn retains its length.
 fn shell(p: &Primitive) -> Mesh {
     let mut mesh = empty();
-    let steps = 3 * p.segments as usize;
-    let sides = p.rings as usize;
+    let g = &p.growth;
+    let (steps, sides) = g.spans(p);
+    let stations = g.stations(steps);
     let k = p.widening.ln();
     let omega = TAU * (1. - p.unfurl);
     let speed = TAU * 0.68 * (1. + p.axis_distance);
@@ -482,47 +593,156 @@ fn shell(p: &Primitive) -> Mesh {
     };
     // Centre the path independently of taper and tessellation.
     let (mut low, mut high) = (path(0.).0, path(0.).0);
-    for i in 1..=96 {
-        let Vec3(x, y, z) = path(-(i as f32) / 32.).0;
+    let samples = (p.turns * 32.).ceil() as usize;
+    for i in 1..=samples {
+        let Vec3(x, y, z) = path(-p.turns * i as f32 / samples as f32).0;
         low = Vec3(low.0.min(x), low.1.min(y), low.2.min(z));
         high = Vec3(high.0.max(x), high.1.max(y), high.2.max(z));
     }
     let offset = (low + high) * 0.5;
-    for i in 0..=steps {
+    // A constant bore would overlap inside a logarithmic spiral. Blend
+    // towards an Archimedean spiral with a full diameter of clearance
+    // per turn, keeping the mouth fixed. Evaluate (cos(a)-1) via sin² so
+    // the curve remains stable as the rotation tends to zero.
+    let uniform = (-p.taper).max(0.);
+    let mouth_center = path(0.).0;
+    let ring = |t: f32| {
+        let turn = p.turns * (t - 1.);
+        let (center, radial, scale) = path(turn);
+        let radius = mouth * scale * (1. - p.taper.max(0.) * (1. - t));
+        if uniform == 0. {
+            return (center, radial, radius);
+        }
+        let curl = 1. - p.unfurl;
+        let pitch = 2.2 * mouth * (1. + p.axis_distance);
+        let r = speed / TAU + pitch * p.turns * t * curl * curl;
+        let angle = omega * turn;
+        let arc = if curl == 0. {
+            Vec3(0., TAU * turn, 0.)
+        } else {
+            Vec3(-2. * (angle * 0.5).sin().powi(2), radial.1, 0.) * (1. / curl)
+        };
+        let spiral =
+            mouth_center + arc * r + Vec3(pitch * turn * curl, 0., -p.drop_per_turn * turn);
+        (
+            center * (1. - uniform) + spiral * uniform,
+            radial,
+            radius * (1. - uniform) + mouth * uniform,
+        )
+    };
+    let legacy = **g == Growth::default();
+    let hollow = g.hollow && !p.filled;
+    let layer = (steps + 1) * sides;
+    let mut centers = Vec::with_capacity(steps + 1);
+    for (i, &station) in stations.iter().enumerate() {
         let t = i as f32 / steps as f32;
-        let (center, radial, scale) = path(3. * (t - 1.));
-        let radius = mouth * scale * (1. - p.taper * (1. - t));
+        let (mut center, radial, radius) = ring(t);
+        center.2 *= 1. + 0.9 * g.pitch_bias * t;
+        let center = center - offset;
+        centers.push(center);
+        let rim = t.powi(12);
+        let size = radius * g.factor(0, t) * (1. + g.overlap * 0.65);
+        let (sr, cr) = (g.rotation.to_radians() * t).sin_cos();
         for j in 0..sides {
-            let (sin, cos) = (TAU * j as f32 / sides as f32).sin_cos();
+            let u = j as f32 / sides as f32;
+            let angle = TAU * j as f32 / sides as f32;
+            let (sin, cos) = angle.sin_cos();
+            if legacy {
+                vertex(
+                    &mut mesh,
+                    center + (radial * cos + Vec3(0., 0., sin * p.aperture)) * radius,
+                );
+                continue;
+            }
+            let shape = match g.aperture {
+                Aperture::Oval => 1.,
+                Aperture::Triangle => {
+                    0.5 / ((angle + PI / 3.).rem_euclid(TAU / 3.) - PI / 3.).cos()
+                }
+                Aperture::Teardrop => 1. - 0.42 * sin,
+            };
+            let (a, b, texture) = g.detail(t, u, station, g.ribs, g.rings);
+            let detail = a * g.relief + b * g.ridge + texture;
+            let mouth = 1.
+                + g.flare * rim
+                + g.lip * t.powi(32)
+                + rim
+                    * (g.wave * 0.22 * (angle * 7.).cos() + g.canal * 2. * (-sin).max(0.).powi(16));
+            let x = cos * cr - sin * p.aperture * sr;
+            let z = cos * sr + sin * p.aperture * cr;
+            let direction = radial * x + Vec3(0., 0., z);
             vertex(
                 &mut mesh,
-                center - offset + (radial * cos + Vec3(0., 0., sin)) * radius,
+                center + direction * (size * shape * (mouth + detail)),
             );
         }
     }
+    if hollow {
+        for (i, &center) in centers.iter().enumerate() {
+            let t = i as f32 / steps as f32;
+            let thickness = (g.wall * g.factor(4, t) + g.lip * t.powi(32) * 0.35).clamp(0.01, 0.95);
+            for j in 0..sides {
+                let u = j as f32 / sides as f32;
+                let (a, b, d) = g.detail(t, u, stations[i], g.ribs, g.rings);
+                let attenuation = 1. + g.smooth_inside * (a * g.relief + b * g.ridge + d).max(0.);
+                let delta = mesh.vertices[i * sides + j] - center;
+                let recess = if i == 0 {
+                    (centers[1] - centers[0]) * 0.35
+                } else {
+                    Vec3::default()
+                };
+                vertex(
+                    &mut mesh,
+                    center + recess + delta * ((1. - thickness) / attenuation),
+                );
+            }
+        }
+    }
+    let mut face = |[a, b, c, d]: [usize; 4]| {
+        mesh.quads.push([a, b, c, d]);
+        mesh.triangles.extend([[a, b, c], [a, c, d]]);
+    };
     for i in 0..steps {
         for j in 0..sides {
             let a = i * sides + j;
             let d = i * sides + (j + 1) % sides;
             let (b, c) = (a + sides, d + sides);
-            mesh.quads.push([a, b, c, d]);
-            mesh.triangles.extend([[a, b, c], [a, c, d]]);
+            face([a, b, c, d]);
+            if hollow {
+                face([a + layer, d + layer, c + layer, b + layer]);
+                if i + 1 == steps {
+                    face([c, b, b + layer, c + layer]);
+                }
+            }
         }
     }
-    // Always seal the narrow tip. The mouth shares its rim with the optional cap.
-    for (row, turn) in [(0, -3.), (steps, 0.)] {
-        if row == steps && !p.filled {
-            continue;
-        }
-        let center = vertex(&mut mesh, path(turn).0 - offset);
+    let mut cap = |row: usize, center: Vec3, reverse: bool| {
+        let k = vertex(&mut mesh, center);
         for j in 0..sides {
-            let a = row * sides + j;
-            let b = row * sides + (j + 1) % sides;
-            mesh.triangles.push(if row == 0 {
-                [center, a, b]
-            } else {
-                [center, b, a]
-            });
+            let a = row + j;
+            let b = row + (j + 1) % sides;
+            mesh.triangles
+                .push(if reverse { [k, b, a] } else { [k, a, b] });
+        }
+    };
+    cap(0, centers[0], false);
+    if p.filled {
+        cap(steps * sides, centers[steps], true);
+    }
+    if hollow {
+        // Recess the inside bottom to leave a solid tip.
+        let bottom = centers[0] + (centers[1] - centers[0]) * 0.35;
+        cap(layer, bottom, true);
+    }
+    if g.left {
+        for v in &mut mesh.vertices {
+            v.0 = -v.0;
+        }
+        for tri in &mut mesh.triangles {
+            tri.swap(1, 2);
+        }
+        for q in &mut mesh.quads {
+            q.swap(1, 3);
         }
     }
     mesh
@@ -561,6 +781,94 @@ fn torus(n: u32, r: u32, major: f32, minor: f32) -> Mesh {
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod tests {
     use super::*;
+    #[test]
+    fn bivalve_closed_wall_and_winding() {
+        let mut p = Primitive::for_kind(PrimitiveKind::Shell);
+        p.bivalve = true;
+        for (fan, skew, hinge, ribs, rings) in [
+            (112., 0., 0.32, 14, 8),
+            (24., -0.8, 1.2, 0, 0),
+            (166., 0.8, 0.06, 32, 24),
+        ] {
+            p.valve = Valve {
+                fan,
+                skew,
+                hinge,
+                ribs,
+                rings,
+                ..Default::default()
+            };
+            let mesh = p.mesh().unwrap();
+            mesh.validate_closed().unwrap();
+            let n = mesh.vertices.len() / 2;
+            for i in 0..n {
+                let delta = mesh.vertices[i] - mesh.vertices[n + i];
+                assert!((delta - Vec3(0., 0., p.valve.wall)).len() < 1e-6);
+            }
+            for face in &mesh.triangles {
+                let [a, b, c] = face.map(|i| mesh.vertices[i]);
+                let normal = (b - a).cross(c - a);
+                assert!(normal.len() > 1e-9);
+                if face.iter().all(|i| *i < n) {
+                    assert!(normal.2 > 0.);
+                }
+                if face.iter().all(|i| *i >= n) {
+                    assert!(normal.2 < 0.);
+                }
+            }
+        }
+        p.valve.wall = f32::NAN;
+        assert!(p.mesh().is_err());
+    }
+    #[test]
+    fn shell_loads_legacy_growth_and_limits_combined_ranges() {
+        let old: Primitive = serde_json::from_str(r#"{"kind":"Shell","taper":0.5}"#).unwrap();
+        assert!(!old.bivalve);
+        assert_eq!(old.turns, 3.);
+        assert_eq!(old.aperture, 1.);
+        assert_eq!(ShellControl::Taper.value(&old), 1.5);
+        let mesh = old.mesh().unwrap();
+        let n = old.rings as usize;
+        let rim = mesh.vertices.len() - 1 - n;
+        let width = |i: usize| (mesh.vertices[i] - mesh.vertices[i + n / 2]).len();
+        assert!((width(0) / width(rim) - 0.5 / 27.).abs() < 1e-6);
+        let mut p = old;
+        for c in ShellControl::ALL {
+            c.set(&mut p, 100.);
+            p.validate().unwrap();
+            c.set(&mut p, -100.);
+            p.validate().unwrap();
+        }
+        p.turns = 8.;
+        p.widening = 8.;
+        assert!(p.validate().is_err());
+    }
+    #[test]
+    fn shell_equal_width_and_oval_mouth_survive_unfurl() {
+        let mut p = Primitive::for_kind(PrimitiveKind::Shell);
+        p.aperture = 2.;
+        p.turns = 2.5;
+        p.filled = true;
+        for unfurl in [0., 0.5, 0.99999, 1.] {
+            p.unfurl = unfurl;
+            ShellControl::Taper.set(&mut p, 1.);
+            let natural = p.mesh().unwrap();
+            ShellControl::Taper.set(&mut p, 0.);
+            let mesh = p.mesh().unwrap();
+            mesh.validate_closed().unwrap();
+            let n = p.rings as usize;
+            let rim = mesh.vertices.len() - 2 - n;
+            assert_eq!(
+                &mesh.vertices[rim..rim + n],
+                &natural.vertices[rim..rim + n]
+            );
+            let width = (mesh.vertices[rim] - mesh.vertices[rim + n / 2]).len();
+            for row in mesh.vertices.chunks_exact(n) {
+                assert!(((row[0] - row[n / 2]).len() - width).abs() < 1e-5);
+                assert!(((row[n / 4] - row[3 * n / 4]).len() - 2. * width).abs() < 1e-5);
+            }
+        }
+    }
     #[test]
     fn shell_taper_preserves_mouth_and_cap_closes_coil_and_horn() {
         let mut p = Primitive::for_kind(PrimitiveKind::Shell);
