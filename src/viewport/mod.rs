@@ -475,7 +475,7 @@ impl Viewport {
         );
         let cage_mode = options.transform_mode == TransformMode::World
             && options.transform_operation == TransformOperation::Cage;
-        if (self.cage.dragging() && !options.enabled)
+        if (self.cage.dragging() && !self.cage.editing() && !options.enabled)
             || ((self.cage.dragging() || self.cage.editing())
                 && ui.input(|i| i.key_pressed(egui::Key::Escape)))
         {

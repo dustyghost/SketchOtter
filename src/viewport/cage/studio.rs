@@ -1,10 +1,11 @@
 use super::*;
-use crate::sculpt::cage::Stack;
+use crate::sculpt::cage::{Stack, Tool};
 use Tool::*;
 
 pub(super) fn open(ui: &egui::Ui, scene: &Scene, enabled: bool) -> bool {
     egui::Area::new("open_deformations".into())
         .order(egui::Order::Foreground)
+        .default_size(Vec2::new(120., 32.))
         .movable(false)
         .pivot(egui::Align2::RIGHT_BOTTOM)
         .fixed_pos(scene.rect.right_bottom() - Vec2::splat(18.))
@@ -159,14 +160,7 @@ impl Session {
                     ui.label("Grid");
                     for n in 2..=4 {
                         if ui.selectable_label(m.n == n, format!("{n}³")).clicked() && m.n != n {
-                            let old = m.clone();
-                            m.n = n;
-                            m.offsets = (0..n.pow(3))
-                                .map(|i| {
-                                    let p = m.control(i);
-                                    old.lattice(p) - p
-                                })
-                                .collect();
+                            m.resize_grid(n);
                             self.selected = vec![0];
                         }
                     }
@@ -206,11 +200,7 @@ impl Session {
                 }
             }
         } else {
-            let (label, suffix, speed, range) = match m.tool {
-                Bend | Twist | Pose => ("Angle", "°", 0.5, -1080.0..=1080.0),
-                Shear => ("Distance", "", 0.01, -1e6..=1e6),
-                _ => ("Change", "%", 0.5, -99.0..=1000.0),
-            };
+            let (label, suffix, speed, range) = amount_control(m.tool);
             ui.horizontal(|ui| {
                 ui.label(label);
                 ui.add(
@@ -386,7 +376,9 @@ impl Session {
                 } else if self.selected[0] == 0 && points.len() == 2 {
                     m.direction = drag.before.direction + dx;
                 } else {
-                    m.amount = drag.before.amount + dx * if m.tool == Shear { 0.01 } else { 0.5 };
+                    let (_, _, speed, range) = amount_control(m.tool);
+                    m.amount = (drag.before.amount + dx * speed as f32)
+                        .clamp(*range.start(), *range.end());
                 }
             }
             if !ui.input(|i| i.pointer.primary_down()) {
@@ -412,11 +404,13 @@ impl Session {
         let win = egui::Window::new("Deform")
             .default_pos(scene.rect.right_top() + Vec2::new(-310., 76.))
             .constrain_to(scene.rect)
-            .default_width(270.)
+            .default_width(280.)
+            .default_height((scene.rect.height() - 120.).clamp(160., 640.))
             .resizable(false)
             .collapsible(false)
             .show(ui.ctx(), |ui| {
                 ui.set_max_width(280.);
+                ui.spacing_mut().item_spacing.y = 4.;
                 ui.add_enabled_ui(allow && !self.dragging(), |ui| {
                     ui.horizontal(|ui| {
                         apply = ui.button("Apply").clicked();
@@ -434,7 +428,10 @@ impl Session {
                         ui.colored_label(Color32::YELLOW, message);
                     }
                     egui::ScrollArea::vertical()
-                        .max_height((scene.rect.height() - 130.).max(100.))
+                        .scroll_bar_visibility(
+                            egui::scroll_area::ScrollBarVisibility::AlwaysVisible,
+                        )
+                        .max_height((scene.rect.height() - 180.).max(100.))
                         .show(ui, |ui| self.controls(ui));
                 });
             });
@@ -456,6 +453,9 @@ impl Session {
                 .evaluate(doc.mesh_settings().level() - 1, &doc.mesh().mask)
             {
                 Ok(vertices) => {
+                    if let Some(cage) = Cage::fit_positions(&vertices) {
+                        self.fresh.cage = cage;
+                    }
                     self.error = None;
                     *preview = Some(Arc::new(scene.geometry.cage_preview(
                         doc,
@@ -490,5 +490,20 @@ fn axis_option(ui: &mut egui::Ui, a: &mut Option<Axis>) {
     ui.selectable_value(a, None, "Off");
     for axis in Axis::ALL {
         ui.selectable_value(a, Some(axis), format!("{axis:?}"));
+    }
+}
+
+fn amount_control(
+    tool: Tool,
+) -> (
+    &'static str,
+    &'static str,
+    f64,
+    std::ops::RangeInclusive<f32>,
+) {
+    match tool {
+        Bend | Twist | Pose => ("Angle", "°", 0.5, -1080.0..=1080.0),
+        Shear => ("Distance", "", 0.01, -1e6..=1e6),
+        _ => ("Change", "%", 0.5, -99.0..=1000.0),
     }
 }

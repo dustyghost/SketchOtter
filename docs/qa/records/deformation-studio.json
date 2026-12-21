@@ -7,39 +7,64 @@
     "Preview, cancel, undo and reopen editable stack without losing subsequent edits",
     "Update transform guide"
   ],
-  "base_commit": "4092d4d84b3448043076a57d18471e55fc8984b2",
-  "fingerprint": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
-  "files": [],
+  "base_commit": "c2a6a951f35e823abfa1cb9106db51d25de8baa1",
+  "fingerprint": "0af006a22542a95f31832252f49669e15f89283c9a730f7e228a08e9ddc2d4a9",
+  "files": [
+    "docs/guide/transforms.md",
+    "docs/qa/evidence/deformation-studio/editor.png",
+    "docs/qa/evidence/deformation-studio/taper.png",
+    "src/app/tests/guide_deformation_stack.rs",
+    "src/document/cage.rs",
+    "src/document/diagnostics.rs",
+    "src/history.rs",
+    "src/sculpt/cage.rs",
+    "src/sculpt/cage/modifier.rs",
+    "src/sculpt/subdivision.rs",
+    "src/viewport/cage.rs",
+    "src/viewport/cage/studio.rs",
+    "src/viewport/mod.rs"
+  ],
   "reviews": {
     "reproduction": {
-      "status": "pending",
-      "reason": "Deformation controls and geometry change",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Padded end sections rotated by the wrong angle",
+      "reviewer": "Codex implementer",
+      "evidence": [
+        "On 4092d4d the old 3.5% common padding maps a 90 degree twist on a unit cube to 2.94 and 87.06 degrees. A 1 x 0.1 x 1 block maps to 18.53 and 71.47 degrees.",
+        "cage_real_bounds_and_bend_safety now verifies 0 and 90 degrees on both fixtures and positive inside progression with the bend limit enabled."
+      ]
     },
     "ux": {
-      "status": "pending",
-      "reason": "Deformation controls and geometry change",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Open, edit, apply and cancel a modifier with the real controls",
+      "reviewer": "Codex implementer",
+      "evidence": [
+        "cage_editor_offscreen clicked Edit modifiers and Taper, dragged Amount, verified the original positions before Apply, committed, reopened, removed and cancelled. The existing quick drag and Escape test passed in both camera projections."
+      ]
     },
     "visual": {
-      "status": "pending",
-      "reason": "Deformation controls and geometry change",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Inspect modifier window and viewport feedback at 1280 x 900",
+      "reviewer": "Codex implementer",
+      "evidence": [
+        "Inspected docs/qa/evidence/deformation-studio/editor.png and taper.png at 1280 x 900. The rectangular block widens at the top at +50%. The revised window shows the lower options and action buttons. The movable panel overlaps part of the orientation gizmo. No physical device or small-window walkthrough."
+      ]
     },
     "pr": {
-      "status": "pending",
-      "reason": "Deformation controls and geometry change",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Review against the X-ray stack and update the transforms guide",
+      "reviewer": "Codex implementer",
+      "evidence": [
+        "Compared to c2a6a951 on PR #277. Updated docs/guide/transforms.md with quick edits, modifier controls, cancellation, save behaviour and stack limits. Changed Rust files pass rustfmt check and git diff --check. Full tests and lint left to CI."
+      ]
     },
     "mesh": {
-      "status": "pending",
-      "reason": "Deformation controls and geometry change",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Edit all subdivision levels and preserve masks, undo and saved recipes",
+      "reviewer": "Codex implementer",
+      "evidence": [
+        "CARGO_PROFILE_TEST_DEBUG=0 cargo test -j 1 --locked --lib cage_ -- --test-threads=1 --include-ignored passed 11/11. Includes zero and 90 degree endpoints, bend limit, tool landmarks, grid elevation, reversed taper, subdivision masks, undo, redo, save/reload, removal and protection of a newer sculpt edit. No dense performance campaign."
+      ]
     },
     "solver": {
       "status": "not_applicable",
@@ -49,10 +74,63 @@
     }
   },
   "independence": {
-    "status": "required",
-    "reason": "Assess change scope",
-    "reviewer": "",
-    "evidence": []
+    "status": "passed",
+    "reason": "Substantial viewport and geometry change",
+    "reviewer": "Codex QA agent /root/qa",
+    "evidence": [
+      "Independent reviewer /root/qa rechecked the diff against c2a6a951, the focused test log and both 1280 x 900 captures after the fixes. No remaining implementation blockers. The movable window can overlap the navigation gizmo."
+    ]
   },
-  "findings": []
+  "findings": [
+    {
+      "id": "viewport-press",
+      "blocking": true,
+      "impact": "A corner press was intercepted on entering the frame.",
+      "evidence": "The original cage_viewport test failed to start a drag at [576.6 559.5].",
+      "action": "Bound the initial button hit area.",
+      "resolution": "Set a small default button area.",
+      "verification": "Original viewport regression passed unchanged in orthographic and perspective views.",
+      "status": "resolved"
+    },
+    {
+      "id": "chain",
+      "blocking": true,
+      "impact": "Bulge after Stretch could invert an end.",
+      "evidence": "Independent review found extrapolation at twice the fitted height.",
+      "action": "Fit new operations to the preview and bound interpolation.",
+      "resolution": "Fit Add to evaluated positions, clamp the profile coordinate and share amount ranges between numerical and viewport controls.",
+      "verification": "Independent source recheck confirmed the new bounds and shared control ranges.",
+      "status": "resolved"
+    },
+    {
+      "id": "grid",
+      "blocking": true,
+      "impact": "Moving to a denser lattice reduced existing offsets.",
+      "evidence": "Independent review of the original 3 to 4 conversion found sampled positions used as coefficients.",
+      "action": "Preserve the polynomial when increasing resolution.",
+      "resolution": "Elevate Bernstein coefficients in each dimension.",
+      "verification": "cage_modifiers_match_independent_landmarks preserves a 0.125 centre displacement.",
+      "status": "resolved"
+    },
+    {
+      "id": "crossing",
+      "blocking": true,
+      "impact": "Crossing a toolbar during a drag could discard a draft.",
+      "evidence": "Viewport previously reset the entire session when pointer editing became disabled.",
+      "action": "Separate draft cancellation from quick drag cancellation.",
+      "resolution": "Only Esc cancels the full draft during a drag across controls.",
+      "verification": "Independent source recheck verified the cancellation guard.",
+      "status": "resolved"
+    },
+    {
+      "id": "reverse-origin",
+      "blocking": true,
+      "status": "resolved",
+      "impact": "Positive taper could collapse a ring when fixed at the upper end.",
+      "evidence": "Signed distance became negative below the origin.",
+      "action": "Use distance away from the origin.",
+      "resolution": "Taper uses absolute distance and Flare uses squared distance within the interval.",
+      "verification": "At 100 percent both tools double the opposite radius and preserve the anchored end in cage_modifiers_match_independent_landmarks."
+    }
+  ]
 }

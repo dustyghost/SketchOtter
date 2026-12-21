@@ -125,7 +125,47 @@ impl Modifier {
             && (0.0..=1.).contains(&self.pivot)
             && (0.0..=0.5).contains(&self.feather)
     }
-    pub fn lattice(&self, p: Vec3) -> Vec3 {
+    pub fn resize_grid(&mut self, n: usize) {
+        // Elevate each tensor-product Bernstein basis one degree at a time.
+        while self.n < n {
+            let k = self.n;
+            let mut offsets = Vec::with_capacity((k + 1).pow(3));
+            for i in 0..(k + 1).pow(3) {
+                let mut d = Vec3::default();
+                for bits in 0..8 {
+                    let mut index = 0;
+                    let mut weight = 1.;
+                    for a in 0..3 {
+                        let j = i / (k + 1).pow(a) % (k + 1);
+                        let t = j as f32 / k as f32;
+                        let prev = bits & (1 << a) != 0;
+                        weight *= if prev { t } else { 1. - t };
+                        index += k.pow(a)
+                            * if prev {
+                                j.saturating_sub(1)
+                            } else {
+                                j.min(k - 1)
+                            };
+                    }
+                    d = d + self.offsets[index] * weight;
+                }
+                offsets.push(d);
+            }
+            self.offsets = offsets;
+            self.n += 1;
+        }
+        if n < self.n {
+            let old = self.clone();
+            self.n = n;
+            self.offsets = (0..n.pow(3))
+                .map(|i| {
+                    let p = self.control(i);
+                    old.lattice(p) - p
+                })
+                .collect();
+        }
+    }
+    fn lattice(&self, p: Vec3) -> Vec3 {
         let v = p - self.cage.low;
         let s = self.cage.high - self.cage.low;
         let basis = |t: f32| {
@@ -175,6 +215,7 @@ impl Modifier {
         if (self.start > 0. && u < 0.) || (self.end < 1. && u > 1.) {
             return p;
         }
+        let u = u.clamp(0., 1.);
         let smooth = |v: f32| {
             let x = v.clamp(0., 1.);
             x * x * (3. - 2. * x)
@@ -210,8 +251,8 @@ impl Modifier {
                     + axis * (r * a.sin() - h)
                     + (radial.rotated(axis.cross(d), a) - radial)
             }
-            Taper => p + radial * (k * f),
-            Flare => p + radial * (k * f * f.abs()),
+            Taper => p + radial * (k * (u - self.pivot).abs()),
+            Flare => p + radial * (k * (u - self.pivot).powi(2)),
             Bulge => p + radial * (k * 4. * u * (1. - u)),
             Stretch => {
                 let scale = (1. + k).max(0.01);
@@ -341,6 +382,13 @@ mod tests {
             m.tool = tool;
             assert!((m.point(p) - expected).len() < 1e-5);
         }
+        m.pivot = 1.;
+        m.amount = 100.;
+        for tool in [Taper, Flare] {
+            m.tool = tool;
+            assert_eq!(m.point(Vec3(1., 0., 0.)), Vec3(2., 0., 0.));
+            assert_eq!(m.point(top), top);
+        }
         m.tool = Pose;
         m.pivot = 0.5;
         m.amount = 90.;
@@ -354,7 +402,8 @@ mod tests {
         m.offsets = vec![Vec3::default(); 27];
         m.offsets[13] = Vec3(0., 1., 0.);
         assert_eq!(m.point(Vec3(0., 1., 0.)), Vec3(0., 1.125, 0.));
-        m.n = 4;
+        m.resize_grid(4);
+        assert!((m.point(Vec3(0., 1., 0.)) - Vec3(0., 1.125, 0.)).len() < 1e-5);
         m.offsets = vec![Vec3::default(); 64];
         m.offsets[63] = Vec3(1., 0., 0.);
         m.symmetry = Some(Axis::X);

@@ -1,4 +1,4 @@
-//! A fitted trilinear lattice and two continuous axial deformations.
+//! Fitted deformation frames and editable modifiers.
 mod modifier;
 use super::{Axis, Mesh, Vec3};
 pub(crate) use modifier::*;
@@ -18,9 +18,12 @@ pub(crate) enum Adjustment {
 
 impl Cage {
     pub fn fit(mesh: &Mesh) -> Option<Self> {
-        let &first = mesh.vertices.first()?;
+        Self::fit_positions(&mesh.vertices)
+    }
+    pub fn fit_positions(vertices: &[Vec3]) -> Option<Self> {
+        let &first = vertices.first()?;
         let (mut low, mut high) = (first, first);
-        for &p in &mesh.vertices {
+        for &p in vertices {
             low = Vec3(low.0.min(p.0), low.1.min(p.1), low.2.min(p.2));
             high = Vec3(high.0.max(p.0), high.1.max(p.1), high.2.max(p.2));
         }

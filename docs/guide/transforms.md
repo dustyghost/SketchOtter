@@ -90,7 +90,7 @@ Choose **X**, **Y** or **Z** in the transform controls. Drag **B** sideways to b
 | Tool | How to use it |
 | --- | --- |
 | Bend and Twist | Enter a signed angle. Bend limits the angle using the width of the frame. Turning off the limit can fold the inside surface. Inspect tight bends, especially with masks or several modifiers. |
-| Taper and Flare | Change the width progressively. Flare builds up more quickly near the far end. |
+| Taper and Flare | Positive values widen the shape away from the origin. Negative values narrow it. Flare builds up more quickly near the far end. |
 | Bulge | Expand the middle or use a negative percentage to pinch it. |
 | Stretch | Use a negative percentage to squash. **Preserve volume** compensates across the other two axes for a full, unmasked stretch. |
 | Shear | Offset the far end in model units. |

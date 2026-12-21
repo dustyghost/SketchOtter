@@ -158,9 +158,7 @@ mod tests {
             .unwrap();
         let project = serde_json::from_slice(&serde_json::to_vec(&doc.project()).unwrap()).unwrap();
         let mut reopened = Document::default();
-        reopened
-            .replace_project(project, "frame.clay".into())
-            .unwrap();
+        reopened.replace_project(project, "frame.clay").unwrap();
         let mut stack = reopened.deformation_stack();
         assert_eq!(stack.edits.len(), 2);
         stack.edits.pop();
