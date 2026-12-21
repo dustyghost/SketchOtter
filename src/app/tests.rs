@@ -118,6 +118,42 @@ fn gizmo_axis_click_snaps_and_drag_rotates_without_sculpting() {
 }
 
 #[test]
+fn xray_stroke_edits_only_the_selected_inner_model() {
+    use crate::sculpt::{Geometry, Mesh, Submodel};
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let mut geometry = Geometry::new(Mesh::sphere());
+    for p in &mut geometry.mesh.vertices {
+        *p = *p * 0.5;
+    }
+    geometry.submodels.push(Submodel {
+        name: "Shell".into(),
+        mesh: Mesh::sphere(),
+        metadata: Default::default(),
+        mesh_settings: Default::default(),
+    });
+    app.document.replace_geometry(geometry).unwrap();
+    let inner = app.document.mesh().vertices.clone();
+    let outer = app.document.model(1).unwrap().mesh.vertices.clone();
+    for target in [Some(1), None] {
+        app.dispatch(Command::ToggleXray(target), &ctx);
+        let point = navigation_frame(&mut app, &ctx, vec![]).center();
+        navigation_frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(point), primary_event(point, true)],
+        );
+        navigation_frame(&mut app, &ctx, vec![primary_event(point, false)]);
+        assert_eq!(app.document.active_model_index(), 0);
+        assert!(app.document.mesh().vertices != inner);
+        assert!(app.document.model(1).unwrap().mesh.vertices == outer);
+        app.document.undo();
+        assert!(app.document.mesh().vertices == inner);
+        app.dispatch(Command::ToggleXray(target), &ctx);
+    }
+}
+
+#[test]
 fn viewport_pen_drag_sculpts_and_records_undo() {
     let mut app = App::default();
     let original = app.document.mesh().vertices.clone();

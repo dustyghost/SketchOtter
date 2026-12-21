@@ -6018,3 +6018,51 @@ fn tube_brush_offscreen_review() {
     assert_eq!(g.app.document.instance_placements().unwrap().len(), 1);
     g.save("02-tube-applied");
 }
+
+#[test]
+#[ignore = "requires Vulkan; click temporary transparency controls on nested spheres"]
+fn xray_submodel_offscreen_review() {
+    use crate::sculpt::{Geometry, Mesh, Submodel};
+    let directory = std::env::temp_dir().join("sketchotter-xray");
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut g = Guide::new(&directory, [1200, 800]);
+    g.interactive = true;
+    g.panel(Tool::Submodels, Dock::Right);
+    let mut geometry = Geometry::new(Mesh::sphere());
+    geometry.name = "Shell".into();
+    let mut inner = Mesh::sphere();
+    for p in &mut inner.vertices {
+        *p = *p * 0.42;
+    }
+    geometry.submodels.push(Submodel {
+        name: "Core".into(),
+        mesh: inner,
+        metadata: Default::default(),
+        mesh_settings: Default::default(),
+    });
+    g.app.document.replace_geometry(geometry).unwrap();
+    g.app.document.select_submodel(1).unwrap();
+    g.save("normal");
+    click_guide_label(&mut g, "X-ray");
+    let doc = &g.app.document;
+    assert_eq!(doc.active_model_index(), 1);
+    assert!(doc.xray_part(doc.model(0).unwrap().metadata));
+    g.save("shell");
+    click_guide_label(&mut g, "X-ray all visible submodels");
+    assert!(g.app.document.xray_all);
+    g.save("all");
+    click_guide_label(&mut g, "X-ray all visible submodels");
+    assert!(!g.app.document.xray_all);
+    let center = g.frame(vec![]).0.center();
+    let core = g.app.document.mesh().vertices.clone();
+    let shell = g.app.document.model(0).unwrap().mesh.vertices.clone();
+    g.stroke(center, center + egui::vec2(32., 0.));
+    assert_eq!(g.app.document.active_model_index(), 1);
+    assert!(g.app.document.mesh().vertices != core);
+    assert!(g.app.document.model(0).unwrap().mesh.vertices == shell);
+    g.app.dispatch(Command::Undo, &g.ctx);
+    assert!(g.app.document.mesh().vertices == core);
+    click_guide_label(&mut g, "X-ray");
+    let doc = &g.app.document;
+    assert!(!doc.xray_part(doc.model(0).unwrap().metadata));
+}

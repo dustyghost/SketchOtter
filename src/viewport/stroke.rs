@@ -132,7 +132,7 @@ impl PendingStroke {
                 let last = if distance < 1. { 0 } else { steps };
                 for i in 0..=last {
                     let point = self.start + (self.end - self.start) * (i as f32 / steps as f32);
-                    if let Some(hit) = scene.pick(point) {
+                    if let Some(hit) = scene.pick_brush(point) {
                         dabs.push(make_dab(hit));
                     }
                 }
@@ -141,7 +141,7 @@ impl PendingStroke {
                 dabs.push(make_dab(self.anchor));
             }
             StrokeMode::DragDot => {
-                if let Some(hit) = scene.pick(self.end) {
+                if let Some(hit) = scene.pick_brush(self.end) {
                     dabs.push(make_dab(hit));
                 }
             }
@@ -285,7 +285,7 @@ mod tests {
                         start: rect.center(),
                         end: rect.center() + egui::vec2(60., 0.),
                         stencil: None,
-                        anchor: scene.pick(rect.center()).unwrap(),
+                        anchor: scene.pick_brush(rect.center()).unwrap(),
                         brush,
                         pressure: 0.75,
                         invert: false,

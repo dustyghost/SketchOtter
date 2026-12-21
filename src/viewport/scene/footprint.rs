@@ -99,7 +99,14 @@ impl Footprint {
             Candidates::Bins(bins) => &bins[index],
             Candidates::Scan(faces) => faces,
         };
-        pick_faces(scene, faces.iter().copied(), self.points[index])
+        pick_faces(
+            scene,
+            faces
+                .iter()
+                .copied()
+                .filter(|&face| scene.brush_candidate(face)),
+            self.points[index],
+        )
     }
 
     #[cfg(test)]

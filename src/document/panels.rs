@@ -78,6 +78,7 @@ impl Document {
                 mesh_settings: Default::default(),
                 metadata: crate::sculpt::ModelMetadata {
                     model_id: 0,
+                    view_key: Default::default(),
                     visible: true,
                     boolean_role: Default::default(),
                     ..geometry.scene.active_metadata.clone()

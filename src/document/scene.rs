@@ -260,6 +260,7 @@ impl Document {
         let index = self.active_model_index();
         let mut metadata = self.geometry.scene.active_metadata.clone();
         metadata.model_id = 0;
+        metadata.view_key = Default::default();
         metadata.visible = true;
         let mut library = self.geometry.scene.instances.clone();
         if let Some(mut set) = attached {
@@ -381,6 +382,7 @@ impl Document {
         let model = self.model(index).unwrap();
         let old = model.metadata;
         metadata.model_id = old.model_id;
+        metadata.view_key = old.view_key.clone();
         if metadata.temporary_thickness > 0.
             && (old.temporary_thickness != metadata.temporary_thickness
                 || old.thickness_loops != metadata.thickness_loops

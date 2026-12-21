@@ -293,3 +293,63 @@ fn opacity_gpu_blending_matches_linear_pixels_and_retains_cutout() {
         }
     }
 }
+
+#[test]
+fn xray_flags_follow_parts_and_leave_the_project_untouched() {
+    let mut geometry = Geometry::new(planes(&[(0.4, [1.; 3], 0.75)]));
+    geometry.scene.active_metadata.opacity_mode = OpacityMode::Transparent;
+    for visible in [true, false] {
+        geometry.submodels.push(crate::sculpt::Submodel {
+            name: geometry.name.clone(),
+            metadata: crate::sculpt::ModelMetadata {
+                visible,
+                ..Default::default()
+            },
+            mesh: planes(&[(0., [1.; 3], 1.)]),
+            mesh_settings: Default::default(),
+        });
+    }
+    let mut doc = Document::default();
+    doc.replace_geometry(geometry).unwrap();
+    doc.mark_saved("test.clay");
+    let before = serde_json::to_vec(&doc.project()).unwrap();
+    let history = doc.undo_label();
+    let flags = |doc: &Document| {
+        let display = DisplayMesh::new(doc);
+        let mut modes = [None; 3];
+        for (colour, &owner) in display.poly_colors.iter().zip(display.owners.iter()) {
+            modes[owner] = Some(display::packed_face_colour(colour)[3] as u8);
+        }
+        modes
+    };
+    assert_eq!(flags(&doc), [Some(2), Some(0), None]);
+    doc.toggle_xray(Some(1));
+    assert_eq!(doc.active_model_index(), 0);
+    assert_eq!(flags(&doc), [Some(2), Some(4), None]);
+    doc.toggle_xray(None);
+    assert_eq!(flags(&doc), [Some(6), Some(4), None]);
+    assert_eq!(before, serde_json::to_vec(&doc.project()).unwrap());
+    assert_eq!(history, doc.undo_label());
+    assert!(!doc.is_dirty());
+    doc.reorder_model(1, 0).unwrap();
+    doc.toggle_xray(None);
+    assert_eq!(flags(&doc), [Some(4), Some(2), None]);
+    doc.undo();
+    assert_eq!(flags(&doc), [Some(2), Some(4), None]);
+    doc.toggle_xray(None);
+    doc.replace_project(doc.project(), "test.clay").unwrap();
+    assert_eq!(flags(&doc), [Some(2), Some(0), None]);
+}
+
+#[test]
+fn xray_duplicate_starts_independent_of_source() {
+    let mut doc = Document::default();
+    doc.toggle_xray(Some(0));
+    doc.duplicate_model(false).unwrap();
+    assert!(!doc.xray_part(doc.model(0).unwrap().metadata));
+    assert!(doc.xray_part(doc.model(1).unwrap().metadata));
+    doc.toggle_xray(Some(0));
+    doc.toggle_xray(Some(1));
+    assert!(doc.xray_part(doc.model(0).unwrap().metadata));
+    assert!(!doc.xray_part(doc.model(1).unwrap().metadata));
+}

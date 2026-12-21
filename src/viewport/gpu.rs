@@ -336,7 +336,7 @@ impl Renderer {
         brush: &Brush,
         color: egui::Color32,
     ) {
-        if let Some((center, normal)) = scene.pick(pos) {
+        if let Some((center, normal)) = scene.pick_brush(pos) {
             self.preview.lock().unwrap().brush = Some(BrushPreview {
                 center,
                 normal,

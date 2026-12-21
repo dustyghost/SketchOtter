@@ -1573,15 +1573,26 @@ impl UiState {
                     });
                 });
                 let mut role = model.metadata.boolean_role;
-                egui::ComboBox::from_id_salt("boolean_role")
-                    .selected_text(role.label())
-                    .width(94.)
-                    .show_ui(ui, |ui| {
-                        use crate::sculpt::BooleanRole::*;
-                        for choice in [Regular, Add, Subtract, Intersect] {
-                            ui.selectable_value(&mut role, choice, choice.label());
-                        }
-                    });
+                ui.horizontal(|ui| {
+                    let mut xray = document.xray_part(model.metadata);
+                    if design::help(
+                        design::checkbox(ui, &mut xray, "X-ray"),
+                        "Toggle temporary transparency for this submodel",
+                    )
+                    .changed()
+                    {
+                        commands.push(Command::ToggleXray(Some(index)));
+                    }
+                    egui::ComboBox::from_id_salt("boolean_role")
+                        .selected_text(role.label())
+                        .width(94.)
+                        .show_ui(ui, |ui| {
+                            use crate::sculpt::BooleanRole::*;
+                            for choice in [Regular, Add, Subtract, Intersect] {
+                                ui.selectable_value(&mut role, choice, choice.label());
+                            }
+                        });
+                });
                 if role != model.metadata.boolean_role {
                     let mut metadata = model.metadata.clone();
                     metadata.boolean_role = role;
@@ -1609,6 +1620,18 @@ impl UiState {
             return;
         }
         ui.add_enabled_ui(!self.mesh_busy, |ui| {
+            let mut xray = document.xray_all;
+            if design::help(
+                design::checkbox(ui, &mut xray, "X-ray all visible submodels"),
+                "Toggle temporary transparency without changing individual flags",
+            )
+            .changed()
+            {
+                commands.push(Command::ToggleXray(None));
+            }
+            if document.xray_all {
+                ui.small("All visible parts use X-ray. Row settings resume when off.");
+            }
             Self::submodel_rows(ui, document, commands)
         });
         ui.separator();

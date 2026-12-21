@@ -50,7 +50,7 @@ struct Surface {
  out.normal=vec3f(vertices[i+3u],vertices[i+4u],vertices[i+5u]);
  out.color=vec3f(vertices[i+6u],vertices[i+7u],vertices[i+8u]);
  out.material=vec2f(vertices[i+10u],vertices[i+11u]);
- out.mask=max(mask,0.); out.is_active=step(0.,mask); out.group=groups[index/3u];out.transparent=step(1.5,out.group.a);out.group.a-=2.*out.transparent;
+ out.mask=max(mask,0.); out.is_active=step(0.,mask); out.group=groups[index/3u];out.transparent=floor(out.group.a*0.5);out.group.a-=2.*out.transparent;
  return out;
 }
 // Plain surfaces have no per-corner inputs. An indexed draw lets shared
@@ -81,7 +81,7 @@ fn basic_surface(index: u32) -> Surface {
  if u.up.w>0. {
   if index/3u%2u==0u {out.wire_bary.y=1.;} else {out.wire_bary.z=1.;}
  }
- out.group=groups[index/3u];out.transparent=step(1.5,out.group.a);out.group.a-=2.*out.transparent;
+ out.group=groups[index/3u];out.transparent=floor(out.group.a*0.5);out.group.a-=2.*out.transparent;
  return out;
 }
 // Bilinear R32Float sampling without requiring FLOAT32_FILTERABLE.
@@ -190,8 +190,15 @@ fn shade_surface(v: Surface) -> vec4f {
  // Derivatives must be evaluated uniformly, before per-fragment conditions.
  var widths: array<f32,32>;
  for(var i=0u;i<u32(u.right.w);i++) { widths[i]=fwidth(dot(v.position-u.guide_center.xyz,u.guide_normals[i].xyz)); }
- let opacity=clamp(mix(v.opacity,opacity_map.r,opacity_map.a),0.,1.);
- if (v.transparent<0.5 && opacity<0.5) || (v.transparent>0.5 && opacity<=0.) { discard; }
+ // Modes 0/1 are cutout/blended. Modes 2/3 add X-ray to each.
+ var opacity=clamp(mix(v.opacity,opacity_map.r,opacity_map.a),0.,1.);
+ let blended=(u32(v.transparent) & 1u)!=0u;
+ if (!blended && opacity<0.5) || opacity<=0. { discard; }
+ if v.transparent>=2. {
+  let rim=pow(1.-clamp(abs(dot(normal,eye)),0.,1.),2.);
+  rgb=mix(rgb,vec3f(0.88,0.95,1.),0.28+0.72*rim);
+  opacity=select(1.,opacity,blended)*(0.13+0.78*rim);
+ }
  if u.flags.z==1. { return vec4f(rgb,u.flags.w*select(1.,opacity,v.transparent>0.5)); }
  if v.is_active>0.5 {
   for(var i=0u;i<u32(u.right.w);i++) {
