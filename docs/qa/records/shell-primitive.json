@@ -17,11 +17,12 @@
     "Show primitive tiles directly in the Primitive menu before creation and during editing. Require confirmation for sculpt replacement and preserve one-step undo."
   ],
   "base_commit": "36fd871fd838fde6710b6a411d50cffaa678b43a",
-  "fingerprint": "65bc07af049f8760f11280a69da780f2f7b6e30db935f0c1f54d76437c760f63",
+  "fingerprint": "9e41249f02fa8b377187fda256bb691c055a835531d34a7aa4b0e34fbcd628d2",
   "files": [
     "docs/guide/submodels.md",
     "src/app/commands.rs",
     "src/app/tests.rs",
+    "src/app/tests/object_kits.rs",
     "src/brush_icon.rs",
     "src/command.rs",
     "src/document/primitive.rs",
@@ -52,7 +53,8 @@
       "reviewer": "Codex /root",
       "evidence": [
         "At 5657877 the default scale at turn -3 is exp(-3 ln 3), giving a 1/27 diameter ratio even at zero. Geometry calculation only.",
-        "5657877 builds only swept rings. Flattening the mouth cannot create a single cupped valve with a joined rim."
+        "5657877 builds only swept rings. Flattening the mouth cannot create a single cupped valve with a joined rim.",
+        "CI run 50815465960 at 60191d5, interactions-b. Hovering the cone top in object_kit_library_and_strokes_offscreen_review expected the bare label. Handle::readout appends the current value. The test now checks the viewport position and radius to three-decimal display precision for both brushes. GPU replay pending in CI."
       ]
     },
     "ux": {
@@ -75,7 +77,7 @@
       "evidence": [
         "Inspected /tmp/shell-edit/{natural,spire,full,equal,tube}.png from shell_review_capture. The default coil, side view of raised turns, full and short even coils and straight tube show visible handles and distinct outlines. The full coil used zoom 0.25, other views 0.72. The bottom hint is partly covered. See /tmp/shell-edit/preview.log.",
         "Inspected six 1220 by 960 software Vulkan views in /tmp/bivalve/rounded.jpg and original PNGs. Roundness softens the lip corners. Smooth and ribbed outlines differ, inside view shows the cupped wall, and the shell hint now clears the buttons.",
-        "Inspected twelve 1260 \u00d7 990 software Vulkan captures in the local spiral-development run folder. The flat coil, spring, V thread, pointed double start, recessed socket, ridge patterns and paired valves are visible. Tightened Whelk and Turritella after the first captures and rechecked the new views. Synthetic scenes and differing camera angles.",
+        "Inspected twelve 1260 × 990 software Vulkan captures in the local spiral-development run folder. The flat coil, spring, V thread, pointed double start, recessed socket, ridge patterns and paired valves are visible. Tightened Whelk and Turritella after the first captures and rechecked the new views. Synthetic scenes and differing camera angles.",
         "Inspected the 800 by 700 software Vulkan screw captures /tmp/otter-guidance/view0.png through view2.png. Resolution labels remain visible, optional names avoid the card and Pitch updates from 0.22 to 0.294. The positive arrow can blend into a horizontal highlight, with the plus sign and text still visible.",
         "Inspected software Vulkan captures from pr-281-primitive-library/checks. picker4.png and picker30.png at 310-point panel width show named clay tiles, visible selection and all three groups. part0 through part3 show the smooth shank, threaded bore, flat washer and cross recess. Individual form and drive appearance beyond the visible tiles and sampled fasteners was not exhaustively inspected.",
         "Inspected the 1100 by 920 software Vulkan view in pr-281-openings/checks/frame9.png and axial/frame9.png and frame11.png. The Forms tiles and end controls are directly visible at 320 points. The two bottom views distinguish the through-hole from the closed floor at the same 76% setting."
@@ -91,7 +93,8 @@
         "Reviewed the merge-base diff including new modules, controls, search, guide and the shared chart labels. Changed Rust files passed rustfmt, Git whitespace checks and scripts/check-docs.py passed. No full CI run.",
         "Reviewed local changes since 1ec944d including src/viewport/primitive/guidance.rs and the existing stack diff. Session-only names leave the recipe untouched. Updated docs/guide/submodels.md for hover help, directions and marker meanings. python3 scripts/check-docs.py checked 210 pages. Changed Rust files passed rustfmt and git diff --check. Full CI still needed before merging.",
         "Reviewed shape definitions, preview caching, shared topology code, controls, serialization defaults, guide and tests. docs/guide/submodels.md describes groups, controls, matching duplicate parts and modelling limitations. scripts/check-docs.py passed 210 pages and 1780 references. Changed Rust files passed rustfmt and git diff --check. Full CI remains outstanding.",
-        "Reviewed the menu request and confirmation path, generation defaults, reversed inner walls, optional end faces and inline controls against docs/guide/submodels.md. Removed the obsolete shape picker and sealed-tip instructions. Changed Rust formatting, git diff --check and scripts/check-docs.py passed. Full CI still required before merge."
+        "Reviewed the menu request and confirmation path, generation defaults, reversed inner walls, optional end faces and inline controls against docs/guide/submodels.md. Removed the obsolete shape picker and sealed-tip instructions. Changed Rust formatting, git diff --check and scripts/check-docs.py passed. Full CI still required before merge.",
+        "CI follow-up reviewed against the two Clippy diagnostics and hover readout. The match returns the same endpoints and the menu passes the same function directly. Changed Rust files pass rustfmt. No guide changes needed because these refactors and the test update preserve user-facing behavior. Local disk quota prevented a full checkout for GPU replay."
       ]
     },
     "mesh": {
@@ -132,7 +135,7 @@
       "blocking": false,
       "status": "resolved",
       "impact": "Shell required scrolling even in a tall window.",
-      "evidence": "The original 1220\u00d7920 picker clipped the list after Icosphere.",
+      "evidence": "The original 1220×920 picker clipped the list after Icosphere.",
       "action": "Allow a taller shape menu.",
       "resolution": "Raised the popup height limit to 400 points.",
       "verification": "Inspected picker.png and selected Shell in the interactive run."
@@ -182,7 +185,7 @@
       "blocking": false,
       "status": "resolved",
       "impact": "Bottom buttons cover part of the viewport hint.",
-      "evidence": "Observed at 1160 \u00d7 880 in all five renders.",
+      "evidence": "Observed at 1160 × 880 in all five renders.",
       "action": "Raise the shell hint above the bottom controls.",
       "resolution": "Raised the Shell hint above the viewport buttons.",
       "verification": "Checked the Spiral and Bivalve captures at 1220 by 960."

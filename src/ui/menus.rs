@@ -481,7 +481,7 @@ impl UiState {
                 if document.primitive().is_some() {
                     self.primitive_controls(ui, document, commands);
                 } else if let Some(shape) = ui
-                    .add_enabled_ui(!self.mesh_busy, |ui| super::primitive::new_shape(ui))
+                    .add_enabled_ui(!self.mesh_busy, super::primitive::new_shape)
                     .inner
                 {
                     commands.push(Command::RequestShape(shape));

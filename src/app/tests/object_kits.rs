@@ -424,9 +424,14 @@ fn check_primitive_handles(g: &mut Guide) {
         let handle = rect.center() + egui::vec2(radius * scale + 16., -scale);
         g.frame(vec![egui::Event::PointerMoved(handle)]);
         assert!(
-            g.text_positions
-                .iter()
-                .any(|(text, pos)| text == "Top radius" && rect.contains(*pos))
+            g.text_positions.iter().any(|(text, pos)| {
+                rect.contains(*pos)
+                    && text
+                        .strip_prefix("Top radius ")
+                        .and_then(|value| value.trim().parse::<f32>().ok())
+                        .is_some_and(|value| (value - radius).abs() <= 0.0005)
+            }),
+            "expected the hovered top radius to show {radius:.3} in the viewport"
         );
         g.frame(vec![primary_event(handle, true)]);
         let end = handle + egui::vec2(28., 0.);

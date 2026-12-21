@@ -225,14 +225,13 @@ pub(super) fn mesh(p: &Primitive) -> Mesh {
     let n = p.segments as usize;
     let rows = p.rings as usize;
     let mut m = empty();
-    let ends;
     let mut ring = |y: f32, r: f32, offset: f32| {
         for j in 0..n {
             let a = TAU * j as f32 / n as f32 + offset;
             vertex(&mut m, Vec3(r * a.cos(), y, r * a.sin()));
         }
     };
-    match p.kind {
+    let ends = match p.kind {
         K::Capsule => {
             let h = s.length * 0.5;
             for sign in [-1., 1.] {
@@ -242,7 +241,7 @@ pub(super) fn mesh(p: &Primitive) -> Mesh {
                     ring(sign * (h + 0.55 * a.sin()), 0.55 * a.cos(), 0.);
                 }
             }
-            ends = [Vec3(0., -h - 0.55, 0.), Vec3(0., h + 0.55, 0.)];
+            [Vec3(0., -h - 0.55, 0.), Vec3(0., h + 0.55, 0.)]
         }
         K::Lathe | K::Prism => {
             let steps = p.profile_steps();
@@ -266,7 +265,7 @@ pub(super) fn mesh(p: &Primitive) -> Mesh {
                 };
                 ring(2. * t - 1., r, angle);
             }
-            ends = [Vec3(0., -1., 0.), Vec3(0., 1., 0.)];
+            [Vec3(0., -1., 0.), Vec3(0., 1., 0.)]
         }
         K::Pipe => {
             for inner in [false, true] {
@@ -313,7 +312,7 @@ pub(super) fn mesh(p: &Primitive) -> Mesh {
             return super::openings::rings(m, n * 4, centers, rows + 1, p.caps());
         }
         _ => unreachable!(),
-    }
+    };
     if p.kind == K::Capsule {
         super::openings::rings(m, n, Some(ends), 0, [true; 2])
     } else {
