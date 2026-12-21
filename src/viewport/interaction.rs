@@ -49,23 +49,54 @@ pub(super) struct SculptSession {
     pub pending_stroke: Option<stroke::PendingStroke>,
     pub stabilizer: Option<stabilizer::Stabilizer>,
     pub last: Option<Pos2>,
-    pub paint: PaintSampler,
+    pub sampler: StrokeSampler,
     pub snake: Option<SnakeStroke>,
 }
 
 #[derive(Clone, Copy, Debug)]
-pub(super) struct PaintSample {
+pub(super) struct StrokeSample {
     pub point: Pos2,
     pub pressure: f32,
     pub seconds: f32,
 }
 #[derive(Default)]
-pub(super) struct PaintSampler {
+pub(super) struct StrokeSampler {
     previous: Option<(Pos2, f32, f64)>,
     distance: f32,
+    detail_spacing: f32,
     deposited: Option<(Pos2, f32, f64)>,
 }
-impl PaintSampler {
+impl StrokeSampler {
+    /// Follow the stabilised path, retaining progress towards the next dab across frames.
+    pub fn detail(&mut self, point: Pos2, pressure: f32, spacing: f32) -> Vec<StrokeSample> {
+        let spacing = spacing.max(1.);
+        // Pressure can resize the brush. Carry the fraction of a step already travelled.
+        if self.detail_spacing > 0. {
+            self.distance *= spacing / self.detail_spacing;
+        }
+        self.detail_spacing = spacing;
+        // At the frame limit, cover the entire segment exactly once. Repeated
+        // floating-point additions can miss the endpoint of a diagonal jump.
+        const LIMIT: usize = 128;
+        if let Some((previous, old_pressure, _)) = self.previous
+            && point.distance(previous) + self.distance >= spacing * LIMIT as f32
+        {
+            self.previous = Some((point, pressure, 0.));
+            self.distance = 0.;
+            return (1..=LIMIT)
+                .map(|i| {
+                    let t = i as f32 / LIMIT as f32;
+                    StrokeSample {
+                        point: previous.lerp(point, t),
+                        pressure: egui::lerp(old_pressure..=pressure, t),
+                        seconds: 0.,
+                    }
+                })
+                .collect();
+        }
+        self.sample(point, pressure, 0., spacing, false, false)
+    }
+
     pub fn sample(
         &mut self,
         point: Pos2,
@@ -74,13 +105,13 @@ impl PaintSampler {
         spacing: f32,
         continuous: bool,
         finish: bool,
-    ) -> Vec<PaintSample> {
+    ) -> Vec<StrokeSample> {
         let spacing = spacing.max(1.);
         let Some((previous, old_pressure, old_time)) =
             self.previous.replace((point, pressure, now))
         else {
             self.deposited = Some((point, pressure, now));
-            return vec![PaintSample {
+            return vec![StrokeSample {
                 point,
                 pressure,
                 seconds: if continuous { 0.05 } else { 0. },
@@ -109,7 +140,7 @@ impl PaintSampler {
                 let steps = (end.distance(deposit.0) / spacing).ceil().max(1.) as usize;
                 for step in 1..=steps {
                     let t = step as f32 / steps as f32;
-                    samples.push(PaintSample {
+                    samples.push(StrokeSample {
                         point: deposit.0 + (end - deposit.0) * t,
                         pressure: deposit.1 + (end_pressure - deposit.1) * t,
                         seconds: ((time - deposit.2) / steps as f64) as f32,
@@ -126,7 +157,7 @@ impl PaintSampler {
             let mut along = (spacing - self.distance).max(0.);
             while length > 0. && along <= length + 1e-5 {
                 let t = (along / length).clamp(0., 1.);
-                samples.push(PaintSample {
+                samples.push(StrokeSample {
                     point: previous + (point - previous) * t,
                     pressure: old_pressure + (pressure - old_pressure) * t,
                     seconds: 0.,
@@ -177,8 +208,8 @@ mod tests {
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod paint_sampling_tests {
     use super::*;
-    fn line(events: usize, continuous: bool) -> Vec<PaintSample> {
-        let mut sampler = PaintSampler::default();
+    fn line(events: usize, continuous: bool) -> Vec<StrokeSample> {
+        let mut sampler = StrokeSampler::default();
         let mut samples = Vec::new();
         for i in 0..=events {
             let t = i as f32 / events as f32;
@@ -193,6 +224,36 @@ mod paint_sampling_tests {
         }
         samples
     }
+    #[test]
+    fn detail_carries_distance_around_corners_and_bounds_large_jumps() {
+        let mut sampler = StrokeSampler::default();
+        sampler.detail(Pos2::ZERO, 0., 10.);
+        assert!(sampler.detail(Pos2::new(5., 0.), 0., 10.).is_empty());
+        // Half a step remains even when pressure changes the radius.
+        let samples = sampler.detail(Pos2::new(5., 4.), 1., 4.);
+        assert_eq!(samples.len(), 1);
+        assert_eq!(samples[0].point, Pos2::new(5., 2.));
+        assert_eq!(samples[0].pressure, 0.5);
+        let end = Pos2::new(517., 516.);
+        let jump = sampler.detail(end, 0., 4.);
+        assert_eq!(jump[63].pressure, 0.5);
+        assert_eq!(jump.len(), 128);
+        assert_eq!(jump.last().unwrap().point, end);
+        assert!(sampler.detail(end, 1., 4.).is_empty());
+        assert_eq!(sampler.detail(end + Vec2::new(4., 0.), 1., 4.).len(), 1);
+    }
+
+    #[test]
+    fn detail_frame_limit_includes_distance_carried_from_previous_frame() {
+        let mut sampler = StrokeSampler::default();
+        sampler.detail(Pos2::ZERO, 1., 4.8);
+        assert!(sampler.detail(Pos2::new(4.79997, 0.), 1., 4.8).is_empty());
+        let end = Pos2::new(619.19995, 0.);
+        let samples = sampler.detail(end, 1., 4.8);
+        assert_eq!(samples.len(), 128);
+        assert_eq!(samples.last().unwrap().point, end);
+    }
+
     #[test]
     fn paint_spacing_and_pressure_do_not_depend_on_event_partition() {
         for events in [1, 8, 100] {
@@ -211,7 +272,7 @@ mod paint_sampling_tests {
             assert!((samples.iter().map(|s| s.seconds).sum::<f32>() - 1.05).abs() < 1e-5);
             assert!(samples.iter().all(|s| s.seconds <= 0.050001));
         }
-        let mut sampler = PaintSampler::default();
+        let mut sampler = StrokeSampler::default();
         sampler.sample(Pos2::ZERO, 1., 0., 10., true, false);
         assert!(
             sampler

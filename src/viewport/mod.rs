@@ -439,7 +439,7 @@ impl Viewport {
             self.session.sculpt.stabilizer = None;
             self.session.sculpt.last = None;
             self.session.sculpt.snake = None;
-            self.session.sculpt.paint = Default::default();
+            self.session.sculpt.sampler = Default::default();
             self.session.sculpt.stroke = false;
         }
         if (!options.enabled
@@ -1600,7 +1600,7 @@ impl Viewport {
                 && let Some(pos) = self.session.sculpt.last
             {
                 let now = ui.input(|i| i.time);
-                let samples = self.session.sculpt.paint.sample(
+                let samples = self.session.sculpt.sampler.sample(
                     pos,
                     options.pressure,
                     now,
@@ -1635,7 +1635,7 @@ impl Viewport {
                     }
                 }
             }
-            self.session.sculpt.paint = Default::default();
+            self.session.sculpt.sampler = Default::default();
             if let Some((vertices, faces)) = self.session.sculpt.decimate_removed.take() {
                 self.status = Some(if vertices > 0 {
                     format!("Decimate: removed {vertices} vertices and {faces} faces")
@@ -1652,7 +1652,7 @@ impl Viewport {
             self.session.sculpt.stabilizer = None;
         }
         if pointer.is_some_and(|p| navigation::contains(rect, p)) {
-            self.session.sculpt.paint = Default::default();
+            self.session.sculpt.sampler = Default::default();
             self.session.sculpt.last = None;
             self.session.sculpt.stabilizer = None;
         }
@@ -1715,8 +1715,13 @@ impl Viewport {
                     b.spacing
                 })
                 .max(1.);
-                let samples = if b.kind == Kind::Paint {
-                    self.session.sculpt.paint.sample(
+                let samples = if b.kind == Kind::Detail {
+                    self.session
+                        .sculpt
+                        .sampler
+                        .detail(pos, options.pressure, spacing)
+                } else if b.kind == Kind::Paint {
+                    self.session.sculpt.sampler.sample(
                         pos,
                         options.pressure,
                         now,
@@ -1734,7 +1739,7 @@ impl Viewport {
                         (distance / spacing).ceil().clamp(1., 128.) as usize
                     };
                     (1..=steps)
-                        .map(|step| interaction::PaintSample {
+                        .map(|step| interaction::StrokeSample {
                             point: previous + (pos - previous) * (step as f32 / steps as f32),
                             pressure: options.pressure,
                             seconds: 0.,
@@ -1743,7 +1748,7 @@ impl Viewport {
                 } else {
                     Vec::new()
                 };
-                if !samples.is_empty() || b.kind == Kind::Paint {
+                if !samples.is_empty() || matches!(b.kind, Kind::Paint | Kind::Detail) {
                     let steps = samples.len().max(1);
                     for sample in samples {
                         let point = sample.point;

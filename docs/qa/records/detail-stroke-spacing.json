@@ -1,0 +1,102 @@
+{
+  "version": 1,
+  "summary": "Keep freehand Detail dabs evenly spaced as pointer movement varies across frames",
+  "acceptance": [
+    "Reproduce the uneven groove with the reported settings and compare the same input after the fix.",
+    "Place Detail dabs by travelled distance through corners, with and without stabilisation. Preserve pressure, bounded frame work and stroke boundaries.",
+    "Keep the groove, raised shoulders, closed mesh and one-step undo and redo. Preserve Paint sampling and other tools."
+  ],
+  "base_commit": "5076a68742b01cbf36aae6e9d279538acd5f79df",
+  "fingerprint": "8f6ab1568c9258a35460037473d664d268f93260add49e59611f1fd177bf1d0d",
+  "files": [
+    "docs/architecture/editing.md",
+    "docs/guide/sculpting.md",
+    "src/app/tests/detail.rs",
+    "src/viewport/interaction.rs",
+    "src/viewport/mod.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "passed",
+      "reason": "Existing frame-dependent groove pitting",
+      "reviewer": "Codex /root and /root/docs_reader",
+      "evidence": [
+        "On 4092d4d and 5076a68, a controlled Detail stroke with uneven travel per frame gave byte-identical meshes. The pitting persisted without stabilisation and without simplification. The original bundle supplied initial geometry, camera and brush, but did not record full pointer events.",
+        "A temporary harness drove real viewport frames on a saved starting sphere. Freehand Detail, radius 60, spacing 0.08, strength 0.35, constant pressure 1, trailing distance 90, adaptive triangles 8 px and simplification 0.4. The brush followed a shallow 180 px curve with alternating runs of 5 and 9 px advances. Repeated with identical synthetic input after the fix. The private fixture and temporary harness stay local.",
+        "Local target/detail275/profile275.py sampled peak radial depth scaled to a projected radius of 282 px every 2 px over the middle 140 px. Depth standard deviation fell from 4.08 to 0.54 in this case. Mean depth fell from 15.46 to 10.84 as overlapping marks were removed."
+      ]
+    },
+    "ux": {
+      "status": "passed",
+      "reason": "Check direct and stabilised drawing and release",
+      "reviewer": "Codex /root and /root/docs_reader",
+      "evidence": [
+        "detail_freehand_spacing_survives_uneven_frames_and_release uses actual viewport input with and without stabilisation. At offsets 5, 10, 19, 20, 20 the trace shows only 0, 4.8, 9.6, 14.4, 19.2 px. Release adds no mark. stabilized_freehand_respects_spacing_release_and_stroke_boundaries passed.",
+        "Pressure interpolation and radius changes checked with synthetic samples. No physical pen test. No menu, control or preset changes."
+      ]
+    },
+    "visual": {
+      "status": "passed",
+      "reason": "Compare original and fixed grooves",
+      "reviewer": "Codex /root and /root/docs_reader",
+      "evidence": [
+        "Inspected local comparison.png in target/detail275. The original and controlled before meshes show repeated hollows. The same controlled path after the change gives a shallower, continuous groove with raised sides. These are local normal-based renderings of the recorded meshes.",
+        "Ran detail_groove_offscreen_preview on software Vulkan. Inspected fixed-solid.png and fixed-wire.png. Continuous incision, visible shoulders and local refinement. No split normals."
+      ]
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Review stroke routing and limits",
+      "reviewer": "Codex /root and /root/docs_reader",
+      "evidence": [
+        "Reviewed freehand routing, pressure, interrupted and completed strokes, large jumps and other brushes. Paint distance and timed sampling regressions passed. Updated the artist guide and editing architecture. scripts/check-docs.py passed 210 pages. Changed-file rustfmt and git diff --check passed.",
+        "After numerical review, reran detail_carries_distance_around_corners_and_bounds_large_jumps, detail_frame_limit_includes_distance_carried_from_previous_frame and detail_freehand_spacing_survives_uneven_frames_and_release. The new capped branch is unreachable for the 5 to 9 px replay and short preview steps, so earlier captures remain applicable."
+      ]
+    },
+    "mesh": {
+      "status": "passed",
+      "reason": "Adaptive Detail changes geometry",
+      "reviewer": "Codex /root and /root/docs_reader",
+      "evidence": [
+        "adaptive_detail_groove_does_not_fold_with_or_without_stabilization passed for both modes. Checks closed surface, winding, split normals, incision, raised shoulders, unmodified back and exact undo/redo.",
+        "The controlled uneven stroke changed geometry and passed closure and exact undo/redo with 11,067 vertices, 22,130 triangles and zero split normals. No topology code changed."
+      ]
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "No retopology changes",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Independent assessment of interaction and geometry evidence.",
+    "reviewer": "Codex /root/docs_reader",
+    "evidence": [
+      "Read-only review of the stack diff, local reproduction logs, controlled images, Vulkan captures and revised limit handling. Reused supplied evidence."
+    ]
+  },
+  "findings": [
+    {
+      "id": "detail-overlap",
+      "blocking": true,
+      "status": "resolved",
+      "impact": "Frame-sized increments could leave repeated pits in the groove.",
+      "evidence": "The old code split a 5 px advance into two 2.5 px dabs with spacing set to 4.8 px.",
+      "action": "Retain partial travel across frames.",
+      "resolution": "Use the distance sampler on the trailing path.",
+      "verification": "Viewport trace, mesh comparison and visual review above."
+    },
+    {
+      "id": "detail-frame-limit",
+      "blocking": true,
+      "status": "resolved",
+      "impact": "A long jump could miss the last dab or emit an extra one.",
+      "evidence": "Reviewer identified f32 accumulation on a diagonal of (512,512) and a near-limit step after 4.79997 px.",
+      "action": "Check residual travel when capping and interpolate the full segment by index.",
+      "resolution": "Use 128 equal steps including the endpoint on capped frames. Clear residual travel.",
+      "verification": "Both frame-limit regressions passed on revised source."
+    }
+  ]
+}
