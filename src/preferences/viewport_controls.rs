@@ -110,6 +110,7 @@ pub(crate) fn default_viewport_controls() -> Vec<ViewportControl> {
         Action(super::Action::PolygroupColors),
         Action(super::Action::Wireframe),
         Roll,
+        Action(super::Action::Symmetry),
     ]
     .into_iter()
     .enumerate()

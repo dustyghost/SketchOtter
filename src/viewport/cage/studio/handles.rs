@@ -48,7 +48,9 @@ impl Movement {
         let old = &self.before;
         let change = match self.handle.motion {
             Motion::Plane(anchor) => {
-                let mut delta = scene.at_depth(pos, anchor) - scene.at_depth(self.start, anchor);
+                let mut delta = old
+                    .cage
+                    .local_vector(scene.at_depth(pos, anchor) - scene.at_depth(self.start, anchor));
                 if let Some(a) = lock {
                     delta = a.vector() * delta.dot(a.vector());
                 }
@@ -67,7 +69,11 @@ impl Movement {
                 let travel = pos - self.start;
                 let along = unit.normalized() * travel.dot(unit.normalized());
                 scene
-                    .axis_parameter(self.handle.pos + along, p, old.axis.vector())
+                    .axis_parameter(
+                        self.handle.pos + along,
+                        old.cage.world(p),
+                        old.cage.vector(old.axis.vector()),
+                    )
                     .map(|distance| distance / (old.length() * (old.end - old.start)))
                     .unwrap_or_else(|| travel.dot(unit) / unit.length_sq().max(1e-8))
             }
@@ -210,13 +216,16 @@ impl Layout {
         };
         let points: Vec<_> = if m.tool == Lattice {
             (0..m.offsets.len())
-                .map(|i| m.control(i) + m.offsets[i])
+                .map(|i| m.cage.world(m.control(i) + m.offsets[i]))
                 .collect()
         } else {
             m.curve
                 .iter()
                 .enumerate()
-                .map(|(i, &d)| m.origin(m.start + (m.end - m.start) * i as f32 / 3.) + d)
+                .map(|(i, &d)| {
+                    m.cage
+                        .world(m.origin(m.start + (m.end - m.start) * i as f32 / 3.) + d)
+                })
                 .collect()
         };
         if m.tool == Lattice {
@@ -231,9 +240,12 @@ impl Layout {
             for pair in points.windows(2) {
                 line(pair[0], pair[1]);
             }
-            let mut last = m.point(m.origin(m.start));
+            let mut last = m.point(m.cage.world(m.origin(m.start)));
             for j in 1..=32 {
-                let p = m.point(m.origin(m.start + (m.end - m.start) * j as f32 / 32.));
+                let p = m.point(
+                    m.cage
+                        .world(m.origin(m.start + (m.end - m.start) * j as f32 / 32.)),
+                );
                 line(last, p);
                 last = p;
             }
@@ -290,7 +302,7 @@ impl Layout {
     }
     fn build(m: &Modifier, scene: &Scene, painter: &egui::Painter) -> Self {
         let mut layout = Self::default();
-        let project = |t| scene.project(m.origin(t));
+        let project = |t| scene.project(m.cage.world(m.origin(t)));
         let delta = project(1.) - project(0.);
         // A short screen-space rail keeps end-on axes editable.
         let axis = if delta.length() < 20. {
@@ -398,7 +410,7 @@ impl Layout {
                     width.max(32.),
                     gain,
                     m.amount,
-                    m.axis.vector().dot(scene.view).abs(),
+                    m.cage.vector(m.axis.vector()).dot(scene.view).abs(),
                 );
             }
             Stretch => {
@@ -408,12 +420,13 @@ impl Layout {
                 layout.add(Amount, end, Motion::Linear(travel * 0.01));
             }
             Shear => {
-                let direction = scene.axis_direction(m.origin(far), m.toward());
+                let direction =
+                    scene.axis_direction(m.cage.world(m.origin(far)), m.cage.vector(m.toward()));
                 let travel = if direction.length() < 0.1 {
                     side
                 } else {
                     direction
-                } * scene.scale_at(m.origin(far))
+                } * scene.scale_at(m.cage.world(m.origin(far)))
                     * sign
                     * m.pivot.max(1. - m.pivot);
                 let end = tip + travel * m.amount + travel.normalized() * 35.;
@@ -425,7 +438,7 @@ impl Layout {
             _ => unreachable!(),
         }
         if matches!(m.tool, Bend | Pose | Shear) {
-            let d = scene.axis_direction(m.origin(pivot), m.toward());
+            let d = scene.axis_direction(m.cage.world(m.origin(pivot)), m.cage.vector(m.toward()));
             let end = origin
                 + if d.length() < 0.1 {
                     side

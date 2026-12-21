@@ -55,6 +55,7 @@ mod references;
 mod sidebar;
 mod transform;
 use customization::ActionResponse;
+pub(crate) use transform::frame_rotation;
 pub(crate) use transform::gizmo_target_toggle;
 pub(crate) struct PendingToolChange {
     pub action: Action,
@@ -112,7 +113,9 @@ pub(crate) struct UiState {
     pub boolean_ready: bool,
     pub boolean_notice: String,
     pub modifier_history: Option<(usize, usize)>,
-    pub open_modifiers: bool,
+    pub open_modifiers: Option<crate::sculpt::cage::Preview>,
+    pub last_deformation: Option<crate::sculpt::cage::Tool>,
+    pub cage_rotation: crate::sculpt::Vec3,
     pub cage_axis: crate::sculpt::Axis,
     pub respect_transform_mask: bool,
     group_name: String,
@@ -230,7 +233,9 @@ impl Default for UiState {
             boolean_ready: false,
             boolean_notice: String::new(),
             modifier_history: None,
-            open_modifiers: false,
+            open_modifiers: None,
+            last_deformation: None,
+            cage_rotation: Default::default(),
             cage_axis: crate::sculpt::Axis::Y,
             respect_transform_mask: true,
             group_name: String::new(),
@@ -1647,7 +1652,7 @@ impl UiState {
                 "Deformation frame",
             )
             .customize(Action::DeformationFrame)
-            .on_hover_text("Pull corners, bend or twist. Choose Edit modifiers for lattice, taper, pose, curve and more.")
+            .on_hover_text("Pull corners or choose a deformation tool to preview its effect.")
             .clicked()
         {
             commands.push(Command::TransformOperation(

@@ -1209,6 +1209,7 @@ impl App {
                 boolean_enabled: self.ui.boolean_enabled,
                 open_modifiers: std::mem::take(&mut self.ui.open_modifiers),
                 cage_axis: self.ui.cage_axis,
+                cage_rotation: self.ui.cage_rotation,
                 respect_mask: self.ui.respect_transform_mask,
                 selected,
                 temporary_mask: self.ui.mask_active,
@@ -1260,6 +1261,13 @@ impl App {
             },
         );
         self.ui.modifier_history = self.viewport.modifier_counts();
+        self.ui.last_deformation = self
+            .document
+            .mesh_settings()
+            .deformations
+            .as_ref()
+            .and_then(|s| s.edits.last())
+            .map(|m| m.tool);
         self.commit_path_gesture(ui.ctx());
         if self.ui.instances.placing && self.viewport.object_brush.is_none() {
             self.ui.instances.group = None;

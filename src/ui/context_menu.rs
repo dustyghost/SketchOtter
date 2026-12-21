@@ -657,6 +657,7 @@ impl UiState {
                 TransformOperation::Rotate,
                 TransformOperation::Scale,
                 TransformOperation::Universal,
+                TransformOperation::Cage,
             ] {
                 choices.push((
                     operation.into(),

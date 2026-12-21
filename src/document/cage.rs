@@ -46,12 +46,13 @@ impl Document {
     ) -> Result<(), String> {
         let mut stack = self.deformation_stack();
         stack.edits.push(Modifier::quick(cage, edit, respect_mask));
-        self.commit_deformations(stack, true)
+        self.commit_deformations(stack, true, std::iter::empty())
     }
     pub(crate) fn commit_deformations(
         &mut self,
-        mut stack: Stack,
+        stack: Stack,
         quick: bool,
+        steps: impl Iterator<Item = Vec<Modifier>>,
     ) -> Result<(), String> {
         self.require_sculpt_mesh()?;
         if !self.active_visible() {
@@ -60,16 +61,9 @@ impl Document {
         if self.mesh_settings().sculpt_layers.is_some() {
             return Err("Bake sculpt layers before deforming".into());
         }
-        let mut changed = false;
-        stack.signature.clear();
-        let mut levels = Vec::new();
-        for (i, m) in self.cage_levels().enumerate() {
-            let vertices = stack.evaluate(i, &m.mask)?;
-            changed |= vertices != m.vertices;
-            stack.signature.push(signature(m, &vertices));
-            levels.push(vertices);
-        }
-        let retained = (!stack.edits.is_empty()).then(|| Arc::new(stack));
+        // Validate the final result on every level before touching history or the model.
+        let source = stack.source.clone();
+        let (levels, retained, changed) = self.evaluate_frame(stack)?;
         if !changed
             && (quick
                 || self.mesh_settings().deformations == retained
@@ -80,6 +74,63 @@ impl Document {
         self.end_stroke();
         self.end_edit();
         self.record_edit("Deform with frame");
+        if changed {
+            // Replay the active undo branch only. Store the last shape before each
+            // distinct change, never a mesh per pointer event. Invalid drafts are
+            // not valid undo targets even when later edits fixed the preview.
+            let mut intermediate = false;
+            for edits in steps {
+                let draft = Stack {
+                    source: source.clone(),
+                    edits,
+                    signature: vec![],
+                };
+                let Ok((positions, recipe, true)) = self.evaluate_frame(draft) else {
+                    continue;
+                };
+                if intermediate {
+                    self.record_edit("Deform with frame");
+                }
+                self.install_frame(positions, recipe);
+                intermediate = true;
+            }
+            if intermediate
+                && self
+                    .cage_levels()
+                    .zip(&levels)
+                    .any(|(m, v)| m.vertices != *v)
+            {
+                self.record_edit("Deform with frame");
+            }
+        }
+        self.install_frame(levels, retained);
+        self.dirty = true;
+        self.display_changed();
+        Ok(())
+    }
+
+    fn evaluate_frame(
+        &self,
+        mut stack: Stack,
+    ) -> Result<(Vec<Vec<crate::sculpt::Vec3>>, Option<Arc<Stack>>, bool), String> {
+        let mut changed = false;
+        stack.signature.clear();
+        let mut levels = Vec::new();
+        for (i, m) in self.cage_levels().enumerate() {
+            let vertices = stack.evaluate(i, &m.mask)?;
+            changed |= vertices != m.vertices;
+            stack.signature.push(signature(m, &vertices));
+            levels.push(vertices);
+        }
+        let retained = (!stack.edits.is_empty()).then(|| Arc::new(stack));
+        Ok((levels, retained, changed))
+    }
+
+    fn install_frame(
+        &mut self,
+        levels: Vec<Vec<crate::sculpt::Vec3>>,
+        retained: Option<Arc<Stack>>,
+    ) {
         let g = &mut self.geometry;
         for (mesh, vertices) in g
             .settings
@@ -92,9 +143,6 @@ impl Document {
             mesh.vertices = vertices;
         }
         g.settings.deformations = retained;
-        self.dirty = true;
-        self.display_changed();
-        Ok(())
     }
 }
 #[cfg(all(test, not(feature = "focused-retopology")))]
@@ -111,7 +159,8 @@ mod tests {
         document.replace_geometry(geometry).unwrap();
         document.duplicate_model(false).unwrap();
         let before = document.geometry_snapshot();
-        let cage = Cage::fit(document.mesh()).unwrap();
+        let mut cage = Cage::fit(document.mesh()).unwrap();
+        cage.rotation = Vec3(17., -26., 43.);
         for edit in [
             Adjustment::Pull(7, Vec3(0.4, 0., 0.)),
             Adjustment::Twist(Axis::Y, 1.),
@@ -146,6 +195,50 @@ mod tests {
     }
 
     #[test]
+    fn cage_apply_steps_through_each_changed_shape_and_preserves_redo() {
+        let mut doc = Document::default();
+        doc.replace_geometry(Geometry::new(Mesh::sphere())).unwrap();
+        let before = doc.geometry_snapshot();
+        let count = doc.history_counts().0;
+        let mut stack = doc.deformation_stack();
+        let c = Cage::fit(doc.mesh()).unwrap();
+        let bend = |angle| Modifier::quick(c, Adjustment::Bend(Axis::Y, angle), false);
+        let first = vec![bend(0.2)];
+        let second = vec![bend(0.4)];
+        let neutral = vec![bend(0.4), bend(0.)];
+        stack.edits = vec![
+            bend(0.4),
+            Modifier::quick(c, Adjustment::Twist(Axis::X, 0.6), false),
+        ];
+        let mut bad = stack.clone();
+        bad.edits[0].n = 0;
+        assert!(
+            doc.commit_deformations(bad, false, [first.clone()].into_iter())
+                .is_err()
+        );
+        assert_eq!(before, doc.geometry_snapshot());
+        doc.commit_deformations(
+            stack,
+            false,
+            [vec![bend(0.)], first.clone(), second.clone(), neutral].into_iter(),
+        )
+        .unwrap();
+        let after = doc.geometry_snapshot();
+        assert_eq!(doc.history_counts().0, count + 3);
+        for expected in [second, first] {
+            doc.undo();
+            assert_eq!(doc.deformation_stack().edits, expected);
+            assert_ne!(doc.mesh(), &before.mesh);
+        }
+        doc.undo();
+        assert_eq!(before, doc.geometry_snapshot());
+        for _ in 0..3 {
+            doc.redo();
+        }
+        assert_eq!(after, doc.geometry_snapshot());
+    }
+
+    #[test]
     fn cage_reopened_stack_replays_and_rejects_stale_sources() {
         let mut doc = Document::default();
         doc.replace_geometry(Geometry::new(Mesh::sphere())).unwrap();
@@ -162,7 +255,9 @@ mod tests {
         let mut stack = reopened.deformation_stack();
         assert_eq!(stack.edits.len(), 2);
         stack.edits.pop();
-        reopened.commit_deformations(stack, false).unwrap();
+        reopened
+            .commit_deformations(stack, false, std::iter::empty())
+            .unwrap();
         assert_eq!(reopened.mesh(), &twisted);
         reopened.geometry.mesh.vertices[0].0 += 1.;
         let new_stack = reopened.deformation_stack();
@@ -173,7 +268,11 @@ mod tests {
         m.n = 0;
         invalid.edits.push(m);
         let count = reopened.history_counts();
-        assert!(reopened.commit_deformations(invalid, false).is_err());
+        assert!(
+            reopened
+                .commit_deformations(invalid, false, std::iter::empty())
+                .is_err()
+        );
         assert_eq!(count, reopened.history_counts());
     }
 }

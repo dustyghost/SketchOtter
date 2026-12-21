@@ -114,12 +114,13 @@ Native trackpad pinch requires the OS to deliver pinch events. The current windo
 
 ## Viewport buttons
 
-The default drawing area includes **Pan view**, **Zoom view**, **Rotate view**, **Roll view**, **Reset view**, **Vertex groups**, and **Toggle wireframe** controls.
+The default drawing area includes **Pan view**, **Zoom view**, **Rotate view**, **Roll view**, **Reset view**, **Vertex groups**, **Toggle wireframe** and **Symmetry** controls.
 
 - Hold the left mouse button on **Pan view** and drag in any direction.
 - Drag **Zoom view** up to zoom in or down to zoom out.
 - Drag **Rotate view** to orbit the camera.
 - Drag **Roll view** right for clockwise screen-space rotation, or left for counterclockwise rotation. Existing saved layouts can add **Roll view** from **Viewport controls…**; it uses the same movable, configurable button styles as the other controls.
+- Click **Symmetry** below **Roll view** in the default column to toggle mirrored sculpting. The icon stays highlighted while symmetry is on. If you use a customised layout, add **Symmetry** from **Viewport controls…**.
 - Click **Reset view** to face front and fit the visible models. Hidden submodels and hidden faces do not affect the fit. **Vertex groups** toggles group colours; **Toggle wireframe** toggles mesh edges.
 
 Open **Viewport controls…** in the drawing area to search the action catalog, add controls, rename them, or remove them. The catalog includes brush sliders, brush presets, menus, and editing actions. You can also right-click an existing customizable action and choose **Add to viewport**.
@@ -128,7 +129,7 @@ Choose **Icon only**, **Icon + text**, or **Text** when adding a control. Each e
 
 The defaults are 40-pixel icon buttons in a compact vertical stack with 8-pixel gaps. **Align right** lines up the controls vertically; **Align bottom** makes a horizontal row. Set **Spacing** before aligning to choose the gap. Alignment keeps pixel spacing consistent when the viewport resizes. To update an existing layout, choose **Icon only**, click **Apply style to all**, then **Align right**.
 
-Choose **Place controls**, drag each button to its desired position, then click **Done placing controls**. While placing controls, dragging moves the buttons. Right-click any viewport button for style, placement and removal options. **Restore default controls** restores the seven default buttons.
+Choose **Place controls**, drag each button to its desired position, then click **Done placing controls**. While placing controls, dragging moves the buttons. Right-click any viewport button for style, placement and removal options. **Restore default controls** restores the eight default buttons.
 
 Positions save automatically with your workspace and adjust to the viewport when the window or sidebars resize. Camera movement and layout changes do not change the sculpt or add undo steps.
 

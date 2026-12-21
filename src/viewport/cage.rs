@@ -44,12 +44,25 @@ impl Editor {
             };
         }
     }
-    pub fn open(&mut self, document: &Document, axis: Axis, mask: bool) {
+    pub fn orient(&mut self, rotation: Vec3) {
+        if let Some((_, cage)) = &mut self.fitted
+            && self.drag.is_none()
+        {
+            cage.rotation = rotation;
+        }
+    }
+    pub fn open(
+        &mut self,
+        document: &Document,
+        axis: Axis,
+        mask: bool,
+        tool: crate::sculpt::cage::Preview,
+    ) {
         if let Some((_, cage)) = self.fitted
             && self.drag.is_none()
             && !self.editing()
         {
-            self.studio = Some(studio::Session::new(document, cage, axis, mask));
+            self.studio = Some(studio::Session::new(document, cage, axis, mask, tool));
         }
     }
     // A view-only revision (X-ray) must refresh shading without losing the draft.
@@ -150,6 +163,7 @@ impl Editor {
         }
         let along = axis.vector();
         let end = (cage.low + cage.high) * 0.5 + along * ((cage.high - cage.low).dot(along) * 0.5);
+        let end = cage.world(end);
         let p = scene.project(deform(end));
         for (handle, offset) in [(Handle::Bend, -40.), (Handle::Twist, 40.)] {
             if !scene.visible_depth(deform(end)) || !scene.rect.expand(60.).contains(p) {

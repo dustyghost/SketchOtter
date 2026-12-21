@@ -73,20 +73,22 @@ leaves gizmo-edit mode.
 
 ### Deform a model with a frame
 
-Select a sculptable submodel and choose **Submodels → Deformation frame**. You can also search for a tool such as Taper or Pose and choose **Deformation frame**. Convert a parametric primitive to a sculpting mesh first. Drag a teal corner in the view plane to pull or push the nearby surface. Orbit to pull in a different direction. Overlapping corner handles have short leader lines in face-on views.
+Select a sculptable submodel, press **T** and choose **Deformation frame**. The **E** quick menu and **Submodels** panel offer the same command. You can also search for a tool such as Taper or Pose and choose **Deformation frame**. Convert a parametric primitive to a sculpting mesh first. Drag a teal corner in the view plane to pull or push the nearby surface. Orbit to pull in a different direction. Overlapping corner handles have short leader lines in face-on views.
 
-Choose **X**, **Y** or **Z** in the transform controls. Drag **B** sideways to bend the model along that axis, or **T** to twist it. Deformation increases toward the positive end of the axis. The viewport shows the signed angle as you drag. Release to commit once, or press **Esc** to discard the preview.
+Under **Rotate frame**, drag the X, Y or Z angle or click to type degrees. The cage turns around its centre while the model stays still. **Zero angles** aligns it with the model axes again. The frame keeps its size, so parts of a long model may extend outside it.
+
+Choose **X**, **Y** or **Z** in the frame controls. Drag **B** sideways to bend the model along that axis, or **T** to twist it. Deformation increases toward the positive end of the axis. The viewport shows the signed angle as you drag. Release to commit once, or press **Esc** to discard the preview.
 
 **Respect mask** reduces each vertex’s displacement by its mask weight. Hidden faces and all stored subdivision levels follow the frame. The frame works independently of brush symmetry. Each commit refits the frame to the new bounds. Toggle **Deformation frame** again to hide it. Projects store the resulting geometry, and linked instances follow edits to their source.
 
 #### Edit a deformation before applying it
 
-1. With **Deformation frame** active, choose **Edit modifiers** beside the frame settings. The **Deform · Preview** panel replaces the quick controls. The editor opens on the last operation, or a new Bend on an untouched model.
+1. Choose a tool under **Preview and combine**. Each tool starts a new operation. To revisit the last one with its saved frame, choose **Resume** followed by its name. In **Deform · Preview**, use **Rotate frame** to turn the selected operation’s axes and handles together. The preview follows the new direction.
 2. Choose **Add** to keep the previous operation and start another. Choose a tool. Switching tools on the selected row replaces that operation.
 3. Choose an axis. Drag the teal control on the model, or enter an exact value in the panel. Hover over a control to see its name and value. Move the panel by its title bar or collapse it with the title arrow if it covers a handle. In short windows, scroll inside the panel for more settings.
 4. Drag the two square handles along the line beside the model to set **Start** and **End**. The line matches the axis colour. Drag the purple diamond towards the middle to increase **Soft falloff** at both edges. At 25%, each blend occupies a quarter of the interval. Hard limits can leave a sharp step.
-5. Use **Undo edit** or **Redo edit** to step through changes, including removing or reordering a modifier. While the panel is open, the usual Undo and Redo commands also work on the preview. Up to 32 preview edits are available. **Reset** restores defaults for just the selected modifier.
-6. Choose **Apply** to commit the whole preview in one model undo step. **Cancel**, **Esc** or leaving the tool discards the preview. Apply before saving if you want to keep your changes.
+5. Use **Undo edit** or **Redo edit** to step through changes, including removing or reordering a modifier. While the panel is open, the usual Undo and Redo commands also work on the preview. The counts show available undo and redo steps. Preview retains up to 32 edits or your configured history depth, whichever is higher. **Reset** restores defaults for just the selected modifier.
+6. Choose **Apply** to commit the preview. **Undo** now steps back one shape change at a time, including separate drags on the same modifier. Changes that leave the shape unchanged between drags add no extra steps. Model history uses your usual edit and memory limits. **Cancel**, **Esc** or leaving the tool discards the preview. Apply before saving if you want to keep your changes.
 
 The gold **Origin** diamond slides along the model axis. It sets the fixed cross section as a percentage of the active interval. For Pose this is the **Joint**. On Bend, Pose and Shear, drag the outer gold **Direction** diamond sideways to rotate the working plane or choose **Flip**. When looking straight down the axis, drag vertically to adjust the interval or origin.
 
