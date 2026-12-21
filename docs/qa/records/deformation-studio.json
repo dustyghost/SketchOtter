@@ -9,8 +9,8 @@
     "Direct arcs, rings, arrows, joint, limits and falloff with live labels in orthographic and perspective views",
     "Find, preview and recover quick edits and all ten modifiers. Check local history, stack editing and short windows."
   ],
-  "base_commit": "c2a6a951f35e823abfa1cb9106db51d25de8baa1",
-  "fingerprint": "a4f87d58fc30c34d7113ec804316116e61e3cea196c319d7d95a5580090bbdbc",
+  "base_commit": "2da04558951b84f317ba06d386cdba0261224699",
+  "fingerprint": "9200461f27383f787d54bf5401c5afae50e6b55c547c91484ad9e578539f5e85",
   "files": [
     "docs/guide/transforms.md",
     "docs/qa/evidence/deformation-studio/bulge.png",
