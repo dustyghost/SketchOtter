@@ -210,5 +210,6 @@ fn topology_settings(geometry: &Geometry) -> MeshSettings {
         quad_remesh_algorithm: geometry.settings.quad_remesh_algorithm,
         adaptive: geometry.settings.adaptive.clone(),
         sculpt_layers: None,
+        deformations: None,
     }
 }

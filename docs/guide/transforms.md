@@ -73,11 +73,39 @@ leaves gizmo-edit mode.
 
 ### Deform a model with a frame
 
-Select a sculptable submodel and choose **Submodels → Deformation frame**. Convert a parametric primitive to a sculpting mesh first. Drag a teal corner in the view plane to pull or push the nearby surface. Orbit to pull in a different direction. Overlapping corner handles have short leader lines in face-on views.
+Select a sculptable submodel and choose **Submodels → Deformation frame**. You can also search for a tool such as Taper or Pose and choose **Deformation frame**. Convert a parametric primitive to a sculpting mesh first. Drag a teal corner in the view plane to pull or push the nearby surface. Orbit to pull in a different direction. Overlapping corner handles have short leader lines in face-on views.
 
 Choose **X**, **Y** or **Z** in the transform controls. Drag **B** sideways to bend the model along that axis, or **T** to twist it. Deformation increases toward the positive end of the axis. The viewport shows the signed angle as you drag. Release to commit once, or press **Esc** to discard the preview.
 
 **Respect mask** reduces each vertex’s displacement by its mask weight. Hidden faces and all stored subdivision levels follow the frame. The frame works independently of brush symmetry. Each commit refits the frame to the new bounds. Toggle **Deformation frame** again to hide it. Projects store the resulting geometry, and linked instances follow edits to their source.
+
+#### Edit a deformation before applying it
+
+1. With **Deformation frame** active, choose **Edit modifiers** beside the frame settings. The **Deform · Preview** panel replaces the quick controls. The editor opens on the last operation, or a new Bend on an untouched model.
+2. Choose **Add** to keep the previous operation and start another. Choose a tool. Switching tools on the selected row replaces that operation.
+3. Choose an axis. Drag the teal control on the model, or enter an exact value in the panel. Hover over a control to see its name and value. Move the panel by its title bar or collapse it with the title arrow if it covers a handle. In short windows, scroll inside the panel for more settings.
+4. Drag the two square handles along the line beside the model to set **Start** and **End**. The line matches the axis colour. Drag the purple diamond towards the middle to increase **Soft falloff** at both edges. At 25%, each blend occupies a quarter of the interval. Hard limits can leave a sharp step.
+5. Use **Undo edit** or **Redo edit** to step through changes, including removing or reordering a modifier. While the panel is open, the usual Undo and Redo commands also work on the preview. Up to 32 preview edits are available. **Reset** restores defaults for just the selected modifier.
+6. Choose **Apply** to commit the whole preview in one model undo step. **Cancel**, **Esc** or leaving the tool discards the preview. Apply before saving if you want to keep your changes.
+
+The gold **Origin** diamond slides along the model axis. It sets the fixed cross section as a percentage of the active interval. For Pose this is the **Joint**. On Bend, Pose and Shear, drag the outer gold **Direction** diamond sideways to rotate the working plane or choose **Flip**. When looking straight down the axis, drag vertically to adjust the interval or origin.
+
+| Tool | How to use it |
+| --- | --- |
+| Bend and Twist | Drag around the teal arc to set a signed angle. Bend limits the angle using the width of the frame. Turning off the limit can fold the inside surface. Inspect tight bends, especially with masks or several modifiers. |
+| Taper and Flare | Drag the end ring outwards to widen the model or inwards to narrow it. Flare builds up more quickly near the far end. |
+| Bulge | Drag the middle ring out to expand the shape or in to pinch it. |
+| Stretch | Pull the arrow along the axis to stretch, or push it back to squash. **Preserve volume** compensates across the other two axes for a full, unmasked stretch. |
+| Shear | Drag the arrow to offset the far end in model units. |
+| Pose | Slide the joint into position and drag around the arc. The positive side rotates with a soft transition. Choose **End** to move the negative side. |
+| Curve | Drag four points to shape a cubic curve. The first and last anchor its ends. The middle two steer the tangents. |
+| Lattice | Choose a 2³, 3³ or 4³ grid. Drag points, or select a point by number and enter X, Y and Z offsets. Reducing resolution can change the shape. |
+
+For Curve and Lattice, Shift-click to add or remove points from a selection. Drag an unselected point to start a new selection. Use **Select all** to move the whole grid or curve together. **Only first** keeps just the first selected point. **Motion** constrains dragging to one axis. Orbit if the axis points straight at you. **Mirror** reflects the positive side across the middle of the chosen frame axis. Edit points on the positive side when mirroring. **Respect mask** is stored separately on each modifier.
+
+Select a numbered operation to change it. Use **Earlier** or **Later** to reorder, clear **Enabled** to compare, or **Remove** to delete it. Each operation keeps its original frame. The stack stores up to 64 operations per submodel and saves the original positions with the project. This increases file size. Removing all operations and applying restores the original shape.
+
+Save a project copy before sculpting, changing masks or changing topology if you need to revisit the stack. When the mesh or mask changes, the next stack starts from the current shape to protect the newer work. Bake sculpt layers before deforming.
 
 ### Example: rotate a cube and keep its recipe
 

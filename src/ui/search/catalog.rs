@@ -467,6 +467,9 @@ fn action_aliases(action: &Action) -> &'static str {
         Action::Subdivide | Action::SmoothSubdivide => {
             "divide subdivide subdivision smooth refine resolution"
         }
+        Action::DeformationFrame => {
+            "deform modifier lattice cage bend twist taper flare bulge squash stretch shear pose curve"
+        }
         Action::Slice => "cut trim bisect split slice",
         Action::Search => "find command palette locate help",
         Action::ToggleZen => "focus fullscreen distraction free tab",

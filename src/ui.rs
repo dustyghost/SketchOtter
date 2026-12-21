@@ -111,6 +111,8 @@ pub(crate) struct UiState {
     pub boolean_enabled: bool,
     pub boolean_ready: bool,
     pub boolean_notice: String,
+    pub modifier_history: Option<(usize, usize)>,
+    pub open_modifiers: bool,
     pub cage_axis: crate::sculpt::Axis,
     pub respect_transform_mask: bool,
     group_name: String,
@@ -227,6 +229,8 @@ impl Default for UiState {
             boolean_enabled: false,
             boolean_ready: false,
             boolean_notice: String::new(),
+            modifier_history: None,
+            open_modifiers: false,
             cage_axis: crate::sculpt::Axis::Y,
             respect_transform_mask: true,
             group_name: String::new(),
@@ -1643,6 +1647,7 @@ impl UiState {
                 "Deformation frame",
             )
             .customize(Action::DeformationFrame)
+            .on_hover_text("Pull corners, bend or twist. Choose Edit modifiers for lattice, taper, pose, curve and more.")
             .clicked()
         {
             commands.push(Command::TransformOperation(

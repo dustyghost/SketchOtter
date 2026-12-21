@@ -566,8 +566,14 @@ impl<'a> EditorPolicy<'a> {
             Action::ImportObj => document.model_count() < 64,
             Action::AddReference => document.references().len() < crate::reference::MAX_REFERENCES,
             Action::ArrangeReferences => !document.references().is_empty(),
-            Action::Undo => self.ui.paths_undo_draft || document.can_undo(),
-            Action::Redo => document.can_redo(),
+            Action::Undo => self.ui.modifier_history.map_or_else(
+                || self.ui.paths_undo_draft || document.can_undo(),
+                |(undo, _)| undo > 0,
+            ),
+            Action::Redo => self
+                .ui
+                .modifier_history
+                .map_or_else(|| document.can_redo(), |(_, redo)| redo > 0),
             Action::SelectBrush(id) => document.brushes().iter().any(|b| b.identity() == *id),
             Action::SelectObjectBrush(id) => {
                 id.is_none_or(|id| document.instances().brushes.iter().any(|b| b.id == id))

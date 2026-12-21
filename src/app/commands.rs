@@ -137,6 +137,7 @@ impl App {
         }
         self.viewport.cancel_duplicate_drag(&mut self.document);
         self.capture_diagnostic_context(ctx);
+        self.ui.modifier_history = self.viewport.modifier_counts();
         self.sync_path_history_state();
         match command {
             Command::Instances(crate::command::InstanceCommand::ChooseBrush(id)) => {
@@ -218,6 +219,22 @@ impl App {
             }
             return;
         }
+        if matches!(command, Command::Undo | Command::Redo) && self.viewport.editing_modifiers() {
+            let redo = matches!(command, Command::Redo);
+            self.ui.status = if self.viewport.modifier_history(redo) {
+                if redo {
+                    "Redid preview edit"
+                } else {
+                    "Undid preview edit"
+                }
+            } else {
+                "Apply or cancel the preview to use model history"
+            }
+            .into();
+            self.ui.modifier_history = self.viewport.modifier_counts();
+            ctx.request_repaint();
+            return;
+        }
         if matches!(command, Command::Undo) && self.undo_tube_draft() {
             ctx.request_repaint();
             return;
@@ -239,7 +256,7 @@ impl App {
             }
             _ => false,
         };
-        if projection_changed {
+        if projection_changed && !self.viewport.editing_modifiers() {
             self.viewport.finish_transform_drag(&mut self.document);
         }
         // A new view must not change the projection underneath a latched
@@ -818,7 +835,10 @@ impl App {
             Command::BooleanResolution(r) => self.document.set_boolean_resolution(r),
             Command::BakeBoolean => self.bake_boolean_preview(),
             Command::ToggleXray(index) => {
+                let previous = self.document.display_revision();
                 self.document.toggle_xray(index);
+                self.viewport
+                    .refresh_modifier_display(&self.document, previous);
                 Ok(())
             }
             command @ (Command::EditSubmodel(..)

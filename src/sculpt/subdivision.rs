@@ -19,6 +19,8 @@ pub struct MeshSettings {
         deserialize_with = "deserialize_primitive"
     )]
     pub primitive: Option<super::Primitive>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) deformations: Option<std::sync::Arc<super::cage::Stack>>,
     pub lower: Vec<Mesh>,
     pub upper: Vec<Mesh>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -68,6 +70,7 @@ impl Default for MeshSettings {
             quad_remesh_algorithm: super::QuadRemeshAlgorithm::default(),
             adaptive: AdaptiveSettings::default(),
             sculpt_layers: None,
+            deformations: None,
         }
     }
 }

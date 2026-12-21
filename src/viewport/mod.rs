@@ -151,6 +151,7 @@ pub(crate) struct ViewportOptions {
     pub invert_context: Option<ModifierTap>,
     pub clear_context: Option<ModifierTap>,
     pub boolean_enabled: bool,
+    pub open_modifiers: bool,
     pub cage_axis: crate::sculpt::Axis,
     pub respect_mask: bool,
     pub selected: Option<usize>,
@@ -172,6 +173,18 @@ pub(crate) struct ViewportOptions {
     pub pan_hold: Hold,
 }
 impl Viewport {
+    pub(crate) fn refresh_modifier_display(&mut self, document: &Document, previous: u64) {
+        self.cage.refresh_display(document, previous);
+    }
+    pub(crate) fn editing_modifiers(&self) -> bool {
+        self.cage.editing()
+    }
+    pub(crate) fn modifier_counts(&self) -> Option<(usize, usize)> {
+        self.cage.counts()
+    }
+    pub(crate) fn modifier_history(&mut self, redo: bool) -> bool {
+        self.cage.history(redo)
+    }
     #[cfg(test)]
     pub(crate) fn cage_previewing(&self) -> bool {
         self.cage.preview.is_some()
@@ -272,7 +285,12 @@ impl Viewport {
         // A new pen down follows a synthetic release of the old finger pointer.
         // The frame ends with the pen down, so the ordinary release guard cannot
         // see that transition. End the old interaction and allow this fresh one.
+        let draft =
+            (self.cage.editing() && !self.cage.dragging()).then(|| std::mem::take(&mut self.cage));
         self.cancel(document);
+        if let Some(draft) = draft {
+            self.cage = draft;
+        }
         self.blocked_until_release = false;
     }
     pub(crate) fn wait_for_release(&mut self) {
@@ -475,13 +493,19 @@ impl Viewport {
         );
         let cage_mode = options.transform_mode == TransformMode::World
             && options.transform_operation == TransformOperation::Cage;
-        if self.cage.dragging()
-            && (!options.enabled || ui.input(|i| i.key_pressed(egui::Key::Escape)))
+        if (self.cage.dragging() && !self.cage.editing() && !options.enabled)
+            || ((self.cage.dragging() || self.cage.editing())
+                && ui.input(|i| i.key_pressed(egui::Key::Escape)))
         {
             self.cage = Default::default();
             self.wait_for_release();
         }
         self.cage.sync(document, cage_mode);
+        if options.open_modifiers && cage_mode {
+            self.cage
+                .open(document, options.cage_axis, options.respect_mask);
+            ui.ctx().request_repaint();
+        }
         let fit_freehand = self.paths.drawing_new_tube_freehand();
         let tube_preview = self.paths.tube.as_mut().and_then(|tube| {
             if self.paths.spiral.is_some() {

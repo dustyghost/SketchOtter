@@ -1,9 +1,10 @@
+mod studio;
 use super::{controls, gpu::DisplayMesh, navigation, scene::Scene};
 use crate::{
     document::Document,
     sculpt::{
         Axis, Vec3,
-        cage::{Adjustment, Cage},
+        cage::{Adjustment, Cage, Modifier},
     },
 };
 use eframe::egui::{self, Color32, Pos2, Vec2};
@@ -24,6 +25,7 @@ struct Drag {
 }
 #[derive(Default)]
 pub(super) struct Editor {
+    studio: Option<studio::Session>,
     fitted: Option<(u64, Cage)>,
     drag: Option<Drag>,
     pub preview: Option<Arc<DisplayMesh>>,
@@ -42,8 +44,36 @@ impl Editor {
             };
         }
     }
+    pub fn open(&mut self, document: &Document, axis: Axis, mask: bool) {
+        if let Some((_, cage)) = self.fitted
+            && self.drag.is_none()
+            && !self.editing()
+        {
+            self.studio = Some(studio::Session::new(document, cage, axis, mask));
+        }
+    }
+    // A view-only revision (X-ray) must refresh shading without losing the draft.
+    pub fn refresh_display(&mut self, document: &Document, previous: u64) {
+        if let Some((rev, _)) = &mut self.fitted
+            && *rev == previous
+            && let Some(session) = &mut self.studio
+        {
+            *rev = document.display_revision();
+            self.preview = None;
+            session.refresh = true;
+        }
+    }
+    pub fn counts(&self) -> Option<(usize, usize)> {
+        self.studio.as_ref().map(studio::Session::counts)
+    }
+    pub fn history(&mut self, redo: bool) -> bool {
+        self.studio.as_mut().is_some_and(|s| s.history(redo))
+    }
+    pub fn editing(&self) -> bool {
+        self.studio.is_some()
+    }
     pub fn dragging(&self) -> bool {
-        self.drag.is_some()
+        self.drag.is_some() || self.studio.as_ref().is_some_and(|s| s.dragging())
     }
     #[allow(clippy::too_many_arguments)]
     pub fn show(
@@ -61,8 +91,26 @@ impl Editor {
         let Some((_, cage)) = self.fitted else {
             return Ok(false);
         };
+        if let Some(session) = self.studio.as_mut() {
+            let (close, consumed) = session.show(
+                ui,
+                response,
+                painter,
+                scene,
+                document,
+                &mut self.preview,
+                allow_press,
+            )?;
+            if close {
+                self.studio = None;
+                self.preview = None;
+                ui.ctx().request_repaint();
+            }
+            return Ok(consumed || close);
+        }
         let current = self.drag.as_ref().and_then(|d| d.edit);
-        let deform = |p| current.map_or(p, |edit| cage.point(p, edit));
+        let modifier = current.map(|edit| Modifier::quick(cage, edit, respect_mask));
+        let deform = |p| modifier.as_ref().map_or(p, |m| m.point(p));
         let teal = Color32::from_rgb(78, 224, 207);
         let mut handles = Vec::<(Handle, Vec3, Pos2)>::new();
         for i in 0..8 {
@@ -152,13 +200,32 @@ impl Editor {
                 );
             }
         }
+        if let Some((handle, _, pos)) = hit
+            && current.is_none()
+        {
+            controls::label(
+                painter,
+                pos + Vec2::new(12., 14.),
+                match handle {
+                    Handle::Bend => "Bend · drag sideways",
+                    Handle::Twist => "Twist · drag sideways",
+                    _ => "Pull corner",
+                },
+                Color32::WHITE,
+            );
+        }
         if let Some(edit) = current {
             let label = match edit {
                 Adjustment::Pull(_, d) => {
                     format!("Pull   ΔX {:+.2}   ΔY {:+.2}   ΔZ {:+.2}", d.0, d.1, d.2)
                 }
                 Adjustment::Bend(axis, a) => {
-                    format!("Bend along {axis:?}   {:+.1}°", a.to_degrees())
+                    let m = modifier.as_ref().unwrap();
+                    if m.limited() {
+                        format!("Bend limited to {:.1}° to avoid folding", m.bend_limit())
+                    } else {
+                        format!("Bend along {axis:?}   {:+.1}°", a.to_degrees())
+                    }
                 }
                 Adjustment::Twist(axis, a) => {
                     format!("Twist around {axis:?}   {:+.1}°", a.to_degrees())
@@ -223,7 +290,17 @@ impl Editor {
                 document.apply_cage(cage, edit, respect_mask)?;
                 ui.ctx().request_repaint();
             } else if drag.edit != Some(edit) {
-                let vertices = cage.vertices(document.mesh(), edit, respect_mask)?;
+                let m = Modifier::quick(cage, edit, respect_mask);
+                let mesh = document.mesh();
+                let vertices = mesh
+                    .vertices
+                    .iter()
+                    .zip(&mesh.mask)
+                    .map(|(&p, &w)| {
+                        let q = m.point(p);
+                        p + (q - p) * if respect_mask { 1. - w } else { 1. }
+                    })
+                    .collect();
                 self.preview = Some(Arc::new(scene.geometry.cage_preview(
                     document,
                     vertices,

@@ -3,7 +3,8 @@ use crate::ui::context_menu::ViewportMenuContext;
 
 impl App {
     pub(crate) fn temporary_component_selection_active(&self, ctx: &egui::Context) -> bool {
-        self.ui.modeling.active
+        !self.viewport.editing_modifiers()
+            && self.ui.modeling.active
             && self.ui.preferences.selection_mode == preferences::SelectionMode::Components
             && !self.ui.viewport_menu.suppress_visibility
             && !ctx.wants_keyboard_input()
@@ -11,7 +12,8 @@ impl App {
             && self.temporary_mask_available()
     }
     pub(crate) fn temporary_visibility_active(&self, ctx: &egui::Context) -> bool {
-        self.ui.preferences.selection_mode == preferences::SelectionMode::Visibility
+        !self.viewport.editing_modifiers()
+            && self.ui.preferences.selection_mode == preferences::SelectionMode::Visibility
             && !self.ui.viewport_menu.suppress_visibility
             && !ctx.wants_keyboard_input()
             && ctx.input(|i| i.focused && self.ui.preferences.visibility_hold.active(i))
@@ -21,7 +23,8 @@ impl App {
             && !self.ui.arrange_references
     }
     pub(crate) fn temporary_slice_active(&self, ctx: &egui::Context) -> bool {
-        self.ui.preferences.selection_mode == preferences::SelectionMode::Slice
+        !self.viewport.editing_modifiers()
+            && self.ui.preferences.selection_mode == preferences::SelectionMode::Slice
             && !self.ui.viewport_menu.suppress_visibility
             && !ctx.wants_keyboard_input()
             && ctx.input(|i| i.focused && self.ui.preferences.visibility_hold.active(i))

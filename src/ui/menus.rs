@@ -159,6 +159,12 @@ impl UiState {
         }
         let help = available.err().map_or_else(
             || match action {
+                Action::Undo if self.modifier_history.is_some() => {
+                    "Undo a deformation preview edit".into()
+                }
+                Action::Redo if self.modifier_history.is_some() => {
+                    "Redo a deformation preview edit".into()
+                }
                 Action::Undo => document
                     .undo_label()
                     .unwrap_or("Undo the previous change")
@@ -495,14 +501,18 @@ impl UiState {
                     (
                         Action::Undo,
                         Command::Undo,
-                        document.undo_label(),
-                        document.can_undo(),
+                        self.modifier_history
+                            .map_or_else(|| document.undo_label(), |_| Some("preview edit")),
+                        self.modifier_history
+                            .map_or_else(|| document.can_undo(), |(n, _)| n > 0),
                     ),
                     (
                         Action::Redo,
                         Command::Redo,
-                        document.redo_label(),
-                        document.can_redo(),
+                        self.modifier_history
+                            .map_or_else(|| document.redo_label(), |_| Some("preview edit")),
+                        self.modifier_history
+                            .map_or_else(|| document.can_redo(), |(_, n)| n > 0),
                     ),
                 ] {
                     let shortcut = self
@@ -541,9 +551,15 @@ impl UiState {
                     }
                 }
                 ui.separator();
-                let (undo, redo) = document.history_counts();
+                let (undo, redo) = self
+                    .modifier_history
+                    .unwrap_or_else(|| document.history_counts());
                 ui.label(format!("{undo} undo steps • {redo} redo steps"));
-                ui.label("Geometry and masks • history resets on New/Open");
+                ui.label(if self.modifier_history.is_some() {
+                    "Apply or cancel to return to model history"
+                } else {
+                    "Geometry and masks • history resets on New/Open"
+                });
             }
             BuiltinMenu::Settings => {
                 if ui

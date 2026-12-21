@@ -313,7 +313,25 @@ impl UiState {
         let defaults = crate::preferences::default_viewport_controls();
         let compact = (self.preferences.viewport_controls_auto_layout
             && self.preferences.viewport_controls == defaults)
-            .then(|| compact_stock_layout(rect, defaults.len()))
+            .then(|| {
+                // Leave the lower end of the deformation axis available for dragging.
+                // Only reposition stock controls, without changing the saved layout.
+                if self.transform_operation == crate::viewport::TransformOperation::Cage
+                    && self.transform_mode == crate::viewport::TransformMode::World
+                    && rect.width() >= 700.
+                    && rect.height() >= 320.
+                    && rect.height() < 600.
+                    && !self.viewport_controls.arranging
+                {
+                    let mut strip = rect;
+                    strip.min.x = strip.right() - 192.;
+                    if let Some(mut layout) = compact_stock_layout(strip, defaults.len()) {
+                        layout.launcher = rect.min + egui::vec2(320., 12.);
+                        return Some(layout);
+                    }
+                }
+                compact_stock_layout(rect, defaults.len())
+            })
             .flatten();
         let launcher_y = if self
             .preferences
