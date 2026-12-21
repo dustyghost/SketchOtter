@@ -2,6 +2,9 @@ use super::*;
 use crate::sculpt::cage::{Adjustment, Cage, Modifier, Stack};
 use std::sync::Arc;
 
+// Per-level positions, retained recipe and whether any vertex changed.
+type FrameEvaluation = (Vec<Vec<crate::sculpt::Vec3>>, Option<Arc<Stack>>, bool);
+
 fn signature(mesh: &Mesh, vertices: &[crate::sculpt::Vec3]) -> u64 {
     let mut hash = crate::sculpt::sculpt_layers::topology_key(mesh);
     for (p, w) in vertices.iter().zip(&mesh.mask) {
@@ -109,10 +112,7 @@ impl Document {
         Ok(())
     }
 
-    fn evaluate_frame(
-        &self,
-        mut stack: Stack,
-    ) -> Result<(Vec<Vec<crate::sculpt::Vec3>>, Option<Arc<Stack>>, bool), String> {
+    fn evaluate_frame(&self, mut stack: Stack) -> Result<FrameEvaluation, String> {
         let mut changed = false;
         stack.signature.clear();
         let mut levels = Vec::new();

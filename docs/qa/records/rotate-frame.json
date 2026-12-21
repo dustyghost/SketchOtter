@@ -9,7 +9,7 @@
     "Align the stock symmetry toggle with viewport icons and preserve customised layouts"
   ],
   "base_commit": "886e25c2153927cd68c93115950d0bdf21e9451e",
-  "fingerprint": "fffc41f543d3f0fbe901145fa3950598e98dab623fa1ba91027e717df68ba5c3",
+  "fingerprint": "0dab0b7e701ee33000a63c4ea82a52aeb255424ca5666020aea3240d433135a5",
   "files": [
     "docs/guide/navigation.md",
     "docs/guide/sculpting.md",
@@ -67,7 +67,8 @@
       "evidence": [
         "Compared git diff 886e25c against docs/guide/transforms.md, including T and E routes, local coordinates, Resume and Zero angles. Rustfmt and git diff --check passed.",
         "11 focused tests passed and both rendered tests passed on retry. Draft tracking follows removal, swaps and history in the revised source.",
-        "Reviewed changes to transforms, navigation and sculpting guides against the menu, layout migration and gesture history. Formatting and git diff --check passed."
+        "Reviewed changes to transforms, navigation and sculpting guides against the menu, layout migration and gesture history. Formatting and git diff --check passed.",
+        "CI run 50902187346 flagged clippy::type_complexity on evaluate_frame. The FrameEvaluation alias names the unchanged tuple. Reviewed the diff against be421c7. Geometry, history, controls and guide instructions are unchanged, so the focused results and captures still apply."
       ]
     },
     "mesh": {
