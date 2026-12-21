@@ -44,6 +44,31 @@ impl Editor {
             };
         }
     }
+    pub fn open(&mut self, document: &Document, axis: Axis, mask: bool) {
+        if let Some((_, cage)) = self.fitted
+            && self.drag.is_none()
+            && !self.editing()
+        {
+            self.studio = Some(studio::Session::new(document, cage, axis, mask));
+        }
+    }
+    // A view-only revision (X-ray) must refresh shading without losing the draft.
+    pub fn refresh_display(&mut self, document: &Document, previous: u64) {
+        if let Some((rev, _)) = &mut self.fitted
+            && *rev == previous
+            && let Some(session) = &mut self.studio
+        {
+            *rev = document.display_revision();
+            self.preview = None;
+            session.refresh = true;
+        }
+    }
+    pub fn counts(&self) -> Option<(usize, usize)> {
+        self.studio.as_ref().map(studio::Session::counts)
+    }
+    pub fn history(&mut self, redo: bool) -> bool {
+        self.studio.as_mut().is_some_and(|s| s.history(redo))
+    }
     pub fn editing(&self) -> bool {
         self.studio.is_some()
     }
@@ -66,10 +91,7 @@ impl Editor {
         let Some((_, cage)) = self.fitted else {
             return Ok(false);
         };
-        if self.studio.is_some() || (self.drag.is_none() && studio::open(ui, scene, allow_press)) {
-            let session = self
-                .studio
-                .get_or_insert_with(|| studio::Session::new(document, cage, axis, respect_mask));
+        if let Some(session) = self.studio.as_mut() {
             let (close, consumed) = session.show(
                 ui,
                 response,
@@ -181,15 +203,14 @@ impl Editor {
         if let Some((handle, _, pos)) = hit
             && current.is_none()
         {
-            painter.text(
-                pos + Vec2::new(0., 16.),
-                egui::Align2::CENTER_TOP,
+            controls::label(
+                painter,
+                pos + Vec2::new(12., 14.),
                 match handle {
                     Handle::Bend => "Bend · drag sideways",
                     Handle::Twist => "Twist · drag sideways",
                     _ => "Pull corner",
                 },
-                egui::FontId::proportional(14.),
                 Color32::WHITE,
             );
         }

@@ -6,15 +6,26 @@
     "Numeric and interactive tools with limits, symmetry, lattice and editable curve",
     "Preview, cancel, undo and reopen editable stack without losing subsequent edits",
     "Update transform guide",
-    "Direct arcs, rings, arrows, joint, limits and falloff with live labels in orthographic and perspective views"
+    "Direct arcs, rings, arrows, joint, limits and falloff with live labels in orthographic and perspective views",
+    "Find, preview and recover quick edits and all ten modifiers. Check local history, stack editing and short windows."
   ],
   "base_commit": "c2a6a951f35e823abfa1cb9106db51d25de8baa1",
-  "fingerprint": "9190698ed357ceb23d3d5c9fa592e3ac9db95e5d72c9f3a2c31b3ad62148f947",
+  "fingerprint": "a4f87d58fc30c34d7113ec804316116e61e3cea196c319d7d95a5580090bbdbc",
   "files": [
     "docs/guide/transforms.md",
+    "docs/qa/evidence/deformation-studio/bulge.png",
+    "docs/qa/evidence/deformation-studio/compact-bend.png",
+    "docs/qa/evidence/deformation-studio/compact.png",
+    "docs/qa/evidence/deformation-studio/curve.png",
     "docs/qa/evidence/deformation-studio/editor.png",
     "docs/qa/evidence/deformation-studio/joint.png",
+    "docs/qa/evidence/deformation-studio/lattice.png",
+    "docs/qa/evidence/deformation-studio/quick.png",
     "docs/qa/evidence/deformation-studio/taper.png",
+    "src/app.rs",
+    "src/app/commands.rs",
+    "src/app/context_menu.rs",
+    "src/app/policy.rs",
     "src/app/tests/guide_deformation_stack.rs",
     "src/document/cage.rs",
     "src/document/diagnostics.rs",
@@ -22,10 +33,16 @@
     "src/sculpt/cage.rs",
     "src/sculpt/cage/modifier.rs",
     "src/sculpt/subdivision.rs",
+    "src/ui.rs",
+    "src/ui/menus.rs",
+    "src/ui/search/catalog.rs",
+    "src/ui/transform.rs",
+    "src/ui/viewport_controls.rs",
     "src/viewport/cage.rs",
     "src/viewport/cage/studio.rs",
     "src/viewport/cage/studio/handles.rs",
-    "src/viewport/mod.rs"
+    "src/viewport/mod.rs",
+    "src/viewport/transform.rs"
   ],
   "reviews": {
     "reproduction": {
@@ -43,16 +60,19 @@
       "reviewer": "Codex implementer",
       "evidence": [
         "cage_editor_offscreen clicked Edit modifiers and Taper, dragged Amount, verified the original positions before Apply, committed, reopened, removed and cancelled. The existing quick drag and Escape test passed in both camera projections.",
-        "Inline follow-up on 460200d. Ran CARGO_PROFILE_TEST_DEBUG=0 cargo test -j 1 --locked --lib cage_editor_offscreen -- --test-threads=1 --include-ignored. Passed on Vulkan. Dragged the Bend arc to 90 degrees, joint to 25%, interval to 10\u201390%, falloff to 25%, Taper to 50%, Stretch to 10% and Twist to -90 degrees. In an end-on perspective view verified Start 10%, Falloff 20% and Origin 44.4%. The initial test projected the far face instead of the near face for the end-on handle. Corrected that fixture and verified the resulting values."
+        "Inline follow-up on 460200d. Ran CARGO_PROFILE_TEST_DEBUG=0 cargo test -j 1 --locked --lib cage_editor_offscreen -- --test-threads=1 --include-ignored. Passed on Vulkan. Dragged the Bend arc to 90 degrees, joint to 25%, interval to 10\u201390%, falloff to 25%, Taper to 50%, Stretch to 10% and Twist to -90 degrees. In an end-on perspective view verified Start 10%, Falloff 20% and Origin 44.4%. The initial test projected the far face instead of the near face for the end-on handle. Corrected that fixture and verified the resulting values.",
+        "Usability follow-up to 7636005. Vulkan cage_editor_offscreen passed after exercising all ten modifiers, including a negative Shear, narrowing Flare, middle Bulge, Curve and Lattice point drags, raising grid resolution and resetting Pose. Checked Action Undo/Redo, preview buttons, stack add, reorder, remove, recovery and X-ray toggles. Simulated pen contact reset, no physical tablet. Ten non-capture cage_ tests passed. Initial capture writes hit temporary quota, so both editor tests were rerun successfully with TMPDIR set to the worktree build directory."
       ]
     },
     "visual": {
       "status": "passed",
-      "reason": "Inspect modifier window and viewport feedback at 1280 x 900",
+      "reason": "Check quick mode, modifier feedback, model visibility and recovery at 1280 x 900 and 960 x 600.",
       "reviewer": "Codex implementer",
       "evidence": [
         "Inspected docs/qa/evidence/deformation-studio/editor.png and taper.png at 1280 x 900. The rectangular block widens at the top at +50%. The revised window shows the lower options and action buttons. The movable panel overlaps part of the orientation gizmo. No physical device or small-window walkthrough.",
-        "Inspected updated editor.png, joint.png and taper.png under docs/qa/evidence/deformation-studio. The gold joint sits a quarter of the way up the block. The expanded 50% teal ring now clears the adjacent end square. Numeric labels, direction and falloff markers are visible. No new pen or small-window checks."
+        "Inspected updated editor.png, joint.png and taper.png under docs/qa/evidence/deformation-studio. The gold joint sits a quarter of the way up the block. The expanded 50% teal ring now clears the adjacent end square. Numeric labels, direction and falloff markers are visible. No new pen or small-window checks.",
+        "The usability pass replaces the two simultaneous floating panels with one collapsible panel on the left. The right orientation gizmo stays visible. Reviewed quick, editor, joint, taper, curve, lattice and bulge images. The first short-window image showed navigation widgets hiding Bend despite visible Apply and Cancel buttons.",
+        "Rechecked compact.png and compact-bend.png at 960 x 600. Stock navigation moved to the right, leaving the Bend origin, arc and direction accessible. The lower settings require scrolling. The standard Symmetry launcher text wraps in this size."
       ]
     },
     "pr": {
@@ -61,7 +81,8 @@
       "reviewer": "Codex implementer",
       "evidence": [
         "Compared to c2a6a951 on PR #277. Updated docs/guide/transforms.md with quick edits, modifier controls, cancellation, save behaviour and stack limits. Changed Rust files pass rustfmt check and git diff --check. Full tests and lint left to CI.",
-        "Inline controls reuse the primitive marker and label helpers. Reviewed the transforms guide against the new drag targets. No changes to stored geometry or file format in this follow-up. The previous interactions-b CI run failed fetching an Ubuntu package index (HTTP 403) before tests ran."
+        "Inline controls reuse the primitive marker and label helpers. Reviewed the transforms guide against the new drag targets. No changes to stored geometry or file format in this follow-up. The previous interactions-b CI run failed fetching an Ubuntu package index (HTTP 403) before tests ran.",
+        "Updated the transform guide for the new entry point, preview-only history, multiple point selection and collapsing the window. Search aliases cover all ten tools. Reviewed policy and menu availability against local history. No project format changes during this usability pass."
       ]
     },
     "mesh": {
@@ -85,7 +106,8 @@
     "reviewer": "Codex QA agent /root/qa",
     "evidence": [
       "Independent reviewer /root/qa rechecked the diff against c2a6a951, the focused test log and both 1280 x 900 captures after the fixes. No remaining implementation blockers. The movable window can overlap the navigation gizmo.",
-      "Inline follow-up reviewed by /root/qa against 460200d. Rechecked projected origin tracking, Shear arrow and exact drag assertions in both projections. Inspected editor, joint and taper captures. No outstanding blockers."
+      "Inline follow-up reviewed by /root/qa against 460200d. Rechecked projected origin tracking, Shear arrow and exact drag assertions in both projections. Inspected editor, joint and taper captures. No outstanding blockers.",
+      "Usability pass reviewed against 7636005 by /root/qa. Rechecked recovery and all editor interaction results, then verified the compact navigation fix and both 960 x 600 captures. No outstanding blockers."
     ]
   },
   "findings": [
@@ -148,6 +170,26 @@
       "action": "Track the projection of the actual axis.",
       "resolution": "Use axis_parameter and projected travel for the origin, retaining vertical motion when viewed end-on. Keep a minimum arrow shaft for negative Shear.",
       "verification": "Rendered joint and end-on origin checks passed at 25% and 44.4% respectively."
+    },
+    {
+      "id": "draft-recovery",
+      "blocking": true,
+      "status": "resolved",
+      "impact": "Undo or changing view could clear the preview or edit existing model history.",
+      "evidence": "The document history policy had no preview state. X-ray invalidated the display revision. Starting pen input reset every viewport tool.",
+      "action": "Keep local undo steps and protect drafts during view changes.",
+      "resolution": "Route preview commands and availability through local history. Preserve the draft through idle pen contact, view-only X-ray refresh and projection changes. Suspend temporary selection shortcuts during preview.",
+      "verification": "Action undo and redo recovered a 50% taper with unchanged document history. Simulated pen contact and both X-ray toggles preserved it."
+    },
+    {
+      "id": "short-window",
+      "blocking": true,
+      "status": "resolved",
+      "impact": "The default bottom navigation strip covered the Bend controls in short views.",
+      "evidence": "Initial 960 x 600 sphere capture hid the lower Bend handles.",
+      "action": "Keep navigation clear of shape controls.",
+      "resolution": "Use the right edge for compact stock navigation during deformation and move the vertical limits away from the left panel. Preserve custom layouts.",
+      "verification": "cage_editor_short_window passed after adding an actual drag and verifying the 90 degree value, action visibility and cancellation."
     }
   ]
 }

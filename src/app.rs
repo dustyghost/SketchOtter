@@ -781,9 +781,12 @@ impl App {
             // Releasing a cancelled cut must not start a sculpt stroke.
             self.viewport.wait_for_release();
         }
-        let (commands, toolbar_rect) =
+        let (commands, toolbar_rect) = if self.viewport.editing_modifiers() {
+            (Vec::new(), None)
+        } else {
             self.ui
-                .transform_toolbar(ui.ctx(), ui.available_rect_before_wrap(), enabled);
+                .transform_toolbar(ui.ctx(), ui.available_rect_before_wrap(), enabled)
+        };
         for command in commands {
             self.dispatch(command, ui.ctx());
         }
@@ -1204,6 +1207,7 @@ impl App {
                     }
                 },
                 boolean_enabled: self.ui.boolean_enabled,
+                open_modifiers: std::mem::take(&mut self.ui.open_modifiers),
                 cage_axis: self.ui.cage_axis,
                 respect_mask: self.ui.respect_transform_mask,
                 selected,
@@ -1255,6 +1259,7 @@ impl App {
                 },
             },
         );
+        self.ui.modifier_history = self.viewport.modifier_counts();
         self.commit_path_gesture(ui.ctx());
         if self.ui.instances.placing && self.viewport.object_brush.is_none() {
             self.ui.instances.group = None;

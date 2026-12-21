@@ -2,19 +2,21 @@ use super::*;
 use crate::sculpt::cage::{Stack, Tool};
 use Tool::*;
 
-pub(super) fn open(ui: &egui::Ui, scene: &Scene, enabled: bool) -> bool {
-    egui::Area::new("open_deformations".into())
-        .order(egui::Order::Foreground)
-        .default_size(Vec2::new(120., 32.))
-        .movable(false)
-        .pivot(egui::Align2::RIGHT_BOTTOM)
-        .fixed_pos(scene.rect.right_bottom() - Vec2::splat(18.))
-        .show(ui.ctx(), |ui| {
-            ui.add_enabled(enabled, egui::Button::new("Edit modifiers"))
-                .clicked()
-        })
-        .inner
+fn hint(tool: Tool) -> &'static str {
+    match tool {
+        Lattice => "Drag grid points. Shift-click to add or remove a point.",
+        Curve => "Drag the ends to place the curve and the middle points to steer it.",
+        Bend => "Drag the arc to bend. Slide the outer gold diamond sideways to turn the bend.",
+        Twist => "Drag around the end arc to twist. Slide the gold diamond to fix a section.",
+        Taper => "Pull the end ring out to widen it, or in to narrow it evenly.",
+        Flare => "Drag the ring to change the width more sharply near the end.",
+        Bulge => "Pull the middle ring out to swell the centre, or in to pinch it.",
+        Stretch => "Pull the arrow to stretch, or push it back to squash.",
+        Shear => "Drag the arrow sideways. Move the outer gold diamond to change direction.",
+        Pose => "Slide the gold joint along the model, then drag the arc to rotate.",
+    }
 }
+type Snapshot = (Vec<Modifier>, usize);
 mod handles;
 use handles::Movement;
 pub(super) struct Session {
@@ -25,6 +27,11 @@ pub(super) struct Session {
     frame: bool,
     movement: Option<Movement>,
     last: Vec<Modifier>,
+    undo: Vec<Snapshot>,
+    redo: Vec<Snapshot>,
+    grouping: bool,
+    restoring: bool,
+    pub(super) refresh: bool,
     scratch: Option<crate::sculpt::Mesh>,
     fresh: Modifier,
     stale: bool,
@@ -41,17 +48,42 @@ impl Session {
         }
         Self {
             index: stack.edits.len() - 1,
+            last: stack.edits.clone(),
             stack,
             selected: vec![0],
             lock: None,
             frame: true,
             movement: None,
-            last: vec![],
+            undo: vec![],
+            redo: vec![],
+            grouping: false,
+            restoring: false,
+            refresh: false,
             scratch: None,
             fresh,
             stale,
             error: None,
         }
+    }
+    pub(super) fn counts(&self) -> (usize, usize) {
+        (self.undo.len(), self.redo.len())
+    }
+    pub(super) fn history(&mut self, redo: bool) -> bool {
+        let (from, to) = if redo {
+            (&mut self.redo, &mut self.undo)
+        } else {
+            (&mut self.undo, &mut self.redo)
+        };
+        let Some((edits, index)) = from.pop() else {
+            return false;
+        };
+        to.push((std::mem::replace(&mut self.stack.edits, edits), self.index));
+        self.index = index.min(self.stack.edits.len().saturating_sub(1));
+        self.movement = None;
+        self.selected = vec![0];
+        self.grouping = false;
+        self.restoring = true;
+        true
     }
     pub fn dragging(&self) -> bool {
         self.movement.is_some()
@@ -63,22 +95,32 @@ impl Session {
         let edits = &mut self.stack.edits;
         let old = self.index;
         ui.horizontal_wrapped(|ui| {
-            for (i, m) in edits.iter().enumerate() {
-                ui.selectable_value(
-                    &mut self.index,
-                    i,
-                    format!(
-                        "{} · {:?}{}",
-                        i + 1,
-                        m.tool,
-                        if m.enabled { "" } else { " (off)" }
-                    ),
-                );
-            }
+            ui.strong("Modifiers");
+            ui.weak(format!("{} / 64", edits.len()));
         });
+        egui::ScrollArea::vertical()
+            .id_salt("modifier_list")
+            .max_height(76.)
+            .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    for (i, m) in edits.iter().enumerate() {
+                        ui.selectable_value(
+                            &mut self.index,
+                            i,
+                            format!(
+                                "{} · {:?}{}",
+                                i + 1,
+                                m.tool,
+                                if m.enabled { "" } else { " (off)" }
+                            ),
+                        );
+                    }
+                })
+            });
         ui.horizontal_wrapped(|ui| {
             if ui
                 .add_enabled(edits.len() < 64, egui::Button::new("Add"))
+                .on_hover_text("Keep this shape and add a new modifier at the end")
                 .clicked()
             {
                 self.index = edits.len();
@@ -114,18 +156,34 @@ impl Session {
             return;
         };
         ui.separator();
+        ui.label(format!(
+            "Edit {} · {:?}  —  Add to combine",
+            self.index + 1,
+            m.tool
+        ));
         let previous = m.tool;
         ui.horizontal_wrapped(|ui| {
             for t in [
                 Lattice, Bend, Twist, Taper, Bulge, Stretch, Shear, Flare, Pose, Curve,
             ] {
-                ui.selectable_value(&mut m.tool, t, format!("{t:?}"));
+                ui.selectable_value(&mut m.tool, t, format!("{t:?}"))
+                    .on_hover_text(hint(t));
             }
         });
         if previous != m.tool {
             m.amount = 0.;
             self.selected = vec![0];
             m.pivot = if m.tool == Pose { 0.5 } else { 0. };
+        }
+        if !m.enabled {
+            ui.colored_label(
+                controls::ACTION,
+                "This modifier is off. Enable it to see changes.",
+            );
+        } else if !self.frame {
+            ui.weak("Show frame to drag handles on the model.");
+        } else {
+            ui.weak(hint(m.tool));
         }
         ui.horizontal(|ui| {
             ui.label("Axis");
@@ -135,7 +193,7 @@ impl Session {
         });
         if !matches!(m.tool, Lattice | Curve | Bulge) {
             ui.horizontal_wrapped(|ui| {
-                ui.label("Origin");
+                ui.label(if m.tool == Pose { "Joint" } else { "Origin" });
                 for (p, label) in [(0., "Start"), (0.5, "Centre"), (1., "End")] {
                     ui.selectable_value(&mut m.pivot, p, label);
                 }
@@ -163,7 +221,20 @@ impl Session {
                     }
                 });
             }
-            ui.label("Drag points · Shift selects several");
+            ui.horizontal_wrapped(|ui| {
+                ui.label(format!("{} selected", self.selected.len()));
+                if ui.small_button("Select all").clicked() {
+                    self.selected =
+                        (0..if m.tool == Curve { 4 } else { m.offsets.len() }).collect();
+                }
+                if ui
+                    .small_button("Only first")
+                    .on_hover_text("Keep only the first selected point")
+                    .clicked()
+                {
+                    self.selected.truncate(1);
+                }
+            });
             ui.horizontal(|ui| {
                 ui.label("Motion");
                 axis_option(ui, &mut self.lock);
@@ -225,22 +296,27 @@ impl Session {
             }
         }
         ui.horizontal_wrapped(|ui| {
-            ui.label("Start");
+            ui.label("Start")
+                .on_hover_text("Drag the square at the start of the coloured line");
             percent(ui, &mut m.start, 0., m.end - 0.01);
             ui.label("End");
             percent(ui, &mut m.end, m.start + 0.01, 1.);
         });
         ui.horizontal(|ui| {
-            ui.label("Soft falloff");
+            ui.label("Soft falloff").on_hover_text("Drag the purple diamond to soften both ends. A value of 25% blends the outer quarter at each end.");
             percent(ui, &mut m.feather, 0., 0.5);
         });
         ui.horizontal(|ui| {
-            ui.label("Mirror");
+            ui.label("Mirror").on_hover_text(
+                "Edit the positive side. The other side follows across the centre of the frame.",
+            );
             axis_option(ui, &mut m.symmetry);
         });
         ui.horizontal_wrapped(|ui| {
-            ui.checkbox(&mut m.enabled, "Enabled");
-            ui.checkbox(&mut m.mask, "Respect mask");
+            ui.checkbox(&mut m.enabled, "Enabled")
+                .on_hover_text("Compare with and without this modifier");
+            ui.checkbox(&mut m.mask, "Respect mask")
+                .on_hover_text("Fully masked points stay fixed. Soft masks reduce movement.");
             ui.checkbox(&mut self.frame, "Show frame");
         });
     }
@@ -255,29 +331,56 @@ impl Session {
         preview: &mut Option<Arc<DisplayMesh>>,
         allow: bool,
     ) -> Result<(bool, bool), String> {
+        let previous_index = self.index;
         let mut apply = false;
         let mut cancel = false;
-        let win = egui::Window::new("Deform")
-            .default_pos(scene.rect.right_top() + Vec2::new(-310., 76.))
+        let win = egui::Window::new("Deform · Preview")
+            .default_pos(scene.rect.left_top() + Vec2::splat(12.))
             .constrain_to(scene.rect)
             .default_width(280.)
             .default_height((scene.rect.height() - 120.).clamp(160., 640.))
             .resizable(false)
-            .collapsible(false)
+            .collapsible(true)
             .show(ui.ctx(), |ui| {
                 ui.set_max_width(280.);
                 ui.spacing_mut().item_spacing.y = 4.;
                 ui.add_enabled_ui(allow && !self.dragging(), |ui| {
                     ui.horizontal(|ui| {
-                        apply = ui.button("Apply").clicked();
-                        cancel = ui.button("Cancel").clicked();
-                        if ui.button("Reset").clicked()
+                        apply = ui
+                            .button("Apply")
+                            .on_hover_text("Commit all modifiers as one model edit")
+                            .clicked();
+                        cancel = ui
+                            .button("Cancel")
+                            .on_hover_text("Discard this preview (Esc)")
+                            .clicked();
+                        if ui
+                            .add_enabled(!self.stack.edits.is_empty(), egui::Button::new("Reset"))
+                            .on_hover_text("Reset only the selected modifier")
+                            .clicked()
                             && let Some(m) = self.stack.edits.get_mut(self.index)
                         {
                             let tool = m.tool;
                             *m = Modifier::new(m.cage, m.axis, m.mask);
                             m.tool = tool;
+                            if tool == Pose {
+                                m.pivot = 0.5;
+                            }
                             self.selected = vec![0];
+                        }
+                    });
+                    ui.horizontal_wrapped(|ui| {
+                        if ui
+                            .add_enabled(!self.undo.is_empty(), egui::Button::new("Undo edit"))
+                            .clicked()
+                        {
+                            self.history(false);
+                        }
+                        if ui
+                            .add_enabled(!self.redo.is_empty(), egui::Button::new("Redo edit"))
+                            .clicked()
+                        {
+                            self.history(true);
                         }
                     });
                     if let Some(message) = &self.error {
@@ -287,7 +390,7 @@ impl Session {
                         .scroll_bar_visibility(
                             egui::scroll_area::ScrollBarVisibility::AlwaysVisible,
                         )
-                        .max_height((scene.rect.height() - 180.).max(100.))
+                        .max_height((scene.rect.height() - 165.).max(80.))
                         .show(ui, |ui| self.controls(ui));
                 });
             });
@@ -302,7 +405,17 @@ impl Session {
         }
         let covered = win.is_some_and(|w| w.response.contains_pointer());
         let dragging = self.frame && self.handles(ui, response, painter, scene, allow && !covered);
-        if self.last != self.stack.edits {
+        let changed = self.last != self.stack.edits;
+        if std::mem::take(&mut self.refresh) || changed {
+            if changed && !self.grouping && !self.restoring {
+                if self.undo.len() >= 32 {
+                    self.undo.remove(0);
+                }
+                self.undo
+                    .push((std::mem::take(&mut self.last), previous_index));
+                self.redo.clear();
+                self.grouping = true;
+            }
             self.last = self.stack.edits.clone();
             match self
                 .stack
@@ -325,6 +438,10 @@ impl Session {
                 }
             }
             ui.ctx().request_repaint();
+        }
+        self.restoring = false;
+        if !ui.input(|i| i.pointer.primary_down()) {
+            self.grouping = false;
         }
         Ok((false, dragging || covered))
     }

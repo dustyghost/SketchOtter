@@ -329,6 +329,7 @@ fn cage_editor_offscreen() {
         .unwrap();
     g.app.camera.zoom = 0.63;
     click_guide_label(&mut g, "Deformation frame");
+    g.save("quick");
     g.frame(vec![]);
     click_guide_label(&mut g, "Edit modifiers");
     fn drag(g: &mut Guide, from: Pos2, to: Pos2, expected: &str) {
@@ -377,6 +378,54 @@ fn cage_editor_offscreen() {
     );
     g.save("joint");
     click_guide_label(&mut g, "Reset");
+    drag(
+        &mut g,
+        centre,
+        centre - egui::vec2(0., 0.45 * scale),
+        "Joint · 75.0%",
+    );
+    click_guide_label(&mut g, "Shear");
+    let shear = top + egui::vec2(35., 0.);
+    drag(
+        &mut g,
+        shear,
+        shear - egui::vec2(0.5 * scale, 0.),
+        "Shear · -0.5",
+    );
+    click_guide_label(&mut g, "Flare");
+    drag(
+        &mut g,
+        top + egui::vec2(width, 0.),
+        top + egui::vec2(0.75 * width, 0.),
+        "Flare · -25.0%",
+    );
+    click_guide_label(&mut g, "Bulge");
+    drag(
+        &mut g,
+        centre + egui::vec2(width, 0.),
+        centre + egui::vec2(1.25 * width, 0.),
+        "Bulge · 25.0%",
+    );
+    g.save("bulge");
+    click_guide_label(&mut g, "Curve");
+    drag(
+        &mut g,
+        base,
+        base + egui::vec2(0.25 * scale, 0.),
+        "1 · X +0.25  Y +0.00  Z +0.00",
+    );
+    g.save("curve");
+    click_guide_label(&mut g, "Lattice");
+    let corner = base - egui::vec2(width, 0.);
+    drag(
+        &mut g,
+        corner,
+        corner + egui::vec2(0.25 * scale, 0.),
+        "1 · X +0.25  Y +0.00  Z +0.00",
+    );
+    click_guide_label(&mut g, "3³");
+    g.save("lattice");
+    click_guide_label(&mut g, "Reset");
     click_guide_label(&mut g, "Taper");
     let offset = egui::vec2(width + 40., 0.);
     drag(
@@ -413,6 +462,21 @@ fn cage_editor_offscreen() {
         top + egui::vec2(1.5 * width, 0.),
         "Taper · 50.0%",
     );
+    let count = g.app.document.history_counts();
+    g.app.viewport.start_pen_contact(&mut g.app.document);
+    for _ in 0..2 {
+        g.app.dispatch(Command::ToggleXray(None), &g.ctx);
+        g.frame(vec![]);
+        assert!(g.app.viewport.editing_modifiers());
+        assert!(g.text_positions.iter().any(|(s, _)| s == "Taper · 50.0%"));
+    }
+    g.app.dispatch(Command::Action(Action::Undo), &g.ctx);
+    g.frame(vec![]);
+    assert!(g.text_positions.iter().any(|(s, _)| s == "Taper · 0.0%"));
+    g.app.dispatch(Command::Action(Action::Redo), &g.ctx);
+    g.frame(vec![]);
+    assert!(g.text_positions.iter().any(|(s, _)| s == "Taper · 50.0%"));
+    assert_eq!(count, g.app.document.history_counts());
     g.save("taper");
     assert_eq!(&mesh, g.app.document.mesh());
     click_guide_label(&mut g, "Apply");
@@ -458,7 +522,67 @@ fn cage_editor_offscreen() {
         centre,
         "Origin · 44.4%",
     );
+    click_guide_label(&mut g, "Add");
+    click_guide_label(&mut g, "Earlier");
+    click_guide_label(&mut g, "Later");
+    click_guide_label(&mut g, "Remove");
+    click_guide_label(&mut g, "Undo edit");
+    g.frame(vec![]);
+    assert!(g.text_positions.iter().any(|(s, _)| s == "2 · Bend"));
+    click_guide_label(&mut g, "Redo edit");
+    g.frame(vec![]);
+    assert!(!g.text_positions.iter().any(|(s, _)| s == "2 · Bend"));
     click_guide_label(&mut g, "Remove");
     click_guide_label(&mut g, "Cancel");
     assert_ne!(&mesh, g.app.document.mesh());
+}
+
+#[test]
+#[ignore = "Vulkan modifier controls in a short viewport"]
+fn cage_editor_short_window() {
+    let dir = std::env::temp_dir().join("sketchotter-cage-review");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut g = Guide::new(&dir, [960, 600]);
+    g.interactive = true;
+    g.app
+        .document
+        .replace_geometry(Geometry::new(crate::sculpt::Mesh::sphere()))
+        .unwrap();
+    g.app.dispatch(
+        Command::TransformOperation(crate::viewport::TransformOperation::Cage),
+        &g.ctx,
+    );
+    g.frame(vec![]);
+    click_guide_label(&mut g, "Edit modifiers");
+    let rect = g.frame(vec![]).0;
+    g.save("compact");
+    let low = Cage::fit(g.app.document.mesh()).unwrap().low.1;
+    let pivot = rect.center()
+        - egui::vec2(
+            0.,
+            low * g.app.camera.scale_at(rect.size(), Vec3::default()),
+        );
+    let handle = pivot + egui::vec2(53., 0.);
+    let to = pivot - egui::vec2(0., 53.);
+    g.frame(vec![
+        egui::Event::PointerMoved(handle),
+        primary_event(handle, true),
+    ]);
+    g.frame(vec![egui::Event::PointerMoved(to)]);
+    g.frame(vec![primary_event(to, false)]);
+    g.frame(vec![egui::Event::PointerGone]);
+    assert!(
+        g.visible_text_positions
+            .iter()
+            .any(|(s, _)| s == "Bend · 90.0°")
+    );
+    g.save("compact-bend");
+    for label in ["Apply", "Cancel", "Reset", "Undo edit", "Redo edit"] {
+        assert!(
+            g.visible_text_positions.iter().any(|(s, _)| s == label),
+            "missing {label}"
+        );
+    }
+    click_guide_label(&mut g, "Cancel");
+    assert!(!g.app.viewport.editing_modifiers());
 }

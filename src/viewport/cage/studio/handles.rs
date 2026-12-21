@@ -315,8 +315,14 @@ impl Layout {
             _ => 0.,
         };
         let reach = width.max(32.) * (1. + gain * m.amount * 0.01);
+        // In short views the preview panel occupies the left of the model.
+        let rail_side = if scene.rect.height() < 600. && side.x > 0.5 {
+            -side
+        } else {
+            side
+        };
         let rail = root
-            - side
+            - rail_side
                 * (width + 40.)
                     .max(reach + 26.)
                     .clamp(65., scene.rect.width().max(240.) * 0.38);
@@ -324,7 +330,7 @@ impl Layout {
         let low = rail + span * m.start;
         let mut high = rail + span * m.end;
         if low.distance(high) < 22. {
-            high += side * 22.;
+            high += rail_side * 22.;
         }
         let tint = AXES[m.axis as usize];
         painter.line_segment([rail, rail + span], (1., controls::NEUTRAL));
@@ -334,12 +340,12 @@ impl Layout {
             layout.add(part, p, Motion::Linear(span));
         }
         let length = span * range;
-        let fade = low + length * m.feather - side * 22.;
-        painter.line_segment([fade, fade + side * 22.], (1., TOPOLOGY));
+        let fade = low + length * m.feather - rail_side * 22.;
+        painter.line_segment([fade, fade + rail_side * 22.], (1., TOPOLOGY));
         painter.line_segment(
             [
                 high - length * m.feather,
-                high - length * m.feather - side * 12.,
+                high - length * m.feather - rail_side * 12.,
             ],
             (2., TOPOLOGY),
         );
@@ -459,13 +465,18 @@ impl Session {
         if ui.input(|i| i.pointer.primary_pressed())
             && let (Some(handle), Some(start)) = (hit, pointer)
         {
-            if let Point(i) = handle.part
-                && !self.selected.contains(&i)
-            {
-                if !ui.input(|i| i.modifiers.shift) {
-                    self.selected.clear();
+            if let Point(i) = handle.part {
+                let shift = ui.input(|i| i.modifiers.shift);
+                if shift && self.selected.len() > 1 && self.selected.contains(&i) {
+                    self.selected.retain(|&j| j != i);
+                    return true;
                 }
-                self.selected.push(i);
+                if !self.selected.contains(&i) {
+                    if !shift {
+                        self.selected.clear();
+                    }
+                    self.selected.push(i);
+                }
             }
             self.movement = Some(Movement {
                 handle,

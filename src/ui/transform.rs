@@ -191,7 +191,14 @@ impl UiState {
                 ui.selectable_value(&mut self.cage_axis, axis, format!("{axis:?}"));
             }
         });
-        ui.weak("All subdivision levels and hidden faces follow.");
+        if ui
+            .button("Edit modifiers")
+            .on_hover_text("Combine and revisit deformations before applying them")
+            .clicked()
+        {
+            self.open_modifiers = true;
+        }
+        ui.weak("Includes hidden faces and all subdivision levels.");
     }
     fn transform_mask_control(&self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
         let mut respect = self.respect_transform_mask;
@@ -238,7 +245,7 @@ impl UiState {
                                     commands.push(Command::TransformMode(Mode::Sculpt));
                                 }
                             });
-                            ui.label("Drag corners to reshape. Drag B to bend or T to twist.");
+                            ui.label("Pull a corner or drag B (bend) or T (twist) sideways. Release to apply. Esc cancels.");
                             self.cage_options(ui);
                             self.transform_mask_control(ui, &mut commands);
                             return;
