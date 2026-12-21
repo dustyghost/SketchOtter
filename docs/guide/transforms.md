@@ -83,18 +83,20 @@ Choose **X**, **Y** or **Z** in the transform controls. Drag **B** sideways to b
 
 1. With **Deformation frame** active, choose **Edit modifiers** at the bottom right of the viewport. The editor opens on the last operation, or a new Bend on an untouched model.
 2. Choose **Add** to keep the previous operation and start another. Choose a tool. Switching tools on the selected row replaces that operation.
-3. Choose an axis and drag **Amount** sideways or enter an exact value in the panel. On Bend, Pose and Shear, drag **Direction** sideways to rotate the working plane or choose **Flip**. **Origin** sets the fixed cross section as a percentage of the active interval.
-4. Adjust **Start** and **End** to limit the affected region. Use **Soft falloff** to blend the edges into the unchanged surface. At 25%, each blend occupies a quarter of the interval. Hard limits can leave a sharp step.
+3. Choose an axis. Drag the teal control on the model, or enter an exact value in the panel. Hover over a control to see its name and value. Move the floating panel by its title bar if it covers a handle.
+4. Drag the two square handles along the line beside the model to set **Start** and **End**. The line matches the axis colour. Drag the purple diamond towards the middle to increase **Soft falloff** at both edges. At 25%, each blend occupies a quarter of the interval. Hard limits can leave a sharp step.
 5. Choose **Apply** to commit the whole preview in one undo step. **Reset** clears the selected operation's settings. **Cancel**, **Esc** or leaving the tool discards the preview.
+
+The gold **Origin** diamond slides along the model axis. It sets the fixed cross section as a percentage of the active interval. For Pose this is the **Joint**. On Bend, Pose and Shear, drag the outer gold **Direction** diamond sideways to rotate the working plane or choose **Flip**. When looking straight down the axis, drag vertically to adjust the interval or origin.
 
 | Tool | How to use it |
 | --- | --- |
-| Bend and Twist | Enter a signed angle. Bend limits the angle using the width of the frame. Turning off the limit can fold the inside surface. Inspect tight bends, especially with masks or several modifiers. |
-| Taper and Flare | Positive values widen the shape away from the origin. Negative values narrow it. Flare builds up more quickly near the far end. |
-| Bulge | Expand the middle or use a negative percentage to pinch it. |
-| Stretch | Use a negative percentage to squash. **Preserve volume** compensates across the other two axes for a full, unmasked stretch. |
-| Shear | Offset the far end in model units. |
-| Pose | Place the joint with **Origin**. The positive side rotates with a soft transition. Choose **End** to move the negative side. |
+| Bend and Twist | Drag around the teal arc to set a signed angle. Bend limits the angle using the width of the frame. Turning off the limit can fold the inside surface. Inspect tight bends, especially with masks or several modifiers. |
+| Taper and Flare | Drag the end ring outwards to widen the model or inwards to narrow it. Flare builds up more quickly near the far end. |
+| Bulge | Drag the middle ring out to expand the shape or in to pinch it. |
+| Stretch | Pull the arrow along the axis to stretch, or push it back to squash. **Preserve volume** compensates across the other two axes for a full, unmasked stretch. |
+| Shear | Drag the arrow to offset the far end in model units. |
+| Pose | Slide the joint into position and drag around the arc. The positive side rotates with a soft transition. Choose **End** to move the negative side. |
 | Curve | Drag four points to shape a cubic curve. The first and last anchor its ends. The middle two steer the tangents. |
 | Lattice | Choose a 2³, 3³ or 4³ grid. Drag points, or select a point by number and enter X, Y and Z offsets. Reducing resolution can change the shape. |
 

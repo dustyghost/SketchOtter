@@ -331,31 +331,133 @@ fn cage_editor_offscreen() {
     click_guide_label(&mut g, "Deformation frame");
     g.frame(vec![]);
     click_guide_label(&mut g, "Edit modifiers");
-    g.frame(vec![]);
+    fn drag(g: &mut Guide, from: Pos2, to: Pos2, expected: &str) {
+        let label = expected.split_once(" ·").unwrap().0;
+        g.frame(vec![egui::Event::PointerMoved(from)]);
+        assert!(
+            g.text_positions.iter().any(|(s, _)| s.starts_with(label)),
+            "Missing {label} at {from:?}"
+        );
+        g.frame(vec![primary_event(from, true)]);
+        g.frame(vec![egui::Event::PointerMoved(to)]);
+        g.frame(vec![]);
+        assert!(
+            g.text_positions.iter().any(|(s, _)| s == expected),
+            "Missing {expected}, saw {:?}",
+            g.text_positions
+                .iter()
+                .filter(|(s, _)| s.contains(" · "))
+                .collect::<Vec<_>>()
+        );
+        g.frame(vec![primary_event(to, false)]);
+        g.frame(vec![egui::Event::PointerGone]);
+    }
+    g.app.camera.perspective = false;
+    let rect = g.frame(vec![]).0;
+    let scale = g.app.camera.scale_at(rect.size(), Vec3::default());
+    let centre = rect.center();
+    let base = centre + egui::vec2(0., 0.9 * scale);
+    let top = centre - egui::vec2(0., 0.9 * scale);
+    let width = 0.4 * scale;
     g.save("editor");
+    drag(
+        &mut g,
+        base + egui::vec2(53., 0.),
+        base - egui::vec2(0., 53.),
+        "Bend · 90.0°",
+    );
+    assert!(g.text_positions.iter().any(|(s, _)| s == "Bend · 90.0°"));
+    click_guide_label(&mut g, "Reset");
+    click_guide_label(&mut g, "Pose");
+    drag(
+        &mut g,
+        centre,
+        centre + egui::vec2(0., 0.45 * scale),
+        "Joint · 25.0%",
+    );
+    g.save("joint");
+    click_guide_label(&mut g, "Reset");
     click_guide_label(&mut g, "Taper");
+    let offset = egui::vec2(width + 40., 0.);
+    drag(
+        &mut g,
+        base - offset,
+        base - offset - egui::vec2(0., 0.18 * scale),
+        "Start · 10.0%",
+    );
+    drag(
+        &mut g,
+        top - offset,
+        top - offset + egui::vec2(0., 0.18 * scale),
+        "End · 90.0%",
+    );
+    let fade = base - offset - egui::vec2(22., 0.18 * scale);
+    drag(
+        &mut g,
+        fade,
+        fade - egui::vec2(0., 0.36 * scale),
+        "Falloff · 25.0%",
+    );
+    click_guide_label(&mut g, "Apply");
+    let stack = g.app.document.deformation_stack();
+    // A zero-amount edit must not create history or a recipe.
+    assert!(stack.edits.is_empty());
+    assert_eq!(&mesh, g.app.document.mesh());
     g.frame(vec![]);
-    let pos = g
-        .text_positions
-        .iter()
-        .find(|(s, _)| s == "Amount")
-        .unwrap()
-        .1
-        - egui::vec2(34., 0.);
-    g.frame(vec![
-        egui::Event::PointerMoved(pos),
-        primary_event(pos, true),
-    ]);
-    let to = pos + egui::vec2(100., 0.);
-    g.frame(vec![egui::Event::PointerMoved(to)]);
-    g.frame(vec![primary_event(to, false)]);
+    click_guide_label(&mut g, "Edit modifiers");
+    g.frame(vec![]);
+    click_guide_label(&mut g, "Taper");
+    drag(
+        &mut g,
+        top + egui::vec2(width, 0.),
+        top + egui::vec2(1.5 * width, 0.),
+        "Taper · 50.0%",
+    );
     g.save("taper");
     assert_eq!(&mesh, g.app.document.mesh());
     click_guide_label(&mut g, "Apply");
     assert_ne!(&mesh, g.app.document.mesh());
+    let stack = g.app.document.deformation_stack();
+    assert!((stack.edits[0].amount - 50.).abs() < 0.1);
+    g.app.camera.perspective = true;
     g.frame(vec![]);
     click_guide_label(&mut g, "Edit modifiers");
     g.frame(vec![]);
+    click_guide_label(&mut g, "Stretch");
+    let tip = top - egui::vec2(0., 23.);
+    drag(
+        &mut g,
+        tip,
+        tip - egui::vec2(0., 0.18 * scale),
+        "Stretch · 10.0%",
+    );
+    assert!(g.text_positions.iter().any(|(s, _)| s == "Stretch · 10.0%"));
+    click_guide_label(&mut g, "Twist");
+    drag(
+        &mut g,
+        top + egui::vec2(53., 0.),
+        top + egui::vec2(0., 53.),
+        "Twist · -90.0°",
+    );
+    assert!(g.text_positions.iter().any(|(s, _)| s == "Twist · -90.0°"));
+    g.app.camera.pitch = std::f32::consts::FRAC_PI_2;
+    g.frame(vec![]);
+    // Looking up the Y axis, the negative end is nearer and projects wider.
+    let w = width * g.app.camera.scale_at(rect.size(), Vec3(0., -0.9, 0.)) / scale;
+    let rail = centre - egui::vec2(w + 40., -75.);
+    drag(&mut g, rail, rail - egui::vec2(0., 15.), "Start · 10.0%");
+    drag(
+        &mut g,
+        rail - egui::vec2(22., 15.),
+        rail - egui::vec2(22., 42.),
+        "Falloff · 20.0%",
+    );
+    drag(
+        &mut g,
+        centre + egui::vec2(0., 60.),
+        centre,
+        "Origin · 44.4%",
+    );
     click_guide_label(&mut g, "Remove");
     click_guide_label(&mut g, "Cancel");
     assert_ne!(&mesh, g.app.document.mesh());

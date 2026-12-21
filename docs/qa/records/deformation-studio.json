@@ -5,13 +5,15 @@
     "Exact endpoints and bend safety",
     "Numeric and interactive tools with limits, symmetry, lattice and editable curve",
     "Preview, cancel, undo and reopen editable stack without losing subsequent edits",
-    "Update transform guide"
+    "Update transform guide",
+    "Direct arcs, rings, arrows, joint, limits and falloff with live labels in orthographic and perspective views"
   ],
   "base_commit": "c2a6a951f35e823abfa1cb9106db51d25de8baa1",
-  "fingerprint": "0af006a22542a95f31832252f49669e15f89283c9a730f7e228a08e9ddc2d4a9",
+  "fingerprint": "9190698ed357ceb23d3d5c9fa592e3ac9db95e5d72c9f3a2c31b3ad62148f947",
   "files": [
     "docs/guide/transforms.md",
     "docs/qa/evidence/deformation-studio/editor.png",
+    "docs/qa/evidence/deformation-studio/joint.png",
     "docs/qa/evidence/deformation-studio/taper.png",
     "src/app/tests/guide_deformation_stack.rs",
     "src/document/cage.rs",
@@ -22,6 +24,7 @@
     "src/sculpt/subdivision.rs",
     "src/viewport/cage.rs",
     "src/viewport/cage/studio.rs",
+    "src/viewport/cage/studio/handles.rs",
     "src/viewport/mod.rs"
   ],
   "reviews": {
@@ -39,7 +42,8 @@
       "reason": "Open, edit, apply and cancel a modifier with the real controls",
       "reviewer": "Codex implementer",
       "evidence": [
-        "cage_editor_offscreen clicked Edit modifiers and Taper, dragged Amount, verified the original positions before Apply, committed, reopened, removed and cancelled. The existing quick drag and Escape test passed in both camera projections."
+        "cage_editor_offscreen clicked Edit modifiers and Taper, dragged Amount, verified the original positions before Apply, committed, reopened, removed and cancelled. The existing quick drag and Escape test passed in both camera projections.",
+        "Inline follow-up on 460200d. Ran CARGO_PROFILE_TEST_DEBUG=0 cargo test -j 1 --locked --lib cage_editor_offscreen -- --test-threads=1 --include-ignored. Passed on Vulkan. Dragged the Bend arc to 90 degrees, joint to 25%, interval to 10\u201390%, falloff to 25%, Taper to 50%, Stretch to 10% and Twist to -90 degrees. In an end-on perspective view verified Start 10%, Falloff 20% and Origin 44.4%. The initial test projected the far face instead of the near face for the end-on handle. Corrected that fixture and verified the resulting values."
       ]
     },
     "visual": {
@@ -47,7 +51,8 @@
       "reason": "Inspect modifier window and viewport feedback at 1280 x 900",
       "reviewer": "Codex implementer",
       "evidence": [
-        "Inspected docs/qa/evidence/deformation-studio/editor.png and taper.png at 1280 x 900. The rectangular block widens at the top at +50%. The revised window shows the lower options and action buttons. The movable panel overlaps part of the orientation gizmo. No physical device or small-window walkthrough."
+        "Inspected docs/qa/evidence/deformation-studio/editor.png and taper.png at 1280 x 900. The rectangular block widens at the top at +50%. The revised window shows the lower options and action buttons. The movable panel overlaps part of the orientation gizmo. No physical device or small-window walkthrough.",
+        "Inspected updated editor.png, joint.png and taper.png under docs/qa/evidence/deformation-studio. The gold joint sits a quarter of the way up the block. The expanded 50% teal ring now clears the adjacent end square. Numeric labels, direction and falloff markers are visible. No new pen or small-window checks."
       ]
     },
     "pr": {
@@ -55,7 +60,8 @@
       "reason": "Review against the X-ray stack and update the transforms guide",
       "reviewer": "Codex implementer",
       "evidence": [
-        "Compared to c2a6a951 on PR #277. Updated docs/guide/transforms.md with quick edits, modifier controls, cancellation, save behaviour and stack limits. Changed Rust files pass rustfmt check and git diff --check. Full tests and lint left to CI."
+        "Compared to c2a6a951 on PR #277. Updated docs/guide/transforms.md with quick edits, modifier controls, cancellation, save behaviour and stack limits. Changed Rust files pass rustfmt check and git diff --check. Full tests and lint left to CI.",
+        "Inline controls reuse the primitive marker and label helpers. Reviewed the transforms guide against the new drag targets. No changes to stored geometry or file format in this follow-up. The previous interactions-b CI run failed fetching an Ubuntu package index (HTTP 403) before tests ran."
       ]
     },
     "mesh": {
@@ -78,7 +84,8 @@
     "reason": "Substantial viewport and geometry change",
     "reviewer": "Codex QA agent /root/qa",
     "evidence": [
-      "Independent reviewer /root/qa rechecked the diff against c2a6a951, the focused test log and both 1280 x 900 captures after the fixes. No remaining implementation blockers. The movable window can overlap the navigation gizmo."
+      "Independent reviewer /root/qa rechecked the diff against c2a6a951, the focused test log and both 1280 x 900 captures after the fixes. No remaining implementation blockers. The movable window can overlap the navigation gizmo.",
+      "Inline follow-up reviewed by /root/qa against 460200d. Rechecked projected origin tracking, Shear arrow and exact drag assertions in both projections. Inspected editor, joint and taper captures. No outstanding blockers."
     ]
   },
   "findings": [
@@ -131,6 +138,16 @@
       "action": "Use distance away from the origin.",
       "resolution": "Taper uses absolute distance and Flare uses squared distance within the interval.",
       "verification": "At 100 percent both tools double the opposite radius and preserve the anchored end in cage_modifiers_match_independent_landmarks."
+    },
+    {
+      "id": "inline-pivot",
+      "blocking": true,
+      "status": "resolved",
+      "impact": "Dragging a joint on a short projected axis could undershoot.",
+      "evidence": "Review identified a minimum 150 px rail used for motion even with a shorter projected model.",
+      "action": "Track the projection of the actual axis.",
+      "resolution": "Use axis_parameter and projected travel for the origin, retaining vertical motion when viewed end-on. Keep a minimum arrow shaft for negative Shear.",
+      "verification": "Rendered joint and end-on origin checks passed at 25% and 44.4% respectively."
     }
   ]
 }
