@@ -331,7 +331,7 @@ fn cage_editor_offscreen() {
     click_guide_label(&mut g, "Deformation frame");
     g.save("quick");
     g.frame(vec![]);
-    click_guide_label(&mut g, "Edit modifiers");
+    click_guide_label(&mut g, "Bend");
     fn drag(g: &mut Guide, from: Pos2, to: Pos2, expected: &str) {
         let label = expected.split_once(" ·").unwrap().0;
         g.frame(vec![egui::Event::PointerMoved(from)]);
@@ -453,8 +453,6 @@ fn cage_editor_offscreen() {
     assert!(stack.edits.is_empty());
     assert_eq!(&mesh, g.app.document.mesh());
     g.frame(vec![]);
-    click_guide_label(&mut g, "Edit modifiers");
-    g.frame(vec![]);
     click_guide_label(&mut g, "Taper");
     drag(
         &mut g,
@@ -478,14 +476,35 @@ fn cage_editor_offscreen() {
     assert!(g.text_positions.iter().any(|(s, _)| s == "Taper · 50.0%"));
     assert_eq!(count, g.app.document.history_counts());
     g.save("taper");
+    drag(
+        &mut g,
+        top + egui::vec2(1.5 * width, 0.),
+        top + egui::vec2(1.25 * width, 0.),
+        "Taper · 25.0%",
+    );
     assert_eq!(&mesh, g.app.document.mesh());
     click_guide_label(&mut g, "Apply");
+    assert_eq!(g.app.document.history_counts().0, count.0 + 2);
+    let applied = g.app.document.geometry_snapshot();
+    g.app.dispatch(Command::Action(Action::Undo), &g.ctx);
+    assert!((g.app.document.deformation_stack().edits[0].amount - 50.).abs() < 0.1);
+    g.app.dispatch(Command::Action(Action::Undo), &g.ctx);
+    assert_eq!(g.app.document.mesh(), &mesh);
+    for _ in 0..2 {
+        g.app.dispatch(Command::Action(Action::Redo), &g.ctx);
+    }
+    assert_eq!(g.app.document.geometry_snapshot(), applied);
     assert_ne!(&mesh, g.app.document.mesh());
     let stack = g.app.document.deformation_stack();
-    assert!((stack.edits[0].amount - 50.).abs() < 0.1);
+    assert!((stack.edits[0].amount - 25.).abs() < 0.1);
     g.app.camera.perspective = true;
     g.frame(vec![]);
-    click_guide_label(&mut g, "Edit modifiers");
+    let history = g.app.document.history_counts();
+    click_guide_label(&mut g, "Bend");
+    click_guide_label(&mut g, "Apply");
+    assert_eq!(history, g.app.document.history_counts());
+    assert_eq!(g.app.document.deformation_stack().edits.len(), 1);
+    click_guide_label(&mut g, "Resume Taper");
     g.frame(vec![]);
     click_guide_label(&mut g, "Stretch");
     let tip = top - egui::vec2(0., 23.);
@@ -548,12 +567,29 @@ fn cage_editor_short_window() {
         .document
         .replace_geometry(Geometry::new(crate::sculpt::Mesh::sphere()))
         .unwrap();
-    g.app.dispatch(
-        Command::TransformOperation(crate::viewport::TransformOperation::Cage),
-        &g.ctx,
-    );
+    g.app
+        .dispatch(Command::Action(Action::UniversalTransform), &g.ctx);
     g.frame(vec![]);
-    click_guide_label(&mut g, "Edit modifiers");
+    click_guide_label(&mut g, "Deformation frame");
+    g.frame(vec![]);
+    g.save("direct");
+    let before = g.app.document.mesh().clone();
+    let z = g
+        .text_positions
+        .iter()
+        .find(|(label, _)| label.starts_with("Z ") && label.ends_with('°'))
+        .unwrap()
+        .1;
+    g.frame(vec![egui::Event::PointerMoved(z), primary_event(z, true)]);
+    let to = z + egui::vec2(60., 0.);
+    g.frame(vec![egui::Event::PointerMoved(to)]);
+    g.frame(vec![primary_event(to, false), egui::Event::PointerGone]);
+    assert!(g.app.ui.cage_rotation.2.abs() > 1.);
+    assert_eq!(g.app.document.mesh(), &before);
+    g.save("rotated");
+    click_guide_label(&mut g, "Zero angles");
+    assert_eq!(g.app.ui.cage_rotation, Vec3::default());
+    click_guide_label(&mut g, "Bend");
     let rect = g.frame(vec![]).0;
     g.save("compact");
     let low = Cage::fit(g.app.document.mesh()).unwrap().low.1;

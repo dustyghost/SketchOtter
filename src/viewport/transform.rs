@@ -63,7 +63,7 @@ impl TransformOperation {
     pub fn hint(self) -> &'static str {
         match self {
             Self::Cage => {
-                "Drag a corner, B or T for a quick edit. Choose Edit modifiers for more tools and adjustable previews."
+                "Drag a corner, B or T for a quick edit. Choose a tool to preview and combine deformations."
             }
             Self::Move => "Drag an axis or the middle handle to move the model",
             Self::Universal => {

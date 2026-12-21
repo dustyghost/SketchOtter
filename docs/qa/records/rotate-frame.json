@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "summary": "Orient the deformation frame and open individual tools directly from transform controls with deeper undo and a stock symmetry icon",
+  "acceptance": [
+    "T and E expose Deformation frame",
+    "All ten modifiers are accessible directly alongside quick edits",
+    "Rotate the frame around its centre without rotating the mesh, with consistent preview, application and persistence",
+    "After Apply, each distinct shape change has its own model Undo and Redo step within configured history limits. Shared source coordinates count once.",
+    "Align the stock symmetry toggle with viewport icons and preserve customised layouts"
+  ],
+  "base_commit": "f37aa333b976f3f298ccd9d80110848610dd4dda",
+  "fingerprint": "7f6f41f15d8da3612aa1c2c1b849f30f1508e47256deff48506f6f7db72d3085",
+  "files": [
+    "docs/guide/navigation.md",
+    "docs/guide/sculpting.md",
+    "docs/guide/transforms.md",
+    "src/app.rs",
+    "src/app/tests/discoverability.rs",
+    "src/app/tests/guide_deformation_stack.rs",
+    "src/document/cage.rs",
+    "src/history.rs",
+    "src/preferences/migration.rs",
+    "src/preferences/viewport_controls.rs",
+    "src/sculpt/cage.rs",
+    "src/sculpt/cage/modifier.rs",
+    "src/ui.rs",
+    "src/ui/context_menu.rs",
+    "src/ui/transform.rs",
+    "src/ui/viewport_controls.rs",
+    "src/viewport/cage.rs",
+    "src/viewport/cage/studio.rs",
+    "src/viewport/cage/studio/handles.rs",
+    "src/viewport/mod.rs",
+    "src/viewport/transform.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "passed",
+      "reason": "User reported that Undo after Apply removes several changes together.",
+      "reviewer": "Codex",
+      "evidence": [
+        "Original commit_deformations recorded a single snapshot for the entire preview. The new Vulkan regression applies 50% and 25% Taper in sequence on a generated box. Undo returns to 50% then the original mesh. Two Redos recover the exact applied geometry."
+      ]
+    },
+    "ux": {
+      "status": "passed",
+      "reason": "Verified individual drags and the symmetry shortcut through actual controls.",
+      "reviewer": "Codex",
+      "evidence": [
+        "cage_editor_short_window exercised Universal transform, the frame button, the Z field, Zero angles and Bend. cage_editor_offscreen checked Taper, unused draft, Resume, history and cancellation. Retried with a disk-backed TMPDIR after the temporary filesystem quota prevented writing screenshots. See ../frame-gpu.log.",
+        "../undo-test.log covers 23 focused checks including cage_editor_offscreen and the symmetry pointer test. ../undo-layout.log adds 13 layout and interaction checks, with the offscreen capture run in the first pass."
+      ]
+    },
+    "visual": {
+      "status": "passed",
+      "reason": "Inspected updated viewport and rendered layouts.",
+      "reviewer": "Codex",
+      "evidence": [
+        "Local ../captures/sketchotter-cage-review/direct.png and rotated.png show the same sphere with the frame at zero and 30 degrees. The left panel can obscure a rotated corner in a short viewport. compact-bend.png shows the 90 degree arc and visible Apply and Cancel controls.",
+        "../captures/symmetry-normal.png at 1440 by 1000 shows the symmetry glyph directly below Roll with matching icon size and gap. Compact layouts keep the controls in a grid."
+      ]
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Independent local review and focused checks passed. CI remains separate.",
+      "reviewer": "Codex",
+      "evidence": [
+        "Compared git diff 886e25c against docs/guide/transforms.md, including T and E routes, local coordinates, Resume and Zero angles. Rustfmt and git diff --check passed.",
+        "11 focused tests passed and both rendered tests passed on retry. Draft tracking follows removal, swaps and history in the revised source.",
+        "Reviewed changes to transforms, navigation and sculpting guides against the menu, layout migration and gesture history. Formatting and git diff --check passed.",
+        "CI run 50902187346 flagged clippy::type_complexity on evaluate_frame. The FrameEvaluation alias names the unchanged tuple. Reviewed the diff against be421c7. Geometry, history, controls and guide instructions are unchanged, so the focused results and captures still apply."
+      ]
+    },
+    "mesh": {
+      "status": "passed",
+      "reason": "Independent model undo steps and shared memory accounting.",
+      "reviewer": "Codex",
+      "evidence": [
+        "cargo test --locked --lib cage_ with one job and test thread passed rotation landmarks, local pull, both projections, masks, subdivision levels, history and reload. See ../frame-test.log.",
+        "cage_apply_steps_through_each_changed_shape_and_preserves_redo covers two bend angles, a neutral addition, twist and invalid final input. cage_history_charges_shared_coordinates_once_even_after_undo checks source sharing. Dense Apply performance was not measured."
+      ]
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "New interaction without a solver change or existing defect",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Substantial interaction and geometry changes",
+    "reviewer": "Codex review subagent /root/review",
+    "evidence": [
+      "Read-only review of working changes against 886e25c found unused draft and docked toolbar issues.",
+      "Independent source recheck confirmed both fixes for reported cases. Follow-up tracked the initial draft through reordering, removal and preview history. Independent review covered source. The implementing agent checked renders separately.",
+      "The independent reviewer checked the new undo branch and retention logic, stock and custom controls, the rendered right column, compact frame captures and focused test results. No blocking issues found."
+    ]
+  },
+  "findings": [
+    {
+      "id": "draft",
+      "impact": "Applying an untouched tool could consume a history step.",
+      "evidence": "Session::new appended to a saved stack even when only revisiting older rows.",
+      "action": "Separate Resume and new tools. Drop the untouched initial row when applying.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Separate Resume and new tools. Drop the untouched initial row when applying.",
+      "verification": "Vulkan cage_editor_offscreen checks the history and stack length after applying an untouched draft."
+    },
+    {
+      "id": "dock",
+      "impact": "Two sets of frame controls could appear during preview.",
+      "evidence": "Docked transform_operations showed quick controls that were ignored.",
+      "action": "Hide the docked quick options while preview history is active.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Hide the docked quick options while preview history is active.",
+      "verification": "Reviewed the modifier_history guard in transform_operations. Docked behaviour was checked in source only."
+    },
+    {
+      "id": "combined-undo",
+      "blocking": true,
+      "status": "resolved",
+      "impact": "Undo discarded separate drags after Apply.",
+      "evidence": "Before the change the final frame alone passed to the model history.",
+      "action": "Keep intermediate shapes in the normal history.",
+      "resolution": "Replay valid distinct shapes on the active preview branch after validating the final shape. Respect retention settings.",
+      "verification": "Vulkan Taper sequence and document Bend and Twist regression passed."
+    }
+  ]
+}

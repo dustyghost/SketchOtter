@@ -16,6 +16,11 @@ pub(crate) enum Tool {
     Curve,
 }
 use Tool::*;
+impl Tool {
+    pub const ALL: [Self; 10] = [
+        Lattice, Bend, Twist, Taper, Bulge, Stretch, Shear, Flare, Pose, Curve,
+    ];
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Modifier {
@@ -65,7 +70,7 @@ impl Modifier {
         match edit {
             Adjustment::Pull(i, d) => {
                 m.tool = Lattice;
-                m.offsets[i] = d;
+                m.offsets[i] = cage.local_vector(d);
             }
             Adjustment::Bend(a, r) | Adjustment::Twist(a, r) => {
                 m.axis = a;
@@ -116,6 +121,13 @@ impl Modifier {
         let s = self.cage.high - self.cage.low;
         (2..=4).contains(&self.n)
             && self.offsets.len() == self.n.pow(3)
+            && [
+                self.cage.rotation.0,
+                self.cage.rotation.1,
+                self.cage.rotation.2,
+            ]
+            .into_iter()
+            .all(f32::is_finite)
             && s.0 > 0.
             && s.1 > 0.
             && s.2 > 0.
@@ -189,6 +201,14 @@ impl Modifier {
         if !self.enabled || (self.amount == 0. && !matches!(self.tool, Lattice | Curve)) {
             return p;
         }
+        if self.cage.rotation == Vec3::default() {
+            return self.local_point(p);
+        }
+        // Rotate the displacement only. A neutral edit must leave vertices bit-exact.
+        let local = self.center() + self.cage.local_vector(p - self.center());
+        p + self.cage.vector(self.local_point(local) - local)
+    }
+    fn local_point(&self, p: Vec3) -> Vec3 {
         let Some(a) = self.symmetry else {
             return self.map(p);
         };
@@ -308,8 +328,14 @@ pub(crate) struct Stack {
     pub signature: Vec<u64>,
 }
 impl Stack {
+    pub fn source_bytes(&self) -> usize {
+        self.source
+            .iter()
+            .map(|v| std::mem::size_of_val(v.as_slice()))
+            .sum()
+    }
     pub fn bytes(&self) -> usize {
-        self.source.iter().map(|v| v.len() * 12).sum::<usize>()
+        self.source_bytes()
             + self
                 .edits
                 .iter()
@@ -365,6 +391,7 @@ mod tests {
     #[test]
     fn cage_modifiers_match_independent_landmarks() {
         let c = Cage {
+            rotation: Vec3::default(),
             low: Vec3(-1., 0., -1.),
             high: Vec3(1., 2., 1.),
         };

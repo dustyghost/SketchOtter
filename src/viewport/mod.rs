@@ -151,7 +151,8 @@ pub(crate) struct ViewportOptions {
     pub invert_context: Option<ModifierTap>,
     pub clear_context: Option<ModifierTap>,
     pub boolean_enabled: bool,
-    pub open_modifiers: bool,
+    pub open_modifiers: Option<crate::sculpt::cage::Preview>,
+    pub cage_rotation: crate::sculpt::Vec3,
     pub cage_axis: crate::sculpt::Axis,
     pub respect_mask: bool,
     pub selected: Option<usize>,
@@ -501,9 +502,14 @@ impl Viewport {
             self.wait_for_release();
         }
         self.cage.sync(document, cage_mode);
-        if options.open_modifiers && cage_mode {
+        if cage_mode {
+            self.cage.orient(options.cage_rotation);
+        }
+        if let Some(tool) = options.open_modifiers
+            && cage_mode
+        {
             self.cage
-                .open(document, options.cage_axis, options.respect_mask);
+                .open(document, options.cage_axis, options.respect_mask, tool);
             ui.ctx().request_repaint();
         }
         let fit_freehand = self.paths.drawing_new_tube_freehand();

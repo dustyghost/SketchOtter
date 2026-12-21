@@ -178,6 +178,10 @@ impl UiState {
             }
         });
         if self.transform_operation == Operation::Cage {
+            if self.modifier_history.is_some() {
+                ui.label("Adjust the active frame in Deform · Preview.");
+                return;
+            }
             self.cage_options(ui);
         }
         if !self.edit_gizmo {
@@ -191,13 +195,24 @@ impl UiState {
                 ui.selectable_value(&mut self.cage_axis, axis, format!("{axis:?}"));
             }
         });
-        if ui
-            .button("Edit modifiers")
-            .on_hover_text("Combine and revisit deformations before applying them")
-            .clicked()
+        frame_rotation(ui, &mut self.cage_rotation);
+        use crate::sculpt::cage::Preview;
+        if let Some(tool) = self.last_deformation
+            && ui
+                .button(format!("Resume {tool:?}"))
+                .on_hover_text("Reopen the last applied operation with its saved frame")
+                .clicked()
         {
-            self.open_modifiers = true;
+            self.open_modifiers = Some(Preview::Resume(tool));
         }
+        ui.strong("Preview and combine");
+        ui.horizontal_wrapped(|ui| {
+            for tool in crate::sculpt::cage::Tool::ALL {
+                if ui.button(format!("{tool:?}")).clicked() {
+                    self.open_modifiers = Some(Preview::New(tool));
+                }
+            }
+        });
         ui.weak("Includes hidden faces and all subdivision levels.");
     }
     fn transform_mask_control(&self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
@@ -265,6 +280,9 @@ impl UiState {
                                     commands.push(Command::TransformMode(Mode::Sculpt));
                                 }
                             });
+                            if ui.button("Deformation frame").on_hover_text(Operation::Cage.hint()).clicked(){
+                                commands.push(Command::TransformOperation(Operation::Cage));
+                            }
                             if compact {
                                 return;
                             }
@@ -329,4 +347,30 @@ impl UiState {
             }
         });
     }
+}
+
+pub(crate) fn frame_rotation(ui: &mut egui::Ui, rotation: &mut crate::sculpt::Vec3) {
+    ui.horizontal(|ui| {
+        ui.label("Rotate frame").on_hover_text(
+            "Turn the cage around its centre. Drag angles or click to type degrees.",
+        );
+        if ui.small_button("Zero angles").clicked() {
+            *rotation = Default::default();
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        for (axis, value) in [
+            ("X", &mut rotation.0),
+            ("Y", &mut rotation.1),
+            ("Z", &mut rotation.2),
+        ] {
+            ui.add(
+                egui::DragValue::new(value)
+                    .speed(0.5)
+                    .range(-180.0..=180.0)
+                    .prefix(format!("{axis} "))
+                    .suffix("°"),
+            );
+        }
+    });
 }

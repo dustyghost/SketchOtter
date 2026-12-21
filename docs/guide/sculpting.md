@@ -242,7 +242,7 @@ submodel. The original model, guide and other live tubes remain intact.
 
 ### Mirror a new tube
 
-Turn on **Symmetry** in the viewport (or **Enable symmetry** in Tube settings),
+Turn on **Symmetry** using the mirror icon beside the viewport navigation controls (or **Enable symmetry** in Tube settings),
 and check **Mirror new tubes**. Use the Symmetry menu to choose the planes and centre. The model shows the
 same guide as other brushes when **Show symmetry lines** is on.
 

@@ -1,5 +1,5 @@
 use super::*;
-use crate::sculpt::cage::{Stack, Tool};
+use crate::sculpt::cage::{Preview, Stack, Tool};
 use Tool::*;
 
 fn hint(tool: Tool) -> &'static str {
@@ -16,7 +16,7 @@ fn hint(tool: Tool) -> &'static str {
         Pose => "Slide the gold joint along the model, then drag the arc to rotate.",
     }
 }
-type Snapshot = (Vec<Modifier>, usize);
+type Snapshot = (Vec<Modifier>, usize, Option<usize>);
 mod handles;
 use handles::Movement;
 pub(super) struct Session {
@@ -34,19 +34,32 @@ pub(super) struct Session {
     pub(super) refresh: bool,
     scratch: Option<crate::sculpt::Mesh>,
     fresh: Modifier,
+    initial_draft: Option<Modifier>,
+    draft_index: Option<usize>,
     stale: bool,
     error: Option<String>,
 }
 
 impl Session {
-    pub fn new(doc: &Document, cage: Cage, axis: Axis, mask: bool) -> Self {
+    pub fn new(doc: &Document, cage: Cage, axis: Axis, mask: bool, request: Preview) -> Self {
         let mut stack = doc.deformation_stack();
         let fresh = Modifier::new(cage, axis, mask);
         let stale = stack.edits.is_empty() && doc.mesh_settings().deformations.is_some();
-        if stack.edits.is_empty() {
-            stack.edits.push(fresh.clone())
+        let mut initial_draft = None;
+        let full = stack.edits.len() == 64 && matches!(request, Preview::New(_));
+        if !full && (matches!(request, Preview::New(_)) || stack.edits.is_empty()) {
+            let mut next = fresh.clone();
+            next.tool = match request {
+                Preview::New(t) | Preview::Resume(t) => t,
+            };
+            if next.tool == Pose {
+                next.pivot = 0.5;
+            }
+            initial_draft = Some(next.clone());
+            stack.edits.push(next);
         }
         Self {
+            draft_index: initial_draft.as_ref().map(|_| stack.edits.len() - 1),
             index: stack.edits.len() - 1,
             last: stack.edits.clone(),
             stack,
@@ -61,8 +74,10 @@ impl Session {
             refresh: false,
             scratch: None,
             fresh,
+            initial_draft,
             stale,
-            error: None,
+            error: full
+                .then(|| "All 64 slots are in use. Select a modifier to replace or remove.".into()),
         }
     }
     pub(super) fn counts(&self) -> (usize, usize) {
@@ -74,10 +89,14 @@ impl Session {
         } else {
             (&mut self.undo, &mut self.redo)
         };
-        let Some((edits, index)) = from.pop() else {
+        let Some((edits, index, draft)) = from.pop() else {
             return false;
         };
-        to.push((std::mem::replace(&mut self.stack.edits, edits), self.index));
+        to.push((
+            std::mem::replace(&mut self.stack.edits, edits),
+            self.index,
+            std::mem::replace(&mut self.draft_index, draft),
+        ));
         self.index = index.min(self.stack.edits.len().saturating_sub(1));
         self.movement = None;
         self.selected = vec![0];
@@ -127,22 +146,35 @@ impl Session {
                 edits.push(self.fresh.clone())
             }
             if !edits.is_empty() {
-                if ui
-                    .add_enabled(self.index > 0, egui::Button::new("Earlier"))
-                    .clicked()
-                {
-                    edits.swap(self.index, self.index - 1);
-                    self.index -= 1;
-                }
-                if ui
-                    .add_enabled(self.index + 1 < edits.len(), egui::Button::new("Later"))
-                    .clicked()
-                {
-                    edits.swap(self.index, self.index + 1);
-                    self.index += 1;
+                for (label, step) in [("Earlier", -1), ("Later", 1)] {
+                    let target = self
+                        .index
+                        .checked_add_signed(step)
+                        .filter(|&i| i < edits.len());
+                    if ui
+                        .add_enabled(target.is_some(), egui::Button::new(label))
+                        .clicked()
+                        && let Some(target) = target
+                    {
+                        edits.swap(self.index, target);
+                        self.draft_index = self.draft_index.map(|i| {
+                            if i == self.index {
+                                target
+                            } else if i == target {
+                                self.index
+                            } else {
+                                i
+                            }
+                        });
+                        self.index = target;
+                    }
                 }
                 if ui.button("Remove").clicked() {
                     edits.remove(self.index);
+                    self.draft_index = self
+                        .draft_index
+                        .filter(|&i| i != self.index)
+                        .map(|i| i - usize::from(i > self.index));
                     self.index = self.index.saturating_sub(1);
                     self.selected = vec![0];
                 }
@@ -163,9 +195,7 @@ impl Session {
         ));
         let previous = m.tool;
         ui.horizontal_wrapped(|ui| {
-            for t in [
-                Lattice, Bend, Twist, Taper, Bulge, Stretch, Shear, Flare, Pose, Curve,
-            ] {
+            for t in Tool::ALL {
                 ui.selectable_value(&mut m.tool, t, format!("{t:?}"))
                     .on_hover_text(hint(t));
             }
@@ -191,6 +221,7 @@ impl Session {
                 ui.selectable_value(&mut m.axis, a, format!("{a:?}"));
             }
         });
+        crate::ui::frame_rotation(ui, &mut m.cage.rotation);
         if !matches!(m.tool, Lattice | Curve | Bulge) {
             ui.horizontal_wrapped(|ui| {
                 ui.label(if m.tool == Pose { "Joint" } else { "Origin" });
@@ -332,6 +363,7 @@ impl Session {
         allow: bool,
     ) -> Result<(bool, bool), String> {
         let previous_index = self.index;
+        let previous_draft = self.draft_index;
         let mut apply = false;
         let mut cancel = false;
         let win = egui::Window::new("Deform · Preview")
@@ -348,7 +380,7 @@ impl Session {
                     ui.horizontal(|ui| {
                         apply = ui
                             .button("Apply")
-                            .on_hover_text("Commit all modifiers as one model edit")
+                            .on_hover_text("Apply the preview. Undo steps back through individual shape changes.")
                             .clicked();
                         cancel = ui
                             .button("Cancel")
@@ -382,6 +414,7 @@ impl Session {
                         {
                             self.history(true);
                         }
+                        ui.weak(format!("{} / {}",self.undo.len(),self.redo.len())).on_hover_text("Available undo / redo steps in this preview");
                     });
                     if let Some(message) = &self.error {
                         ui.colored_label(Color32::YELLOW, message);
@@ -398,7 +431,23 @@ impl Session {
             return Ok((true, true));
         }
         if apply {
-            match doc.commit_deformations(self.stack.clone(), false) {
+            let mut stack = self.stack.clone();
+            // Opening a tool just to revisit an earlier row must not consume a slot.
+            if let (Some(index), Some(draft)) = (self.draft_index, &self.initial_draft)
+                && stack.edits.get(index) == Some(draft)
+            {
+                stack.edits.remove(index);
+            }
+            let steps = self.undo.iter().map(|(edits, _, draft_index)| {
+                let mut edits = edits.clone();
+                if let (Some(index), Some(draft)) = (draft_index, &self.initial_draft)
+                    && edits.get(*index) == Some(draft)
+                {
+                    edits.remove(*index);
+                }
+                edits
+            });
+            match doc.commit_deformations(stack, false, steps) {
                 Ok(()) => return Ok((true, true)),
                 Err(e) => self.error = Some(e),
             }
@@ -408,11 +457,14 @@ impl Session {
         let changed = self.last != self.stack.edits;
         if std::mem::take(&mut self.refresh) || changed {
             if changed && !self.grouping && !self.restoring {
-                if self.undo.len() >= 32 {
+                if self.undo.len() >= doc.history_retention().edits.max(32) {
                     self.undo.remove(0);
                 }
-                self.undo
-                    .push((std::mem::take(&mut self.last), previous_index));
+                self.undo.push((
+                    std::mem::take(&mut self.last),
+                    previous_index,
+                    previous_draft,
+                ));
                 self.redo.clear();
                 self.grouping = true;
             }
@@ -423,7 +475,10 @@ impl Session {
             {
                 Ok(vertices) => {
                     if let Some(cage) = Cage::fit_positions(&vertices) {
-                        self.fresh.cage = cage;
+                        self.fresh.cage = Cage {
+                            rotation: self.fresh.cage.rotation,
+                            ..cage
+                        };
                     }
                     self.error = None;
                     *preview = Some(Arc::new(scene.geometry.cage_preview(

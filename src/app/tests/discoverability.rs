@@ -1564,8 +1564,15 @@ fn viewport_symmetry_and_make_tube_sculptable_use_real_buttons_and_pointer_strok
     };
     let toggle = |app: &mut App| {
         settle(app, &ctx);
+        let index = app
+            .ui
+            .preferences
+            .viewport_controls
+            .iter()
+            .position(|c| c.kind == ViewportControlKind::Action(Action::Symmetry))
+            .unwrap();
         let pos = ctx
-            .data(|d| d.get_temp::<egui::Rect>(egui::Id::new("viewport_stock_symmetry_response")))
+            .data(|d| d.get_temp::<egui::Rect>(egui::Id::new(("viewport_control_response", index))))
             .expect("the viewport needs a direct symmetry toggle")
             .center();
         click(app, &ctx, pos);
@@ -1580,10 +1587,12 @@ fn viewport_symmetry_and_make_tube_sculptable_use_real_buttons_and_pointer_strok
     assert_eq!(app.viewport.paths.draft, initial_path);
     assert_eq!(app.document.history_counts(), initial_history);
     assert_eq!(app.ui.preferences.viewport_controls, controls);
-    assert!(
+    assert_eq!(
         controls
             .iter()
-            .all(|c| c.kind != ViewportControlKind::Action(Action::Symmetry))
+            .filter(|c| c.kind == ViewportControlKind::Action(Action::Symmetry))
+            .count(),
+        1
     );
 
     // Draw far enough above the model to pick the finished tube unambiguously.

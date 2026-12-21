@@ -10,6 +10,24 @@ pub(super) fn migrate(prefs: &mut Preferences) -> Result<(), String> {
     migrate_interaction_and_add_missing_actions(prefs)?;
     migrate_panels(prefs);
     migrate_brush_controls(prefs);
+    // Only extend the old, untouched seven-icon column. An edited layout,
+    // including one where the user removed Symmetry, is never auto-upgraded.
+    let defaults = super::default_viewport_controls();
+    let upgrade = |controls: &mut Vec<super::ViewportControl>, auto: bool| {
+        if auto && controls.as_slice() == &defaults[..7] {
+            controls.clone_from(&defaults);
+        }
+    };
+    upgrade(
+        &mut prefs.viewport_controls,
+        prefs.viewport_controls_auto_layout,
+    );
+    for workspace in &mut prefs.workspaces {
+        upgrade(
+            &mut workspace.viewport_controls,
+            workspace.viewport_controls_auto_layout,
+        );
+    }
     Ok(())
 }
 
@@ -292,4 +310,23 @@ fn migrate_brush_controls(prefs: &mut Preferences) {
         }
         prefs.brush_controls_version = 3;
     }
+}
+
+#[cfg(all(test, not(feature = "focused-retopology")))]
+#[test]
+fn viewport_symmetry_migrates_only_untouched_layouts() {
+    let mut p = Preferences::default();
+    p.viewport_controls.pop();
+    p.save_workspace_as("Stock").unwrap();
+    p.save_workspace_as("Custom").unwrap();
+    p.workspaces[1].viewport_controls[0].offset[0] = 12.;
+    let custom = p.workspaces[1].viewport_controls.clone();
+    migrate(&mut p).unwrap();
+    assert_eq!(p.viewport_controls, super::default_viewport_controls());
+    assert_eq!(p.workspaces[0].viewport_controls, p.viewport_controls);
+    assert_eq!(p.workspaces[1].viewport_controls, custom);
+    p.viewport_controls.pop();
+    p.viewport_controls_auto_layout = false;
+    migrate(&mut p).unwrap();
+    assert_eq!(p.viewport_controls.len(), 7);
 }

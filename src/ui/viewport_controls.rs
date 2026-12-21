@@ -348,15 +348,7 @@ impl UiState {
             .map_or(egui::pos2(rect.left() + 24., launcher_y), |layout| {
                 layout.launcher
             });
-        // An existing custom button is already a direct viewport toggle.
-        // Do not add a duplicate or alter the user's saved control layout.
-        let stock_symmetry = !self.viewport_controls.arranging
-            && !self
-                .preferences
-                .viewport_controls
-                .iter()
-                .any(|control| control.kind == Kind::Action(Action::Symmetry));
-        let launcher_width = if stock_symmetry { 328. } else { 240. };
+        let launcher_width = 240.;
         let mut launcher_layout = egui::Layout::left_to_right(egui::Align::Center);
         // Keep the launcher from covering transform mode/space buttons as
         // the transform toolbar grows.
@@ -405,27 +397,6 @@ impl UiState {
                         }
                         if ui.button("Viewport controls…").clicked() {
                             self.viewport_controls.editor_open = true;
-                        }
-                        if stock_symmetry {
-                            let action = Action::Symmetry;
-                            let response = self.action_widget(
-                                ui,
-                                &CustomItem {
-                                    action: Some(action),
-                                    label: "Symmetry".into(),
-                                },
-                                document,
-                                &mut output.commands,
-                                false,
-                            );
-                            #[cfg(test)]
-                            ui.ctx().data_mut(|data| {
-                                data.insert_temp(
-                                    egui::Id::new("viewport_stock_symmetry_response"),
-                                    response.rect,
-                                );
-                            });
-                            response.on_hover_text("Toggle symmetry in the viewport");
                         }
                     });
                 });
@@ -829,12 +800,12 @@ mod compact_layout_tests {
                 state.preferences, before,
                 "responsive placement must not rewrite preferences"
             );
-            let positions: Vec<_> = (0..7).map(|index| control_rect(&ctx, index)).collect();
+            let positions: Vec<_> = (0..8).map(|index| control_rect(&ctx, index)).collect();
             state.viewport_menu.viewport_rect = Some(rect);
             state.set_zen_mode(true);
             let zen_rect = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(800., 600.));
             render(&mut state, &ctx, zen_rect);
-            let zen_positions: Vec<_> = (0..7).map(|index| control_rect(&ctx, index)).collect();
+            let zen_positions: Vec<_> = (0..8).map(|index| control_rect(&ctx, index)).collect();
             assert_ne!(
                 zen_positions, positions,
                 "Zen uses the expanded viewport instead of retaining an empty margin"
@@ -848,7 +819,7 @@ mod compact_layout_tests {
             state.set_zen_mode(false);
             render(&mut state, &ctx, rect);
             assert_eq!(
-                (0..7)
+                (0..8)
                     .map(|index| control_rect(&ctx, index))
                     .collect::<Vec<_>>(),
                 positions
@@ -902,7 +873,7 @@ mod compact_layout_tests {
         state.preferences = restored;
         let rect = egui::Rect::from_min_size(egui::pos2(8., 20.), egui::vec2(624., 500.));
         render(&mut state, &ctx, rect);
-        for index in 1..7 {
+        for index in 1..8 {
             let previous = control_rect(&ctx, index - 1);
             let next = control_rect(&ctx, index);
             assert!((previous.right() - next.right()).abs() < 1.);
@@ -917,7 +888,7 @@ mod compact_layout_tests {
             let ctx = egui::Context::default();
             let rect = egui::Rect::from_min_size(egui::pos2(8., 166.), egui::vec2(624., 229.));
             render(&mut state, &ctx, rect);
-            let before: Vec<_> = (0..7).map(|index| control_rect(&ctx, index)).collect();
+            let before: Vec<_> = (0..8).map(|index| control_rect(&ctx, index)).collect();
             if add {
                 state.add_viewport_control(Kind::Action(Action::Undo));
             } else {

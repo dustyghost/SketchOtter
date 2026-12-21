@@ -79,6 +79,8 @@ impl History {
     pub fn retained_bytes(&self) -> usize {
         let mut shared = std::collections::HashMap::new();
         let mut owned = 0;
+        let mut stacks = std::collections::HashSet::new();
+        let mut sources = std::collections::HashSet::new();
         let mut textures = std::collections::HashMap::new();
         for entry in self.undo.iter().chain(&self.redo) {
             for texture in &entry.geometry.scene.texture_library {
@@ -98,6 +100,18 @@ impl History {
                 }
             }
             owned += entry.bytes + entry.settings_memory.owned;
+            // Geometry estimates include the full recipe. A history branch may share
+            // identical recipes or just the original coordinates across many edits.
+            for stack in std::iter::once(&entry.geometry.settings)
+                .chain(entry.geometry.submodels.iter().map(|m| &m.mesh_settings))
+                .filter_map(|settings| settings.deformations.as_ref())
+            {
+                if !stacks.insert(std::sync::Arc::as_ptr(stack)) {
+                    owned -= stack.bytes();
+                } else if !sources.insert(std::sync::Arc::as_ptr(&stack.source)) {
+                    owned -= stack.source_bytes();
+                }
+            }
             shared.extend(entry.settings_memory.shared.iter().copied());
         }
         owned + shared.values().sum::<usize>() + textures.values().sum::<usize>()
@@ -220,6 +234,27 @@ pub(crate) fn geometry_bytes(geometry: &Geometry) -> usize {
 mod tests {
     use super::*;
     use crate::sculpt::{Mesh, Vec3};
+    #[test]
+    fn cage_history_charges_shared_coordinates_once_even_after_undo() {
+        use crate::sculpt::cage::Stack;
+        use std::sync::Arc;
+        let mut g = Geometry::new(Mesh::sphere());
+        let base = geometry_bytes(&g);
+        let stack = Stack {
+            source: Arc::new(vec![g.mesh.vertices.clone()]),
+            edits: vec![],
+            signature: vec![],
+        };
+        let mut h = History::default();
+        for _ in 0..3 {
+            g.settings.deformations = Some(Arc::new(stack.clone()));
+            h.record_named(&g, "Deform with frame");
+        }
+        assert_eq!(h.retained_bytes(), base * 3 + stack.source_bytes());
+        assert!(h.undo(&mut g));
+        assert_eq!(h.retained_bytes(), base * 3 + stack.source_bytes());
+    }
+
     #[test]
     fn oldest_snapshots_are_evicted_at_the_limit() {
         let mut history = History::default();
