@@ -70,8 +70,8 @@ pub struct ModelRef<'a> {
     pub mesh: &'a Mesh,
     pub settings: &'a MeshSettings,
 }
-impl ModelRef<'_> {
-    pub fn display_mesh(&self, active: bool) -> &Mesh {
+impl<'a> ModelRef<'a> {
+    pub fn display_mesh(&self, active: bool) -> &'a Mesh {
         if active || !self.mesh.materials.is_empty() || !self.mesh.uv.textures.is_empty() {
             self.mesh
         } else {

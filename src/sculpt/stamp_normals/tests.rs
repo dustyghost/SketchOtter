@@ -31,18 +31,8 @@ fn dab(radius: f32) -> Dab {
 
 #[test]
 fn mirrored_standard_facing_does_not_depend_on_quad_render_normals() {
-    let mut mesh = Mesh::sphere();
-    let reflect = |p: Vec3| Vec3(-p.0, p.1, p.2);
-    let pairs: Vec<_> = mesh
-        .vertices
-        .iter()
-        .map(|&p| {
-            mesh.vertices
-                .iter()
-                .position(|&q| (q - reflect(p)).len() < 1e-6)
-                .unwrap()
-        })
-        .collect();
+    use crate::sculpt::test_support::{mirrored_sphere, reflect_x as reflect};
+    let (mut mesh, pairs) = mirrored_sphere();
     let i = mesh
         .vertices
         .iter()

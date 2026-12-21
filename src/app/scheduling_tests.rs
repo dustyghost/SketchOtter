@@ -66,7 +66,6 @@ fn mesh_worker_uses_bounded_polling_until_completion() {
     let mut app = App::default();
     let ctx = egui::Context::default();
     let now = std::time::Instant::now();
-    let geometry = app.document.geometry_snapshot();
     let path = std::env::temp_dir()
         .join(format!(
             "sketchotter-scheduling-missing-{}",
@@ -74,16 +73,18 @@ fn mesh_worker_uses_bounded_polling_until_completion() {
         ))
         .to_string_lossy()
         .into_owned();
-    app.mesh_job =
-        Some(MeshJob::start(geometry, Operation::ImportObj(path)).expect("start test worker"));
+    app.start_mesh_job(Operation::ImportObj(path))
+        .expect("start test worker");
+    assert!(app.ui.mesh_busy);
     assert_eq!(
         app.repaint_delay_for_pending_work(&ctx, now),
         Some(BACKGROUND_POLL_INTERVAL)
     );
-    app.mesh_job.as_ref().unwrap().cancel();
+    app.cancel_mesh_job();
+    assert!(app.ui.mesh_busy);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     let result = loop {
-        if let Some(result) = app.mesh_job.as_mut().unwrap().poll() {
+        if let Some((_, result)) = app.take_finished_mesh_job() {
             break result;
         }
         assert!(
@@ -96,7 +97,8 @@ fn mesh_worker_uses_bounded_polling_until_completion() {
         result.is_err(),
         "cancelled worker must not publish geometry"
     );
-    app.mesh_job = None;
+    assert!(app.mesh_job.is_none());
+    assert!(!app.ui.mesh_busy);
     assert_eq!(
         app.repaint_delay_for_pending_work(&ctx, now),
         None,

@@ -9,6 +9,16 @@ pub(super) mod manual;
 mod points;
 mod regions;
 mod sculpt_quads;
+/// Bridge and region edits restore source seams before checking both the
+/// logical polygon fans and the underlying triangle surface.
+fn validate_region_surface(source: &Mesh, out: &mut Mesh) -> Result<(), String> {
+    if !source.shading_edges().is_empty() {
+        out.set_shading_seams(source.shading_edges().to_vec());
+    }
+    manifold(out)?;
+    crate::sculpt::fusion::validate_surface(out)
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TopologyEdit {
     DeleteFaces,

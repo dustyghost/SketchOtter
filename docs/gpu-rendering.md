@@ -26,6 +26,8 @@ Committing an already visible linked-instance preview retains its display geomet
 
 Unedited subdivision level changes reuse stored meshes without refining them again. The renderer retains one inactive level's display buffers, capped at 192 MiB, so returning to it avoids rebuilding normals and display topology. The first visit to an uncached level still builds its display. Real edits invalidate this cache; coarse edits still propagate to higher levels while preserving their detail. Cached displays omit optional stroke adjacency, which is rebuilt when needed.
 
+For a single dense model with fixed topology, the stroke cache compares source indices with the immutable display triangles and quads. This reuse depends on retaining face order and a zero vertex offset. When visibility filters faces, the cache keeps the complete source indices separately so hidden faces can still contribute to shading.
+
 An offscreen color/depth framebuffer depth-tests overlapping submodels.
 
 | Wireframe mode | Behavior |

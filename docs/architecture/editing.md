@@ -109,7 +109,9 @@ Clay samples an area-weighted local surface plane with a smooth spatial taper, e
 
 ## Local adaptive sculpting and Snake
 
-`sculpt/adaptive.rs` provides local conforming edge splits, conservative edge collapses, and quality-improving edge flips. Candidate faces intersect the brush footprint and front-facing dab hemisphere (Snake uses a volumetric tip); masks, pressure, and alpha eligibility restrict work. Every selected edge midpoint is reused across incident faces, and triangles with one, two, or three split edges are triangulated consistently.
+`sculpt/adaptive.rs` coordinates the brush passes and frame budget. In `sculpt/adaptive/`, `refinement.rs` handles triangle splits and flips, `collapse.rs` checks and applies contractions, `collapse/cycles.rs` handles short loops and pinched fans, and `relaxation.rs` redistributes vertices. Quad-specific operations live in `quads.rs`.
+
+Candidate faces intersect the brush footprint and front-facing dab hemisphere (Snake uses a volumetric tip); masks, pressure, and alpha eligibility restrict work. Every selected edge midpoint is reused across incident faces, and triangles with one, two, or three split edges are triangulated consistently.
 
 Collapses require the closed-manifold link condition, nonduplicated faces, similar masks, smooth edge normals, and no nearby triangle flips. Accepted collapses have disjoint affected vertex neighborhoods. Compaction remaps the entire index array while leaving untouched vertex coordinates intact.
 

@@ -23,7 +23,7 @@ Stroke buffers and previews belong to the nested sculpt session.
 Keep the renderer, path editor, model selection and reference overlay alive.
 
 **Cancel a job.** Mesh, projection and path workers use `BackgroundJob<T>` for cancellation, panics and completion.
-Track a cancelled mesh job until it exits so a retry cannot overlap it.
+In `app/jobs.rs`, `PendingMeshJob` pairs the worker with its edit settings. Cancellation drops those settings immediately. Keep the slot occupied until the worker exits, then discard its result so a retry cannot overlap it.
 Mesh workers return `ValidatedGeometry`. Consume it without rebuilding subdivision levels on the UI thread.
 Synchronous edits still validate before commit.
 
@@ -103,7 +103,7 @@ Track the active name through rename and deletion. Compare views with tolerance 
 
 Follow [the edit sequence](../architecture.md#extending-the-app) or [register a shortcut](#register-an-action).
 
-User preferences use their own versioned JSON file in the user configuration directory. UI edits bindings and layout without touching the document. The controller loads preferences at desktop startup, saves after a debounce and on exit, and translates keyboard actions into existing commands. Viewport options carry the chosen hold modifiers. Tests use explicit temporary paths and do not read or write the user configuration.
+User preferences use their own versioned JSON file in the user configuration directory. When loading it, `preferences.rs` applies compatibility steps in `preferences/migration.rs` before checking shortcuts and layouts in `preferences/validation.rs`. UI edits bindings and layout without touching the document. The controller loads preferences at desktop startup, saves after a debounce and on exit, and translates keyboard actions into existing commands. Viewport options carry the chosen hold modifiers. Tests use explicit temporary paths and do not read or write the user configuration.
 
 
 ## GPU viewport

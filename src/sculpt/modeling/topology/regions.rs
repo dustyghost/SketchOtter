@@ -66,11 +66,7 @@ impl Mesh {
         } else {
             self.dissolve_face_regions(&selected, &polygons, &incidence, &triangles)?
         };
-        if !self.shading_edges().is_empty() {
-            out.set_shading_seams(self.shading_edges().to_vec());
-        }
-        manifold(&out)?;
-        crate::sculpt::fusion::validate_surface(&out)?;
+        super::validate_region_surface(self, &mut out)?;
         // Keep the base branch's loose edges, isolated points and shared
         // UV/hard-edge remapping when removing redundant surface vertices.
         if edit == TopologyEdit::DissolveFaces {

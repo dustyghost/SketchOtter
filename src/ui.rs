@@ -56,6 +56,11 @@ mod sidebar;
 mod transform;
 use customization::ActionResponse;
 pub(crate) use transform::gizmo_target_toggle;
+pub(crate) struct PendingToolChange {
+    pub action: Action,
+    pub error: Option<String>,
+}
+
 pub(crate) struct UiState {
     pub(crate) search: search::SearchState,
     pub(crate) zen_mode: bool,
@@ -83,8 +88,7 @@ pub(crate) struct UiState {
     pub projection: projection::ProjectionControls,
     pub(crate) fusion: fusion::FusionControls,
     pub paths_active: bool,
-    pub tool_change: Option<Action>,
-    pub tool_change_error: Option<String>,
+    pub tool_change: Option<PendingToolChange>,
     pub path_brush_active: bool,
     pub tube_brush_active: bool,
     pub paths_history_ready: bool,
@@ -192,7 +196,6 @@ impl Default for UiState {
             fusion: Default::default(),
             paths_active: false,
             tool_change: None,
-            tool_change_error: None,
             path_brush_active: false,
             tube_brush_active: false,
             paths_history_ready: true,

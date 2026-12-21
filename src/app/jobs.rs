@@ -1,6 +1,19 @@
 //! Coordinate background geometry jobs and transactional completion.
 use super::*;
 
+/// Keep the history snapshot with its worker. Cancellation releases the snapshot
+/// immediately, but the worker still occupies the slot until it finishes.
+pub(super) struct PendingMeshJob {
+    worker: MeshJob,
+    settings: Option<crate::diagnostics::EditSettings>,
+}
+
+impl PendingMeshJob {
+    pub(super) fn is_cancelled(&self) -> bool {
+        self.worker.is_cancelled()
+    }
+}
+
 impl App {
     pub(super) fn start_mesh_job(&mut self, operation: Operation) -> Result<(), String> {
         if matches!(operation, Operation::ImportObj(_)) {
@@ -22,11 +35,10 @@ impl App {
         } else {
             self.viewport.cancel(&mut self.document);
         }
-        self.job_settings = Some(self.document.capture_edit_settings());
-        self.mesh_job = Some(MeshJob::start(
-            self.document.geometry_snapshot(),
-            operation.clone(),
-        )?);
+        self.mesh_job = Some(PendingMeshJob {
+            settings: Some(self.document.capture_edit_settings()),
+            worker: MeshJob::start(self.document.geometry_snapshot(), operation.clone())?,
+        });
         if was_dragging {
             self.viewport.wait_for_release();
         }
@@ -35,25 +47,32 @@ impl App {
         Ok(())
     }
     pub(super) fn cancel_mesh_job(&mut self) {
-        if let Some(job) = &self.mesh_job {
-            job.cancel();
+        if let Some(job) = &mut self.mesh_job {
+            job.worker.cancel();
+            job.settings = None;
             self.ui.status = "Mesh operation cancelled; original mesh kept".into();
         }
         self.ui.mesh_busy = self.mesh_job.is_some();
-        self.job_settings = None;
+    }
+    pub(super) fn take_finished_mesh_job(
+        &mut self,
+    ) -> Option<(
+        PendingMeshJob,
+        Result<crate::sculpt::ValidatedGeometry, String>,
+    )> {
+        let result = self.mesh_job.as_mut()?.worker.poll()?;
+        let job = self.mesh_job.take()?;
+        self.ui.mesh_busy = false;
+        Some((job, result))
     }
     pub(super) fn poll_mesh_job(&mut self) {
-        if let Some(result) = self.mesh_job.as_mut().and_then(MeshJob::poll) {
-            let job = self.mesh_job.take().expect("completed job");
-            self.ui.mesh_busy = false;
+        if let Some((job, result)) = self.take_finished_mesh_job() {
             if job.is_cancelled() {
-                self.job_settings = None;
                 return;
             }
-            let operation = job.operation;
+            let operation = job.worker.operation;
             let label = operation.history_label();
-            self.ui.mesh_busy = false;
-            let settings = self.job_settings.take();
+            let settings = job.settings;
             match result.and_then(|geometry| {
                 if matches!(operation, Operation::Edges(_))
                     && self.document.geometry_matches(geometry.geometry())

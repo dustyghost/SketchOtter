@@ -19,7 +19,7 @@ Start in `src/main.rs` for desktop startup. All paths below are relative to `src
 
 | What are you changing? | Start here |
 | --- | --- |
-| Controls drawn each frame | `ui/` for egui widgets, `preferences.rs` for layouts and shortcuts |
+| Controls drawn each frame | `ui/` for egui widgets, `preferences.rs` and `preferences/` for layouts and shortcuts |
 | Command availability and dispatch | `app/policy.rs`, `command.rs`, `app/` |
 | Scene changes and undo | `document.rs`, `document/`, `history.rs` |
 | Brushes, mesh algorithms and validation | `sculpt/`, especially `sculpt/geometry.rs` |

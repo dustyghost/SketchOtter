@@ -398,7 +398,15 @@ fn visible_strokes_share_immutable_payloads_and_preserve_snapshots() {
         let mut doc = document(mesh);
         let initial = Arc::new(DisplayMesh::new(&doc));
         let original_bytes = initial.vertices(initial.vertex_stride());
-        assert!(!initial.stroke_topology.as_ref().unwrap().source.filtered);
+        assert!(
+            initial
+                .stroke_topology
+                .as_ref()
+                .unwrap()
+                .source
+                .unfiltered_faces
+                .is_none()
+        );
         assert!(Arc::ptr_eq(
             &initial.shading.triangles,
             &initial.stroke_topology.as_ref().unwrap().fans

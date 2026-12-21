@@ -129,6 +129,23 @@ pub(crate) fn manifold(mesh: &Mesh) -> Result<(), String> {
 }
 
 impl Mesh {
+    /// Append-only operations keep the original face order. Preserve existing
+    /// UVs and mark the new faces unmapped, leaving stale maps untouched.
+    fn extend_unmapped_faces(&mut self, source: &Mesh) {
+        if !source.uv.current(source) {
+            return;
+        }
+        debug_assert!(self.triangles.starts_with(&source.triangles));
+        let count = self.triangles.len();
+        self.uv.removed.resize(source.triangles.len(), false);
+        self.uv.removed.resize(count, true);
+        self.uv.corners.resize(count, [[0.; 2]; 3]);
+        if !source.uv.masks.is_empty() {
+            self.uv.masks.resize(count, [0.; 3]);
+        }
+        self.uv.topology.clone_from(&self.triangles);
+    }
+
     /// Keep corner data on unchanged faces and translated cap copies. Newly
     /// constructed faces are explicitly unmapped. Inactive maps cannot safely
     /// identify corners after earlier compaction; retain their textures, with

@@ -154,20 +154,8 @@ impl Mesh {
                 }
             }
         }
-        if self.uv.current(self) {
-            out.uv.removed.resize(self.triangles.len(), false);
-            out.uv.removed.resize(out.triangles.len(), true);
-            out.uv.corners.resize(out.triangles.len(), [[0.; 2]; 3]);
-            if !self.uv.masks.is_empty() {
-                out.uv.masks.resize(out.triangles.len(), [0.; 3]);
-            }
-            out.uv.topology = out.triangles.clone();
-        }
-        if !self.shading_edges().is_empty() {
-            out.set_shading_seams(self.shading_edges().to_vec());
-        }
-        manifold(&out)?;
-        crate::sculpt::fusion::validate_surface(&out)?;
+        out.extend_unmapped_faces(self);
+        super::validate_region_surface(self, &mut out)?;
         crate::sculpt::fusion::validate_added_faces(&out, self.triangles.len(), &|| false)
             .map_err(|_| {
                 "The bridge crosses itself or an existing surface; change the chains or alignment"

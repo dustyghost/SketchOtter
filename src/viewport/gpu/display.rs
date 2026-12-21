@@ -77,11 +77,15 @@ struct StrokeTopology {
     source: Arc<StrokeSurfaceTopology>,
     fans: Arc<Vec<[usize; 3]>>,
 }
-struct StrokeSurfaceTopology {
-    model_id: u64,
-    filtered: bool,
+struct UnfilteredFaces {
     triangles: Vec<[usize; 3]>,
     quads: Vec<[usize; 4]>,
+}
+struct StrokeSurfaceTopology {
+    model_id: u64,
+    // The single-model cache has zero index offset. Unless visibility filtered
+    // faces, the immutable display indices already describe the source exactly.
+    unfiltered_faces: Option<UnfilteredFaces>,
     loose_edges: Vec<[usize; 2]>,
     loose_vertices: Vec<usize>,
     hidden_faces: Vec<bool>,
@@ -92,10 +96,14 @@ struct StrokeSurfaceTopology {
     normal_corners: OnceLock<Option<live_normals::VertexCorners>>,
 }
 impl StrokeSurfaceTopology {
-    fn matches(&self, mesh: &Mesh, model_id: u64) -> bool {
+    fn matches(&self, display: &DisplaySurface, mesh: &Mesh, model_id: u64) -> bool {
+        let (triangles, quads) = match &self.unfiltered_faces {
+            Some(source) => (&source.triangles, &source.quads),
+            None => (display.triangles.as_ref(), display.quads.as_ref()),
+        };
         self.model_id == model_id
-            && self.triangles == mesh.triangles
-            && self.quads == mesh.quads
+            && triangles == &mesh.triangles
+            && quads == &mesh.quads
             && self.loose_edges == mesh.loose_edges
             && self.loose_vertices == mesh.loose_vertices
             && self.shading_seams == mesh.shading_seams
@@ -230,12 +238,11 @@ impl DisplayMesh {
         let mut next = self.clone();
         let mut sources = HashMap::new();
         let active = document.active_model_index();
-        let models: Vec<_> = std::iter::once(active)
-            .chain((0..document.model_count()).filter(|i| *i != active))
-            .map(|i| document.model(i).map(|model| (i, model)))
-            .collect::<Option<_>>()?;
-        for (i, model) in &models {
-            for texture in &model.display_mesh(*i == active).uv.textures {
+        // The active model wins when several models share a texture ID.
+        for i in std::iter::once(active).chain((0..document.model_count()).filter(|i| *i != active))
+        {
+            let model = document.model(i)?;
+            for texture in &model.display_mesh(i == active).uv.textures {
                 sources.entry(texture.id).or_insert(texture);
             }
         }
@@ -296,9 +303,11 @@ impl DisplayMesh {
         let fans = if let Some(topology) = &self.stroke_topology {
             if !source.uv.is_empty()
                 || (edits.is_none()
-                    && !topology
-                        .source
-                        .matches(source, document.model(0)?.metadata.model_id))
+                    && !topology.source.matches(
+                        &self.mesh,
+                        source,
+                        document.model(0)?.metadata.model_id,
+                    ))
             {
                 return None;
             }
@@ -409,7 +418,7 @@ impl DisplayMesh {
             || document.primitive().is_some()
             || !source.uv.is_empty()
             || !source.creases.is_empty()
-            || !cached.source.matches(source, document.model(0)?.metadata.model_id)
+            || !cached.source.matches(&self.mesh, source, document.model(0)?.metadata.model_id)
             // A final dab or another edit may not have been displayed yet.
             || !self.mesh.same_positions(source)
             || !self.mesh.same_mask(source)
@@ -431,7 +440,7 @@ impl DisplayMesh {
         let fans = Arc::new(shading.triangles);
         geometry.shading = DisplayShading {
             vertices: Arc::new(shading.vertices),
-            triangles: if cached.source.filtered {
+            triangles: if cached.source.unfiltered_faces.is_some() {
                 Arc::new(self.source_faces.iter().map(|&f| fans[f]).collect())
             } else {
                 fans.clone()
@@ -885,9 +894,10 @@ impl DisplayMesh {
                 stroke_topology = Some(Arc::new(StrokeTopology {
                     source: Arc::new(StrokeSurfaceTopology {
                         model_id: model.metadata.model_id,
-                        filtered: has_hidden,
-                        triangles: surface.triangles.clone(),
-                        quads: surface.quads.clone(),
+                        unfiltered_faces: has_hidden.then(|| UnfilteredFaces {
+                            triangles: surface.triangles.clone(),
+                            quads: surface.quads.clone(),
+                        }),
                         loose_edges: surface.loose_edges.clone(),
                         loose_vertices: surface.loose_vertices.clone(),
                         hidden_faces: surface.hidden_faces.clone(),
@@ -929,7 +939,7 @@ impl DisplayMesh {
         let shading = DisplayShading::from(shading);
         if let Some(cached) = &mut stroke_topology {
             // Only one model can take the cached path, so these indices are identical.
-            if !cached.source.filtered {
+            if cached.source.unfiltered_faces.is_none() {
                 Arc::get_mut(cached).unwrap().fans = shading.triangles.clone();
             }
         }
@@ -1525,7 +1535,11 @@ impl DisplayMesh {
         assert!(!document.stroke_active());
         assert!(timed(&mut times, "validate.topology", || cached
             .source
-            .matches(source, document.model(0).unwrap().metadata.model_id)));
+            .matches(
+                &self.mesh,
+                source,
+                document.model(0).unwrap().metadata.model_id
+            )));
         assert!(timed(&mut times, "validate.positions_mask", || self
             .mesh
             .same_positions(source)

@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "summary": "Separate adaptive operations, centralize state and mesh checks, isolate preferences, reduce rendering copies and share test support",
+  "acceptance": [
+    "Separate split, collapse and relaxation without changing adaptive operations, order or budgets.",
+    "Centralize editor state transitions and shared mesh checks while preserving behavior, attributes and history.",
+    "Separate preference migration, validation and configuration while retaining compatibility.",
+    "Investigate render copies, consolidate duplicate fixtures and preserve coverage.",
+    "Record reproducible local build, memory and sculpt timings with limits."
+  ],
+  "base_commit": "f4a06ec7a6a98b06cf16022f3378420f326bcb88",
+  "fingerprint": "c3054baa4da5d7229884fa24ded9a5821dbcede4daad3979e2ca0d82807d80fc",
+  "files": [
+    "docs/architecture.md",
+    "docs/architecture/editing.md",
+    "docs/architecture/integration.md",
+    "docs/gpu-rendering.md",
+    "docs/qa/evidence/sculpt-editor-internals/README.md",
+    "docs/qa/evidence/sculpt-editor-internals/focused.txt",
+    "docs/qa/evidence/sculpt-editor-internals/strokes.csv",
+    "docs/testing.md",
+    "src/app.rs",
+    "src/app/jobs.rs",
+    "src/app/policy.rs",
+    "src/app/scheduling_tests.rs",
+    "src/app/tests.rs",
+    "src/app/tool_change.rs",
+    "src/document.rs",
+    "src/preferences.rs",
+    "src/preferences/migration.rs",
+    "src/preferences/validation.rs",
+    "src/sculpt/adaptive.rs",
+    "src/sculpt/adaptive/collapse.rs",
+    "src/sculpt/adaptive/collapse/cycles.rs",
+    "src/sculpt/adaptive/group_tests.rs",
+    "src/sculpt/adaptive/refinement.rs",
+    "src/sculpt/adaptive/relaxation.rs",
+    "src/sculpt/adaptive/tests.rs",
+    "src/sculpt/clay.rs",
+    "src/sculpt/modeling.rs",
+    "src/sculpt/modeling/snap_join.rs",
+    "src/sculpt/modeling/topology.rs",
+    "src/sculpt/modeling/topology/chains.rs",
+    "src/sculpt/modeling/topology/manual.rs",
+    "src/sculpt/modeling/topology/points.rs",
+    "src/sculpt/modeling/topology/regions.rs",
+    "src/sculpt/smooth.rs",
+    "src/sculpt/stamp_normals/tests.rs",
+    "src/sculpt/test_support.rs",
+    "src/ui.rs",
+    "src/viewport/gpu/display.rs",
+    "src/viewport/gpu/display/stroke_tests.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "Preventive cleanup.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "not_applicable",
+      "reason": "Internal state only, no behavior or UI change intended.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "not_applicable",
+      "reason": "No layout or appearance change intended.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Review all changes, docs, performance evidence and coverage.",
+      "reviewer": "Codex /root/independent",
+      "evidence": [
+        "Compared the staged code with 3ee0382. Migration order and validation stayed intact. Pending jobs own their settings until cancellation or completion. Pending tool changes own errors. CPU tests exercised cancellation, retries and modal policy.",
+        "docs/qa/evidence/sculpt-editor-internals/focused.txt records 81 passing tests, three ignored Vulkan interactions and no failures. Changed Rust files passed rustfmt --edition 2024 --check --config skip_children=true and git diff --cached --check.",
+        "docs/qa/evidence/sculpt-editor-internals/README.md and strokes.csv record timed build, peak RSS and CPU strokes before and after. Single samples only. No local GPU presentation or release measurement.",
+        "Updated docs/architecture.md, docs/architecture/editing.md, docs/architecture/integration.md, docs/gpu-rendering.md and docs/testing.md against module paths, cancellation and cache behavior. No workflow, control, project format or artwork changes.",
+        "Base update to f4a06ec. Compared the Rust additions and removals per file with the original 3ee0382..3422b21 diff. They match exactly. Reviewed overlapping App, worker scheduling tests and ModelRef changes. Resolved both architecture conflicts in the new layout. scripts/check-docs.py passed for 210 pages. Original tests and independent review refer to the pre-merge changes. CI verifies the combined tree."
+      ]
+    },
+    "mesh": {
+      "status": "passed",
+      "reason": "Verify geometry, attributes and history.",
+      "reviewer": "Codex /root/independent",
+      "evidence": [
+        "Compared adaptive functions after accounting for moves, visibility and path changes. The focused run exercises masks, groups, budget limits, short cycles, relaxation and mixed remesh sequences through history and persistence.",
+        "Inspected append-only UV preservation and region validation order. Tests in focused.txt cover unmapped caps, snap joins, bridge/dissolve attributes and rejection, shared symmetry fixtures, unchanged snapshots, visible and hidden cache invalidation and release shading."
+      ]
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "No solver changes.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Geometry and shared state refactoring.",
+    "reviewer": "Codex /root/independent",
+    "evidence": [
+      "Read-only review of diff 641609f96c30bf653ada261e694671adfb391743 and the three files under docs/qa/evidence/sculpt-editor-internals/. Reused supplied tests, build output and profiles. Baseline rows transcribed from the original CPU run. No unresolved findings."
+    ]
+  },
+  "findings": []
+}

@@ -998,7 +998,12 @@ mod tests {
                 1 => app.ui.projection.open = true,
                 2 => app.viewport.paths.active = true,
                 3 => app.ui.viewport_controls.arranging = true,
-                4 => app.ui.tool_change = Some(Action::Sculpt),
+                4 => {
+                    app.ui.tool_change = Some(crate::ui::PendingToolChange {
+                        action: Action::Sculpt,
+                        error: None,
+                    })
+                }
                 _ => app.ui.pending = Some(crate::command::PendingAction::New),
             }
             app.sync_path_history_state();
