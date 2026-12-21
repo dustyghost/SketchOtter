@@ -1,14 +1,14 @@
 //! File operations and unsaved-change decisions.
 use super::*;
-use crate::command::AssetKind;
+use crate::command::{AssetKind, FileAcceptance, FileOperation, ProjectOperation};
 use std::{
     path::{Path, PathBuf},
     sync::mpsc::TryRecvError,
 };
 
 impl App {
-    pub(super) fn browse_project(&mut self, save: bool, resume_pending: bool, ctx: &egui::Context) {
-        let initial = if resume_pending {
+    pub(super) fn browse_project(&mut self, operation: ProjectOperation, ctx: &egui::Context) {
+        let initial = if operation == ProjectOperation::SaveAndContinue {
             self.ui.pending_save_path.clone()
         } else {
             self.ui.path.clone()
@@ -17,8 +17,8 @@ impl App {
             let path = std::env::current_dir()
                 .unwrap_or_else(|_| ".".into())
                 .join(&initial);
-            self.prepare_file_picker(&path, save, resume_pending, None);
-            match super::native_project_dialog::spawn(path, save, ctx.clone()) {
+            self.prepare_file_picker(&path, FileOperation::Project(operation));
+            match super::native_project_dialog::spawn(path, operation.is_save(), ctx.clone()) {
                 Ok(receiver) => {
                     self.native_project_dialog = Some(receiver);
                     self.ui.file_picker.as_mut().unwrap().native_waiting = true;
@@ -26,7 +26,7 @@ impl App {
                 Err(error) => self.native_project_failed(error),
             }
         } else {
-            self.browse_files(initial, save, resume_pending, None);
+            self.browse_files(initial, FileOperation::Project(operation));
         }
     }
 
@@ -67,7 +67,7 @@ impl App {
                     .unwrap_or_default()
                     .to_string_lossy()
                     .into_owned();
-                self.accept_project_path(path, false, ctx);
+                self.accept_project_path(path, FileAcceptance::Choose, ctx);
 
                 // If there is more to resolve (overwrite, failed write, invalid
                 // path), populate the in-app chooser so retry is available.
@@ -102,28 +102,16 @@ impl App {
 
     pub(super) fn browse_asset(&mut self, asset: AssetKind) {
         let initial = self.ui.asset_path_mut(asset).clone();
-        self.browse_files(initial, false, false, Some(asset));
+        self.browse_files(initial, FileOperation::Import(asset));
     }
-    pub(super) fn browse_files(
-        &mut self,
-        initial: String,
-        save: bool,
-        resume_pending: bool,
-        asset: Option<AssetKind>,
-    ) {
+    pub(super) fn browse_files(&mut self, initial: String, operation: FileOperation) {
         let path = PathBuf::from(initial);
-        self.prepare_file_picker(&path, save, resume_pending, asset);
+        self.prepare_file_picker(&path, operation);
         let location = self.ui.file_picker.as_ref().unwrap().location.clone();
         self.navigate_project_files(&location);
     }
 
-    fn prepare_file_picker(
-        &mut self,
-        path: &Path,
-        save: bool,
-        resume_pending: bool,
-        asset: Option<AssetKind>,
-    ) {
+    fn prepare_file_picker(&mut self, path: &Path, operation: FileOperation) {
         self.native_project_dialog = None;
         self.cancel_mesh_job();
         self.viewport.cancel(&mut self.document);
@@ -143,11 +131,8 @@ impl App {
                 .into_owned()
         };
         self.ui.file_picker = Some(crate::ui::FilePicker {
-            asset,
-            export: None,
+            operation,
             include_lights: false,
-            save,
-            resume_pending,
             native_waiting: false,
             directory: std::env::current_dir().unwrap_or_else(|_| ".".into()),
             location: directory.to_string_lossy().into_owned(),
@@ -182,9 +167,7 @@ impl App {
                     continue;
                 }
                 if metadata.is_file()
-                    && picker
-                        .asset
-                        .is_some_and(|asset| !asset.accepts(&entry.path()))
+                    && matches!(picker.operation, FileOperation::Import(asset) if !asset.accepts(&entry.path()))
                 {
                     continue;
                 }
@@ -208,13 +191,14 @@ impl App {
             Err(error) => picker.error = format!("Cannot open folder {}: {error}", path.display()),
         }
     }
-    pub(super) fn accept_project_file(&mut self, overwrite: bool, ctx: &egui::Context) {
+    pub(super) fn accept_project_file(&mut self, acceptance: FileAcceptance, ctx: &egui::Context) {
         let Some(picker) = &mut self.ui.file_picker else {
             return;
         };
         if picker.native_waiting {
             return;
         }
+        let overwrite = acceptance == FileAcceptance::ConfirmOverwrite;
         if picker.filename.trim().is_empty() && !(overwrite && picker.overwrite.is_some()) {
             picker.error = "Enter a file name first".into();
             return;
@@ -231,7 +215,7 @@ impl App {
             self.navigate_project_files(&path.to_string_lossy());
             return;
         }
-        if let Some(format) = picker.export {
+        if let FileOperation::Export(format) = picker.operation {
             if path.extension().is_none() {
                 path.set_extension(format.extension());
             }
@@ -243,7 +227,7 @@ impl App {
                 picker.error = format!("Choose a .{} file name", format.extension());
                 return;
             }
-            if path.exists() && !(overwrite && picker.overwrite.as_ref() == Some(&path)) {
+            if path.exists() && !picker.confirmed(acceptance, &path) {
                 picker.overwrite = Some(path);
                 return;
             }
@@ -255,7 +239,7 @@ impl App {
             self.viewport.wait_for_release();
             return;
         }
-        if let Some(asset) = picker.asset {
+        if let FileOperation::Import(asset) = picker.operation {
             if !path.is_file() {
                 picker.error = "Choose an existing file".into();
                 return;
@@ -273,24 +257,31 @@ impl App {
             self.viewport.wait_for_release();
             return;
         }
-        self.accept_project_path(path, overwrite, ctx);
+        self.accept_project_path(path, acceptance, ctx);
     }
 
-    fn accept_project_path(&mut self, mut path: PathBuf, overwrite: bool, ctx: &egui::Context) {
+    fn accept_project_path(
+        &mut self,
+        mut path: PathBuf,
+        acceptance: FileAcceptance,
+        ctx: &egui::Context,
+    ) {
         let Some(picker) = self.ui.file_picker.as_mut() else {
             return;
         };
-        if picker.save && path.extension().is_none() {
+        let FileOperation::Project(operation) = picker.operation else {
+            return;
+        };
+        if operation.is_save() && path.extension().is_none() {
             path.set_extension("clay");
         }
-        let save = picker.save;
-        let resume_pending = picker.resume_pending;
+        let resume_pending = operation == ProjectOperation::SaveAndContinue;
         let Some(path_text) = path.to_str() else {
             picker.error = "Choose a project path with valid Unicode characters.".into();
             self.viewport.wait_for_release();
             return;
         };
-        if save {
+        if operation.is_save() {
             if resume_pending
                 && matches!(&self.ui.pending, Some(PendingAction::Open(target)) if persistence::same_path(path_text, target))
             {
@@ -299,7 +290,7 @@ impl App {
                         .into();
                 return;
             }
-            if path.exists() && !(overwrite && picker.overwrite.as_ref() == Some(&path)) {
+            if path.exists() && !picker.confirmed(acceptance, &path) {
                 picker.overwrite = Some(path);
                 return;
             }

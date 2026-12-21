@@ -795,7 +795,7 @@ impl ModelingState {
         if options.tool != ModelTool::Fuse {
             return Err("Choose Extrude and fuse to preview its distance".into());
         }
-        self.update_preview(document, None, Some(options), true, false);
+        self.update_preview(document, None, Some(options), super::PreviewInput::Active);
         self.fuse_amount_preview = None;
         if self.selected.is_empty() {
             return Err("Select faces to preview the fuse".into());

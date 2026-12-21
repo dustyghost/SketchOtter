@@ -4,6 +4,8 @@
 
 SketchOtter retains egui for the interface and uses eframe’s wgpu backend for a dedicated 3D viewport. Linux requires Vulkan; the enabled native backends also include Metal and DX12.
 
+In [the viewport renderer](../src/viewport/gpu.rs), `PipelineKind` selects the shader entry points and depth behavior together. Only surface variants take a `SurfacePass`. Check both ordinary lines and X-ray lines when changing depth handling.
+
 Use this page to choose a rendering check, export a preview, or measure a slowdown. For ownership and cache lifecycle, see [GPU architecture](architecture/integration.md#gpu-viewport).
 
 | Your task | Start here |

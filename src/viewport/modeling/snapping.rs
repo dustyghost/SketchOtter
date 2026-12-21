@@ -811,8 +811,35 @@ mod tests {
         assert_eq!(&expected.vertices[4..], &before.mesh.vertices[4..]);
         assert_eq!(expected.quads, before.mesh.quads);
         assert_eq!(expected.triangles, before.mesh.triangles);
-        state.update_preview(&document, None, Some(options), false, false);
+        state.update_preview(
+            &document,
+            None,
+            Some(options),
+            crate::viewport::modeling::PreviewInput::Suspended,
+        );
         assert!(state.snap_ready(), "modal suspension preserves draft");
+        state.update_preview(
+            &document,
+            None,
+            Some(options),
+            crate::viewport::modeling::PreviewInput::Cancel,
+        );
+        assert!(!state.snap_active());
+        assert!(state.preview().is_none());
+        assert_eq!(document.geometry_snapshot(), before);
+        assert_eq!(document.history_counts(), history);
+        state.selected.insert(Component::Face(0));
+        state.begin_snap(&document, options).unwrap();
+        state.choose_snap_source(0);
+        state
+            .choose_snap_target(&document, Vec3(0.4, -0.4, 0.))
+            .unwrap();
+        state.update_preview(
+            &document,
+            None,
+            Some(options),
+            crate::viewport::modeling::PreviewInput::Suspended,
+        );
         state.apply_snap(&mut document, options).unwrap();
         assert_eq!(document.mesh(), &expected);
         assert_eq!(document.history_counts().0, history.0 + 1);

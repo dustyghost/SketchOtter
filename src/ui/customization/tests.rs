@@ -1,4 +1,5 @@
 use super::*;
+use crate::document::SelectionGroupEdit;
 
 #[test]
 fn default_brush_control_can_be_removed_from_its_context_menu() {
@@ -801,7 +802,7 @@ fn modeling_buttons_offer_menu_and_shortcut_customization() {
         let ctx = egui::Context::default();
         ctx.style_mut(|s| s.animation_time = 0.);
         let mut doc = Document::default();
-        doc.group_model_selection(&[0], None, "Test", None, false)
+        doc.group_model_selection(&[0], None, "Test", SelectionGroupEdit::Create)
             .unwrap();
         let mut state = empty_state();
         state.modeling.active = true;

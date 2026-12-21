@@ -27,6 +27,8 @@ Track a cancelled mesh job until it exits so a retry cannot overlap it.
 Mesh workers return `ValidatedGeometry`. Consume it without rebuilding subdivision levels on the UI thread.
 Synchronous edits still validate before commit.
 
+File and texture workers use `poll_background` in `app.rs`. A pending poll keeps the job in its slot and schedules another frame. Completion takes the job once, along with its result. Handle cancellation, stale data, output writes and busy indicators in the feature that started the job.
+
 **Budget history.** In `history.rs`, `Retention` defaults to 24 edits and 1024 MiB across undo and redo.
 Valid ranges are 1–256 edits and 16–1024 MiB.
 Cache settings estimates per entry and count shared alpha and icon buffers once.
@@ -42,6 +44,8 @@ GPU surfaces and wireframe use homogeneous projection; CPU perspective picking i
 
 ### File actions and confirmation
 
+Carry the same `FileOperation` through the chooser and its fallback. `ProjectOperation` distinguishes Open, Save As and Save before continuing a pending action. An overwrite requires `FileAcceptance::ConfirmOverwrite` for the captured destination.
+
 Capture the target when requesting a destructive action. Editing the toolbar path must never redirect a pending Open.
 Save-and-continue needs a separate path and refuses to overwrite the Open target.
 A session flag distinguishes a suggested name from an established destination.
@@ -55,6 +59,8 @@ A session flag distinguishes a suggested name from an established destination.
 Dismissal preserves the document and pending unsaved-work decision. Failed loads preserve content, history and dirty state.
 Block sculpting and other file actions while modal. Keep the picker open on validation errors.
 Alpha selection starts a private adjustment draft. OBJ selection starts a cancellable worker.
+
+Diagnostic export clears texture exchange links on each stage copy, including subdivision levels, submodels, library images and object assets. Keep the live project and shared history unchanged when adding a new texture owner.
 
 ## Compatibility and storage
 

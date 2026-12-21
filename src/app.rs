@@ -1,4 +1,5 @@
 //! Application controller: coordinates UI commands, document changes, and IO adapters.
+use crate::command::SelectionHistoryStep;
 use crate::{
     camera::Camera,
     command::{Command, PendingAction},
@@ -144,6 +145,20 @@ impl FrameTrace {
             self.last_egui_frame
         );
     }
+}
+
+/// Poll a file or bake job without releasing its slot on a cancellation request.
+/// The feature owns validation and commit, including stale-result checks.
+fn poll_background<J, T>(
+    ctx: &egui::Context,
+    slot: &mut Option<J>,
+    poll: impl FnOnce(&mut J) -> Option<Result<T, String>>,
+) -> Option<(J, Result<T, String>)> {
+    let Some(result) = poll(slot.as_mut()?) else {
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        return None;
+    };
+    Some((slot.take().expect("polled occupied job slot"), result))
 }
 
 const BACKGROUND_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(33);
@@ -336,6 +351,10 @@ impl App {
             }
         }
     }
+    fn texture_export_running(&self) -> bool {
+        self.map_export.is_some() || self.texture_set_export.is_some()
+    }
+
     fn background_work_pending(&self) -> bool {
         self.tube_junction_weld.busy()
             || self.mesh_job.is_some()
@@ -381,24 +400,37 @@ impl App {
             ctx.request_repaint_after(delay);
         }
     }
-    fn shortcuts(&mut self, ctx: &egui::Context) {
-        if ctx.wants_keyboard_input()
-            || self.ui.search_open()
+    /// Dialogs that take priority over viewport gestures, tool shortcuts and Zen.
+    /// Explicit commands still use EditorPolicy for intent-specific exceptions.
+    fn editor_dialog_open(&self) -> bool {
+        let ui = &self.ui;
+        ui.search_open()
+            || ui.submodel_confirmation_open()
+            || ui.pending.is_some()
+            || ui.file_picker.is_some()
+            || ui.recovery_open
+            || ui.about_open
+            || ui.diagnostics_open
+            || ui.alphas.tube_picker_open()
+            || ui.alphas.draft.is_some()
+            || ui.alphas.overwrite.is_some()
+            || ui.icon_capture_open()
+    }
+
+    /// Workspace shortcuts run before the search dialog updates its frame guard.
+    /// Later input must also ignore the event that dismissed search.
+    fn editor_input_blocked(&self) -> bool {
+        self.editor_dialog_open()
             || self.ui.search_blocks_frame
-            || self.ui.submodel_confirmation_open()
-            || self.ui.pending.is_some()
-            || self.ui.file_picker.is_some()
-            || self.ui.recovery_open
-            || self.ui.about_open
-            || self.ui.diagnostics_open
-            || self.ui.viewport_controls.editor_open
-            || self.ui.viewport_controls.arranging
             || self.ui.capturing.is_some()
             || self.ui.tool_change.is_some()
-            || self.ui.alphas.tube_picker_open()
-            || self.ui.alphas.draft.is_some()
-            || self.ui.alphas.overwrite.is_some()
-            || self.ui.icon_capture_open()
+    }
+
+    fn shortcuts(&mut self, ctx: &egui::Context) {
+        if ctx.wants_keyboard_input()
+            || self.editor_input_blocked()
+            || self.ui.viewport_controls.editor_open
+            || self.ui.viewport_controls.arranging
         {
             return;
         }
@@ -670,11 +702,11 @@ impl App {
         self.ui.modeling.selection_undo = self
             .viewport
             .modeling
-            .can_restore_selection(&self.document, false);
+            .can_restore_selection(&self.document, SelectionHistoryStep::Undo);
         self.ui.modeling.selection_redo = self
             .viewport
             .modeling
-            .can_restore_selection(&self.document, true);
+            .can_restore_selection(&self.document, SelectionHistoryStep::Redo);
         self.ui.modeling.preview_amount = self.viewport.modeling.preview_amount();
         self.ui.modeling.boundary_preview_ready = self.viewport.modeling.boundary_preview_ready(
             &self.document,
@@ -717,8 +749,7 @@ impl App {
             self.dispatch(command, ui.ctx());
         }
         let enabled = !opened_settings
-            && !self.ui.search_open()
-            && !self.ui.search_blocks_frame
+            && !self.editor_input_blocked()
             && !self.ui.customization.popup_blocks_viewport
             && self.ui.customization.popup_menu.is_none()
             && !self.ui.viewport_menu.consumed_input
@@ -727,18 +758,6 @@ impl App {
                     .ctx()
                     .pointer_hover_pos()
                     .is_some_and(|p| self.ui.viewport_menu.rect.is_some_and(|r| r.contains(p))))
-            && !self.ui.alphas.tube_picker_open()
-            && self.ui.alphas.draft.is_none()
-            && self.ui.alphas.overwrite.is_none()
-            && !self.ui.icon_capture_open()
-            && !self.ui.submodel_confirmation_open()
-            && self.ui.pending.is_none()
-            && self.ui.file_picker.is_none()
-            && !self.ui.recovery_open
-            && !self.ui.about_open
-            && !self.ui.diagnostics_open
-            && self.ui.capturing.is_none()
-            && self.ui.tool_change.is_none()
             && self.mesh_job.is_none();
         if enabled
             && self.ui.arrange_references
@@ -1290,11 +1309,11 @@ impl App {
         self.ui.modeling.selection_undo = self
             .viewport
             .modeling
-            .can_restore_selection(&self.document, false);
+            .can_restore_selection(&self.document, SelectionHistoryStep::Undo);
         self.ui.modeling.selection_redo = self
             .viewport
             .modeling
-            .can_restore_selection(&self.document, true);
+            .can_restore_selection(&self.document, SelectionHistoryStep::Redo);
         if temporary_visibility {
             let rect = self.ui.viewport_menu.viewport_rect.unwrap_or(ui.max_rect());
             let galley = ui.painter().layout(
@@ -1485,25 +1504,29 @@ impl App {
         self.ui.about(ctx);
     }
 
+    /// Consume repeats too, but only trigger Search and Zen on the initial press.
+    fn consume_workspace_shortcut(ctx: &egui::Context, binding: &Shortcut) -> bool {
+        ctx.input_mut(|input| {
+            let mut pressed = false;
+            input.events.retain(|event| {
+                let matched = Shortcut::from_event(event).as_ref() == Some(binding);
+                pressed |= matched && !matches!(event, egui::Event::Key { repeat: true, .. });
+                !matched
+            });
+            pressed
+        })
+    }
+
     fn workspace_shortcuts(&mut self, ctx: &egui::Context) {
         if self.ui.capturing.is_none() {
-            let binding = self.ui.preferences.shortcut(&Action::Search).cloned();
+            let binding = self.ui.preferences.shortcut(&Action::Search);
             let search = binding.is_some_and(|binding| {
                 // Text fields own plain and Shift-only keys. Modified search
                 // shortcuts remain available from a field, like Ctrl+F.
                 if ctx.wants_keyboard_input() && !binding.ctrl && !binding.alt && !binding.command {
                     return false;
                 }
-                ctx.input_mut(|input| {
-                    let mut pressed = false;
-                    input.events.retain(|event| {
-                        let matched = Shortcut::from_event(event).as_ref() == Some(&binding);
-                        pressed |=
-                            matched && !matches!(event, egui::Event::Key { repeat: true, .. });
-                        !matched
-                    });
-                    pressed
-                })
+                Self::consume_workspace_shortcut(ctx, binding)
             });
             if search {
                 self.execute_action(Action::Search, ctx);
@@ -1518,22 +1541,12 @@ impl App {
                         .is_some_and(|point| rect.contains(point))
                 })
             });
-        let unobstructed = !self.ui.search_open()
+        let unobstructed = !self.editor_dialog_open()
             && !self.ui.layout_open
             && !self.ui.settings_open
             && !self.ui.viewport_controls.editor_open
             && !self.ui.viewport_controls.arranging
             && !self.ui.mesh_capacity_open
-            && !self.ui.recovery_open
-            && !self.ui.diagnostics_open
-            && !self.ui.about_open
-            && self.ui.pending.is_none()
-            && self.ui.file_picker.is_none()
-            && !self.ui.submodel_confirmation_open()
-            && !self.ui.icon_capture_open()
-            && !self.ui.alphas.tube_picker_open()
-            && self.ui.alphas.draft.is_none()
-            && self.ui.alphas.overwrite.is_none()
             && (self.ui.viewport_menu.context.is_none() || self.ui.viewport_menu.pinned)
             && self.ui.customization.popup_menu.is_none()
             && !egui::Popup::is_any_open(ctx)
@@ -1543,15 +1556,7 @@ impl App {
             && unobstructed
             && !ctx.wants_keyboard_input()
             && self.ui.preferences.shortcut(&Action::ToggleZen) == Some(&tab)
-            && ctx.input_mut(|input| {
-                let mut pressed = false;
-                input.events.retain(|event| {
-                    let matched = Shortcut::from_event(event).as_ref() == Some(&tab);
-                    pressed |= matched && !matches!(event, egui::Event::Key { repeat: true, .. });
-                    !matched
-                });
-                pressed
-            })
+            && Self::consume_workspace_shortcut(ctx, &tab)
         {
             // egui computes its focus direction before widgets consume events.
             ctx.memory_mut(|memory| memory.move_focus(egui::FocusDirection::None));

@@ -39,7 +39,10 @@ fn import_action_preserves_project_and_adds_one_undoable_submodel() {
     app.execute_action(Action::ImportObj, &ctx);
     assert!(app.ui.file_picker.is_some());
     assert!(app.mesh_job.is_none());
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     assert!(app.mesh_job.is_some() && app.ui.mesh_busy);
     assert_eq!(app.document.geometry_snapshot(), before);
     assert!(
@@ -89,7 +92,10 @@ fn failed_cancelled_and_interrupted_imports_leave_scene_and_history_intact() {
     let history = app.document.history_counts();
     app.ui.obj_path = invalid.path();
     app.dispatch(Command::Action(Action::ImportObj), &ctx);
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     finish_mesh_job(&mut app);
     assert!(app.ui.status.contains("line 7"), "{}", app.ui.status);
     assert_eq!(app.document.geometry_snapshot(), before);
@@ -97,13 +103,19 @@ fn failed_cancelled_and_interrupted_imports_leave_scene_and_history_intact() {
     assert!(!app.document.is_dirty());
     app.ui.obj_path = valid.path();
     app.dispatch(Command::Action(Action::ImportObj), &ctx);
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     app.dispatch(Command::CancelMeshJob, &ctx);
     finish_mesh_job(&mut app);
     assert_eq!(app.document.geometry_snapshot(), before);
     assert_eq!(app.document.history_counts(), history);
     app.dispatch(Command::Action(Action::ImportObj), &ctx);
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     app.dispatch(Command::Request(PendingAction::New), &ctx);
     finish_mesh_job(&mut app);
     assert!(app.mesh_job.is_none());
@@ -220,10 +232,13 @@ fn obj_import_offscreen_preview() {
         }
     }
     assert_eq!(
-        app.ui.file_picker.as_ref().unwrap().asset,
-        Some(crate::command::AssetKind::Obj)
+        app.ui.file_picker.as_ref().unwrap().operation,
+        crate::command::FileOperation::Import(crate::command::AssetKind::Obj)
     );
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     finish_mesh_job(&mut app);
     assert_eq!(app.document.model_count(), 2);
     assert_eq!(app.document.mesh().quads.len(), 1);

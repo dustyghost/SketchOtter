@@ -40,20 +40,20 @@ impl App {
                 }
                 Ok(())
             }
-            Command::ModelResizeSelection(grow) => {
+            Command::ModelResizeSelection(direction) => {
                 self.viewport.cancel(&mut self.document);
                 self.viewport.modeling.resize_selection(
                     &self.document,
                     self.ui.modeling.mode,
                     self.ui.modeling.protect_mask,
-                    grow,
+                    direction,
                 )
             }
-            Command::ModelSelectionHistory(redo) => {
+            Command::ModelSelectionHistory(step) => {
                 self.viewport.cancel(&mut self.document);
                 self.viewport
                     .modeling
-                    .restore_selection(&self.document, redo)
+                    .restore_selection(&self.document, step)
             }
             Command::ModelSnap => {
                 self.viewport.cancel(&mut self.document);
@@ -218,7 +218,7 @@ impl App {
                         self.viewport.set_model_edges(edges, &self.document);
                     })
             }
-            Command::GroupModelSelection(existing, remove) => {
+            Command::GroupModelSelection(edit) => {
                 self.viewport.modeling.sync(&self.document);
                 let vertices = self
                     .viewport
@@ -232,8 +232,7 @@ impl App {
                         &vertices,
                         faces.as_deref(),
                         &self.ui.modeling.group_name,
-                        existing,
-                        remove,
+                        edit,
                     )
                     .map(|target| {
                         self.ui.modeling.group = target.unwrap_or(0);

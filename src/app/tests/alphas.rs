@@ -26,7 +26,10 @@ fn alpha_import_preview_is_private_cancellable_and_blocks_viewport_edits() {
     let history = app.document.history_counts();
     app.ui.alpha_path = path.to_string_lossy().into();
     app.dispatch(Command::Action(Action::LoadAlpha), &ctx);
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     assert!(app.ui.alphas.draft.is_some());
     assert!(app.document.project() == before);
     let rect = navigation_frame(&mut app, &ctx, vec![]);
@@ -240,7 +243,10 @@ fn tube_alpha_silhouette_import_uses_transparency_then_opaque_grayscale() {
     app.ui.alpha_path = transparent.to_string_lossy().into();
     app.dispatch(Command::BrowseAsset(AssetKind::TubeSilhouette(None)), &ctx);
     assert!(app.ui.file_picker.is_some(), "{}", app.ui.status);
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     assert!(app.ui.file_picker.is_none(), "{}", app.ui.status);
     let selected = &app.viewport.paths.tube.as_ref().unwrap().profile;
     assert_eq!(selected.label(), "black shape");

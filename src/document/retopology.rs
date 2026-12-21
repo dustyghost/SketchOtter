@@ -246,8 +246,13 @@ pub(super) mod tests {
         let before = doc.geometry_snapshot();
         let vertices = doc.mesh().polygons()[0].vertices.clone();
         assert_eq!(
-            doc.group_model_selection(&vertices, Some(&[0]), "Replacement", None, false)
-                .unwrap(),
+            doc.group_model_selection(
+                &vertices,
+                Some(&[0]),
+                "Replacement",
+                SelectionGroupEdit::Create
+            )
+            .unwrap(),
             Some(63)
         );
         assert_eq!(doc.mesh().vertex_groups.len(), 64);
@@ -256,7 +261,7 @@ pub(super) mod tests {
         doc.project().validate().unwrap();
         let replaced = doc.geometry_snapshot();
         assert!(
-            doc.group_model_selection(&vertices[..1], None, "Too many", None, false)
+            doc.group_model_selection(&vertices[..1], None, "Too many", SelectionGroupEdit::Create)
                 .is_err()
         );
         assert_eq!(doc.geometry_snapshot(), replaced);

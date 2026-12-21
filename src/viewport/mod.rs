@@ -464,8 +464,13 @@ impl Viewport {
             document,
             ui.input(|i| i.pointer.interact_pos()),
             options.modeling,
-            options.enabled && !self.session.projection_mode,
-            ui.input(|i| i.key_pressed(egui::Key::Escape)),
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                modeling::PreviewInput::Cancel
+            } else if !options.enabled || self.session.projection_mode {
+                modeling::PreviewInput::Suspended
+            } else {
+                modeling::PreviewInput::Active
+            },
         );
         let cage_mode = options.transform_mode == TransformMode::World
             && options.transform_operation == TransformOperation::Cage;

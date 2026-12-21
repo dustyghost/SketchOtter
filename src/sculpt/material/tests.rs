@@ -1,4 +1,5 @@
 use super::*;
+use crate::sculpt::AdaptivePhase::BeforeDeformation;
 use crate::sculpt::{Geometry, Kind, MeshSettings, Primitive, PrimitiveKind, Vec3};
 
 fn plane() -> Mesh {
@@ -150,7 +151,7 @@ fn material_topology_reindex_shell_merge_adaptive_and_voxel_transfer() {
         },
         &settings,
         &mut budget,
-        true,
+        BeforeDeformation,
     );
     mesh.validate().unwrap();
     assert!(mesh.materials.iter().all(|m| *m == copper));

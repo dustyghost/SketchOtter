@@ -148,6 +148,23 @@ impl CollapseAdjacency {
     }
 }
 
+/// Position of an adaptive pass relative to the brush's deformation of the mesh.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum AdaptivePhase {
+    BeforeDeformation,
+    AfterDeformation,
+}
+
+impl AdaptivePhase {
+    fn allows_collapse(self, kind: Kind) -> bool {
+        // Smooth needs the original vertices for its position update.
+        match kind {
+            Kind::Smooth => self == Self::AfterDeformation,
+            _ => self == Self::BeforeDeformation,
+        }
+    }
+}
+
 /// Bound topology work per rendered input frame, shared by all interpolated dabs.
 pub(crate) struct Budget {
     pub splits: usize,
@@ -349,7 +366,7 @@ impl Mesh {
         dabs: &[Dab],
         settings: &AdaptiveSettings,
         budget: &mut Budget,
-        collapse: bool,
+        phase: AdaptivePhase,
     ) -> bool {
         self.adapt_stenciled(
             brush,
@@ -359,7 +376,7 @@ impl Mesh {
             },
             settings,
             budget,
-            collapse,
+            phase,
         )
     }
     pub(crate) fn adapt_stenciled(
@@ -368,7 +385,7 @@ impl Mesh {
         region: Region<'_>,
         settings: &AdaptiveSettings,
         budget: &mut Budget,
-        collapse: bool,
+        phase: AdaptivePhase,
     ) -> bool {
         let Region { dabs, stencils } = region;
         if !self.creases.is_empty()
@@ -385,16 +402,15 @@ impl Mesh {
             return false;
         }
         if settings.topology == super::Topology::Quads {
-            return self.adapt_quads(brush, region, settings, budget, collapse);
+            return self.adapt_quads(brush, region, settings, budget, phase);
         }
         let cleanup = brush.kind == Kind::Decimate;
         let smoothing = brush.kind == Kind::Smooth;
         let mut changed = false;
         let mut topology_changed = false;
-        // Smooth must relax the surface before considering any contractions.
-        // Collapsing first can remove the very geometry that needs to move.
-        let collapse_now = if smoothing { !collapse } else { collapse };
-        if smoothing && !collapse && settings.simplify && budget.fan_splits > 0 {
+        let smooth_remesh =
+            smoothing && phase == AdaptivePhase::AfterDeformation && settings.simplify;
+        if smooth_remesh && budget.fan_splits > 0 {
             let count = self.collapse_short_detail_cycles(
                 brush,
                 dabs,
@@ -407,7 +423,7 @@ impl Mesh {
             topology_changed = count > 0;
             changed |= count > 0;
         }
-        if collapse_now
+        if phase.allows_collapse(brush.kind)
             && !topology_changed
             && (settings.simplify || cleanup)
             && budget.collapses > 0
@@ -453,7 +469,6 @@ impl Mesh {
                 }
             }
         }
-        let smooth_remesh = smoothing && !collapse && settings.simplify;
         if ((!cleanup && !smoothing && settings.refine) || smooth_remesh)
             && budget.flips > 0
             && budget.flip_passes > 0
@@ -472,7 +487,7 @@ impl Mesh {
         }
         let smooth_rebalance = smooth_remesh && budget.relax;
         let deformation_relax = matches!(brush.kind, Kind::Snake | Kind::Detail)
-            && !collapse
+            && phase == AdaptivePhase::AfterDeformation
             && settings.refine
             && budget.relax;
         if smooth_rebalance || deformation_relax {
@@ -2453,6 +2468,7 @@ fn valence_flip_improves(valences: &[usize], [a, b, c, d]: [usize; 4]) -> bool {
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod tests {
     use super::*;
+    use crate::sculpt::AdaptivePhase::{AfterDeformation, BeforeDeformation};
     #[test]
     fn reactor_relief_sampling_error() {
         let mut brush = Brush::new(Kind::Standard);
@@ -2478,7 +2494,7 @@ mod tests {
         let mut mesh = Mesh::sphere();
         let original = mesh.clone();
         let mut budget = Budget::default();
-        mesh.adapt(&brush, &[d], &settings, &mut budget, true);
+        mesh.adapt(&brush, &[d], &settings, &mut budget, BeforeDeformation);
         mesh.prepare_drag_stamp(&brush, &[d], &settings);
         assert!(mesh.vertices.len() <= original.vertices.len() + 256 + 16384);
         let surface = mesh.clone();
@@ -2556,7 +2572,7 @@ mod tests {
             ..Default::default()
         };
         let mut budget = Budget::default();
-        mesh.adapt(&brush, &[d], &settings, &mut budget, true);
+        mesh.adapt(&brush, &[d], &settings, &mut budget, BeforeDeformation);
         mesh.prepare_drag_stamp(&brush, &[d], &settings);
         assert!(mesh.vertices.len() > 10_000);
         let normals = mesh.normals();
@@ -3205,7 +3221,7 @@ mod tests {
             &[dab()],
             &settings,
             &mut budget,
-            false
+            AfterDeformation
         ));
         assert_eq!(mesh.vertices.len(), original.vertices.len() + 23);
         assert_eq!(mesh.triangles.len(), original.triangles.len() + 46);
@@ -3225,7 +3241,7 @@ mod tests {
             &[dab()],
             &settings,
             &mut budget,
-            false
+            AfterDeformation
         ));
     }
     #[test]
@@ -3245,7 +3261,7 @@ mod tests {
         };
         let mut budget = Budget::default();
         let start = std::time::Instant::now();
-        mesh.adapt(&brush, &[dab], &settings, &mut budget, true);
+        mesh.adapt(&brush, &[dab], &settings, &mut budget, BeforeDeformation);
         let removed = before - mesh.vertices.len();
         eprintln!(
             "Dense cleanup: {before} vertices, {removed} removed in {:?}",
@@ -3254,7 +3270,7 @@ mod tests {
         assert!((33..=256).contains(&removed));
         mesh.validate_closed().unwrap();
         let once = mesh.clone();
-        mesh.adapt(&brush, &[dab], &settings, &mut budget, true);
+        mesh.adapt(&brush, &[dab], &settings, &mut budget, BeforeDeformation);
         assert_eq!(mesh, once, "interpolated dabs must share the frame budget");
     }
 
@@ -3275,7 +3291,7 @@ mod tests {
             &[dab()],
             &settings,
             &mut budget,
-            true
+            BeforeDeformation
         ));
         assert!(mesh.vertices.len() < before.vertices.len());
         mesh.validate_closed().unwrap();
@@ -3300,11 +3316,23 @@ mod tests {
             };
             let mut mesh = original.clone();
             let brush = Brush::new(Kind::Smooth);
-            mesh.adapt(&brush, &[dab()], &settings, &mut Budget::default(), true);
+            mesh.adapt(
+                &brush,
+                &[dab()],
+                &settings,
+                &mut Budget::default(),
+                BeforeDeformation,
+            );
             assert_eq!(mesh, original, "Smooth must not collapse before relaxing");
             mesh.stamp(&brush, dab());
             let relaxed = mesh.clone();
-            let changed = mesh.adapt(&brush, &[dab()], &settings, &mut Budget::default(), false);
+            let changed = mesh.adapt(
+                &brush,
+                &[dab()],
+                &settings,
+                &mut Budget::default(),
+                AfterDeformation,
+            );
             if simplify {
                 assert!(changed);
                 assert!(mesh.vertices.len() < relaxed.vertices.len());
@@ -3320,7 +3348,7 @@ mod tests {
                 &[dab()],
                 &settings,
                 &mut Budget::default(),
-                true,
+                BeforeDeformation,
             );
             assert!(mesh.vertices.len() <= original.vertices.len());
             mesh.validate_closed().unwrap();
@@ -3437,7 +3465,13 @@ mod tests {
         };
         let mut brush = brush;
         brush.radius = 50.;
-        assert!(adapted.adapt(&brush, &[dab], &settings, &mut Budget::default(), false));
+        assert!(adapted.adapt(
+            &brush,
+            &[dab],
+            &settings,
+            &mut Budget::default(),
+            AfterDeformation
+        ));
         assert_eq!(adapted.edge_connected_face_components(), 2);
         adapted.validate_closed().unwrap();
 
@@ -3573,7 +3607,7 @@ mod tests {
             &[dab()],
             &settings,
             &mut Budget::default(),
-            true
+            BeforeDeformation
         ));
         assert_eq!(mesh, before);
         mesh.mask.fill(0.);
@@ -3583,7 +3617,7 @@ mod tests {
             &[dab()],
             &settings,
             &mut Budget::default(),
-            true
+            BeforeDeformation
         ));
         let mut brush = Brush::new(Kind::Snake);
         brush.alpha = Alpha::Image {
@@ -3591,7 +3625,13 @@ mod tests {
             height: 1,
             pixels: vec![0.].into(),
         };
-        assert!(!mesh.adapt(&brush, &[dab()], &settings, &mut Budget::default(), true));
+        assert!(!mesh.adapt(
+            &brush,
+            &[dab()],
+            &settings,
+            &mut Budget::default(),
+            BeforeDeformation
+        ));
         assert_eq!(mesh, before);
     }
     #[test]
@@ -3613,7 +3653,13 @@ mod tests {
                 _ => settings.enabled = false,
             }
             let before = mesh.clone();
-            assert!(!mesh.adapt(&brush, &[d], &settings, &mut Budget::default(), true));
+            assert!(!mesh.adapt(
+                &brush,
+                &[d],
+                &settings,
+                &mut Budget::default(),
+                BeforeDeformation
+            ));
             assert!(!mesh.stamp_many(&brush, &[d]));
             assert_eq!(mesh, before);
         }

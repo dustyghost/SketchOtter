@@ -1,6 +1,9 @@
 //! Resolve reusable actions into concrete application commands.
 use super::*;
 use crate::command::AssetKind;
+use crate::command::SelectionHistoryStep;
+use crate::command::SelectionResize;
+use crate::document::SelectionGroupEdit;
 
 impl App {
     pub(super) fn execute_action(&mut self, action: Action, ctx: &egui::Context) {
@@ -401,21 +404,31 @@ impl App {
                     as u32;
                 None
             }
-            Action::ModelGrowSelection => Some(Command::ModelResizeSelection(true)),
-            Action::ModelShrinkSelection => Some(Command::ModelResizeSelection(false)),
-            Action::ModelUndoSelection => Some(Command::ModelSelectionHistory(false)),
-            Action::ModelRedoSelection => Some(Command::ModelSelectionHistory(true)),
+            Action::ModelGrowSelection => {
+                Some(Command::ModelResizeSelection(SelectionResize::Grow))
+            }
+            Action::ModelShrinkSelection => {
+                Some(Command::ModelResizeSelection(SelectionResize::Shrink))
+            }
+            Action::ModelUndoSelection => {
+                Some(Command::ModelSelectionHistory(SelectionHistoryStep::Undo))
+            }
+            Action::ModelRedoSelection => {
+                Some(Command::ModelSelectionHistory(SelectionHistoryStep::Redo))
+            }
             Action::ModelSnap => Some(Command::ModelSnap),
             Action::ModelClearSelection => Some(Command::ClearModelSelection),
             Action::ModelSelectLoop => Some(Command::ModelSelectLoop),
             Action::ModelDissolveLoops => Some(Command::ModelDissolveLoops),
-            Action::ModelCreateGroup => Some(Command::GroupModelSelection(None, false)),
-            Action::ModelAddToGroup | Action::ModelRemoveFromGroup => {
-                Some(Command::GroupModelSelection(
-                    Some(self.ui.modeling.group),
-                    action == Action::ModelRemoveFromGroup,
-                ))
+            Action::ModelCreateGroup => {
+                Some(Command::GroupModelSelection(SelectionGroupEdit::Create))
             }
+            Action::ModelAddToGroup => Some(Command::GroupModelSelection(
+                SelectionGroupEdit::AddTo(self.ui.modeling.group),
+            )),
+            Action::ModelRemoveFromGroup => Some(Command::GroupModelSelection(
+                SelectionGroupEdit::RemoveFrom(self.ui.modeling.group),
+            )),
 
             Action::SelectEdges => {
                 self.ui.edges.selecting = !self.ui.edges.selecting;
@@ -531,8 +544,12 @@ impl App {
                     .then(|| Command::SetMeshLevel(settings.level() + 1))
             }
             Action::Save => Some(Command::Save),
-            Action::Open => Some(Command::BrowseProject(false)),
-            Action::SaveAs => Some(Command::BrowseProject(true)),
+            Action::Open => Some(Command::BrowseProject(
+                crate::command::ProjectOperation::Open,
+            )),
+            Action::SaveAs => Some(Command::BrowseProject(
+                crate::command::ProjectOperation::SaveAs,
+            )),
             Action::New => Some(Command::Request(PendingAction::New)),
             Action::Undo => Some(Command::Undo),
             Action::Redo => Some(Command::Redo),

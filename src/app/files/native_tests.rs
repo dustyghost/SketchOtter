@@ -28,10 +28,9 @@ impl Drop for Folder {
 fn arm(
     app: &mut App,
     seed: &Path,
-    save: bool,
-    resume_pending: bool,
+    operation: ProjectOperation,
 ) -> Sender<crate::app::native_project_dialog::Selection> {
-    app.prepare_file_picker(seed, save, resume_pending, None);
+    app.prepare_file_picker(seed, FileOperation::Project(operation));
     app.ui.file_picker.as_mut().unwrap().native_waiting = true;
     let (sender, receiver) = channel();
     app.native_project_dialog = Some(receiver);
@@ -41,14 +40,11 @@ fn arm(
 fn return_selection(
     app: &mut App,
     seed: &Path,
-    save: bool,
-    resume_pending: bool,
+    operation: ProjectOperation,
     selection: crate::app::native_project_dialog::Selection,
     ctx: &egui::Context,
 ) {
-    arm(app, seed, save, resume_pending)
-        .send(selection)
-        .unwrap();
+    arm(app, seed, operation).send(selection).unwrap();
     app.poll_native_project_dialog(ctx);
 }
 
@@ -60,7 +56,7 @@ fn native_cancel_and_stale_selection_cannot_change_files_or_document() {
     let ctx = egui::Context::default();
     app.document.invert_mask().unwrap();
     let original = app.document.project();
-    let sender = arm(&mut app, &target, true, false);
+    let sender = arm(&mut app, &target, ProjectOperation::SaveAs);
     // Other project actions stay blocked while the system chooser is up.
     app.dispatch(Command::Request(PendingAction::New), &ctx);
     assert!(app.ui.pending.is_none());
@@ -72,7 +68,7 @@ fn native_cancel_and_stale_selection_cannot_change_files_or_document() {
     assert!(app.document.project() == original);
     assert!(!target.exists());
 
-    let abandoned = arm(&mut app, &target, true, false);
+    let abandoned = arm(&mut app, &target, ProjectOperation::SaveAs);
     app.dispatch(Command::CancelProjectFile, &ctx);
     assert!(abandoned.send(Ok(Some(target.clone()))).is_err());
     app.poll_native_project_dialog(&ctx);
@@ -90,8 +86,7 @@ fn native_save_preserves_unicode_adds_suffix_and_confirms_the_effective_overwrit
     return_selection(
         &mut app,
         &filename,
-        true,
-        false,
+        ProjectOperation::SaveAs,
         Ok(Some(filename.clone())),
         &ctx,
     );
@@ -104,8 +99,7 @@ fn native_save_preserves_unicode_adds_suffix_and_confirms_the_effective_overwrit
     return_selection(
         &mut app,
         &filename,
-        true,
-        false,
+        ProjectOperation::SaveAs,
         Ok(Some(filename.clone())),
         &ctx,
     );
@@ -121,12 +115,14 @@ fn native_save_preserves_unicode_adds_suffix_and_confirms_the_effective_overwrit
     return_selection(
         &mut app,
         &filename,
-        true,
-        false,
+        ProjectOperation::SaveAs,
         Ok(Some(filename.clone())),
         &ctx,
     );
-    app.dispatch(Command::AcceptProjectFile(true), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::ConfirmOverwrite),
+        &ctx,
+    );
     assert!(!app.document.is_dirty());
     assert_ne!(std::fs::read(&destination).unwrap(), bytes);
     assert!(!folder.0.join("café 海.clay").exists());
@@ -154,8 +150,7 @@ fn native_open_and_save_to_continue_use_existing_dirty_flow() {
     return_selection(
         &mut app,
         &target,
-        false,
-        false,
+        ProjectOperation::Open,
         Ok(Some(target.clone())),
         &ctx,
     );
@@ -163,12 +158,24 @@ fn native_open_and_save_to_continue_use_existing_dirty_flow() {
     assert!(app.document.is_dirty());
     assert!(app.document.project() == original);
 
-    return_selection(&mut app, &work, true, true, Ok(None), &ctx);
+    return_selection(
+        &mut app,
+        &work,
+        ProjectOperation::SaveAndContinue,
+        Ok(None),
+        &ctx,
+    );
     assert!(app.ui.pending.is_some());
     assert!(app.document.is_dirty());
     assert!(!work.exists());
 
-    return_selection(&mut app, &work, true, true, Ok(Some(target.clone())), &ctx);
+    return_selection(
+        &mut app,
+        &work,
+        ProjectOperation::SaveAndContinue,
+        Ok(Some(target.clone())),
+        &ctx,
+    );
     assert!(
         app.ui
             .file_picker
@@ -178,7 +185,13 @@ fn native_open_and_save_to_continue_use_existing_dirty_flow() {
             .contains("avoid overwriting")
     );
     app.dispatch(Command::CancelProjectFile, &ctx);
-    return_selection(&mut app, &work, true, true, Ok(Some(work.clone())), &ctx);
+    return_selection(
+        &mut app,
+        &work,
+        ProjectOperation::SaveAndContinue,
+        Ok(Some(work.clone())),
+        &ctx,
+    );
     assert_eq!(
         persistence::load_project(work.to_str().unwrap())
             .unwrap()
@@ -201,8 +214,7 @@ fn native_backend_failure_falls_back_without_touching_the_document() {
     return_selection(
         &mut app,
         &target,
-        true,
-        false,
+        ProjectOperation::SaveAs,
         Err("No file chooser".into()),
         &ctx,
     );
@@ -212,6 +224,9 @@ fn native_backend_failure_falls_back_without_touching_the_document() {
     assert_eq!(picker.directory, folder.0.canonicalize().unwrap());
     assert!(!target.exists());
     assert!(app.document.project() == original);
-    app.dispatch(Command::AcceptProjectFile(false), &ctx);
+    app.dispatch(
+        Command::AcceptProjectFile(crate::command::FileAcceptance::Choose),
+        &ctx,
+    );
     assert!(target.exists());
 }

@@ -531,9 +531,9 @@ impl App {
                 }
                 result
             }
-            Command::BrowseProject(save) => {
+            Command::BrowseProject(operation) => {
                 if self.ui.pending.is_none() {
-                    self.browse_project(save, false, ctx);
+                    self.browse_project(operation, ctx);
                 }
                 Ok(())
             }
@@ -548,8 +548,8 @@ impl App {
                 self.navigate_project_files(&path);
                 Ok(())
             }
-            Command::AcceptProjectFile(overwrite) => {
-                self.accept_project_file(overwrite, ctx);
+            Command::AcceptProjectFile(acceptance) => {
+                self.accept_project_file(acceptance, ctx);
                 Ok(())
             }
             Command::CancelProjectFile => {
@@ -562,7 +562,7 @@ impl App {
                 if !self.document.has_saved_path()
                     || !persistence::same_path(&self.ui.path, self.document.current_path())
                 {
-                    self.browse_project(true, false, ctx);
+                    self.browse_project(crate::command::ProjectOperation::SaveAs, ctx);
                 } else {
                     let path = self.ui.path.clone();
                     self.save_to(&path);
@@ -1012,7 +1012,7 @@ impl App {
                     } else if !self.document.has_saved_path()
                         || !persistence::same_path(&path, self.document.current_path())
                     {
-                        self.browse_project(true, true, ctx);
+                        self.browse_project(crate::command::ProjectOperation::SaveAndContinue, ctx);
                     } else if self.save_to(&path) {
                         self.ui.pending = None;
                         self.execute_pending(action, ctx);

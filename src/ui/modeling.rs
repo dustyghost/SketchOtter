@@ -1,4 +1,5 @@
 use super::*;
+use crate::document::SelectionGroupEdit;
 use crate::viewport::{ComponentMode, ModelTool, SelectionChange, SelectionSpan};
 #[derive(Default)]
 pub(crate) struct ModelingControls {
@@ -984,7 +985,7 @@ impl UiState {
                 if design::help(
                     ui.add_enabled(enabled, egui::Button::new("Create group from selection")).customize(Action::ModelCreateGroup), help,
                 ).clicked() {
-                    commands.push(Command::GroupModelSelection(None, false));
+                    commands.push(Command::GroupModelSelection(SelectionGroupEdit::Create));
                 }
                 let groups = &document.mesh().vertex_groups;
                 self.modeling.group = self.modeling.group.min(groups.len().saturating_sub(1));
@@ -998,12 +999,12 @@ impl UiState {
                             }
                         });
                     ui.horizontal_wrapped(|ui| {
-                        for (label, remove, action) in [
-                            ("Add to group", false, Action::ModelAddToGroup),
-                            ("Remove from group", true, Action::ModelRemoveFromGroup),
+                        for (label, edit, action) in [
+                            ("Add to group", SelectionGroupEdit::AddTo(self.modeling.group), Action::ModelAddToGroup),
+                            ("Remove from group", SelectionGroupEdit::RemoveFrom(self.modeling.group), Action::ModelRemoveFromGroup),
                         ] {
                             if design::help(ui.add_enabled(enabled, egui::Button::new(label)).customize(action), help).clicked() {
-                                commands.push(Command::GroupModelSelection(Some(self.modeling.group), remove));
+                                commands.push(Command::GroupModelSelection(edit));
                             }
                         }
                     });

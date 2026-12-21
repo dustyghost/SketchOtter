@@ -1,5 +1,7 @@
 //! Logical adjacency and bounded, revision-local selection history.
 use super::*;
+use crate::command::SelectionHistoryStep;
+use crate::command::SelectionResize;
 use std::collections::BTreeMap;
 
 #[derive(Default)]
@@ -34,7 +36,7 @@ fn resized(
     selected: &BTreeSet<Component>,
     mode: ComponentMode,
     protect: bool,
-    grow: bool,
+    direction: SelectionResize,
     symmetry: &ModelingSymmetry,
 ) -> Result<BTreeSet<Component>, String> {
     let polygons = mesh.polygons();
@@ -144,6 +146,7 @@ fn resized(
         return Err("Select components in the current mode first".into());
     }
     let source: BTreeSet<_> = selected.iter().flat_map(|&c| copies(c, symmetry)).collect();
+    let grow = direction == SelectionResize::Grow;
     let mut result = if grow {
         source.clone()
     } else {
@@ -182,7 +185,7 @@ impl ModelingState {
         document: &Document,
         mode: ComponentMode,
         protect: bool,
-        grow: bool,
+        direction: SelectionResize,
     ) -> Result<(), String> {
         self.sync(document);
         document.require_modeling()?;
@@ -192,7 +195,7 @@ impl ModelingState {
             &self.selected,
             mode,
             protect,
-            grow,
+            direction,
             &symmetry,
         )?;
         self.record_selection(document, result);
@@ -207,7 +210,7 @@ impl ModelingState {
             self.notice = Some("Selection unchanged at its boundary");
             return;
         }
-        if !self.can_restore_selection(document, false) {
+        if !self.can_restore_selection(document, SelectionHistoryStep::Undo) {
             self.selection_history.undo.clear();
         }
         self.selection_history.redo.clear();
@@ -232,13 +235,13 @@ impl ModelingState {
     pub fn clear_selection_history(&mut self) {
         self.selection_history = Default::default();
     }
-    pub fn can_restore_selection(&self, document: &Document, redo: bool) -> bool {
+    pub fn can_restore_selection(&self, document: &Document, step: SelectionHistoryStep) -> bool {
         if self.revision != document.display_revision()
             || self.selection_history.symmetry.as_ref() != Some(document.symmetry())
         {
             return false;
         }
-        if redo {
+        if step == SelectionHistoryStep::Redo {
             self.selection_history
                 .redo
                 .last()
@@ -250,12 +253,16 @@ impl ModelingState {
                 .is_some_and(|(_, after)| *after == self.selected)
         }
     }
-    pub fn restore_selection(&mut self, document: &Document, redo: bool) -> Result<(), String> {
+    pub fn restore_selection(
+        &mut self,
+        document: &Document,
+        step: SelectionHistoryStep,
+    ) -> Result<(), String> {
         self.sync(document);
-        if !self.can_restore_selection(document, redo) {
+        if !self.can_restore_selection(document, step) {
             return Err("No selection change to restore on this mesh".into());
         }
-        if redo {
+        if step == SelectionHistoryStep::Redo {
             let entry = self.selection_history.redo.pop().unwrap();
             self.selected = entry.1.clone();
             self.selection_history.undo.push(entry);
@@ -301,31 +308,79 @@ mod tests {
         let mesh = grid(3);
         let sym = ModelingSymmetry::new(&mesh, &Symmetry::default()).unwrap();
         let source = BTreeSet::from([Component::Face(4)]);
-        let grown = resized(&mesh, &source, ComponentMode::Face, false, true, &sym).unwrap();
+        let grown = resized(
+            &mesh,
+            &source,
+            ComponentMode::Face,
+            false,
+            SelectionResize::Grow,
+            &sym,
+        )
+        .unwrap();
         assert_eq!(grown, [1, 3, 4, 5, 7].map(Component::Face).into());
         assert_eq!(
-            resized(&mesh, &grown, ComponentMode::Face, false, false, &sym).unwrap(),
+            resized(
+                &mesh,
+                &grown,
+                ComponentMode::Face,
+                false,
+                SelectionResize::Shrink,
+                &sym
+            )
+            .unwrap(),
             source
         );
         let all = (0..9).map(Component::Face).collect();
         assert_eq!(
-            resized(&mesh, &all, ComponentMode::Face, false, false, &sym).unwrap(),
+            resized(
+                &mesh,
+                &all,
+                ComponentMode::Face,
+                false,
+                SelectionResize::Shrink,
+                &sym
+            )
+            .unwrap(),
             source
         );
         let v = BTreeSet::from([Component::Vertex(5)]);
         assert_eq!(
-            resized(&mesh, &v, ComponentMode::Vertex, false, true, &sym).unwrap(),
+            resized(
+                &mesh,
+                &v,
+                ComponentMode::Vertex,
+                false,
+                SelectionResize::Grow,
+                &sym
+            )
+            .unwrap(),
             [1, 4, 5, 6, 9].map(Component::Vertex).into()
         );
         let edge = BTreeSet::from([Component::Edge([5, 6])]);
-        let grown = resized(&mesh, &edge, ComponentMode::Edge, false, true, &sym).unwrap();
+        let grown = resized(
+            &mesh,
+            &edge,
+            ComponentMode::Edge,
+            false,
+            SelectionResize::Grow,
+            &sym,
+        )
+        .unwrap();
         assert_eq!(grown.len(), 7);
         assert!(
             !grown.contains(&Component::Edge([5, 10])),
             "No quad diagonal"
         );
         assert_eq!(
-            resized(&mesh, &grown, ComponentMode::Edge, false, false, &sym).unwrap(),
+            resized(
+                &mesh,
+                &grown,
+                ComponentMode::Edge,
+                false,
+                SelectionResize::Shrink,
+                &sym
+            )
+            .unwrap(),
             edge
         );
     }
@@ -335,17 +390,40 @@ mod tests {
         mesh.mask[2] = 1.;
         let sym = ModelingSymmetry::new(&mesh, &Symmetry::default()).unwrap();
         let source = BTreeSet::from([Component::Vertex(7)]);
-        let grown = resized(&mesh, &source, ComponentMode::Vertex, true, true, &sym).unwrap();
+        let grown = resized(
+            &mesh,
+            &source,
+            ComponentMode::Vertex,
+            true,
+            SelectionResize::Grow,
+            &sym,
+        )
+        .unwrap();
         assert!(!grown.contains(&Component::Vertex(2)));
         assert!(
-            resized(&mesh, &source, ComponentMode::Vertex, false, true, &sym)
-                .unwrap()
-                .contains(&Component::Vertex(2))
+            resized(
+                &mesh,
+                &source,
+                ComponentMode::Vertex,
+                false,
+                SelectionResize::Grow,
+                &sym
+            )
+            .unwrap()
+            .contains(&Component::Vertex(2))
         );
         mesh.hidden_faces = vec![false; mesh.triangles.len()];
         mesh.hidden_faces[0] = true;
         mesh.hidden_faces[1] = true;
-        let grown = resized(&mesh, &source, ComponentMode::Vertex, false, true, &sym).unwrap();
+        let grown = resized(
+            &mesh,
+            &source,
+            ComponentMode::Vertex,
+            false,
+            SelectionResize::Grow,
+            &sym,
+        )
+        .unwrap();
         assert!(
             !grown.contains(&Component::Vertex(6)),
             "hidden adjoining face blocks vertex"
@@ -357,7 +435,15 @@ mod tests {
         };
         let sym = ModelingSymmetry::new(&mesh, &symmetry).unwrap();
         let source = BTreeSet::from([Component::Vertex(17)]);
-        let grown = resized(&mesh, &source, ComponentMode::Vertex, true, true, &sym).unwrap();
+        let grown = resized(
+            &mesh,
+            &source,
+            ComponentMode::Vertex,
+            true,
+            SelectionResize::Grow,
+            &sym,
+        )
+        .unwrap();
         for c in &grown {
             assert!(copies(*c, &sym).iter().all(|n| grown.contains(n)));
         }
@@ -377,13 +463,28 @@ mod tests {
         let sym = ModelingSymmetry::new(&mesh, &Symmetry::default()).unwrap();
         let selection = BTreeSet::from([Component::Face(0)]);
         assert_eq!(
-            resized(&mesh, &selection, ComponentMode::Face, false, true, &sym).unwrap(),
+            resized(
+                &mesh,
+                &selection,
+                ComponentMode::Face,
+                false,
+                SelectionResize::Grow,
+                &sym
+            )
+            .unwrap(),
             selection
         );
         assert!(
-            resized(&mesh, &selection, ComponentMode::Face, false, false, &sym)
-                .unwrap()
-                .is_empty()
+            resized(
+                &mesh,
+                &selection,
+                ComponentMode::Face,
+                false,
+                SelectionResize::Shrink,
+                &sym
+            )
+            .unwrap()
+            .is_empty()
         );
     }
 }

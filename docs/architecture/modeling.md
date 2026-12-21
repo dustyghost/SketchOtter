@@ -54,6 +54,8 @@ Adjacent holes therefore merge, and boundary cuts open notches without leaving o
 
 ### Selection and private drafts
 
+`PreviewInput` distinguishes active input, temporary suspension and cancellation. A live snap survives suspension while its tool options remain available. Escape cancels it even during suspension. Keep selection history (`SelectionHistoryStep`) separate from document undo. Pass the group index only for `SelectionGroupEdit::AddTo` and `RemoveFrom` when editing a group.
+
 `viewport/modeling.rs` owns revision-bound component selection, extrusion drafts, and loop-cut drafts. A loop press latches the seed edge; ray/axis projection maps drag travel onto its parameter. Taps stay centered, wheel input adjusts the count, and preview segments are drawn over the unchanged surface until release.
 
 `viewport/modeling/selection.rs` keeps selection strokes in a private draft, samples coalesced pen paths, and latches Replace/Add/Remove at pen-down. Release commits only selection state; cancellation discards the draft. Loop targeting uses the nearest edge of a face for direction.

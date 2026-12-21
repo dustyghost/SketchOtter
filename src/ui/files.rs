@@ -1,6 +1,6 @@
 //! File chooser presentation; directory reads and writes belong to App.
 use super::*;
-use crate::command::AssetKind;
+use crate::command::{AssetKind, FileAcceptance, FileOperation, ProjectOperation};
 use std::path::PathBuf;
 
 impl AssetKind {
@@ -54,11 +54,8 @@ pub(crate) struct FileEntry {
     pub directory: bool,
 }
 pub(crate) struct FilePicker {
-    pub asset: Option<AssetKind>,
-    pub export: Option<crate::persistence::material_export::ExportFormat>,
+    pub operation: FileOperation,
     pub include_lights: bool,
-    pub save: bool,
-    pub resume_pending: bool,
     pub native_waiting: bool,
     pub directory: PathBuf,
     pub location: String,
@@ -66,6 +63,12 @@ pub(crate) struct FilePicker {
     pub entries: Vec<FileEntry>,
     pub error: String,
     pub overwrite: Option<PathBuf>,
+}
+
+impl FilePicker {
+    pub(crate) fn confirmed(&self, acceptance: FileAcceptance, path: &std::path::Path) -> bool {
+        acceptance == FileAcceptance::ConfirmOverwrite && self.overwrite.as_deref() == Some(path)
+    }
 }
 
 impl UiState {
@@ -85,14 +88,11 @@ impl UiState {
         let mut command = None;
         let modal = egui::Modal::new(egui::Id::new("project_file_picker")).show(ctx, |ui| {
             ui.set_width((ctx.content_rect().width() - 60.).clamp(260., 620.));
-            ui.heading(if let Some(format) = picker.export {
-                format.title()
-            } else if let Some(asset) = picker.asset {
-                asset.title()
-            } else if picker.save {
-                "Save project as"
-            } else {
-                "Open project"
+            ui.heading(match picker.operation {
+                FileOperation::Export(format) => format.title(),
+                FileOperation::Import(asset) => asset.title(),
+                FileOperation::Project(ProjectOperation::Open) => "Open project",
+                FileOperation::Project(_) => "Save project as",
             });
             if picker.native_waiting {
                 ui.horizontal(|ui| {
@@ -106,7 +106,7 @@ impl UiState {
                 ui.label(format!("Replace the existing file {}?", path.display()));
                 ui.horizontal(|ui| {
                     if ui.button("Replace file").clicked() {
-                        command = Some(Command::AcceptProjectFile(true));
+                        command = Some(Command::AcceptProjectFile(FileAcceptance::ConfirmOverwrite));
                     }
                     if ui.button("Choose another name").clicked() {
                         picker.overwrite = None;
@@ -154,7 +154,7 @@ impl UiState {
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     if picker.entries.is_empty() {
-                        ui.weak(if picker.asset.is_some() {
+                        ui.weak(if matches!(picker.operation, FileOperation::Import(_)) {
                             "No matching files in this folder."
                         } else {
                             "This folder is empty."
@@ -177,7 +177,7 @@ impl UiState {
                             command = Some(if entry.directory {
                                 Command::NavigateProjectFiles(entry.path.to_string_lossy().into())
                             } else {
-                                Command::AcceptProjectFile(false)
+                                Command::AcceptProjectFile(FileAcceptance::Choose)
                             });
                         }
                     }
@@ -187,16 +187,13 @@ impl UiState {
             let filename = ui
                 .add(egui::TextEdit::singleline(&mut picker.filename).desired_width(f32::INFINITY));
             let enter = filename.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            ui.weak(if let Some(format) = picker.export {
-                format.description()
-            } else if let Some(asset) = picker.asset {
-                asset.filter_label()
-            } else if picker.save {
-                "SketchOtter project (.clay) · existing files require confirmation"
-            } else {
-                "Double-click a folder to browse or a project to open it."
+            ui.weak(match picker.operation {
+                FileOperation::Export(format) => format.description(),
+                FileOperation::Import(asset) => asset.filter_label(),
+                FileOperation::Project(ProjectOperation::Open) => "Double-click a folder to browse or a project to open it.",
+                FileOperation::Project(_) => "SketchOtter project (.clay) · existing files require confirmation",
             });
-            if picker.export == Some(crate::persistence::material_export::ExportFormat::Blender) {
+            if picker.operation == FileOperation::Export(crate::persistence::material_export::ExportFormat::Blender) {
                 ui.checkbox(&mut picker.include_lights, "Include viewport lights")
                     .on_hover_text("Export all current lights and ambient fill. Camera-relative lights use their current world positions. Blender shading may differ.");
             }
@@ -207,20 +204,17 @@ impl UiState {
                 if ui
                     .add_enabled(
                         !picker.filename.trim().is_empty(),
-                        egui::Button::new(if let Some(format) = picker.export {
-                            format.title()
-                        } else if let Some(asset) = picker.asset {
-                            asset.title()
-                        } else if picker.save {
-                            "Save project"
-                        } else {
-                            "Open project"
-                        }),
+                        egui::Button::new(match picker.operation {
+                FileOperation::Export(format) => format.title(),
+                FileOperation::Import(asset) => asset.title(),
+                FileOperation::Project(ProjectOperation::Open) => "Open project",
+                FileOperation::Project(_) => "Save project",
+            }),
                     )
                     .clicked()
                     || enter
                 {
-                    command = Some(Command::AcceptProjectFile(false));
+                    command = Some(Command::AcceptProjectFile(FileAcceptance::Choose));
                 }
                 if ui.button("Cancel").clicked() {
                     command = Some(Command::CancelProjectFile);

@@ -1,4 +1,5 @@
 use super::*;
+use crate::sculpt::AdaptivePhase::{AfterDeformation, BeforeDeformation};
 #[test]
 fn sphere_is_closed_and_outward() {
     let m = Mesh::sphere();
@@ -250,7 +251,7 @@ fn adaptive_brush_strokes_keep_deformation_oriented_between_topology_updates() {
                 invert: false,
             };
             let mut budget = super::AdaptiveBudget::default();
-            mesh.adapt(&brush, &[dab], &settings, &mut budget, true);
+            mesh.adapt(&brush, &[dab], &settings, &mut budget, BeforeDeformation);
             let before = mesh.vertices.clone();
             mesh.stamp(&brush, dab);
             for &t in &mesh.triangles {
@@ -263,7 +264,7 @@ fn adaptive_brush_strokes_keep_deformation_oriented_between_topology_updates() {
                     "{kind:?} step {step}"
                 );
             }
-            mesh.adapt(&brush, &[dab], &settings, &mut budget, false);
+            mesh.adapt(&brush, &[dab], &settings, &mut budget, AfterDeformation);
             mesh.validate_closed().unwrap();
         }
     }
@@ -378,10 +379,10 @@ fn check_long_snake_drag(curved: bool) {
             dab.delta = Vec3(0.025, 0., 0.018 * (step as f32 * 0.06).cos());
         }
         let mut budget = super::AdaptiveBudget::default();
-        mesh.adapt(&brush, &[dab], &settings, &mut budget, true);
+        mesh.adapt(&brush, &[dab], &settings, &mut budget, BeforeDeformation);
         mesh.stamp(&brush, dab);
         dab.center = dab.center + brush.snake_motion(dab);
-        mesh.adapt(&brush, &[dab], &settings, &mut budget, false);
+        mesh.adapt(&brush, &[dab], &settings, &mut budget, AfterDeformation);
     }
     mesh.validate_closed().unwrap();
     assert!(

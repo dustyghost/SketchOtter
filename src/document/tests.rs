@@ -2024,8 +2024,13 @@ mod group_replacement_tests {
         let before = doc.geometry_snapshot();
         let vertices = doc.mesh().polygons()[2].vertices.clone();
         assert_eq!(
-            doc.group_model_selection(&vertices, Some(&[2]), "Replacement", None, false)
-                .unwrap(),
+            doc.group_model_selection(
+                &vertices,
+                Some(&[2]),
+                "Replacement",
+                SelectionGroupEdit::Create
+            )
+            .unwrap(),
             Some(1)
         );
         assert_eq!(
