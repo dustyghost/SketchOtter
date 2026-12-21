@@ -40,7 +40,7 @@ pub(super) fn controls(ui: &mut egui::Ui, thickness: &mut Thickness, closed: boo
             }
         }
         ThicknessMode::Profile => {
-            profile(ui, thickness, closed, false);
+            profile(ui, thickness, closed, false, false);
             ui.checkbox(&mut thickness.smooth, "Smooth transitions");
             if closed {
                 ui.weak("The 100% endpoint shares the seam's 0% size.");
@@ -76,11 +76,15 @@ pub(in crate::ui) fn tube_profile_chart(
     thickness: &mut Thickness,
     closed: bool,
 ) {
-    profile(ui, thickness, closed, true);
+    profile(ui, thickness, closed, true, false);
     ui.checkbox(&mut thickness.smooth, "Smooth transitions");
 }
 
-fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: bool) {
+pub(in crate::ui) fn growth_chart(ui: &mut egui::Ui, value: &mut Thickness) {
+    profile(ui, value, false, true, true);
+    ui.checkbox(&mut value.smooth, "Smooth transitions");
+}
+fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: bool, growth: bool) {
     let selected_id = ui.make_persistent_id("thickness_selected_point");
     let mut selected = ui
         .ctx()
@@ -195,8 +199,13 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: boo
         d.insert_temp(egui::Id::new("path_thickness_plot"), (plot, max));
         d.insert_temp(egui::Id::new("path_thickness_plot_clip"), ui.clip_rect());
     });
-    response.on_hover_text("Distance along the path: 0% on the left, 100% on the right. Click a point to select it; drag to change its position and thickness. The horizontal line marks 1×.");
-    ui.weak("0% → 100% · drag points to shape thickness");
+    if growth {
+        response.on_hover_text("Drag keys to change the multiplier from the start to the rim. The horizontal line marks 1×.");
+        ui.weak("0% → 100% · drag keys to adjust the curve");
+    } else {
+        response.on_hover_text("Distance along the path: 0% on the left, 100% on the right. Click a point to select it; drag to change its position and thickness. The horizontal line marks 1×.");
+        ui.weak("0% → 100% · drag points to shape thickness");
+    }
     if !tube {
         key_buttons(ui, thickness, closed, tube, &mut selected);
     }
@@ -236,7 +245,9 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: boo
     };
     size(
         ui,
-        if tube {
+        if growth {
+            "Multiplier"
+        } else if tube {
             "Key thickness"
         } else {
             "Point thickness"

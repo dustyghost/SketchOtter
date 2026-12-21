@@ -627,6 +627,18 @@ pub(super) const SETTINGS: &[(&str, &str, Destination, &str)] = &[
         "Adjust depth on a matching parametric primitive. Create or select that primitive first; revealing this control does not replace the model.",
     ),
     (
+        "Primitive spiral",
+        "Spiral screw spring flat coil helix bolt nut washer shank clearance thread pitch wire radius head hex socket drive phillips torx allen flat slot",
+        Destination::Menu(BuiltinMenu::Primitive),
+        "Open Mechanical in the Primitive menu and select Spiral, Spring, Screw, Bolt, Nut or Washer.",
+    ),
+    (
+        "Primitive shell",
+        "Shell ridges growth curves hollow lip paired valves ammonite conch whelk clam bivalve scallop mussel fan angle roundness cupping hinge width asymmetry radial ribs rib height growth rings ring height wall thickness nautilus spiral turns widening axis distance drop per turn unfurl taper mouth aspect oval aperture closed end",
+        Destination::Menu(BuiltinMenu::Primitive),
+        "Select Shell, then choose Spiral for coils or Bivalve for a cupped clam shell.",
+    ),
+    (
         "Primitive radius",
         "Radius Base radius Major radius shape sphere cube cylinder cone torus dimensions resolution",
         Destination::Menu(BuiltinMenu::Primitive),
@@ -712,7 +724,7 @@ pub(super) const SETTINGS: &[(&str, &str, Destination, &str)] = &[
     ),
     (
         "Primitive fill and caps",
-        "Fill circle Cap ends Triangle topology triangulated geometry",
+        "Fill circle Cap ends Cap top Cap bottom Inner hole Solid base Open tip Triangle topology triangulated geometry",
         Destination::Menu(BuiltinMenu::Primitive),
         "Find fill, end cap and triangle topology options for the selected parametric shape.",
     ),
@@ -976,6 +988,7 @@ pub(super) fn setting_section(name: &str) -> Option<&'static str> {
         "Primitive width" => Some("primitive_dimensions"),
         "Primitive height" => Some("primitive_dimensions"),
         "Primitive depth" => Some("primitive_dimensions"),
+        "Primitive shell" | "Primitive spiral" => Some("primitive_dimensions"),
         "Primitive radius" => Some("primitive_dimensions"),
         "Primitive top radius" => Some("primitive_dimensions"),
         "Primitive tube radius" => Some("primitive_dimensions"),

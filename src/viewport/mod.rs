@@ -35,6 +35,7 @@ mod navigation;
 mod path_follow;
 pub(crate) mod path_thickness;
 mod primitive;
+pub(crate) use primitive::names_id as primitive_names_id;
 mod references;
 mod region_selection;
 mod scene;
@@ -1430,9 +1431,27 @@ impl Viewport {
         if document.primitive().is_some() {
             let dragging =
                 primary && self.session.gesture == Some(Gesture::Primitive) && options.enabled;
+            // A short tap can press and release within the same frame.
+            if options.enabled
+                && options.transform_mode == TransformMode::Sculpt
+                && options.select.is_none()
+                && !zoom_held
+                && !pan_held
+                && matches!(previous_gesture, None | Some(Gesture::Primitive))
+                && response.clicked_by(egui::PointerButton::Primary)
+                && let Some(pos) = response.interact_pointer_pos()
+                && !gizmo_rect.contains(pos)
+                && !navigation::contains(rect, pos)
+                && let Err(reason) = self.session.primitive.click_cap(document, &scene, pos)
+            {
+                self.status = Some(reason);
+            }
             self.session
                 .primitive
                 .update(document, &scene, pointer, dragging);
+            if let Some(message) = self.session.primitive.error.take() {
+                self.status = Some(message);
+            }
             self.session
                 .primitive
                 .paint(document, &scene, &painter, pointer);

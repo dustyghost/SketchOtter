@@ -954,6 +954,102 @@ mod primitive_tests {
     use super::*;
     use crate::sculpt::{Primitive, PrimitiveKind, Transform, Vec3};
     #[test]
+    fn spiral_and_shell_profiles_persist_and_convert() {
+        use crate::sculpt::{Spiral, SpiralMode};
+        for kind in [
+            PrimitiveKind::Spiral,
+            PrimitiveKind::Shell,
+            PrimitiveKind::Gear,
+            PrimitiveKind::Pipe,
+            PrimitiveKind::Prism,
+            PrimitiveKind::Capsule,
+            PrimitiveKind::RoundedBox,
+            PrimitiveKind::Lathe,
+        ] {
+            let mut p = Primitive::for_kind(kind);
+            if kind == PrimitiveKind::Spiral {
+                *p.spiral = Spiral::new(SpiralMode::Screw);
+            } else if kind == PrimitiveKind::Shell {
+                p.shell_preset("Whelk");
+                p.growth.curves[1].points[1].factor = 1.35;
+            }
+            let mut d = Document::default();
+            d.initialize_primitive().unwrap();
+            d.update_primitive(p.clone()).unwrap();
+            d.end_primitive_edit();
+            let before = d.geometry_snapshot();
+            let mut loaded = Document::default();
+            let bytes = serde_json::to_vec(&d.project()).unwrap();
+            loaded
+                .replace_project(serde_json::from_slice(&bytes).unwrap(), "test.clay")
+                .unwrap();
+            assert_eq!(loaded.primitive(), Some(&p));
+            loaded.convert_primitive().unwrap();
+            assert_eq!(loaded.mesh(), &before.mesh);
+            loaded.undo();
+            assert_eq!(loaded.geometry_snapshot(), before);
+        }
+    }
+    #[test]
+    fn bivalve_roundtrip_and_conversion() {
+        let mut d = Document::default();
+        d.initialize_primitive().unwrap();
+        let mut p = Primitive::for_kind(PrimitiveKind::Shell);
+        p.bivalve = true;
+        p.valve.skew = 0.32;
+        d.update_primitive(p.clone()).unwrap();
+        d.end_primitive_edit();
+        let before = d.geometry_snapshot();
+        let mut loaded = Document::default();
+        let bytes = serde_json::to_vec(&d.project()).unwrap();
+        loaded
+            .replace_project(serde_json::from_slice(&bytes).unwrap(), "clam.clay")
+            .unwrap();
+        assert_eq!(loaded.primitive(), Some(&p));
+        loaded.convert_primitive().unwrap();
+        assert_eq!(loaded.mesh(), &before.mesh);
+        loaded.require_sculpt_mesh().unwrap();
+        loaded.undo();
+        assert_eq!(loaded.geometry_snapshot(), before);
+    }
+    #[test]
+    fn shell_primitive_roundtrip_and_conversion_preserve_the_preview() {
+        let mut d = Document::default();
+        d.initialize_primitive().unwrap();
+        let mut p = Primitive::for_kind(PrimitiveKind::Shell);
+        assert!(!p.filled);
+        let flat = p.mesh().unwrap();
+        p.axis_distance = 0.5;
+        let spread = p.mesh().unwrap();
+        let span = |m: &crate::sculpt::Mesh| {
+            let tip = *m.vertices.last().unwrap();
+            (m.vertices[m.vertices.len() - 1 - p.rings as usize] - tip).len()
+        };
+        assert!(span(&spread) > span(&flat));
+        p.drop_per_turn = 1.;
+        p.unfurl = 0.3;
+        p.taper = -1.;
+        p.turns = 2.25;
+        p.aperture = 1.4;
+        p.widening = 2.;
+        p.filled = true;
+        d.update_primitive(p.clone()).unwrap();
+        d.end_primitive_edit();
+        let preview = d.geometry_snapshot();
+        assert!(preview.mesh.vertices.iter().any(|v| v.2 > 0.5));
+        let json = serde_json::to_vec(&d.project()).unwrap();
+        let mut loaded = Document::default();
+        loaded
+            .replace_project(serde_json::from_slice(&json).unwrap(), "shell.clay")
+            .unwrap();
+        assert_eq!(loaded.primitive(), Some(&p));
+        loaded.convert_primitive().unwrap();
+        assert_eq!(loaded.mesh(), &preview.mesh);
+        loaded.require_sculpt_mesh().unwrap();
+        loaded.undo();
+        assert_eq!(loaded.geometry_snapshot(), preview);
+    }
+    #[test]
     fn primitive_replacement_conversion_and_parameter_drags_restore_with_undo() {
         let mut d = Document::default();
         d.duplicate_model(false).unwrap();

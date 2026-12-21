@@ -179,6 +179,7 @@ pub(crate) enum Command {
     DeleteVertexGroup(usize),
     VertexGroupVisible(usize, bool),
     RequestPrimitive,
+    RequestShape(crate::sculpt::Primitive),
     RequestModelingPrimitive,
     ConfirmPrimitive,
     CancelPrimitive,

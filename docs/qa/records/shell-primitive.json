@@ -1,0 +1,344 @@
+{
+  "version": 1,
+  "summary": "#280 Shell, Spiral, fasteners, additional parametric forms and illustrated primitive picker",
+  "acceptance": [
+    "Preview a compact nautilus, open spiral, raised spire and unwound horn.",
+    "Vary taper without moving the mouth. Toggle a welded cap.",
+    "Convert the preview, undo and reopen the editable recipe.",
+    "Zero taper gives equal end widths, existing recipes retain their shape, and shape edits are available on the model.",
+    "Bivalve generates a cupped, closed valve with fan, hinge, asymmetry, ribs, growth rings, wall thickness and on-model edits. Preserve spiral recipes.",
+    "Shell details, growth profiles, hollow spiral and paired valves. Separate Spiral primitive for coils, helixes and threaded shafts. Preserve legacy recipes and handle editing.",
+    "Every primitive shows directional guidance, effect, live values and a geometry guide on hover or drag. Optional handle names stay legible without changing the recipe.",
+    "Mix nine screw head styles with nine drive styles, adjust their profiles and recesses on the model, preserve older screws and verify closed geometry and undo.",
+    "Spiral Bolt starts with a blunt hex bolt, offers partial and full threads and shares head and drive controls.",
+    "Nut generates a closed threaded through-hole with clearance. Switching Bolt and Nut preserves shared thread parameters.",
+    "Grouped brush-style picker with named icons and direct fastener access. Capsule, Rounded Box, Pipe, Gear, Prism and Lathe with recipe controls and on-model edits.",
+    "Optional end caps and adjustable centre openings on lathed and capped shapes, including open and hollow profiles. Preserve older saved previews, exact undo, and inline help.",
+    "Show primitive tiles directly in the Primitive menu before creation and during editing. Require confirmation for sculpt replacement and preserve one-step undo."
+  ],
+  "base_commit": "36fd871fd838fde6710b6a411d50cffaa678b43a",
+  "fingerprint": "9e41249f02fa8b377187fda256bb691c055a835531d34a7aa4b0e34fbcd628d2",
+  "files": [
+    "docs/guide/submodels.md",
+    "src/app/commands.rs",
+    "src/app/tests.rs",
+    "src/app/tests/object_kits.rs",
+    "src/brush_icon.rs",
+    "src/command.rs",
+    "src/document/primitive.rs",
+    "src/document/tests.rs",
+    "src/sculpt/mod.rs",
+    "src/sculpt/primitive.rs",
+    "src/sculpt/primitive/bivalve.rs",
+    "src/sculpt/primitive/detail.rs",
+    "src/sculpt/primitive/openings.rs",
+    "src/sculpt/primitive/shapes.rs",
+    "src/sculpt/primitive/spiral.rs",
+    "src/ui.rs",
+    "src/ui/instances.rs",
+    "src/ui/instances/thickness.rs",
+    "src/ui/menus.rs",
+    "src/ui/primitive.rs",
+    "src/ui/primitive/forms.rs",
+    "src/ui/primitive/picker.rs",
+    "src/ui/search/settings.rs",
+    "src/viewport/mod.rs",
+    "src/viewport/primitive.rs",
+    "src/viewport/primitive/guidance.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "passed",
+      "reason": "Old zero taper still scaled the tip by growth.",
+      "reviewer": "Codex /root",
+      "evidence": [
+        "At 5657877 the default scale at turn -3 is exp(-3 ln 3), giving a 1/27 diameter ratio even at zero. Geometry calculation only.",
+        "5657877 builds only swept rings. Flattening the mouth cannot create a single cupped valve with a joined rim.",
+        "CI run 50815465960 at 60191d5, interactions-b. Hovering the cone top in object_kit_library_and_strokes_offscreen_review expected the bare label. Handle::readout appends the current value. The test now checks the viewport position and radius to three-decimal display precision for both brushes. GPU replay pending in CI."
+      ]
+    },
+    "ux": {
+      "status": "passed",
+      "reason": "Control-level input and history",
+      "reviewer": "Codex /root",
+      "evidence": [
+        "shell_handles_drag_and_undo exercised all seven handles. shell_cap_toggles_on_click_with_or_without_prior_press verified both click paths and Undo. The temporary Guide check verified panel display kept the precise recipe. Physical input and end-to-end desktop routing remain manual.",
+        "The temporary Guide test clicked Bivalve, Spiral and Bivalve again and checked preservation of an edited valve. Control-level drags exercised all ten handles and Undo. Physical input remains untested.",
+        "Temporary spiral_review_capture clicked Spring then Screw and checked state. It loaded four prior projects and verified their primitive recipes. The control-level test dragged active Spiral controls and Shell relief controls and checked single Undo. Individual graph keys and hardware pointer input were not tested.",
+        "Eight focused viewport::primitive checks passed in /tmp/otter-guidance/tests.log with one compiler job and a single test thread. All 11 default shapes have guidance and numeric readouts for drags. The temporary preview harness directly exercised Pitch and set the session flag via egui. Panel clicks, pen and physical pointer input were not tested.",
+        "The temporary library_preview harness opened Shape, clicked UV sphere, verified selection, reopened the menu and scrolled through Mechanical. The corrected viewport checks covered handle identification and undo including Pipe resolution and all fastener modes. Physical input remains untested.",
+        "The direct Basic, Forms and Mechanical tabs replace the earlier Shape popup. Synthetic toolbar clicks reached Primitive, Forms and Lathe, including before creation. Cancellation, confirmation, undo, sidebar resolution and a sequence of 1 px hole drags passed. Physical pointer and pen input untested."
+      ]
+    },
+    "visual": {
+      "status": "passed",
+      "reason": "Inspected software Vulkan renders of shell and spiral controls and silhouettes.",
+      "reviewer": "Codex /root",
+      "evidence": [
+        "Inspected /tmp/shell-edit/{natural,spire,full,equal,tube}.png from shell_review_capture. The default coil, side view of raised turns, full and short even coils and straight tube show visible handles and distinct outlines. The full coil used zoom 0.25, other views 0.72. The bottom hint is partly covered. See /tmp/shell-edit/preview.log.",
+        "Inspected six 1220 by 960 software Vulkan views in /tmp/bivalve/rounded.jpg and original PNGs. Roundness softens the lip corners. Smooth and ribbed outlines differ, inside view shows the cupped wall, and the shell hint now clears the buttons.",
+        "Inspected twelve 1260 × 990 software Vulkan captures in the local spiral-development run folder. The flat coil, spring, V thread, pointed double start, recessed socket, ridge patterns and paired valves are visible. Tightened Whelk and Turritella after the first captures and rechecked the new views. Synthetic scenes and differing camera angles.",
+        "Inspected the 800 by 700 software Vulkan screw captures /tmp/otter-guidance/view0.png through view2.png. Resolution labels remain visible, optional names avoid the card and Pitch updates from 0.22 to 0.294. The positive arrow can blend into a horizontal highlight, with the plus sign and text still visible.",
+        "Inspected software Vulkan captures from pr-281-primitive-library/checks. picker4.png and picker30.png at 310-point panel width show named clay tiles, visible selection and all three groups. part0 through part3 show the smooth shank, threaded bore, flat washer and cross recess. Individual form and drive appearance beyond the visible tiles and sampled fasteners was not exhaustively inspected.",
+        "Inspected the 1100 by 920 software Vulkan view in pr-281-openings/checks/frame9.png and axial/frame9.png and frame11.png. The Forms tiles and end controls are directly visible at 320 points. The two bottom views distinguish the through-hole from the closed floor at the same 76% setting."
+      ]
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Reviewed the diff from 36fd871 including click routing, search and guide",
+      "reviewer": "Codex /root",
+      "evidence": [
+        "Checked changed Rust formatting and whitespace. python3 scripts/check-docs.py checked 210 pages and 1780 references. Focused checks only. Full CI pending.",
+        "Inspected the Bivalve additions and updated docs/guide/submodels.md and search labels. Changed Rust files passed rustfmt and git diff --check. No full CI run.",
+        "Reviewed the merge-base diff including new modules, controls, search, guide and the shared chart labels. Changed Rust files passed rustfmt, Git whitespace checks and scripts/check-docs.py passed. No full CI run.",
+        "Reviewed local changes since 1ec944d including src/viewport/primitive/guidance.rs and the existing stack diff. Session-only names leave the recipe untouched. Updated docs/guide/submodels.md for hover help, directions and marker meanings. python3 scripts/check-docs.py checked 210 pages. Changed Rust files passed rustfmt and git diff --check. Full CI still needed before merging.",
+        "Reviewed shape definitions, preview caching, shared topology code, controls, serialization defaults, guide and tests. docs/guide/submodels.md describes groups, controls, matching duplicate parts and modelling limitations. scripts/check-docs.py passed 210 pages and 1780 references. Changed Rust files passed rustfmt and git diff --check. Full CI remains outstanding.",
+        "Reviewed the menu request and confirmation path, generation defaults, reversed inner walls, optional end faces and inline controls against docs/guide/submodels.md. Removed the obsolete shape picker and sealed-tip instructions. Changed Rust formatting, git diff --check and scripts/check-docs.py passed. Full CI still required before merge.",
+        "CI follow-up reviewed against the two Clippy diagnostics and hover readout. The match returns the same endpoints and the menu passes the same function directly. Changed Rust files pass rustfmt. No guide changes needed because these refactors and the test update preserve user-facing behavior. Local disk quota prevented a full checkout for GPU replay."
+      ]
+    },
+    "mesh": {
+      "status": "passed",
+      "reason": "Preview topology, shape, roundtrip, history and conversion checks.",
+      "reviewer": "Codex /root",
+      "evidence": [
+        "cargo test --locked --offline -j 1 --lib primitive -- --test-threads=1 passed 25 tests, one GPU rotation test ignored. /tmp/shell-edit/test.log includes equal and oval diameters through unfurl, preserved rim, closed incidence, old recipe loading, conversion and Undo. No general intersection guarantee.",
+        "28 primitive tests passed before Roundness, with one unrelated rotation test ignored. Reran bivalve_closed_wall_and_winding, bivalve_handles_drag_and_undo and bivalve_roundtrip_and_conversion after rounding. All passed. The separate Vulkan switch test passed. See /tmp/bivalve/first/test.log, test.log and preview.log. Sampled projected triangle areas positive in 96 combinations. Wall separation is axial.",
+        "cargo test --locked --offline -j 1 --lib primitive -- --test-threads=1 ran 34 passes and one unrelated GPU rotation skip. Checked closed winding, screw pitch and diameter change, profiles, hollow walls, paired valves, limits, Undo and conversion. Tested a 166 degree serrated fan and full opening. See local spiral-development/test.log. Mesh closure does not exclude intersecting turns.",
+        "Local pr-281-primitive-library/first.log includes 21 passing tests and two failures (resolution and temporary storage, since resolved). All eight affected checks then passed in tests.log, including twisted triangle, 81 head/drive combinations, closed forms, matching bore clearance and legacy Screw, Double-start and Paired-Clam reloads. The four fastener projects in checks/ each round-tripped. These are approximate meshes and no manufacturing fit is claimed.",
+        "pr-281-openings/tests.log recorded 28 passes. retest.log recorded 8 focused passes after corrections, including the floor with the top rim removed, prism diagonals, spring and shaft holes, cap clicks, legacy fastener reopening and save/reopen of Hollow-Lathe and Vase. Intentional open boundaries are unsuitable for closed-mesh operations."
+      ]
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "New primitive without bug or solver changes",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Independent review of changed shell geometry and control behavior",
+    "reviewer": "Codex /root/shell_review",
+    "evidence": [
+      "Reviewed final click routing, test and preview logs, temporary capture helper and five renders. Confirmed no remaining blocking findings. Desktop interactions are outside the harness.",
+      "Codex /root/shell_review checked the Bivalve diff, guide, initial and rounded captures, test logs and projected triangle areas. No outstanding blockers.",
+      "Codex /root/shell_review independently examined the Spiral implementation, legacy rerender arithmetic, valve geometry, guide, final logs and rendered contact sheet. No outstanding blocking findings.",
+      "shell_review inspected the implementation, the three corrected pitch captures, eight focused results and section indices against mesh generation. No remaining blockers. The capture uses direct control input.",
+      "shell_review verified the six final captures, eight affected checks, guide and corrections for prism twist, drive selection, resolution overlap and precision. No remaining blockers. The tile click used synthetic input for UV sphere, with direct selection for fastener samples.",
+      "shell_review reviewed the menu and openings diff, guide, 28 initial checks and 8 retests and inspected axial and oblique renders. No remaining blockers."
+    ]
+  },
+  "findings": [
+    {
+      "id": "picker",
+      "blocking": false,
+      "status": "resolved",
+      "impact": "Shell required scrolling even in a tall window.",
+      "evidence": "The original 1220×920 picker clipped the list after Icosphere.",
+      "action": "Allow a taller shape menu.",
+      "resolution": "Raised the popup height limit to 400 points.",
+      "verification": "Inspected picker.png and selected Shell in the interactive run."
+    },
+    {
+      "id": "focus-help",
+      "blocking": false,
+      "status": "resolved",
+      "impact": "Keyboard users could miss slider and cap hints.",
+      "evidence": "Independent review found hover-only help.",
+      "action": "Use shared help for focus and hover.",
+      "resolution": "Routed all five sliders and Closed end through design::help.",
+      "verification": "Rechecked the focus branch in src/ui/design.rs and the revised call sites. No direct keyboard test."
+    },
+    {
+      "id": "rounding",
+      "impact": "Opening a panel could change existing values",
+      "evidence": "Default egui slider clamping rounds during display",
+      "action": "Only clamp edits",
+      "resolution": "Use SliderClamping::Edits",
+      "verification": "Independent source review confirmed the change.",
+      "blocking": true,
+      "status": "resolved"
+    },
+    {
+      "id": "clip",
+      "impact": "Tiny viewports risk a panic or unreachable controls",
+      "evidence": "Shrinking a rectangle below zero makes clamp invalid",
+      "action": "Guard invalid rectangles and avoid navigation",
+      "resolution": "Inset the placement area and skip negative rectangles",
+      "verification": "Independent review confirmed the guard and standard gizmo exclusion.",
+      "blocking": true,
+      "status": "resolved"
+    },
+    {
+      "id": "coarse",
+      "impact": "Coarse coils may intersect",
+      "evidence": "Sampled Widening 1.5, Turns 3, Taper 0, Unfurl 0.1 at 12 spans",
+      "action": "Document higher resolution and spacing",
+      "resolution": "Added recovery advice before conversion",
+      "verification": "Independent outline check found no crossing for that sample at 48 spans.",
+      "blocking": false,
+      "status": "resolved"
+    },
+    {
+      "id": "shell-hint",
+      "blocking": false,
+      "status": "resolved",
+      "impact": "Bottom buttons cover part of the viewport hint.",
+      "evidence": "Observed at 1160 × 880 in all five renders.",
+      "action": "Raise the shell hint above the bottom controls.",
+      "resolution": "Raised the Shell hint above the viewport buttons.",
+      "verification": "Checked the Spiral and Bivalve captures at 1220 by 960."
+    },
+    {
+      "id": "exact-preview",
+      "impact": "Existing projects could fail exact preview validation.",
+      "evidence": "Changed angle computation and valve wave expressions rounded differently.",
+      "action": "Preserve original operations for neutral settings.",
+      "resolution": "Kept the original evaluation order for existing recipes.",
+      "verification": "Four saved shell projects reopened as editable primitives in the final preview check.",
+      "status": "resolved",
+      "blocking": true
+    },
+    {
+      "id": "folded-lip",
+      "impact": "Valve cells could invert near the rim.",
+      "evidence": "Independent projected-area checks found folds with fan angle 166 and serration 1 or a descending width multiplier.",
+      "action": "Use slice-based adjustments and reject inverted cells.",
+      "resolution": "Reworked scaling and added a per-cell test, drag error feedback and hinge separation.",
+      "verification": "wide_serrated_valve_and_full_opening passed with both cases.",
+      "status": "resolved",
+      "blocking": true
+    },
+    {
+      "id": "handle-geometry",
+      "blocking": true,
+      "status": "resolved",
+      "impact": "Guides measured the torus outer edge, shaft or outer wall instead of the affected region.",
+      "evidence": "Independent comparison of guide endpoints with the generator rows.",
+      "action": "Measure to tube centre and select moving inner wall and head rings.",
+      "resolution": "Adjusted guide endpoint and attachment rows.",
+      "verification": "Independent source review and focused interaction checks passed after correction."
+    },
+    {
+      "id": "handle-glyphs",
+      "blocking": true,
+      "status": "resolved",
+      "impact": "Missing glyphs obscured the direction hints.",
+      "evidence": "The first screw preview at /tmp/otter-guidance/before.png showed empty squares.",
+      "action": "Use supported signs and draw arrows.",
+      "resolution": "Replaced arrow text with minus and plus signs and retained drawn arrows.",
+      "verification": "Inspected all three corrected captures with the independent reviewer. Signs are legible."
+    },
+    {
+      "id": "prism-twist",
+      "impact": "Low-resolution triangular sides could cross the axis.",
+      "evidence": "Three sides, two rows, 120 degree twist.",
+      "action": "Keep each row twist at most 30 degrees and anchor Twist to the upper rim.",
+      "resolution": "Keep each row twist at most 30 degrees and anchor Twist to the upper rim.",
+      "verification": "twisted_triangle_never_crosses_the_axis passed at three extreme angles.",
+      "status": "resolved",
+      "blocking": true
+    },
+    {
+      "id": "pipe-handles",
+      "impact": "Resolution diamonds could overlap.",
+      "evidence": "A cropped Pipe failed every_primitive_has_resolution_handles.",
+      "action": "Clamp the whole stack before adding row spacing.",
+      "resolution": "Clamp the whole stack before adding row spacing.",
+      "verification": "Resolution and undo check passed for all primitive kinds.",
+      "status": "resolved",
+      "blocking": true
+    },
+    {
+      "id": "picker-label",
+      "impact": "Prism name truncated at normal panel width.",
+      "evidence": "Initial picker4.png clipped Polygon / Prism.",
+      "action": "Use Prism on the tile and in the guide.",
+      "resolution": "Use Prism on the tile and in the guide.",
+      "verification": "Inspected revised picker4.png.",
+      "status": "resolved",
+      "blocking": false
+    },
+    {
+      "id": "fastener-preview-output",
+      "impact": "Final sample could not save.",
+      "evidence": "First capture run exceeded the temporary storage quota.",
+      "action": "Use a separate disk-backed run folder.",
+      "resolution": "Use a separate disk-backed run folder.",
+      "verification": "library_preview saved and reopened all four samples.",
+      "status": "resolved",
+      "blocking": false
+    },
+    {
+      "id": "drive-selection",
+      "impact": "Changing to Headless could change a legacy drive setting.",
+      "evidence": "Legacy socket flag depended on head choice.",
+      "action": "Resolve the previous drive on explicit head changes. Preserve untouched legacy recipes.",
+      "resolution": "Resolve the previous drive on explicit head changes. Preserve untouched legacy recipes.",
+      "verification": "Reviewed panel flow and loaded legacy screw fixtures.",
+      "status": "resolved",
+      "blocking": false
+    },
+    {
+      "id": "panel-rounding",
+      "impact": "Opening controls could round a precise handle value.",
+      "evidence": "Review identified missing edit-only slider clamping.",
+      "action": "Use SliderClamping::Edits on the new controls.",
+      "resolution": "Use SliderClamping::Edits on the new controls.",
+      "verification": "Checked revised shape_controls against existing Shell sliders.",
+      "status": "resolved",
+      "blocking": false
+    },
+    {
+      "id": "cup-floor",
+      "impact": "Removing the top rim could remove the inside floor.",
+      "evidence": "Both faces shared a flag.",
+      "action": "Use the bottom cap flag for both floor faces.",
+      "resolution": "Use the bottom cap flag for both floor faces.",
+      "verification": "rims_caps_and_floor verifies both centre vertices and the exact face count.",
+      "status": "resolved",
+      "blocking": true
+    },
+    {
+      "id": "thin-prism",
+      "impact": "Twisted hollow walls could cross.",
+      "evidence": "Inner and outer quads used opposite diagonals on a three-sided prism.",
+      "action": "Align diagonals and keep the initial strip untwisted for recessed floors.",
+      "resolution": "Align diagonals and keep the initial strip untwisted for recessed floors.",
+      "verification": "prism_inner_diagonals_follow_the_outer_surface and twisted_triangle_never_crosses_the_axis passed.",
+      "status": "resolved",
+      "blocking": true
+    },
+    {
+      "id": "opening-drag",
+      "impact": "Slow drags could fail to create a hole.",
+      "evidence": "One pixel of motion was below the minimum opening.",
+      "action": "Accumulate fractional movement across frames.",
+      "resolution": "Accumulate fractional movement across frames.",
+      "verification": "lathe_opening_drag_and_cap_click_undo passed.",
+      "status": "resolved",
+      "blocking": true
+    },
+    {
+      "id": "direct-menu",
+      "impact": "Switching the tab could dismiss the toolbar menu.",
+      "evidence": "Primitive inherited automatic dismissal on each click.",
+      "action": "Keep the menu open during category changes.",
+      "resolution": "Keep the menu open during category changes.",
+      "verification": "primitive_menu_stays_open_until_tile_choice passed with toolbar events.",
+      "status": "resolved",
+      "blocking": true
+    },
+    {
+      "id": "shell-small-opening",
+      "impact": "Minimum shell opening was too wide.",
+      "evidence": "Wall thickness was limited to 95 percent for higher values.",
+      "action": "Respect larger explicit wall fractions.",
+      "resolution": "Respect larger explicit wall fractions.",
+      "verification": "Checked the clamp and reran the sweep topology tests.",
+      "status": "resolved",
+      "blocking": false
+    }
+  ]
+}

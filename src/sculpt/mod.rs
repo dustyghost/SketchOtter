@@ -55,7 +55,12 @@ mod transform;
 pub use transform::Transform;
 
 mod primitive;
+pub use primitive::{
+    Aperture, Drive, Growth, Head, RidgeProfile, Spiral, SpiralMode, Thread, Valve,
+};
+pub(crate) use primitive::{Dial, SpiralControl};
 pub use primitive::{Primitive, PrimitiveKind};
+pub(crate) use primitive::{ShellControl, ValveControl};
 
 mod panels;
 mod thickness;

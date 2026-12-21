@@ -242,7 +242,10 @@ impl UiState {
             label,
             (menu == BuiltinMenu::Symmetry && document.symmetry().enabled)
                 || (menu == BuiltinMenu::Modeling && self.modeling.active),
-            matches!(menu, BuiltinMenu::Modeling | BuiltinMenu::Brushes),
+            matches!(
+                menu,
+                BuiltinMenu::Modeling | BuiltinMenu::Brushes | BuiltinMenu::Primitive
+            ),
             |ui| {
                 ui.set_min_width(280.);
                 self.menu_placement_controls(ui, menu, false);
@@ -477,15 +480,11 @@ impl UiState {
             BuiltinMenu::Primitive => {
                 if document.primitive().is_some() {
                     self.primitive_controls(ui, document, commands);
-                } else if ui
-                    .add_enabled(
-                        !self.mesh_busy,
-                        design::button(ui, Glyph::Primitive, "Create primitive…"),
-                    )
-                    .customize(Action::Primitive)
-                    .clicked()
+                } else if let Some(shape) = ui
+                    .add_enabled_ui(!self.mesh_busy, super::primitive::new_shape)
+                    .inner
                 {
-                    commands.push(Command::RequestPrimitive);
+                    commands.push(Command::RequestShape(shape));
                     if popup {
                         ui.close_kind(egui::UiKind::Menu);
                     }
@@ -1021,4 +1020,67 @@ impl UiState {
             },
         );
     }
+}
+
+#[cfg(all(test, not(feature = "focused-retopology")))]
+#[test]
+fn primitive_menu_stays_open_until_tile_choice() {
+    let mut state = UiState::default();
+    let ctx = egui::Context::default();
+    let document = Document::default();
+    let mut commands = Vec::new();
+    let mut target = egui::Pos2::ZERO;
+    for step in 0..12 {
+        let events = match step % 4 {
+            press @ (2 | 3) => vec![
+                egui::Event::PointerMoved(target),
+                egui::Event::PointerButton {
+                    pos: target,
+                    button: egui::PointerButton::Primary,
+                    pressed: press == 2,
+                    modifiers: Default::default(),
+                },
+            ],
+            _ => vec![],
+        };
+        let out = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(900., 800.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::TopBottomPanel::top("tools").show(ctx, |ui| {
+                    egui::MenuBar::new().ui(ui, |ui| {
+                        state.builtin_menu(
+                            ui,
+                            BuiltinMenu::Primitive,
+                            &document,
+                            &crate::camera::Camera::default(),
+                            &mut commands,
+                        );
+                    });
+                });
+            },
+        );
+        if step % 4 == 1 {
+            let label = [BuiltinMenu::Primitive.label(), "Forms", "Lathe"][step / 4];
+            target = out
+                .shapes
+                .iter()
+                .find_map(|s| match &s.shape {
+                    egui::Shape::Text(t) if t.galley.text() == label => {
+                        Some(t.pos + t.galley.size() * 0.5)
+                    }
+                    _ => None,
+                })
+                .expect(label);
+        }
+    }
+    assert!(
+        matches!(&commands[..],[Command::RequestShape(p)] if p.kind==crate::sculpt::PrimitiveKind::Lathe)
+    );
 }
