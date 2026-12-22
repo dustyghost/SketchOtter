@@ -20,6 +20,7 @@ pub(super) fn migrate(prefs: &mut Preferences) -> Result<(), String> {
     for layout in prefs
         .workspaces
         .iter_mut()
+        .chain(&mut prefs.default_workspace)
         .chain(prefs.paint_workspace_backup.iter_mut().map(|(w, _)| w))
     {
         repair_layout(layout);
@@ -40,6 +41,7 @@ pub(super) fn migrate(prefs: &mut Preferences) -> Result<(), String> {
     for workspace in prefs
         .workspaces
         .iter_mut()
+        .chain(&mut prefs.default_workspace)
         .chain(prefs.paint_workspace_backup.iter_mut().map(|(w, _)| w))
     {
         upgrade(
@@ -291,11 +293,13 @@ fn migrate_brush_controls(prefs: &mut Preferences) {
         prefs.brush_controls_version = 1;
     }
     if prefs.brush_controls_version < 2 {
-        for menu in prefs
-            .menus
-            .iter_mut()
-            .chain(prefs.workspaces.iter_mut().flat_map(|w| &mut w.menus))
-        {
+        for menu in prefs.menus.iter_mut().chain(
+            prefs
+                .workspaces
+                .iter_mut()
+                .chain(&mut prefs.default_workspace)
+                .flat_map(|w| &mut w.menus),
+        ) {
             let stock = [
                 Action::BrushIcon,
                 Action::BrushSize,
@@ -339,7 +343,13 @@ fn migrate_brush_controls(prefs: &mut Preferences) {
         for menu in prefs
             .menus
             .iter_mut()
-            .chain(prefs.workspaces.iter_mut().flat_map(|w| &mut w.menus))
+            .chain(
+                prefs
+                    .workspaces
+                    .iter_mut()
+                    .chain(&mut prefs.default_workspace)
+                    .flat_map(|w| &mut w.menus),
+            )
             .chain(
                 prefs
                     .paint_workspace_backup

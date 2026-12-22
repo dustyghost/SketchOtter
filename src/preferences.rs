@@ -358,6 +358,9 @@ pub(crate) struct MenuSection {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct Workspace {
     pub name: String,
+    /// Older files identified automatic copies by their generated name alone.
+    #[serde(default)]
+    pub reset_backup: Option<bool>,
     pub panels: Vec<Panel>,
     pub menus: Vec<CustomMenu>,
     #[serde(default = "default_viewport_controls")]
@@ -380,6 +383,31 @@ pub(crate) struct Workspace {
     pub shelf_sizes: [f32; 4],
     #[serde(default)]
     pub appearance: Appearance,
+}
+impl Workspace {
+    pub fn is_reset_backup(&self) -> bool {
+        self.reset_backup.unwrap_or_else(|| {
+            self.name == "Before layout reset"
+                || self
+                    .name
+                    .strip_prefix("Before layout reset ")
+                    .is_some_and(|suffix| {
+                        suffix
+                            .parse::<usize>()
+                            .is_ok_and(|n| n >= 2 && n.to_string() == suffix)
+                    })
+        })
+    }
+
+    pub fn display_name(&self) -> &str {
+        if self.is_reset_backup() {
+            "Recovered layout"
+        } else if self.name == "Default" {
+            "Default (saved)"
+        } else {
+            &self.name
+        }
+    }
 }
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ModelingPreset {
@@ -459,6 +487,9 @@ pub(crate) struct Preferences {
     #[serde(default)]
     pub sidebar_order: Vec<SidebarSection>,
     pub workspaces: Vec<Workspace>,
+    /// Park the editable Default layout while a named workspace is active.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default_workspace: Option<Workspace>,
     pub next_menu_id: u64,
     pub active_workspace: Option<usize>,
     pub paint_workspace_backup: Option<(Workspace, Option<usize>)>,
@@ -539,6 +570,7 @@ impl Default for Preferences {
             menu_sections: Vec::new(),
             sidebar_order: Vec::new(),
             workspaces: Vec::new(),
+            default_workspace: None,
             next_menu_id: 1,
             active_workspace: None,
             paint_workspace_backup: None,
@@ -756,7 +788,12 @@ impl Preferences {
         let id = self
             .menus
             .iter()
-            .chain(self.workspaces.iter().flat_map(|w| &w.menus))
+            .chain(
+                self.workspaces
+                    .iter()
+                    .chain(&self.default_workspace)
+                    .flat_map(|w| &w.menus),
+            )
             .map(|m| m.id)
             .max()
             .unwrap_or(0)
@@ -820,7 +857,11 @@ impl Preferences {
         }
         // Existing named workspaces gain the strip once as well; later edits are respected.
         let menu = self.menus.last().unwrap().clone();
-        for workspace in &mut self.workspaces {
+        for workspace in self
+            .workspaces
+            .iter_mut()
+            .chain(&mut self.default_workspace)
+        {
             workspace.menus.push(menu.clone());
         }
     }
@@ -866,6 +907,7 @@ impl Preferences {
     pub fn workspace(&self, name: String) -> Workspace {
         Workspace {
             name,
+            reset_backup: Some(false),
             panels: self.panels.clone(),
             menus: self.menus.clone(),
             viewport_controls: self.viewport_controls.clone(),
@@ -958,20 +1000,32 @@ impl Preferences {
     /// Start a fresh layout while retaining an explicit route to the old arrangement.
     /// This deliberately does not reset bindings or any non-workspace preferences.
     pub fn start_default_workspace(&mut self) -> String {
+        self.restore_paint_workspace();
         self.sync_active_workspace();
         let previous = if let Some(index) = self.active_workspace {
             self.workspaces[index].name.clone()
         } else {
-            let base = "Before layout reset";
-            let mut name = base.to_owned();
-            let mut number = 2;
-            while self.workspaces.iter().any(|w| w.name == name) {
-                name = format!("{base} {number}");
-                number += 1;
-            }
-            self.workspaces.push(self.workspace(name.clone()));
-            name
+            self.keep_reset_backup(self.workspace(String::new()))
         };
+        self.apply_default_layout();
+        previous
+    }
+
+    fn keep_reset_backup(&mut self, mut layout: Workspace) -> String {
+        let base = "Before layout reset";
+        let mut name = base.to_owned();
+        let mut number = 2;
+        while self.workspaces.iter().any(|w| w.name == name) {
+            name = format!("{base} {number}");
+            number += 1;
+        }
+        layout.name = name.clone();
+        layout.reset_backup = Some(true);
+        self.workspaces.push(layout);
+        name
+    }
+
+    fn apply_default_layout(&mut self) {
         let brush_id = self
             .menus
             .iter()
@@ -980,16 +1034,49 @@ impl Preferences {
             .unwrap_or_else(|| self.add_menu());
         let mut defaults = Self::default().workspace(String::new());
         defaults.menus[0].id = brush_id;
+        if let Some(mut parked) = self.default_workspace.take() {
+            parked.name.clear();
+            if parked != defaults {
+                self.keep_reset_backup(parked);
+            }
+        }
         self.apply_workspace(&defaults);
         self.active_workspace = None;
-        previous
+    }
+
+    fn leave_workspace(&mut self) {
+        self.sync_active_workspace();
+        if self.active_workspace.is_none() && self.paint_workspace_backup.is_none() {
+            if self.default_workspace.is_none() {
+                self.default_workspace = Some(self.workspace("Default".into()));
+            } else {
+                // Deleting an active named workspace leaves its contents live.
+                self.keep_reset_backup(self.workspace(String::new()));
+            }
+        }
+    }
+
+    pub fn switch_to_default(&mut self) {
+        self.restore_paint_workspace();
+        if self.active_workspace.is_none() && self.default_workspace.is_none() {
+            return;
+        }
+        self.leave_workspace();
+        if let Some(default) = self.default_workspace.take() {
+            self.apply_workspace(&default);
+            self.active_workspace = None;
+        } else {
+            // Older preferences can have a named layout but no parked Default.
+            self.apply_default_layout();
+        }
     }
 
     pub fn sync_active_workspace(&mut self) {
         if let Some(index) = self.active_workspace
             && let Some(saved) = self.workspaces.get(index)
         {
-            let current = self.workspace(saved.name.clone());
+            let mut current = self.workspace(saved.name.clone());
+            current.reset_backup = saved.reset_backup;
             if self.workspaces[index] != current {
                 self.workspaces[index] = current;
             }
@@ -1003,8 +1090,17 @@ impl Preferences {
         if self.workspaces.iter().any(|w| w.name == name) {
             return Err("That workspace name already exists. Choose another name.".into());
         }
-        self.sync_active_workspace();
-        self.workspaces.push(self.workspace(name.into()));
+        let layout = self.workspace(name.into());
+        if self.paint_workspace_backup.is_some() {
+            // Keep the focused arrangement as the new workspace, and park
+            // the original rather than treating Paint focus as Default.
+            self.restore_paint_workspace();
+            self.leave_workspace();
+            self.apply_workspace(&layout);
+        } else {
+            self.leave_workspace();
+        }
+        self.workspaces.push(layout);
         self.active_workspace = Some(self.workspaces.len() - 1);
         Ok(())
     }
@@ -1012,7 +1108,8 @@ impl Preferences {
         if index >= self.workspaces.len() {
             return;
         }
-        self.sync_active_workspace();
+        self.restore_paint_workspace();
+        self.leave_workspace();
         let workspace = self.workspaces[index].clone();
         self.apply_workspace(&workspace);
         self.active_workspace = Some(index);
@@ -1022,13 +1119,17 @@ impl Preferences {
             return;
         }
         self.workspaces.remove(index);
-        self.active_workspace = self.active_workspace.and_then(|active| {
+        let remap = |active: usize| {
             if active == index {
                 None
             } else {
                 Some(if active > index { active - 1 } else { active })
             }
-        });
+        };
+        self.active_workspace = self.active_workspace.and_then(remap);
+        if let Some((_, active)) = &mut self.paint_workspace_backup {
+            *active = active.and_then(remap);
+        }
     }
 }
 fn default_shelf_sizes() -> [f32; 4] {

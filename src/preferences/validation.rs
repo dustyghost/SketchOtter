@@ -86,7 +86,7 @@ impl Preferences {
                 return Err("Duplicate sidebar section order".into());
             }
         }
-        for workspace in self.workspaces.iter().chain(
+        for workspace in self.workspaces.iter().chain(&self.default_workspace).chain(
             self.paint_workspace_backup
                 .iter()
                 .map(|(workspace, _)| workspace),

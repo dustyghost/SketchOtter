@@ -202,7 +202,16 @@ Actions use the current model or brush and retain normal undo/availability rules
 ## Save and switch workspaces
 
 Open **Workspace** in the toolbar. **Settings → Customize workspace** opens the same window.
-The heading identifies the active arrangement and the workspace selector switches saved layouts.
+The workspace dropdown lists **Default** first, then workspaces you have named.
+Choose **Default** to return to your everyday layout. It remembers your changes
+when you switch away. To start over with factory settings, use **Recover your
+layout → Start a default workspace**.
+
+Automatic backups stay in **Manage saved workspaces**. To reuse one regularly,
+choose **Switch** beside it and use **Save as workspace** to name a copy.
+A saved workspace already called Default appears as **Default (saved)**.
+
+![Default followed by three example named workspaces in the toolbar](../images/workspace-selector.png)
 
 | Control | Use |
 | --- | --- |
@@ -257,7 +266,9 @@ The recovery controls explain their scope before changing anything:
 
 A layout reset saves the previous arrangement first. Named workspaces retain their name;
 an unnamed layout becomes **Before layout reset** (with a number if necessary).
-Choose **Return to [workspace]** immediately, or use the workspace selector after restarting.
+Choose **Return to [workspace]** immediately, or use **Manage saved workspaces** after restarting.
+Older files do not distinguish automatic backups from manually saved layouts with
+the exact same generated names. Both remain available in the manager.
 Restoring hidden or floating panels is a normal layout edit, so it saves to the active workspace.
 
 ### Where preferences are stored

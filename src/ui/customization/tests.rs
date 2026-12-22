@@ -1126,3 +1126,37 @@ fn long_floating_custom_menu_keeps_placement_actions_outside_its_scroll_body() {
         "unpin must remain clickable after scrolling the content"
     );
 }
+
+#[test]
+fn workspace_dropdown_lists_default_and_named_layouts_without_reset_copies() {
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    let doc = Document::default();
+    let mut state = empty_state();
+    state.preferences.start_default_workspace();
+    state.preferences.save_workspace_as("Detail").unwrap();
+    state.preferences.appearance = Appearance::light();
+    frame(&mut state, &ctx, &doc, vec![]);
+    let (out, _) = frame(&mut state, &ctx, &doc, vec![]);
+    click(
+        &mut state,
+        &ctx,
+        &doc,
+        text_center(&out, "Workspace: Detail"),
+        egui::PointerButton::Primary,
+    );
+    let (out, _) = frame(&mut state, &ctx, &doc, vec![]);
+    text_center(&out, "Detail");
+    assert!(!out.shapes.iter().any(|shape|matches!(&shape.shape,egui::Shape::Text(t) if t.galley.text().starts_with("Before layout reset"))));
+    click(
+        &mut state,
+        &ctx,
+        &doc,
+        text_center(&out, "Default"),
+        egui::PointerButton::Primary,
+    );
+    assert_eq!(state.workspace_label(), "Default");
+    assert_eq!(state.preferences.appearance, Appearance::default());
+    assert_eq!(state.preferences.workspaces.len(), 2);
+    assert!(state.preferences.workspaces[0].is_reset_backup());
+}

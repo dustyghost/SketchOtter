@@ -166,3 +166,68 @@ fn workspace_interface_repairs_old_snapshots_without_losing_shortcuts_or_palette
     assert_eq!(restored, load(&path).unwrap());
     std::fs::remove_file(path).unwrap();
 }
+
+#[test]
+fn default_workspace_switches_across_restart_and_preserves_recovery_names() {
+    let mut prefs = Preferences::default();
+    prefs.appearance = Appearance::warm();
+    prefs.save_workspace_as("Detail").unwrap();
+    prefs.appearance = Appearance::light();
+    prefs.sync_active_workspace();
+    let mut restored: Preferences =
+        serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
+    migration::migrate(&mut restored).unwrap();
+    restored.switch_to_default();
+    assert_eq!(restored.active_workspace, None);
+    assert_eq!(restored.appearance, Appearance::warm());
+    restored.appearance = Appearance::default();
+    restored.switch_workspace(0);
+    assert_eq!(restored.appearance, Appearance::light());
+    restored.switch_to_default();
+    assert_eq!(restored.appearance, Appearance::default());
+    assert_eq!(restored.workspaces.len(), 1);
+    restored.start_default_workspace();
+    assert!(restored.workspaces[1].is_reset_backup());
+    restored.save_workspace_as("Before layout reset 2").unwrap();
+    assert!(!restored.workspaces[2].is_reset_backup());
+    let mut old = restored.workspaces[2].clone();
+    old.reset_backup = None;
+    assert!(old.is_reset_backup());
+    old.name = "Before layout reset study".into();
+    assert!(!old.is_reset_backup());
+    restored.validate().unwrap();
+}
+
+#[test]
+fn default_workspace_after_paint_focus_keeps_the_right_layout() {
+    for removed in [0, 1] {
+        let mut prefs = Preferences::default();
+        for name in ["A", "B", "C"] {
+            prefs.save_workspace_as(name).unwrap();
+        }
+        prefs.switch_workspace(1);
+        prefs.appearance = Appearance::warm();
+        prefs.focus_paint_workspace();
+        prefs.delete_workspace(removed);
+        prefs.switch_to_default();
+        assert!(prefs.paint_workspace_backup.is_none());
+        assert_eq!(prefs.appearance, Appearance::default());
+        prefs.switch_workspace(1);
+        assert_eq!(prefs.workspaces[1].name, "C");
+        assert_eq!(prefs.appearance, Appearance::default());
+    }
+    let mut prefs = Preferences::default();
+    prefs.appearance = Appearance::warm();
+    prefs.focus_paint_workspace();
+    prefs.save_workspace_as("Painting").unwrap();
+    assert!(prefs.paint_workspace_backup.is_none());
+    assert!(prefs.compact_toolbar);
+    prefs.switch_to_default();
+    assert!(!prefs.compact_toolbar);
+    assert_eq!(prefs.appearance, Appearance::warm());
+    prefs.focus_paint_workspace();
+    prefs.start_default_workspace();
+    assert!(prefs.paint_workspace_backup.is_none());
+    prefs.switch_to_default();
+    assert_eq!(prefs.appearance, Appearance::default());
+}

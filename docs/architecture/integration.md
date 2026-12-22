@@ -187,6 +187,8 @@ Gizmo gestures latch the axis under the press and reserve a 6-pixel movement tol
 
 `ui/customization.rs` owns the action catalog, source-button context menus, key capture, and the menu/shelf editor. Preferences store ordered items, separators, labels, placement, floating positions, collapsed menu states, named workspaces, per-workspace appearance, and a monotonically increasing menu ID. The active named workspace synchronizes before switching and saving, so edits survive switches.
 
+The selector always offers Default before named layouts. While a named layout is active, the optional `default_workspace` snapshot holds the previous Default arrangement. It goes through the same validation, migration and menu ID allocation as named layouts. Returning to Default restores that snapshot or builds stock controls for older preferences without one. `Workspace.reset_backup` distinguishes recovery copies from artist-created workspaces. Only legacy entries without that marker use the historical reset naming convention. Keep the underlying indices intact for the manager, search and recovery.
+
 Workspace snapshots exclude key bindings. `LeftPanel`/`RightPanel` embed custom sections into the built-in sidebars; `Left`/`Right` remain separate edge shelves. Background and header context menus queue edits until the settings pass, preserving source-button hit testing. Custom item removal affects only that menu; deleting a menu keeps global bindings available for other workspaces that contain it.
 
 Workspace appearance updates egui visuals and both CPU/GPU viewport backgrounds. Old preferences gain new unbound actions without losing existing bindings, explicit unbindings, or dock layouts. Number-row normalization is shared by shortcut capture and dispatch.

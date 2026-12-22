@@ -4,10 +4,11 @@
   "acceptance": [
     "#50 Shared controls, dismissal, compact access, migration and restoration",
     "#238 Review artist tasks and address friction across workflows",
-    "#242 Consistent theme roles and workflow controls, preserve palettes and in-progress edits"
+    "#242 Consistent theme roles and workflow controls, preserve palettes and in-progress edits",
+    "Show Default and named workspaces in the selector. Retain automatic reset backups in Manage saved workspaces."
   ],
   "base_commit": "c2b7139afe2e182d22ae0d0b385a7e793da5aee9",
-  "fingerprint": "2d0270845a6349924f0d7ebd0f00482c7917c0507625218745494612ea57d749",
+  "fingerprint": "9d9385f1d2b0ecab1559ada8774836b5b27bc13e5d136f3c93c76bbd715ce1bc",
   "files": [
     "docs/architecture/integration.md",
     "docs/guide/components.md",
@@ -15,6 +16,7 @@
     "docs/guide/workspace.md",
     "docs/images/README.md",
     "docs/images/quick-menu-pin.png",
+    "docs/images/workspace-selector.png",
     "docs/validation/workspace-interface/README.md",
     "docs/validation/workspace-interface/workspace-100.png",
     "docs/validation/workspace-interface/workspace-150.png",
@@ -87,7 +89,8 @@
         "docs/validation/workspace-interface/README.md maps task steps and source inspections to focused tests. 23/23 passed after correcting toolbar reachability, including brush drag, Tube, visibility Apply/Cancel/Undo, bake and export. 12/12 passed on the last workspace, migration, theme and pin run.",
         "Completed cases in earlier runs include simulated pen selection, projection preview, cage edits and interrupted search. Physical stylus, native dialogs and monitor moves were not tested.",
         "After CI findings, the eight focused menu, material, shape and keyboard cases and both Vulkan interaction regressions passed. Docs and changed-file format checks passed again.",
-        "Popup resizing follow-up: 12 focused tests passed, including quick_menu_resizes_without_dismissal_or_editing, pinning, dismissal, brush drag, docking, shape recovery and material swatches. Tested the toolbar grip separately in a small egui harness using the actual menu_body function and dropdown_grip_resizes_without_closing test after adjusting drag sizing. Final focused rerun passed 14/14 including both resize regressions, dismissal, primitive tile choice, compact Project access and scaled docking."
+        "Popup resizing follow-up: 12 focused tests passed, including quick_menu_resizes_without_dismissal_or_editing, pinning, dismissal, brush drag, docking, shape recovery and material swatches. Tested the toolbar grip separately in a small egui harness using the actual menu_body function and dropdown_grip_resizes_without_closing test after adjusting drag sizing. Final focused rerun passed 14/14 including both resize regressions, dismissal, primitive tile choice, compact Project access and scaled docking.",
+        "Workspace selector follow-up: 17 focused passes, then 19 passes after Paint focus fixes, including a temporary selector capture fixture. Verified restart round trip, named theme switching, recovery visibility, legacy naming, and deletion while Paint focus is active."
       ]
     },
     "visual": {
@@ -98,7 +101,8 @@
         "Linux software Vulkan discoverable_workspace_offscreen_review passed at 1280\u00d7900, 800\u00d7720 and 640\u00d7480. Inspected Project, Search and saved first sculpt after reopening.",
         "docs/images/quick-menu-pin.png and docs/validation/workspace-interface/workspace-{100,150,200}.png show placement and scrolling. Dark, Light and Warm use different scales here. Extreme viewport backgrounds and platform accessibility were not visually tested.",
         "Inspected 640\u00d7480 floating Submodels at 150% with Capture Shape visible. Regenerated Transform and Modeling images match all four checked-in captures byte for byte.",
-        "Inspected refreshed Transform and Modeling captures at 640\u00d7480. Corner handles, docking buttons and scrolling commands remain visible. Updated docs/guide/workspace.md with session sizing behaviour."
+        "Inspected refreshed Transform and Modeling captures at 640\u00d7480. Corner handles, docking buttons and scrolling commands remain visible. Updated docs/guide/workspace.md with session sizing behaviour.",
+        "Inspected docs/images/workspace-selector.png at 1280\u00d7900 with four automatic backups and three named examples. Only Default and named layouts appear above the manager action. Updated workspace guide, image index, architecture, matrix and 640\u00d7480 captures. Documentation checks passed."
       ]
     },
     "pr": {
@@ -109,7 +113,8 @@
         "Reviewed against #50, #238, #242 and prior #244, #246, #267. Checked preferences migration, task identity, modal routing and compatibility. No model format changes.",
         "Checked changed Rust files with rustfmt and git diff --check. scripts/check-docs.py passed (211 pages), including guide/workspace, modeling, components, images, architecture/integration and the workflow matrix.",
         "Local default test build terminated. Used an ignored copy with focused-retopology test gates adjusted to compile selected test modules with one compiler job and one test thread. An interrupted longer pass counts only completed cases. Full standard build, lint, tests and platform checks are delegated to PR CI.",
-        "On 414587c the standard suite, focused partition, format and Clippy passed in 51024835716. The Boolean interaction regression from that run was fixed and rerun locally. See PR checks for the final revision."
+        "On 414587c the standard suite, focused partition, format and Clippy passed in 51024835716. The Boolean interaction regression from that run was fixed and rerun locally. See PR checks for the final revision.",
+        "GPU interactions-b passed on f02bee0 in run 51059515117, including the Q to Z depth regression. Selector changes preserve underlying workspace indices and stored names. For unmarked legacy entries the exact generated names are treated as recovery copies, still accessible through Manage saved workspaces."
       ]
     },
     "mesh": {
@@ -134,7 +139,8 @@
       "independent_qa reassessed all five CI fixes, matrix, three raw logs (10 passes) and captures of Shape and Blender lighting. No blockers.",
       "independent_qa checked the Boolean control order, Union render and passing offscreen test. No blockers.",
       "independent_qa reviewed popup resize code and captures, flagged compact menu exceptions, then confirmed both fixes, complete grips at 150% and 200% and 14/14 focused pass.",
-      "independent_qa inspected the Q to Z depth visibility regression in CI run 51057965491 and the shared 560-point starting height. The same maximum height applies on compact displays. No review blockers. Runtime verification is in the updated PR GPU job, not a local rerun during user testing."
+      "independent_qa inspected the Q to Z depth visibility regression in CI run 51057965491 and the shared 560-point starting height. The same maximum height applies on compact displays. No review blockers. Runtime verification is in the updated PR GPU job, not a local rerun during user testing.",
+      "independent_qa flagged two Paint focus issues in selector review. Rechecked the fixes, 19 passing cases and the rendered dropdown. No remaining blockers."
     ]
   },
   "findings": [
@@ -277,6 +283,16 @@
       "status": "resolved",
       "resolution": "Use 560 points for the initial height regardless of which quick key opens first. Preserve manual resizing.",
       "verification": "Independent inspection of the shared window ID, prior component height and bounds at 1100\u00d7900 and 760\u00d7720. The PR GPU interactions-b job reruns region_selection_offscreen_review."
+    },
+    {
+      "id": "paint-return",
+      "impact": "Deleting a workspace in Paint focus could send edits to the wrong saved layout. Reset could leave an obsolete Paint return target.",
+      "action": "Remap the return index on deletion and exit Paint focus before replacing the layout.",
+      "evidence": "Independent review of the A/B/C deletion and reset paths",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Remap both active and saved indices. Restore the original before switching or resetting and preserve a focused layout when saving a named copy.",
+      "verification": "default_workspace_after_paint_focus_keeps_the_right_layout passed for both deletion cases, Save as and reset."
     }
   ]
 }

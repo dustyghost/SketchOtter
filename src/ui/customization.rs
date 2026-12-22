@@ -270,10 +270,19 @@ impl UiState {
         self.customization.chosen = Some(action);
     }
     pub(crate) fn workspace_label(&self) -> &str {
-        self.preferences
+        if let Some(saved) = self
+            .preferences
             .active_workspace
             .and_then(|i| self.preferences.workspaces.get(i))
-            .map_or("Custom", |w| w.name.as_str())
+        {
+            saved.display_name()
+        } else if self.preferences.paint_workspace_backup.is_some() {
+            "Paint focus"
+        } else if self.preferences.default_workspace.is_some() {
+            "Custom"
+        } else {
+            "Default"
+        }
     }
     pub(super) fn action_selected(
         &self,
@@ -1369,10 +1378,22 @@ impl UiState {
         // Bindings are global: another workspace can still contain this menu.
     }
     fn activate_workspace(&mut self, ctx: &egui::Context, index: usize) {
+        self.select_workspace(ctx, Some(index));
+    }
+
+    fn select_workspace(&mut self, ctx: &egui::Context, index: Option<usize>) {
         let layout_open = self.layout_open;
         self.finish_search_reveal(ctx, false);
         self.layout_open = layout_open;
-        self.preferences.switch_workspace(index);
+        if let Some(index) = index {
+            self.preferences.switch_workspace(index);
+        } else {
+            self.preferences.switch_to_default();
+        }
+        self.workspace_changed(ctx);
+    }
+
+    fn workspace_changed(&mut self, ctx: &egui::Context) {
         self.viewport_menu = super::context_menu::ViewportMenuState {
             viewport_rect: self.viewport_menu.viewport_rect,
             ..Default::default()
@@ -1385,25 +1406,26 @@ impl UiState {
         super::design::appearance(ctx, &self.preferences.appearance);
     }
     pub(super) fn workspace_selector(&mut self, ui: &mut egui::Ui) {
-        let name = self
-            .preferences
-            .active_workspace
-            .and_then(|i| self.preferences.workspaces.get(i))
-            .map_or("Custom", |w| w.name.as_str())
-            .to_owned();
         egui::ComboBox::from_id_salt("active_workspace")
             .width(190.)
             .truncate()
-            .selected_text(format!("Workspace: {name}"))
+            .selected_text(format!("Workspace: {}", self.workspace_label()))
             .show_ui(ui, |ui| {
+                if ui
+                    .selectable_label(self.workspace_label() == "Default", "Default")
+                    .clicked()
+                {
+                    self.select_workspace(ui.ctx(), None);
+                }
                 let mut selected = None;
                 for (index, workspace) in self.preferences.workspaces.iter().enumerate() {
-                    if ui
-                        .selectable_label(
-                            self.preferences.active_workspace == Some(index),
-                            &workspace.name,
-                        )
-                        .clicked()
+                    if !workspace.is_reset_backup()
+                        && ui
+                            .selectable_label(
+                                self.preferences.active_workspace == Some(index),
+                                workspace.display_name(),
+                            )
+                            .clicked()
                     {
                         selected = Some(index);
                     }
@@ -1444,17 +1466,15 @@ impl UiState {
         ui.weak("Restore reveals hidden panels. Recover brings floating title bars back on screen. Neither changes shortcuts or panel contents.");
         if self.customization.layout_reset_confirmation {
             ui.group(|ui| {
-                ui.label("Start with the default panel layout, shelves, viewport controls and colours? Your current arrangement is kept as a named workspace. Shortcuts and other saved workspaces stay unchanged.");
+                ui.label("Start with the default panel layout, shelves, viewport controls and colours? Find your previous layout in Manage saved workspaces. Shortcuts and other saved workspaces stay unchanged.");
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("Use default layout").clicked() {
                         self.finish_search_reveal(ui.ctx(), false);
                         let name = self.preferences.start_default_workspace();
                         self.customization.feedback = format!("Default layout ready. Return to {name} at any time.");
                         self.customization.recovery_workspace = Some(name);
-                        self.customization.selected_menu = None;
-                        self.customization.popup_menu = None;
                         self.customization.layout_reset_confirmation = false;
-                        reset_panel_memory(ui.ctx());
+                        self.workspace_changed(ui.ctx());
                     }
                     if ui.button("Keep this layout").clicked() {
                         self.customization.layout_reset_confirmation = false;
@@ -1503,7 +1523,7 @@ impl UiState {
                 }
             }
         });
-        ui.weak("Named workspaces automatically remember menus, pinned menu positions, sidebar order, panel sizes, collapsed sections and colours. Keys are shared across workspaces.");
+        ui.weak("Default and named workspaces automatically remember menus, pinned menu positions, sidebar order, panel sizes, collapsed sections and colours. Keys are shared across workspaces.");
         egui::CollapsingHeader::new("Workspace colours and style")
             .open(super::search::requested_section(
                 ui.ctx(),
@@ -1562,6 +1582,7 @@ impl UiState {
             ))
             .show(ui, |ui| {
                 super::search::mark_destination(ui, "setting:Saved workspaces");
+                ui.weak("Automatic layout backups are kept here. Switch to one and use Save as workspace to add a named copy to the selector.");
                 let mut remove = None;
                 for (index, workspace) in self.preferences.workspaces.clone().iter().enumerate() {
                     ui.push_id(index, |ui| {

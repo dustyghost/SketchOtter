@@ -100,7 +100,7 @@ fn compact_workspace_keeps_project_search_and_undo_reachable() {
         text_point(
             &output,
             if compact {
-                "Workspace: Custom"
+                "Workspace: Default"
             } else {
                 "Workspace…"
             },
@@ -167,7 +167,13 @@ fn short_workspace_keeps_two_toolbar_rows_and_one_help_strip() {
         let output = frame(&mut app, &ctx, size, vec![]);
         let first = text_point(&output, "Project");
         let second = text_point(&output, "Undo");
-        for label in ["Save", "Search…", "Workspace: Custom", "Panels", "Zen mode"] {
+        for label in [
+            "Save",
+            "Search…",
+            "Workspace: Default",
+            "Panels",
+            "Zen mode",
+        ] {
             assert!(
                 (text_point(&output, label).y - first.y).abs() <= 12.,
                 "{label} must stay in the first row"
