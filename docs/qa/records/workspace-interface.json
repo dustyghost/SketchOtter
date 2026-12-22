@@ -1,0 +1,183 @@
+{
+  "version": 1,
+  "summary": "Shared menu placement, workflow controls and workspace themes",
+  "acceptance": [
+    "#50 Shared controls, dismissal, compact access, migration and restoration",
+    "#238 Review artist tasks and address friction across workflows",
+    "#242 Consistent theme roles and workflow controls, preserve palettes and in-progress edits"
+  ],
+  "base_commit": "c2b7139afe2e182d22ae0d0b385a7e793da5aee9",
+  "fingerprint": "c73aa2223115f23f0d345c424facc2337354640cfd19445a7477b52b0f6c4b29",
+  "files": [
+    "docs/architecture/integration.md",
+    "docs/guide/components.md",
+    "docs/guide/modeling.md",
+    "docs/guide/workspace.md",
+    "docs/images/README.md",
+    "docs/images/quick-menu-pin.png",
+    "docs/validation/workspace-interface/README.md",
+    "docs/validation/workspace-interface/workspace-100.png",
+    "docs/validation/workspace-interface/workspace-150.png",
+    "docs/validation/workspace-interface/workspace-200.png",
+    "src/app.rs",
+    "src/app/actions.rs",
+    "src/app/context_menu.rs",
+    "src/app/recovery.rs",
+    "src/app/tests/workspace.rs",
+    "src/preferences.rs",
+    "src/preferences/migration.rs",
+    "src/preferences/validation.rs",
+    "src/preferences/workspace_recovery_tests.rs",
+    "src/ui.rs",
+    "src/ui/alphas.rs",
+    "src/ui/brush_controls.rs",
+    "src/ui/cameras.rs",
+    "src/ui/context_menu.rs",
+    "src/ui/customization.rs",
+    "src/ui/customization/tests.rs",
+    "src/ui/design.rs",
+    "src/ui/design/theme.rs",
+    "src/ui/detail_bake.rs",
+    "src/ui/files.rs",
+    "src/ui/fusion.rs",
+    "src/ui/instances.rs",
+    "src/ui/instances/arrays.rs",
+    "src/ui/instances/attached.rs",
+    "src/ui/instances/brushes.rs",
+    "src/ui/instances/path_editor.rs",
+    "src/ui/instances/surface.rs",
+    "src/ui/instances/thickness.rs",
+    "src/ui/menus.rs",
+    "src/ui/mirror.rs",
+    "src/ui/modeling.rs",
+    "src/ui/paint.rs",
+    "src/ui/panels.rs",
+    "src/ui/paths.rs",
+    "src/ui/paths/groups.rs",
+    "src/ui/paths/spiral.rs",
+    "src/ui/paths/transform.rs",
+    "src/ui/paths/tube_ends.rs",
+    "src/ui/paths/tube_settings.rs",
+    "src/ui/primitive.rs",
+    "src/ui/projection.rs",
+    "src/ui/retopology.rs",
+    "src/ui/sculpt_layers.rs",
+    "src/ui/search.rs",
+    "src/ui/shape_snapshots.rs",
+    "src/ui/sidebar.rs",
+    "src/ui/startup.rs",
+    "src/ui/texture_export.rs",
+    "src/ui/touch.rs",
+    "src/ui/uv.rs",
+    "src/ui/uv/library.rs",
+    "src/viewport/cage/studio.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "Coordinated UI enhancement without a supplied defect fixture",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "passed",
+      "reason": "Workflow and input routing",
+      "reviewer": "Codex implementer and independent_qa",
+      "evidence": [
+        "docs/validation/workspace-interface/README.md maps task steps and source inspections to focused tests. 23/23 passed after correcting toolbar reachability, including brush drag, Tube, visibility Apply/Cancel/Undo, bake and export. 12/12 passed on the last workspace, migration, theme and pin run.",
+        "Completed cases in earlier runs include simulated pen selection, projection preview, cage edits and interrupted search. Physical stylus, native dialogs and monitor moves were not tested."
+      ]
+    },
+    "visual": {
+      "status": "passed",
+      "reason": "Layout and palette changes",
+      "reviewer": "Codex implementer and independent_qa",
+      "evidence": [
+        "Linux software Vulkan discoverable_workspace_offscreen_review passed at 1280\u00d7900, 800\u00d7720 and 640\u00d7480. Inspected Project, Search and saved first sculpt after reopening.",
+        "docs/images/quick-menu-pin.png and docs/validation/workspace-interface/workspace-{100,150,200}.png show placement and scrolling. Dark, Light and Warm use different scales here. Extreme viewport backgrounds and platform accessibility were not visually tested."
+      ]
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Implementation and artist documentation",
+      "reviewer": "Codex implementer and independent_qa",
+      "evidence": [
+        "Reviewed against #50, #238, #242 and prior #244, #246, #267. Checked preferences migration, task identity, modal routing and compatibility. No model format changes.",
+        "Checked changed Rust files with rustfmt and git diff --check. scripts/check-docs.py passed (211 pages), including guide/workspace, modeling, components, images, architecture/integration and the workflow matrix.",
+        "Local default test build terminated. Used an ignored copy with focused-retopology test gates adjusted to compile selected test modules with one compiler job and one test thread. An interrupted longer pass counts only completed cases. Full standard build, lint, tests and platform checks are delegated to PR CI."
+      ]
+    },
+    "mesh": {
+      "status": "not_applicable",
+      "reason": "Only UI preferences change, no model persistence or edit changes",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "No solver changes",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Substantial UI change",
+    "reviewer": "independent_qa",
+    "evidence": [
+      "Independent UX, visual and PR review of diff, original acceptance, workflow matrix, rendered controls, reopened sculpt and raw test logs. Rechecked fixes and verified 23/23, 12/12 and offscreen walkthrough. No open blockers."
+    ]
+  },
+  "findings": [
+    {
+      "id": "toolbar",
+      "impact": "Compact Undo and menu conversions inaccessible",
+      "evidence": "Three failed pointer regressions in initial focused pass",
+      "action": "Reserve the visible toolbar height inside the scroll area",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Reserve the visible toolbar height inside the scroll area",
+      "verification": "All three passed in the 23-test rerun"
+    },
+    {
+      "id": "pin",
+      "impact": "Transient menus could replace a saved pin or dismiss a preview",
+      "evidence": "Independent inspection of Zen, modal and Escape routing",
+      "action": "Separate temporary visibility and persisted pin, clear stale hit regions and handle the top popup first",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Separate temporary visibility and persisted pin, clear stale hit regions and handle the top popup first",
+      "verification": "workspace_interface_zen_and_modal and workspace_interface_escape passed"
+    },
+    {
+      "id": "shelf",
+      "impact": "Short displays could overwrite the saved shelf height",
+      "evidence": "Independent review of the height clamp",
+      "action": "Keep the display constraint local",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Keep the display constraint local",
+      "verification": "workspace_interface_short_display passed"
+    },
+    {
+      "id": "guidance",
+      "impact": "Long help displaced controls at high scale and singular counts were misleading",
+      "evidence": "640\u00d7480 Modeling and Transform renders",
+      "action": "Collapse help on short displays and label unavailable actions with a count",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Collapse help on short displays and label unavailable actions with a count",
+      "verification": "Inspected updated pin and three scaled renders"
+    },
+    {
+      "id": "recovery",
+      "impact": "Recovery warnings bypassed theme roles",
+      "evidence": "Independent review of app/recovery.rs",
+      "action": "Use semantic error colour",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Use semantic error colour",
+      "verification": "Reviewed updated source and preset contrast tests"
+    }
+  ]
+}
