@@ -131,7 +131,7 @@ even when the guide shows only one result.
 | Images | Where to check them |
 | --- | --- |
 | `sketchotter-splash.jpg` | [README](../../README.md) and application branding |
-| `quick-menu-pin.png` | [Pinned quick menu](../guide/workspace.md) |
+| `quick-menu-pin.png` | [Pinned quick menu with left and right docking](../guide/workspace.md) |
 | `transform-screen-space.png` | [Screen-aligned axes](../guide/modeling.md) |
 | `lighting-controls.png`, `paint-focused-workspace.png`† | [Material examples, lighting and painting](../guide/materials.md) |
 | `uv-texture-painting.png`†, `uv-island-controls.png`, `psd-uv-guide.png` | [Image painting, UV editing and external exchange](../guide/textures.md) |

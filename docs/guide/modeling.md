@@ -19,7 +19,7 @@ The persistent operation strip names the active tool and its target, even with t
 
 - Read the short instruction before starting a gesture. Previewed edits explain how to apply or cancel them.
 - Choose **Return to sculpt** to leave Modeling, Slice, selection or transform mode through the normal tool switch.
-- An unavailable action explains its prerequisite in Search. In a quick menu, tap **Why are … actions unavailable?** with your pen. The number tells you how many actions are disabled. Keyboard selection shows the same explanation above the choices.
+- An unavailable action explains its prerequisite in Search. In a quick menu, tap **Unavailable actions** with your pen. The number tells you how many actions are disabled. Keyboard selection shows the same explanation above the choices. On very short screens, expand **Command help** first.
 
 ## Related guides
 

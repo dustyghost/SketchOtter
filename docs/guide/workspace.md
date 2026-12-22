@@ -128,20 +128,34 @@ Higher limits allow more geometry; they do not reserve RAM or guarantee smooth e
 2. Click its pushpin icon, **Pin menu open**.
 3. Drag the floating window's title bar to place it.
 
-The crossed-pin icon returns it to a drop-down. Closing a built-in window also returns it to the toolbar; closing a custom window hides it.
+**Unpin menu** or the window close button returns a built-in or custom menu to the toolbar.
+To hide a custom menu, select **Hidden** in **Custom menus and shelves**.
 
-The Z selection/mask/visibility/slice chooser, Q Modeling functions and E
-Transform options share the same **Pin menu open** / **Unpin menu** icons near
-their headers. **Pinned** beside the icon confirms the state. These quick-menu
-pins last for the session; they do not change saved toolbar/sidebar placements.
-Tab focuses the pin button; Space or Enter activates it. Escape and focus loss
-retain the quick menus' normal dismissal behaviour.
+**Q** (Modeling), **Z** (selection) and **E** (Transform) share one quick window.
+Pin it to keep working on the model. **Pinned** confirms the change. The workspace
+remembers the last pinned chooser and position, including after a restart.
+Use another quick key to change the contents. **Unpin menu** restores temporary
+behaviour. **Escape** closes the chooser and removes its pin. In Zen mode,
+quick pins are temporary. Exit Zen mode to see the saved pin again. Docking
+returns you to the workspace.
+
+Use Up/Down to choose a command and Enter to run it. Tab reaches the placement
+buttons, where Space or Enter activates the focused control. Scroll the command
+list below the pin. On a short display, scroll the toolbar to reach extra rows.
 
 ![The Transform quick menu pinned at a compact viewport size](../images/quick-menu-pin.png)
 
 ### Dock a menu in a sidebar
 
 Click **Make collapsible on left/right** in an open or pinned menu. Click the resulting section header to collapse or expand it.
+
+Docking a quick chooser opens its full toolbar panel. **Select** opens **Modeling**.
+For temporary selection shapes and hold settings, press **Z** again.
+Use **Panels** to switch sides on a narrow screen.
+
+Right-click a tool section header and choose **Pin menu open** to float it.
+Use either dock button to put it back. Closing a floating tool hides it.
+**Workspace → Recover your layout** can restore hidden tools or bring floating windows back on screen.
 
 Right-click a header to move it up/down, switch sides, or return the menu to the toolbar. Drag the sidebar edge to resize it. Placement and expanded state save automatically.
 
@@ -203,6 +217,13 @@ Create a named workspace once, then arrange panels as you work: later layout and
 Keyboard bindings are shared across workspaces, so switching layouts keeps your shortcuts.
 Named workspaces store panels, menus and shelves, viewport controls, positions, widths,
 collapsed sections, compact toolbar choice, and colours. Your sculpt remains in its project file.
+
+### Change the interface colour
+
+Open **Workspace → Workspace colours and style**. Choose **Dark**, **Light** or **Warm**.
+These presets replace the four interface colours. Save a separate workspace first
+to keep a custom palette. Your viewport background, control spacing and corner
+rounding stay as you set them. **Reset background colour** changes only the backdrop.
 
 Default view buttons adapt to a short canvas. Placing, aligning or editing them
 keeps your chosen arrangement across restarts. **Restore default controls**

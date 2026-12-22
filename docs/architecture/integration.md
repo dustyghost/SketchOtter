@@ -130,6 +130,31 @@ GPU alpha uses explicit bilinear texture loads, preserving rotation, image inter
 
 ### Pinned menus
 
+Use `ui/menus.rs` for the placement row, floating bounds and scrolling body.
+The row returns a placement request. Built-ins update their single menu identity,
+tools update their existing panel and custom menus queue a change by ID until
+the settings pass. Only custom menus own edge shelves. Project, confirmation
+and per-item context menus remain transient because they act on a specific request.
+
+The quick chooser saves an optional `quick_panel` (context and position) per
+workspace. A missing field means no pinned chooser. Pointer capture, holds,
+keyboard selection and commands stay in memory. Docking resolves the current
+context to a built-in menu. Modeling uses the same choice list and close policy
+in the toolbar and Q. The selection chooser retains its hold-specific dispatch.
+Keep the placement row outside the scroll area and consume dismissal before
+the viewport processes the same key.
+
+`preferences/migration.rs` repairs the live layout, named snapshots and the
+Paint return layout before validation. It keeps the first placement of each
+kind, prefers a pin to a conflicting dock, restores missing tools and bounds
+invalid sizes. Ambiguous custom menu IDs still fail validation.
+
+`ui/design/theme.rs` derives readable surface and interaction colours without
+writing adjusted values into preferences. Use `design::checkbox`,
+`workflow_action` and `workflow_feedback` for settings and preview flows.
+Palette changes leave editor state, viewport colour and document history alone.
+
+
 `ui/menus.rs` shares built-in menu controls between toolbar popups, pinned windows and sidebar sections, using stable `BuiltinMenu` identities. Preferences and named workspaces store optional `PinnedMenu` records; old settings default to no pins. Pinned windows use the saved current position, constrain themselves to the screen, and remain available with the compact toolbar. Closing or unpinning removes only that record.
 
 Menu-only close requests leave floating controls open. Their rectangles block viewport gestures, including on the frame a window is closed; moving or pinning controls never edits the document.
