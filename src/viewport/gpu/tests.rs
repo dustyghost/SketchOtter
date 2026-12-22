@@ -733,8 +733,8 @@ fn display_cache_inputs_keep_quad_edges_and_model_ownership() {
         .replace_geometry(Geometry::new(cube.mesh().unwrap()))
         .unwrap();
     let display = DisplayMesh::new(&document);
-    assert_eq!(display.edges(false).len() / 24, 12);
-    assert_eq!(display.edges(true).len() / 24, 18);
+    assert_eq!(display.edges(false, false).len() / 24, 12);
+    assert_eq!(display.edges(true, false).len() / 24, 18);
     assert_eq!(display.active_vertices, 8);
     document.duplicate_model(false).unwrap();
     let display = DisplayMesh::new(&document);

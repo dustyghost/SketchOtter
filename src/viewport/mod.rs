@@ -80,6 +80,13 @@ impl JoinDisplay {
 }
 pub(crate) use transform::{TransformMode, TransformOperation, TransformSpace};
 // Keep frame appearance separate from the geometry and picking cache keys.
+pub(crate) fn set_wire_active_only(ctx: &egui::Context, active_only: bool) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("viewport_wire_active_only"), active_only));
+}
+fn wire_active_only(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp(egui::Id::new("viewport_wire_active_only")))
+        .unwrap_or_default()
+}
 pub(crate) fn set_flat_shading(ctx: &egui::Context, flat: bool) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("viewport_flat_shading"), flat));
 }

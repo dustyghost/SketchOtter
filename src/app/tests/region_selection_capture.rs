@@ -704,3 +704,51 @@ fn extrusion_snap_auto_weld_offscreen() {
     assert_eq!(g.app.document.mesh().vertices.len(), 9);
     assert_eq!(g.app.document.mesh().quads.len(), 4);
 }
+
+#[test]
+#[ignore = "requires Vulkan; exercise Wire settings with two submodels"]
+fn wire_scope_offscreen_review() {
+    let directory = std::env::var_os("CLAY_GUIDE_PREVIEW")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut g = Guide::new(&directory, [1000, 600]);
+    g.toolbar = false;
+    g.interactive = true;
+    g.app
+        .ui
+        .preferences
+        .dock_menu(BuiltinMenu::Wireframe, Dock::Right);
+    let mut cube = Primitive::for_kind(PrimitiveKind::Cube);
+    cube.divisions = [6; 3];
+    let mut mesh = cube.mesh().unwrap();
+    for v in &mut mesh.vertices {
+        *v = *v * 0.4 + Vec3(-0.57, 0., 0.);
+    }
+    let mut geometry = crate::sculpt::Geometry::new(mesh.clone());
+    for v in &mut mesh.vertices {
+        v.0 += 1.14;
+    }
+    geometry.submodels.push(crate::sculpt::Submodel {
+        name: "Other cube".into(),
+        mesh,
+        metadata: Default::default(),
+        mesh_settings: Default::default(),
+    });
+    g.app.document.replace_geometry(geometry).unwrap();
+    g.app.camera.yaw = 0.2;
+    g.app.camera.pitch = 0.25;
+    g.frame(vec![]);
+    click_guide_label(&mut g, "Show wireframe");
+    assert!(g.app.ui.wire && !g.app.ui.wire_active_only);
+    g.save("wire-all");
+    click_guide_label(&mut g, "Active submodel only");
+    assert!(g.app.ui.wire_active_only);
+    g.save("wire-active");
+    g.app.document.select_submodel(1).unwrap();
+    click_guide_label(&mut g, "Transparent (all edges)");
+    assert!(g.app.ui.wire_mode == crate::viewport::WireMode::Transparent);
+    g.save("wire-switched");
+    click_guide_label(&mut g, "All submodels");
+    assert!(g.app.ui.wire && !g.app.ui.wire_active_only);
+}

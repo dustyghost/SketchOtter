@@ -20,6 +20,7 @@ pub(super) struct BrushPreview {
 }
 
 pub(super) struct Params {
+    pub(super) wire_active_only: bool,
     pub(super) flat_shading: bool,
     pub(super) lighting: crate::lighting::Lighting,
     pub(super) background: [u8; 3],
@@ -41,6 +42,7 @@ impl Params {
         extent: f32,
     ) -> Self {
         Self {
+            wire_active_only: false,
             flat_shading: false,
             lighting: Default::default(),
             right,

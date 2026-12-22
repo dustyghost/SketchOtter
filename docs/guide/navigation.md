@@ -166,12 +166,17 @@ Assign **Toggle perspective view** in Key settings or add it to a custom menu; i
 
 ### Choose a wireframe mode
 
-Open **Wire settings** beside **Show wireframe**.
+Turn on **Show wireframe** and open **Wire settings** beside it. Choose which submodels show edges.
+
+- **All submodels** (default) draws edges on every visible submodel.
+- **Active submodel only** follows your selection. Other submodels keep their shading, even in **Transparent** mode.
+
+Toggle **Show wireframe** off and on to reuse the same choice during the session.
 
 | Mode | Shows |
 | --- | --- |
-| Visible surfaces | Edges not hidden by another surface |
-| Front-facing edges | Front-facing topology |
+| Visible surface | Edges not hidden by another surface |
+| Front facing | Front-facing topology |
 | Transparent | The whole frame, including the back |
 
 Enable triangle diagonals separately. Primitives use quads where possible; adaptive and voxel remeshing produce triangles.

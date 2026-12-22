@@ -869,6 +869,10 @@ impl UiState {
             BuiltinMenu::Wireframe => {
                 use crate::viewport::WireMode;
                 design::checkbox(ui, &mut self.wire, "Show wireframe").customize(Action::Wireframe);
+                ui.radio_value(&mut self.wire_active_only, false, "All submodels");
+                ui.radio_value(&mut self.wire_active_only, true, "Active submodel only")
+                    .on_hover_text("Follow the submodel you select and keep the others shaded.");
+                ui.separator();
                 ui.radio_value(
                     &mut self.wire_mode,
                     WireMode::Visible,

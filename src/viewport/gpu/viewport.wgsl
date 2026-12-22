@@ -3,6 +3,7 @@ struct Uniforms {
  right: vec4f, up: vec4f, view: vec4f, projection: vec4f, perspective: vec4f,
  brush_center: vec4f, brush_normal: vec4f, brush_color: vec4f, brush_shape: vec4f,
  guide_center: vec4f, flags: vec4f, light_position: array<vec4f,8>, light_colour: array<vec4f,8>, light_info: vec4f, material_info: vec4f,
+ wire_scope: vec4f,
  guide_normals: array<vec4f,32>, guide_sides: array<vec4f,32>, guide_colors: array<vec4f,32>,
 }
 @group(0) @binding(0) var<uniform> u: Uniforms;
@@ -219,8 +220,13 @@ fn shade_surface(v: Surface) -> vec4f {
  }
  return vec4f(rgb,select(1.,opacity,v.transparent>0.5));
 }
+// Transparent wire removes only the active fill when references stay shaded.
+fn hide_wire_fill(v: Surface) -> bool {
+ return u.wire_scope.x>0.5 && u.flags.y==1. && v.is_active>0.5;
+}
 @fragment fn surface_fragment(v: Surface) -> @location(0) vec4f {
  let surface=shade_surface(v);
+ if hide_wire_fill(v) { discard; }
  if v.transparent>0.5 && (surface.a<0.999999 || u.flags.z==1.) { discard; }
  return surface;
 }
@@ -232,10 +238,11 @@ fn shade_surface(v: Surface) -> vec4f {
  let coverage=1.-smoothstep(0.1,0.9,edge);
  let surface=shade_surface(v);
  if v.transparent>0.5 && surface.a<0.999999 { discard; }
- return vec4f(surface.rgb*(1.-0.43*coverage),surface.a);
+ return vec4f(surface.rgb*(1.-0.43*coverage*select(1.,v.is_active,u.wire_scope.x>0.5)),surface.a);
 }
 struct Transparency { @location(0) accumulated:vec4f, @location(1) reveal:vec4f }
 fn accumulate(v:Surface,colour:vec4f)->Transparency {
+ if hide_wire_fill(v) { discard; }
  if v.transparent<0.5 || colour.a>=0.999999 { discard; }
  // Match the viewport's existing LDR exposure/clipping, then blend in linear light.
  let c=clamp(colour.rgb,vec3f(0.),vec3f(1.));
@@ -248,7 +255,7 @@ fn accumulate(v:Surface,colour:vec4f)->Transparency {
  let dx=dpdx(v.wire_bary);let dy=dpdy(v.wire_bary);
  let dist=v.wire_bary/max(sqrt(dx*dx+dy*dy),vec3f(0.000001));
  let coverage=1.-smoothstep(0.1,0.9,min(dist.x,min(dist.y,dist.z)));
- let c=shade_surface(v);return accumulate(v,vec4f(c.rgb*(1.-0.43*coverage),c.a));
+ let c=shade_surface(v);return accumulate(v,vec4f(c.rgb*(1.-0.43*coverage*select(1.,v.is_active,u.wire_scope.x>0.5)),c.a));
 }
 struct Line { @builtin(position) clip: vec4f, @location(0) front: f32, @location(1) color: vec3f }
 @vertex fn line_vertex(@location(0) p: vec3f, @location(1) normal: vec3f, @location(2) other: vec3f, @location(3) color: vec3f) -> Line {

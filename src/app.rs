@@ -569,6 +569,7 @@ impl App {
             self.viewport.wait_for_release();
         }
         self.ui.preferences.lighting.install(ui.ctx());
+        crate::viewport::set_wire_active_only(ui.ctx(), self.ui.wire_active_only);
         crate::viewport::set_flat_shading(ui.ctx(), self.ui.flat_shading);
         self.repair_window(ui.ctx());
         self.boolean_preview(ui.ctx());

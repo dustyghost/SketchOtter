@@ -6,15 +6,18 @@
     "Construct and inspect connected geometry. Verify cancellation, undo and persistence.",
     "Preview surface paths as a strip, quad, contour bridge or network and commit a separate submodel in one undo step.",
     "Fit moved and new components, preserving protected vertices, reference identity and winding. Check gesture recovery and inspect overlaps.",
-    "Automatically weld adjacent extruded border tips within the configured distance. Show a green ring and allow Shift to bypass the weld."
+    "Automatically weld adjacent extruded border tips within the configured distance. Show a green ring and allow Shift to bypass the weld.",
+    "Wire settings can follow the active submodel or draw every visible submodel. Transparent keeps inactive references shaded in active-only mode."
   ],
   "base_commit": "fbd6fe68dd4ba367ed76a31e9e1e406e9f0303b9",
-  "fingerprint": "49078f0f65a3cb2ac6535483e5f22edc61b67a736f9239badd89b38f8e08ad94",
+  "fingerprint": "1da63fe589581288babe3c2385bdc66c61c66033c0c97e0bea78311731e04d52",
   "files": [
     "docs/guide/extrusion.md",
     "docs/guide/manual-retopology.md",
     "docs/guide/modeling.md",
+    "docs/guide/navigation.md",
     "docs/guide/retopology.md",
+    "src/app.rs",
     "src/app/commands.rs",
     "src/app/commands/modeling.rs",
     "src/app/tests/guide_captures.rs",
@@ -25,7 +28,14 @@
     "src/sculpt/manual.rs",
     "src/sculpt/mod.rs",
     "src/sculpt/modeling/components.rs",
+    "src/ui.rs",
+    "src/ui/menus.rs",
     "src/ui/modeling.rs",
+    "src/viewport/gpu.rs",
+    "src/viewport/gpu/display.rs",
+    "src/viewport/gpu/state.rs",
+    "src/viewport/gpu/tests.rs",
+    "src/viewport/gpu/viewport.wgsl",
     "src/viewport/mod.rs",
     "src/viewport/modeling.rs",
     "src/viewport/modeling/edit.rs",
@@ -49,7 +59,8 @@
       "reviewer": "Codex and independent QA agent",
       "evidence": [
         "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests.",
-        "Added live post-stroke preview in the Surface Path Brush HUD and documented the explicit final build. Input-device review remains open."
+        "Added live post-stroke preview in the Surface Path Brush HUD and documented the explicit final build. Input-device review remains open.",
+        "wire_scope_offscreen_review clicked Show wireframe, Active submodel only, Transparent and All submodels in the docked Wire settings menu. Switched submodels through the document command."
       ]
     },
     "visual": {
@@ -58,7 +69,8 @@
       "reviewer": "Codex and independent QA agent",
       "evidence": [
         "CLAY_GUIDE_PREVIEW=/tmp/so-manual-guide cargo test --lib manual_projection_capture -- --ignored generated manual-projection.png. Inspected at 1000 by 780.",
-        "Inspected auto-weld-preview.png from extrusion_snap_auto_weld_offscreen. The green ring sits at the shared tip between the new and existing quads and the status line explains release and cancellation."
+        "Inspected auto-weld-preview.png from extrusion_snap_auto_weld_offscreen. The green ring sits at the shared tip between the new and existing quads and the status line explains release and cancellation.",
+        "Vulkan capture of two cubes at 1000 \u00d7 600 on the wire scope change against fa54461. Inspected /tmp/so-wires/wire-all.png, wire-active.png and wire-switched.png. Both cubes showed edges, then just the left. Switching selection and choosing Transparent kept the left cube shaded with only the right in wireframe."
       ]
     },
     "pr": {
@@ -67,7 +79,8 @@
       "reviewer": "Codex and independent QA agent",
       "evidence": [
         "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests.",
-        "python3 scripts/check-docs.py checked 212 pages, 1798 local references and 10 filters."
+        "python3 scripts/check-docs.py checked 212 pages, 1798 local references and 10 filters.",
+        "Both wire_scope_ tests passed, including CPU edge and fill counts for all three modes. Updated navigation and manual retopology guides. scripts/check-docs.py checked 212 pages and 1799 references. Dense GPU and platform coverage left to CI."
       ]
     },
     "mesh": {
@@ -95,7 +108,8 @@
     "evidence": [
       "QA agent inspected worktree diff, third test log and manual-projection.png. Confirmed prior source blockers addressed. Same-sheet folds and repeated indexing for multiple targets remain risks.",
       "Follow-up review of the incremental path diff identified nested outlines and depth occlusion on convex references. Added rejection and a regression for contained outlines and changed previews to X-ray.",
-      "Independent review of the extrusion weld identified pointer loss and occlusion risks. Added preview clearing and visibility checks for both endpoints."
+      "Independent review of the extrusion weld identified pointer loss and occlusion risks. Added preview clearing and visibility checks for both endpoints.",
+      "Independent QA agent inspected wire scope diff against fa54461, guide, focused log and all three two-cube captures. No concrete defects found."
     ]
   },
   "findings": [

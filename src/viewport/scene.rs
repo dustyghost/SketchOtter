@@ -518,8 +518,12 @@ impl Scene {
                     }
                 }
             }
+            let active_only = super::wire_active_only(painter.ctx());
             let mut seen_edges = std::collections::HashSet::new();
             let mut draw_edges = |i: usize| {
+                if active_only && geometry.owners[i] != geometry.active {
+                    return;
+                }
                 let t = mesh.triangles[i];
                 for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
                     if !hidden.contains(&edge_key(a, b)) && seen_edges.insert(edge_key(a, b)) {
@@ -572,9 +576,13 @@ impl Scene {
                     }
                 }
             };
-            if !wire || mode != WireMode::Transparent {
+            let transparent = wire && mode == WireMode::Transparent;
+            if !transparent || active_only {
+                let filled = faces
+                    .iter()
+                    .filter(|&&(i, _)| !transparent || geometry.owners[i] != geometry.active);
                 if super::flat_shading(painter.ctx()) {
-                    for &(i, _) in faces {
+                    for &(i, _) in filled {
                         let triangle = mesh.triangles[i];
                         let [a, b, c] = triangle.map(|v| mesh.vertices[v]);
                         // The visible face list already excludes degenerate triangles.
@@ -589,7 +597,7 @@ impl Scene {
                     for &(v, normal) in geometry.shading.vertices.iter() {
                         rendered.colored_vertex(positions[v], lit_color(v, normal));
                     }
-                    for &(i, _) in faces {
+                    for &(i, _) in filled {
                         rendered
                             .indices
                             .extend(geometry.shading.triangles[i].map(|v| v as u32));
@@ -1348,7 +1356,16 @@ mod tests {
         mode: super::super::WireMode,
         triangles: bool,
     ) -> Vec<egui::epaint::ClippedShape> {
+        scoped_wire_shapes(document, mode, triangles, false)
+    }
+    fn scoped_wire_shapes(
+        document: &Document,
+        mode: super::super::WireMode,
+        triangles: bool,
+        active_only: bool,
+    ) -> Vec<egui::epaint::ClippedShape> {
         let context = egui::Context::default();
+        super::super::set_wire_active_only(&context, active_only);
         context
             .run(egui::RawInput::default(), |ctx| {
                 Scene::paint(
@@ -1370,7 +1387,7 @@ mod tests {
             .count()
     }
     #[test]
-    fn wire_modes_hide_occluded_edges_and_transparency_removes_surfaces() {
+    fn wire_scope_modes_hide_occluded_edges_and_transparency_removes_surfaces() {
         use super::super::WireMode;
         use crate::sculpt::{Geometry, Primitive, PrimitiveKind};
         let mut p = Primitive::for_kind(PrimitiveKind::Plane);
@@ -1401,6 +1418,18 @@ mod tests {
         document.end_stroke();
         let front = wire_shapes(&document, WireMode::Front, false);
         let visible = wire_shapes(&document, WireMode::Visible, false);
+        for mode in [WireMode::Visible, WireMode::Front, WireMode::Transparent] {
+            let scoped = scoped_wire_shapes(&document, mode, false, true);
+            assert_eq!(line_count(&scoped), 4);
+            let filled = scoped
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Mesh(m) => Some(m.indices.len()),
+                    _ => None,
+                })
+                .sum::<usize>();
+            assert_eq!(filled, if mode == WireMode::Transparent { 6 } else { 12 });
+        }
         assert_eq!(line_count(&front), 8);
         assert_eq!(line_count(&visible), 4);
         let transparent = wire_shapes(&document, WireMode::Transparent, false);

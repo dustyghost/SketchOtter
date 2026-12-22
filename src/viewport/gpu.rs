@@ -272,6 +272,7 @@ impl Renderer {
             geometry.depth_extent,
         );
         params.set_perspective(scene.eye_distance, geometry.depth_extent);
+        params.wire_active_only = super::wire_active_only(painter.ctx());
         params.flat_shading = super::flat_shading(painter.ctx());
         params.lighting = crate::lighting::Lighting::current(painter.ctx());
         params.background = crate::preferences::viewport_background(painter.ctx()).to_array()[..3]
@@ -463,6 +464,7 @@ struct Uniforms {
     light_colour: [[f32; 4]; crate::lighting::MAX_LIGHTS],
     light_info: [f32; 4],
     material_info: [f32; 4],
+    wire_scope: [f32; 4],
     guide_normals: [[f32; 4]; 32],
     guide_sides: [[f32; 4]; 32],
     guide_colors: [[f32; 4]; 32],
@@ -516,6 +518,7 @@ struct Gpu {
     face_write_bytes: [usize; 3],
     texture_pixels: wgpu::Texture,
     texture_info: wgpu::Buffer,
+    edges_active_only: bool,
     edges: Option<Vec<(wgpu::Buffer, u32)>>,
     triangle_edges: Option<Vec<(wgpu::Buffer, u32)>>,
     uploaded: Option<Arc<DisplayMesh>>,
@@ -825,6 +828,7 @@ impl Gpu {
             upload_trace: upload::Trace::default(),
             #[cfg(test)]
             face_write_bytes: [0; 3],
+            edges_active_only: false,
             edges: None,
             triangle_edges: None,
             uploaded: None,
@@ -1213,7 +1217,11 @@ impl Gpu {
         if cache.is_some() {
             return;
         }
-        let edges = self.uploaded.as_ref().unwrap().edges(triangles);
+        let edges = self
+            .uploaded
+            .as_ref()
+            .unwrap()
+            .edges(triangles, self.edges_active_only);
         // Split on whole line segments. Build only the requested topology.
         let per_batch = (self.device.limits().max_buffer_size as usize / 96).max(1) * 24;
         *cache = Some(
@@ -1586,10 +1594,18 @@ impl Gpu {
         let surface_wire =
             wire && mode == WireMode::Visible && self.use_wire_surface(triangles, preview);
         let line_wire = wire && !surface_wire;
+        let active_only = wire && p.wire_active_only;
+        let draw_surfaces = !wire || mode != WireMode::Transparent || active_only;
         if line_wire {
+            if self.edges_active_only != active_only {
+                self.edges = None;
+                self.triangle_edges = None;
+                self.edges_active_only = active_only;
+            }
             self.upload_edges(triangles);
         }
         let mut u = self.uniforms(p, preview, mode);
+        u.wire_scope[0] = f32::from(active_only);
         // The wire vertex shader uses the spare up.w slot to hide quad diagonals.
         u.up[3] = f32::from(
             surface_wire && !triangles && !self.uploaded.as_ref().unwrap().mesh.quads.is_empty(),
@@ -1602,20 +1618,19 @@ impl Gpu {
             .iter()
             .map(|m| self.bindings(&self.uniform, m))
             .collect();
-        let back_bindings: Vec<_> =
-            if preview.backface_opacity > 0. && (!wire || mode != WireMode::Transparent) {
-                let mut back_u = u;
-                back_u.flags[2] = 1.;
-                back_u.flags[3] = preview.backface_opacity;
-                self.queue
-                    .write_buffer(&self.back_uniform, 0, bytemuck::bytes_of(&back_u));
-                self.meshes
-                    .iter()
-                    .map(|m| self.bindings(&self.back_uniform, m))
-                    .collect()
-            } else {
-                Vec::new()
-            };
+        let back_bindings: Vec<_> = if preview.backface_opacity > 0. && draw_surfaces {
+            let mut back_u = u;
+            back_u.flags[2] = 1.;
+            back_u.flags[3] = preview.backface_opacity;
+            self.queue
+                .write_buffer(&self.back_uniform, 0, bytemuck::bytes_of(&back_u));
+            self.meshes
+                .iter()
+                .map(|m| self.bindings(&self.back_uniform, m))
+                .collect()
+        } else {
+            Vec::new()
+        };
         let target = self.target.as_ref().unwrap();
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("clay viewport"),
@@ -1644,7 +1659,7 @@ impl Gpu {
             ..Default::default()
         });
         pass.set_bind_group(0, &bindings[0], &[]);
-        if !wire || mode != WireMode::Transparent {
+        if draw_surfaces {
             pass.set_pipeline(if surface_wire {
                 &self.wire_surface
             } else {
@@ -1690,7 +1705,7 @@ impl Gpu {
                 &self.meshes,
                 &bindings,
                 &back_bindings,
-                (!wire || mode != WireMode::Transparent).then_some(surface_wire),
+                draw_surfaces.then_some(surface_wire),
             );
         }
         if line_wire {
