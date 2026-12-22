@@ -48,7 +48,7 @@ impl UiState {
                     ui.label("This is an early development release. Save often and keep backups of important work.");
                     ui.hyperlink_to("Report an issue", concat!(env!("CARGO_PKG_REPOSITORY"), "/issues"));
                     ui.separator();
-                    ui.checkbox(&mut self.startup_notice_skip, "Don’t show again for this version");
+                    crate::ui::design::checkbox(ui,&mut self.startup_notice_skip, "Don’t show again for this version");
                     if ui.button("Continue to SketchOtter").clicked() {
                         if self.startup_notice_skip {
                             self.preferences.dismissed_startup_version = env!("CARGO_PKG_VERSION").into();

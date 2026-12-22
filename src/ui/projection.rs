@@ -204,7 +204,7 @@ impl UiState {
             return self.relaxation_window(ctx, document);
         }
         let mut open = true;
-        egui::Window::new("Project details").open(&mut open).default_width(410.).resizable(false).show(ctx, |ui| {
+        design::workflow_window(ctx,"Project details",410.).open(&mut open).resizable(false).vscroll(true).show(ctx, |ui| {
             let state = &mut self.projection;
             let old = (state.source, state.options);
             let name = |source: Option<ProjectionSource>| match source {
@@ -215,7 +215,7 @@ impl UiState {
             ui.label(format!("Target: {}", document.model(document.active_model_index()).unwrap().name));
             ui.weak("Only the target moves. The reference stays unchanged.");
             ui.add_enabled_ui(!state.busy, |ui| {
-                egui::ComboBox::from_id_salt("projection_source").selected_text(name(state.source)).width(370.).show_ui(ui, |ui| {
+                egui::ComboBox::from_id_salt("projection_source").selected_text(name(state.source)).width(ui.available_width().min(370.)).show_ui(ui, |ui| {
                     for i in 0..document.model_count() {
                         if i != document.active_model_index() {
                             let source = Some(ProjectionSource::Submodel(i));
@@ -243,15 +243,16 @@ impl UiState {
             ui.weak("Hidden reference submodels are usable; individually hidden reference faces are excluded. Source uses its stored active surface, not its coarse display mesh.");
             ui.weak("Nearest opposing sheets and ambiguous separate parts are skipped. Triangle safety may reduce movement. Inspect thin or overlapping surfaces before Apply.");
             ui.label(format!("Target topology, masks and groups stay intact. {} subdivision level(s) retained.", document.mesh_settings().levels()));
-            if state.busy { ui.spinner(); ui.label("Computing preview…"); }
+            if state.busy { design::workflow_feedback(ui,design::Feedback::Working,"Computing preview…"); }
+            else if let Some(error)=&state.error {design::workflow_feedback(ui,design::Feedback::Error,error);}
             if let Some(report) = &state.report {
                 ui.separator();
                 ui.label(report.summary());
                 ui.weak("Drag the viewport to orbit; scroll to zoom. No geometry is edited until Apply.");
-            } else if !state.busy { ui.label("Preview required before Apply."); }
+            } else if !state.busy && state.error.is_none() { design::workflow_feedback(ui,design::Feedback::Guidance,if state.source.is_none(){"Choose another model or a stored subdivision level as the reference."}else{"Preview required before Apply."}); }
             ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(!state.busy && state.source.is_some(), design::button(ui, Glyph::Mesh, "Preview projection")).clicked() { commands.push(Command::PreviewProjection); }
-                if ui.add_enabled(!state.busy && old == (state.source, state.options) && state.report.as_ref().is_some_and(SurfaceReport::can_apply), design::button(ui, Glyph::Mesh, "Apply projection")).clicked() { commands.push(Command::ApplyProjection); }
+                if design::workflow_action(ui,Glyph::Mesh,"Preview projection",!state.busy && state.source.is_some(),state.report.is_none()).clicked() { commands.push(Command::PreviewProjection); }
+                if design::workflow_action(ui,Glyph::Mesh,"Apply projection",!state.busy && old == (state.source, state.options) && state.report.as_ref().is_some_and(SurfaceReport::can_apply),true).clicked() { commands.push(Command::ApplyProjection); }
                 if ui.add(design::button(ui, Glyph::Delete, "Cancel")).clicked() { commands.push(Command::CancelProjection); }
             });
         });
@@ -263,7 +264,7 @@ impl UiState {
     fn relaxation_window(&mut self, ctx: &egui::Context, document: &Document) -> Vec<Command> {
         let mut commands = Vec::new();
         let mut open = true;
-        egui::Window::new("Surface adjustments").open(&mut open).default_width(410.).vscroll(true).show(ctx, |ui| {
+        design::workflow_window(ctx,"Surface adjustments",410.).open(&mut open).vscroll(true).show(ctx, |ui| {
             let state=&mut self.projection;
             let old = (state.adjustment, state.relaxation_options, state.adjustment_distance);
             ui.label(format!("Target: {}",document.model(document.active_model_index()).unwrap().name));
@@ -303,19 +304,20 @@ impl UiState {
             let changed = old != (state.adjustment, state.relaxation_options, state.adjustment_distance);
             if changed { commands.push(Command::ClearProjectionPreview); }
             if state.report.is_some() && !changed {
-                ui.checkbox(&mut state.show_adjustment_original, "Show original");
+                crate::ui::design::checkbox(ui,&mut state.show_adjustment_original, "Show original");
             }
             ui.collapsing("Protected geometry", |ui| {
                 ui.weak("Open borders, marked creases, hidden faces and fully masked vertices stay fixed. Soft masks reduce movement.");
                 ui.weak("Adjustments edit the active subdivision level. Relax also protects sharp corners and reuses its reference until another edit or Undo.");
             });
-            if state.busy { ui.spinner(); ui.label("Computing preview…"); }
+            if state.busy { design::workflow_feedback(ui,design::Feedback::Working,"Computing preview…"); }
+            else if let Some(error)=&state.error {design::workflow_feedback(ui,design::Feedback::Error,error);}
             if let Some(report)=&state.report { ui.label(report.summary()); }
             ui.weak("Orbit and zoom to inspect · Escape cancels");
             let relax = state.adjustment == SurfaceAdjustment::Relax;
             ui.horizontal_wrapped(|ui| {
-                if ui.add_enabled(!state.busy,design::button(ui,Glyph::Mesh,if relax {"Preview relaxation"} else {"Preview"})).clicked() {commands.push(Command::PreviewProjection);}
-                if ui.add_enabled(!state.busy && !changed && state.report.as_ref().is_some_and(SurfaceReport::can_apply),design::button(ui,Glyph::Mesh,if relax {"Apply relaxation"} else {"Apply"})).clicked() {commands.push(Command::ApplyProjection);}
+                if design::workflow_action(ui,Glyph::Mesh,if relax {"Preview relaxation"} else {"Preview"},!state.busy,state.report.is_none()).clicked() {commands.push(Command::PreviewProjection);}
+                if design::workflow_action(ui,Glyph::Mesh,if relax {"Apply relaxation"} else {"Apply"},!state.busy && !changed && state.report.as_ref().is_some_and(SurfaceReport::can_apply),true).clicked() {commands.push(Command::ApplyProjection);}
                 if ui.add(design::button(ui,Glyph::Delete,"Cancel")).clicked() {commands.push(Command::CancelProjection);}
             });
         });

@@ -341,9 +341,8 @@ impl UiState {
         }
         if !self.detail_bake.embedded {
             let mut open = true;
-            egui::Window::new("Bake details — map review")
+            design::workflow_window(ctx, "Bake details — map review", 570.)
                 .open(&mut open)
-                .default_width(570.)
                 .default_height(700.)
                 .resizable(true)
                 .show(ctx, |ui| {
@@ -373,8 +372,8 @@ impl UiState {
                     ui.horizontal_wrapped(|ui| {
                         if ui.button("Reset comparison view").clicked() { state.camera = Default::default(); }
                         ui.add(egui::Slider::new(&mut state.camera.light, 0. ..=std::f32::consts::TAU).text("Comparison light"));
-                        ui.checkbox(&mut state.camera.coverage, "Show coverage on target");
-                        ui.checkbox(&mut state.camera.bounds,"Show bounds / cage wire");
+                        crate::ui::design::checkbox(ui,&mut state.camera.coverage, "Show coverage on target");
+                        crate::ui::design::checkbox(ui,&mut state.camera.bounds,"Show bounds / cage wire");
                         egui::ComboBox::from_label("Effect").selected_text(state.camera.effect.label()).show_ui(ui,|ui| {use crate::viewport::bake_review::Effect;for effect in [Effect::Normal,Effect::Bump,Effect::Displacement] {ui.selectable_value(&mut state.camera.effect,effect,effect.label());}});
                         if state.camera.effect!=crate::viewport::bake_review::Effect::Normal {ui.add(egui::Slider::new(&mut state.camera.strength,0. ..=2.).text("Preview amount"));}
                     });
@@ -413,7 +412,7 @@ impl UiState {
         ui.weak("This produces files from geometry. It does not copy vertex paint, alter the models or change the active paint image.");
         let ready = readiness(document, state.source);
         if let Err(problem) = &ready {
-            ui.colored_label(Color32::YELLOW, problem.message());
+            design::workflow_feedback(ui, design::Feedback::Blocked, problem.message());
             if *problem == BakeReadiness::Uvs && ui.button("Open UV layout…").clicked() {
                 commands.push(Command::Action(Action::OpenUv));
                 if inline_export {
@@ -452,14 +451,14 @@ impl UiState {
         for size in [64, 128, 256, 512, 1024, 2048, 4096] { ui.selectable_value(&mut state.options.capture.size, size, size.to_string()); }
     });
     ui.horizontal_wrapped(|ui| {
-        ui.checkbox(&mut state.options.masks.curvature, "Curvature mask");
-        ui.checkbox(&mut state.options.masks.thickness, "Thickness mask (closed source)");
+        crate::ui::design::checkbox(ui,&mut state.options.masks.curvature, "Curvature mask");
+        crate::ui::design::checkbox(ui,&mut state.options.masks.thickness, "Thickness mask (closed source)");
     });
     if state.options.masks.curvature || state.options.masks.thickness {
         egui::ComboBox::from_label("Mask resolution").selected_text(state.options.masks.resolution.to_string()).show_ui(ui, |ui| { for size in [64,128,256,512,1024] {ui.selectable_value(&mut state.options.masks.resolution,size,size.to_string());} });
     }
     let ambient = &mut state.options.ambient;
-    ui.checkbox(&mut ambient.enabled, "Include ambient occlusion (AO)");
+    crate::ui::design::checkbox(ui,&mut ambient.enabled, "Include ambient occlusion (AO)");
     if ambient.enabled {
         egui::ComboBox::from_label("AO resolution").selected_text(if ambient.resolution == 0 { "Match bake, up to1024".into() } else { format!("{} × {}", ambient.resolution, ambient.resolution) }).show_ui(ui, |ui| {
             ui.selectable_value(&mut ambient.resolution, 0, "Match bake, up to1024");
@@ -475,12 +474,12 @@ impl UiState {
                 }
             });
         });
-        ui.checkbox(&mut ambient.include_others, "Include other visible models");
+        crate::ui::design::checkbox(ui,&mut ambient.include_others, "Include other visible models");
         ui.weak("Unchecked: detailed source only. The low-resolution bake target and cage never act as occluders. AO supports up to 1024².");
     }
     let blocked = readiness(document, state.source).err().map(|r| r.message().to_owned())
         .or_else(|| state.options.validate().err());
-    if ui.add_enabled(blocked.is_none(), egui::Button::new("Bake detail preview"))
+    if design::workflow_action(ui,Glyph::Layers,"Bake detail preview",blocked.is_none(),true)
         .on_disabled_hover_text(blocked.unwrap_or_default())
         .clicked() { commands.push(Command::DetailBake(BakeCommand::Preview)); }
     ui.collapsing("Advanced bake settings", |ui| {

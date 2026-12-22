@@ -41,16 +41,21 @@ pub(super) fn controls(ui: &mut egui::Ui, draft: &mut SpiralDraft, commands: &mu
     )
     .on_hover_text("Height 0 makes a flat spiral. Negative height travels down the chosen axis.");
     ui.weak("Height 0 = flat; other heights make a helix.");
-    ui.checkbox(&mut settings.clockwise, "Clockwise")
+    crate::ui::design::checkbox(ui, &mut settings.clockwise, "Clockwise")
         .on_hover_text("Direction seen from the positive end of the chosen axis.");
     let result = settings.points(draft.centre);
     if let Err(error) = result {
         ui.colored_label(ui.visuals().warn_fg_color, error);
     }
     ui.horizontal_wrapped(|ui| {
-        if ui
-            .add_enabled(result.is_ok(), egui::Button::new("Apply spiral"))
-            .clicked()
+        if crate::ui::design::workflow_action(
+            ui,
+            crate::ui::design::Glyph::Path,
+            "Apply spiral",
+            result.is_ok(),
+            true,
+        )
+        .clicked()
         {
             commands.push(Command::Path(PathCommand::ApplySpiral));
         }

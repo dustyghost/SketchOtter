@@ -166,7 +166,7 @@ impl UiState {
             egui::ComboBox::from_label("Dimensions").selected_text(format!("{} × {} pixels", self.uv.size, self.uv.size)).show_ui(ui, |ui| {
                 for size in [256, 512, 1024, 2048, 4096] { ui.selectable_value(&mut self.uv.size, size, format!("{size} × {size}")); }
             });
-            ui.checkbox(&mut self.uv.asset_transparent, "Transparent background");
+            crate::ui::design::checkbox(ui,&mut self.uv.asset_transparent, "Transparent background");
             if !self.uv.asset_transparent { ui.weak("Starts with the selected Paint input preset’s colour."); }
             ui.collapsing("Precision and encoding", |ui| {
                 ui.selectable_value(&mut self.uv.precision, Precision::U16, "16-bit colour · PNG");

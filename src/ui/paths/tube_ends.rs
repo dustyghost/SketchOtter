@@ -22,7 +22,12 @@ pub(super) fn show(
     let Some(original) = document.tube_ends(path) else {
         return;
     };
-    let store = ui.make_persistent_id(("tube_end_lengths", path));
+    let store = egui::Id::new((
+        "tube_end_lengths",
+        document.layer_snapshot_form_session(),
+        document.active_model_id(),
+        path,
+    ));
     let mut draft = ui
         .ctx()
         .data(|data| data.get_temp::<(TubeEnds, TubeEnds)>(store))

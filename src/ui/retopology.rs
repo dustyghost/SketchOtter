@@ -25,7 +25,11 @@ impl ProjectionControls {
         ui.weak("A fresh quad layout follows the surface. Face-group borders may move.");
         ui.horizontal_wrapped(|ui| {
             search::setting_response(
-                ui.checkbox(&mut self.layout.preserve_sharp, "Protect sharp bends"),
+                crate::ui::design::checkbox(
+                    ui,
+                    &mut self.layout.preserve_sharp,
+                    "Protect sharp bends",
+                ),
                 "Protect sharp bends",
             );
             search::setting_response(
@@ -80,7 +84,9 @@ impl ProjectionControls {
                             ui.horizontal(|ui| {
                                 let mut selected = self.flow_paths.contains(&path.id);
                                 let preview_clicked = thumbnail.show(ui, path).clicked();
-                                let changed = ui.checkbox(&mut selected, &path.name).changed();
+                                let changed =
+                                    crate::ui::design::checkbox(ui, &mut selected, &path.name)
+                                        .changed();
                                 if preview_clicked {
                                     selected = !selected;
                                 }
@@ -105,7 +111,11 @@ impl ProjectionControls {
                 ui.add(egui::Slider::new(&mut self.layout.flow, 0. ..=1.).text("Path strength")),
                 "Retopology path strength",
             );
-            ui.checkbox(&mut self.layout.mirror_path_x, "Mirror paths across X = 0");
+            crate::ui::design::checkbox(
+                ui,
+                &mut self.layout.mirror_path_x,
+                "Mirror paths across X = 0",
+            );
         });
 
         ui.separator();
@@ -167,10 +177,9 @@ impl UiState {
         let mut commands = Vec::new();
         let mut open = true;
         let state = &mut self.projection;
-        let window = egui::Window::new("Guided retopology")
+        let window = design::workflow_window(ctx, "Guided retopology", 380.)
             .open(&mut open)
-            .default_width(380.)
-            .default_height((ctx.content_rect().height() - 48.).max(300.))
+            .default_height((ctx.content_rect().height() - 64.).max(80.))
             .resizable(false);
         window.show(ctx, |ui| {
             let source = document.model(document.active_model_index()).unwrap();
@@ -196,7 +205,7 @@ impl UiState {
                 design::workflow_feedback(ui, feedback, report.summary());
             }
             if !state.flow_paths.is_empty() {
-                ui.checkbox(&mut state.hide_flow_guide, "Hide path overlay");
+                crate::ui::design::checkbox(ui,&mut state.hide_flow_guide, "Hide path overlay");
             }
             let mut requested = None;
             ui.horizontal_wrapped(|ui| {

@@ -48,7 +48,7 @@ pub(super) fn editor(ui: &mut egui::Ui, a: &mut SurfaceArray, document: &Documen
         ui.selectable_value(&mut a.replace, true, "Replace faces");
     });
     if a.replace {
-        ui.colored_label(egui::Color32::YELLOW, "Replace hides each whole guide face. Smaller parts leave holes; fitting does not seal or clip the borders.");
+        ui.colored_label(ui.visuals().warn_fg_color, "Replace hides each whole guide face. Smaller parts leave holes; fitting does not seal or clip the borders.");
     }
     ui.horizontal_wrapped(|ui| {
         ui.label("Fit");

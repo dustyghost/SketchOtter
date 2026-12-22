@@ -145,27 +145,27 @@ impl UiState {
                 }
                 Action::BrushSize => {
                     let label = ui.add(egui::Label::new(if label.is_empty() { "Size" } else { label }).sense(Sense::click()));
-                    let value = ui.add(egui::DragValue::new(&mut brush.radius)
+                    let value = design::help(ui.add(egui::DragValue::new(&mut brush.radius)
                         .speed(1.).range(1. ..=500.).suffix(" px"))
-                        .on_hover_text("Drag left/right to change brush radius. Double-click to type a value.");
+                        .labelled_by(label.id),"Drag left/right to change brush radius. Double-click to type a value.");
                     self.preview_brush_size(&value, index);
                     label.union(value)
                 }
                 Action::BrushStrength => {
                     let label = ui.add(egui::Label::new(if label.is_empty() { "Strength" } else { label }).sense(Sense::click()));
-                    label.union(ui.add(egui::DragValue::new(&mut brush.strength)
+                    let value=design::help(ui.add(egui::DragValue::new(&mut brush.strength)
                         .speed(0.005).range(0. ..=1.)
                         .custom_formatter(|value, _| format!("{:.0}%", value * 100.))
                         .custom_parser(|text| text.trim().trim_end_matches('%').parse::<f64>().ok().map(|v| v / 100.)))
-                        .on_hover_text("Drag left/right to change strength. Double-click to enter a percentage."))
+                        .labelled_by(label.id),"Drag left/right to change strength. Double-click to enter a percentage.");label.union(value)
                 }
                 Action::BrushInnerRadius => {
                     let label = ui.add(egui::Label::new(if label.is_empty() { "Inner radius" } else { label }).sense(Sense::click()));
-                    let value = ui.add(egui::DragValue::new(&mut brush.inner_radius)
+                    let value = design::help(ui.add(egui::DragValue::new(&mut brush.inner_radius)
                         .speed(0.005).range(0. ..=1.)
                         .custom_formatter(|value, _| format!("{:.0}%", value * 100.))
                         .custom_parser(|text| text.trim().trim_end_matches('%').parse::<f64>().ok().map(|v| v / 100.)))
-                        .on_hover_text("Full-strength core as a percentage of the outer radius. Drag to adjust; double-click to type.");
+                        .labelled_by(label.id),"Full-strength core as a percentage of the outer radius. Drag to adjust; double-click to type.");
                     self.preview_brush_size(&value, index);
                     label.union(value)
                 }
@@ -189,7 +189,7 @@ impl UiState {
                                         .on_hover_text(mode.description());
                                 }
                             }).response
-                    }).inner)
+                    }).inner.on_disabled_hover_text("Grab, Snake and Relax use a fixed stroke mode. Choose another sculpt brush to change it."))
                 }
                 Action::StrokeStabilisation => {
                     ui.add_enabled_ui(brush.supports_stabilization(), |ui| {
@@ -199,7 +199,7 @@ impl UiState {
                             egui::DragValue::new(&mut brush.stabilizer_distance)
                                 .speed(1.).range(1. ..=200.).suffix(" px"))
                             .on_hover_text("Trailing distance. Changes apply to the next stroke."))
-                    }).inner
+                    }).inner.on_disabled_hover_text("Choose a brush that supports stroke stabilisation.")
                 }
                 _ => unreachable!(),
             }).inner

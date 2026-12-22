@@ -282,7 +282,7 @@ impl UiState {
         }
         if let Ok(resolved) = document.instance_placements() {
             for notice in &resolved.notices {
-                ui.colored_label(egui::Color32::YELLOW, notice);
+                ui.colored_label(ui.visuals().warn_fg_color, notice);
             }
         }
         // Use the same thumbnail cache as the object-brush library.
@@ -301,7 +301,7 @@ impl UiState {
             self.instances.editor = Some(set);
         }
         if let Err(error) = document.instance_placements() {
-            ui.colored_label(egui::Color32::LIGHT_RED, error);
+            ui.colored_label(ui.visuals().error_fg_color, error);
         }
         if document.instance_preview_active() {
             self.instances.bake = None;
@@ -348,15 +348,18 @@ impl UiState {
             let (apply, cancel) = ui
                 .horizontal_wrapped(|ui| {
                     (
-                        ui.add_enabled(
-                            !self.instances.invalid,
-                            egui::Button::new(if copy.is_some() {
+                        design::workflow_action(
+                            ui,
+                            Glyph::Transform,
+                            if copy.is_some() {
                                 "Apply placement"
                             } else if matches!(set.layout, Layout::Surface(_)) {
                                 "Apply surface array"
                             } else {
                                 "Apply instances"
-                            }),
+                            },
+                            !self.instances.invalid,
+                            true,
                         )
                         .clicked(),
                         ui.button("Cancel preview").clicked(),
@@ -384,7 +387,7 @@ impl UiState {
                     .unwrap_or_else(|| Adjustment::new(slot));
                 let old = adjustment.clone();
                 let a = &mut adjustment;
-                ui.checkbox(&mut a.visible, "Show this copy");
+                crate::ui::design::checkbox(ui, &mut a.visible, "Show this copy");
                 if !set.visible {
                     ui.weak("This whole set is hidden. Enable Show instances in the set editor to see the copy.");
                 } else if !a.visible {
@@ -413,7 +416,8 @@ impl UiState {
                 }
             } else {
                 ui.text_edit_singleline(&mut set.name);
-                ui.checkbox(
+                crate::ui::design::checkbox(
+                    ui,
                     &mut set.visible,
                     if matches!(set.layout, Layout::Surface(_)) {
                         "Show surface array"
@@ -617,7 +621,7 @@ fn bake_options(
     if request.destination == BakeDestination::PerCopy {
         request.fuse = false;
     } else {
-        ui.checkbox(&mut request.fuse, "Fuse overlapping surfaces");
+        crate::ui::design::checkbox(ui, &mut request.fuse, "Fuse overlapping surfaces");
         if request.fuse {
             ui.weak("Voxel remeshing joins overlapping closed surfaces. Pieces separated by a gap stay disconnected. Remeshing rebuilds topology and removes UVs.");
         } else {
@@ -714,7 +718,7 @@ fn instance_set(
         if editing {
             ui.weak("Copies are hidden. Select faces in Modeling and choose Use selected faces. Edits on retained faces are kept while connectivity is unchanged.");
             if !set.adjustments.is_empty() {
-                ui.colored_label(egui::Color32::YELLOW, format!("{} copy edits: removed faces lose their edits. If connectivity changed, all will reset. Cancel the preview to keep the previous assignment.", set.adjustments.len()));
+                ui.colored_label(ui.visuals().warn_fg_color, format!("{} copy edits: removed faces lose their edits. If connectivity changed, all will reset. Cancel the preview to keep the previous assignment.", set.adjustments.len()));
             }
         }
     }
@@ -845,7 +849,11 @@ impl Controls {
         );
         ui.add(egui::Slider::new(&mut self.brush.rotation, -180.0..=180.).text("Rotation °"));
         if !self.brush.stamp {
-            ui.checkbox(&mut self.brush.independent, "Create independent geometry");
+            crate::ui::design::checkbox(
+                ui,
+                &mut self.brush.independent,
+                "Create independent geometry",
+            );
         }
     }
     pub(super) fn selected_cover<'a>(&self, library: &'a Library) -> Option<(&'a str, &'a Asset)> {

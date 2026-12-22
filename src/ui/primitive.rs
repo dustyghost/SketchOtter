@@ -41,7 +41,7 @@ fn openings(ui: &mut egui::Ui, p: &mut Primitive) {
                 if p.kind == Kind::Cone && i == 1 && p.cone_top() == 0. {
                     continue;
                 }
-                let r = ui.checkbox(&mut caps[i], label);
+                let r = crate::ui::design::checkbox(ui, &mut caps[i], label);
                 design::help(
                     search::setting_response(r, "Primitive fill and caps"),
                     "Cover this end. With a hole, join the inner and outer walls at the rim.",

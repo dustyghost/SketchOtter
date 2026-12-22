@@ -136,7 +136,7 @@ impl UiState {
         }
         if let Some(texture) = texture {
             if let Err(error) = texture.validate_paint_brush(brush) {
-                ui.colored_label(Color32::YELLOW, error);
+                ui.colored_label(ui.visuals().warn_fg_color, error);
             }
             let precision = match texture.pixels.precision() {
                 Precision::U16 => "16-bit integer",

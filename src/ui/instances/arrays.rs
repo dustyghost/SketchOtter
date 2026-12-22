@@ -103,7 +103,7 @@ pub(super) fn editor(ui: &mut egui::Ui, a: &mut Array, active: &mut usize, docum
                     ui.label("Axis");
                     for (i,n) in ["X","Y","Z"].iter().enumerate(){ ui.selectable_value(&mut layer.radial_axis,i,*n); }
                 });
-                ui.checkbox(&mut layer.rotate_copies,"Rotate copies around centre");
+                crate::ui::design::checkbox(ui,&mut layer.rotate_copies,"Rotate copies around centre");
             }
         }
         if attached { ui.weak(match layer.spacing_mode {

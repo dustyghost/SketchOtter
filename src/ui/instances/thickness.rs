@@ -34,14 +34,14 @@ pub(super) fn controls(ui: &mut egui::Ui, thickness: &mut Thickness, closed: boo
                 &mut thickness.end,
                 false,
             );
-            ui.checkbox(&mut thickness.smooth, "Smooth transitions");
+            crate::ui::design::checkbox(ui, &mut thickness.smooth, "Smooth transitions");
             if closed {
                 ui.weak("Tapers to halfway round, then returns to the seam size.");
             }
         }
         ThicknessMode::Profile => {
             profile(ui, thickness, closed, false, false);
-            ui.checkbox(&mut thickness.smooth, "Smooth transitions");
+            crate::ui::design::checkbox(ui, &mut thickness.smooth, "Smooth transitions");
             if closed {
                 ui.weak("The 100% endpoint shares the seam's 0% size.");
             }
@@ -77,12 +77,12 @@ pub(in crate::ui) fn tube_profile_chart(
     closed: bool,
 ) {
     profile(ui, thickness, closed, true, false);
-    ui.checkbox(&mut thickness.smooth, "Smooth transitions");
+    crate::ui::design::checkbox(ui, &mut thickness.smooth, "Smooth transitions");
 }
 
 pub(in crate::ui) fn growth_chart(ui: &mut egui::Ui, value: &mut Thickness) {
     profile(ui, value, false, true, true);
-    ui.checkbox(&mut value.smooth, "Smooth transitions");
+    crate::ui::design::checkbox(ui, &mut value.smooth, "Smooth transitions");
 }
 fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: bool, growth: bool) {
     let selected_id = ui.make_persistent_id("thickness_selected_point");

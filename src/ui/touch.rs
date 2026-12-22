@@ -11,7 +11,7 @@ impl UiState {
                     .map(|action| { let label = self.action_label(&action, document); (action, label) })
                     .collect();
                 let settings = &mut self.preferences.touch;
-                ui.checkbox(&mut settings.enabled, "Enable touch gestures");
+                crate::ui::design::checkbox(ui,&mut settings.enabled, "Enable touch gestures");
                 ui.weak("Fingers navigate; pen and mouse sculpt. Changes save automatically.");
                 ui.add_enabled_ui(settings.enabled, |ui| {
                     for (label, drag) in [("One-finger drag", &mut settings.one_finger), ("Two-finger drag", &mut settings.two_finger)] {
@@ -19,10 +19,10 @@ impl UiState {
                             for value in TouchDrag::ALL { ui.selectable_value(drag, value, value.label()); }
                         });
                     }
-                    ui.checkbox(&mut settings.pinch, "Pinch to zoom");
-                    ui.checkbox(&mut settings.reverse_pinch, "Reverse pinch direction");
-                    ui.checkbox(&mut settings.twist, "Two-finger twist to roll view");
-                    ui.checkbox(&mut settings.reverse_twist, "Reverse twist direction");
+                    crate::ui::design::checkbox(ui,&mut settings.pinch, "Pinch to zoom");
+                    crate::ui::design::checkbox(ui,&mut settings.reverse_pinch, "Reverse pinch direction");
+                    crate::ui::design::checkbox(ui,&mut settings.twist, "Two-finger twist to roll view");
+                    crate::ui::design::checkbox(ui,&mut settings.reverse_twist, "Reverse twist direction");
                     for (label, action) in [("Two-finger tap", &mut settings.two_tap), ("Three-finger tap", &mut settings.three_tap)] {
                         let selected = action.as_ref().map_or("Disabled", |action|
                             catalog.iter().find(|(a, _)| a == action).map_or("Unavailable action", |(_, label)| label.as_str()));
@@ -41,7 +41,7 @@ impl UiState {
                         for value in TouchScroll::ALL { ui.selectable_value(&mut settings.scroll, value, value.label()); }
                     });
                     ui.weak("If your trackpad scrolls in wheel steps, choose Pan all scrolling. This also changes the mouse wheel.");
-                    ui.checkbox(&mut settings.button_taps, "Use right / middle clicks as two / three-finger taps");
+                    crate::ui::design::checkbox(ui,&mut settings.button_taps, "Use right / middle clicks as two / three-finger taps");
                     ui.weak("For trackpads that send taps as mouse clicks. Also maps short mouse right / middle clicks; drags still navigate.");
                     ui.weak("Native trackpad pinch depends on OS support. You can map pinch to Ctrl+wheel and taps to Undo / Redo shortcuts in your desktop gesture settings.");
                 });

@@ -81,8 +81,8 @@ impl UiState {
         let mut open = true;
         let mut round_outline = false;
         // Keep Apply/Cancel above the scroll area on short screens.
-        egui::Window::new("Generate panels")
-            .order(egui::Order::Foreground).open(&mut open).default_width(370.).default_height((ctx.content_rect().height()-60.).clamp(160.,850.)).resizable(true)
+        design::workflow_window(ctx,"Generate panels",370.)
+            .order(egui::Order::Foreground).open(&mut open).default_height((ctx.content_rect().height()-60.).clamp(160.,850.)).resizable(true)
             .show(ctx, |ui| {
                 let state=&mut self.projection;
                 let old=state.panels.key(document);
@@ -98,26 +98,26 @@ impl UiState {
                 }
                 ui.label(if state.panels.cut { "Cut outline/support loops into the active surface. Inspect in Wireframe. Apply is one Undo step." } else { "One editable submodel per group. Source kept hidden below the panels." });
                 ui.horizontal_wrapped(|ui| {
-                    if ui.add_enabled(!state.busy && (state.panels.use_mask || !state.panels.groups.is_empty()), egui::Button::new(if state.panels.cut { "Preview cut" } else { "Preview panels" })).clicked() {
+                    if design::workflow_action(ui,Glyph::Mesh,if state.panels.cut {"Preview cut"}else{"Preview panels"},!state.busy && (state.panels.use_mask || !state.panels.groups.is_empty()),state.report.is_none()).clicked() {
                         commands.push(Command::PreviewProjection);
                     }
-                    if ui.add_enabled(!state.busy && state.report.as_ref().is_some_and(SurfaceReport::can_apply), egui::Button::new(if state.panels.cut { "Apply cut" } else { "Apply panels" })).clicked() {
+                    if design::workflow_action(ui,Glyph::Mesh,if state.panels.cut {"Apply cut"}else{"Apply panels"},!state.busy && old==state.panels.key(document) && state.report.as_ref().is_some_and(SurfaceReport::can_apply),true).clicked() {
                         commands.push(Command::ApplyProjection);
                     }
                     if ui.button("Cancel").clicked() { commands.push(Command::CancelProjection); }
                 });
                 ui.horizontal_wrapped(|ui| {
-                    ui.checkbox(&mut self.wire, "Wireframe");
-                    ui.checkbox(&mut state.panels.outline, "Source outlines").on_hover_text("Gold lines show the original unsmoothed mask/group boundary, even when the panel is rounded. Turn off to inspect the panel silhouette.");
+                    crate::ui::design::checkbox(ui,&mut self.wire, "Wireframe");
+                    crate::ui::design::checkbox(ui,&mut state.panels.outline, "Source outlines").on_hover_text("Gold lines show the original unsmoothed mask/group boundary, even when the panel is rounded. Turn off to inspect the panel silhouette.");
                 });
                 if state.busy { ui.horizontal(|ui| { ui.spinner(); ui.label("Building and checking panels… Cancel remains available."); }); }
-                if let Some(error)=&state.error { ui.colored_label(Color32::from_rgb(240,130,110), error); }
+                if let Some(error)=&state.error { design::workflow_feedback(ui,design::Feedback::Error,error); }
                 if let Some(report)=&state.report { ui.label(report.summary()); }
-                if !state.busy && state.report.is_none() { ui.weak("Preview needs updating. The previous view stays visible; Apply is disabled."); }
+                if !state.panels.use_mask && state.panels.groups.is_empty(){ui.weak("Choose a vertex group or use the mask to preview panels.");}else if !state.busy && state.report.is_none() { ui.weak("Preview needs updating. The previous view stays visible; Apply is disabled."); }
                 egui::ScrollArea::vertical().max_height((ctx.content_rect().height()-230.).max(120.)).show(ui, |ui| {
                     ui.add_enabled_ui(!state.busy, |ui| {
                         let panel=&mut state.panels;
-                        ui.checkbox(&mut panel.use_mask, "Use mask as panel selection").on_hover_text(if panel.cut { "Use complete masked faces as the cut region. The group and surface topology are committed together on Apply." } else { "Create a vertex group from complete masked faces at the selection threshold, then generate panels in the same Apply step. The source mask stays intact." });
+                        crate::ui::design::checkbox(ui,&mut panel.use_mask, "Use mask as panel selection").on_hover_text(if panel.cut { "Use complete masked faces as the cut region. The group and surface topology are committed together on Apply." } else { "Create a vertex group from complete masked faces at the selection threshold, then generate panels in the same Apply step. The source mask stays intact." });
                         if panel.use_mask {
                             ui.label(if panel.cut { "Masked faces become a Mask cut group on the active surface. Islands share that group." } else { "Masked faces become a new Mask panel group on the output. Disconnected islands share that group." });
                             ui.weak(if panel.cut { "The mask selects the cut region here. Hidden faces remain protected." } else { "The mask selects the panel here; it does not protect those faces from generation. Hidden faces remain protected." });
@@ -130,12 +130,12 @@ impl UiState {
                         });
                         for group in available {
                             let mut selected=panel.groups.contains(&group);
-                            if ui.checkbox(&mut selected, &document.mesh().vertex_groups[group-1].name).changed() {
+                            if crate::ui::design::checkbox(ui,&mut selected, &document.mesh().vertex_groups[group-1].name).changed() {
                                 if selected { panel.groups.push(group); } else { panel.groups.retain(|&g| g!=group); }
                                 panel.groups.sort_unstable();
                             }
                         }
-                        ui.checkbox(&mut panel.protect, "Protect mask").on_hover_text("Reject selected regions touching masked or protected vertices. Hidden faces are always protected.");
+                        crate::ui::design::checkbox(ui,&mut panel.protect, "Protect mask").on_hover_text("Reject selected regions touching masked or protected vertices. Hidden faces are always protected.");
                         }
                         ui.weak(if document.symmetry().enabled { "Symmetry includes matching whole groups. Mismatched groups are rejected." } else { "Symmetry is off. Only the checked groups are generated." });
                         ui.separator();

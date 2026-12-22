@@ -30,7 +30,7 @@ impl UiState {
             "Join the two sides with quads on a closed all-quad mesh without UVs or creases.",
         );
         if self.mirror_quad_bridge && document.mesh().quad_mirror_available() {
-            ui.checkbox(&mut self.mirror_centreline, "Add centreline");
+            crate::ui::design::checkbox(ui, &mut self.mirror_centreline, "Add centreline");
         }
         let axis = self.mirror_axis;
         let offset = document.symmetry().center.dot(axis.vector());

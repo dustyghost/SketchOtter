@@ -149,7 +149,7 @@ pub(super) fn controls(
                 }
             }
         });
-        ui.checkbox(&mut a.fit_count, "Fit count to path length");
+        crate::ui::design::checkbox(ui, &mut a.fit_count, "Fit count to path length");
         if a.fit_count {
             ui.add(egui::Slider::new(&mut a.count, 1..=254).text("Middle pieces"));
         } else {
@@ -206,14 +206,14 @@ fn thickness_controls(
 ) {
     if a.bend {
         if a.regions.is_none() {
-            ui.checkbox(&mut a.fit_sections, "Fit section lengths to spacing");
+            crate::ui::design::checkbox(ui, &mut a.fit_sections, "Fit section lengths to spacing");
         }
-        ui.checkbox(inline_thickness, "Inline thickness handles");
+        crate::ui::design::checkbox(ui, inline_thickness, "Inline thickness handles");
         let closed = document.path(a.path).is_some_and(|p| p.closed);
         egui::CollapsingHeader::new("Thickness along path").show(ui, |ui| {
             ui.horizontal_wrapped(|ui| {
-                ui.checkbox(path_points, "Path points");
-                ui.checkbox(sections, "Section centres");
+                crate::ui::design::checkbox(ui, path_points, "Path points");
+                crate::ui::design::checkbox(ui, sections, "Section centres");
             });
             ui.weak("Gold: ends · Teal: path points · Purple: sections");
             thickness::controls(ui, &mut a.thickness, closed);

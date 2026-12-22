@@ -187,6 +187,7 @@ impl UiState {
             }
             if moved { stale_selection = false; }
             if !stale_selection { self.search.selected = matches.get(selected).map(|entry| entry.key.clone()); }
+            egui::ScrollArea::vertical().id_salt("search_details").max_height((ctx.content_rect().height()-130.).max(70.)).show(ui,|ui|{
             ui.weak(format!("{} results · arrows to choose · Enter to run or reveal · Esc to close", matches.len()));
             let list_height = (ctx.content_rect().height() * 0.40).clamp(90., 340.);
             egui::ScrollArea::vertical().id_salt("search_results").max_height(list_height).show(ui, |ui| {
@@ -255,6 +256,7 @@ impl UiState {
             } else {
                 ui.label("No matches. Try a tool name, part of a name, or words such as cut, roll or save.");
             }
+            });
             if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
                 close = true;
             }

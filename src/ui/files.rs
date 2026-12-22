@@ -87,6 +87,7 @@ impl UiState {
         let picker = self.file_picker.as_mut()?;
         let mut command = None;
         let modal = egui::Modal::new(egui::Id::new("project_file_picker")).show(ctx, |ui| {
+            egui::ScrollArea::vertical().id_salt("file_dialog").max_height((ctx.content_rect().height()-48.).max(96.)).show(ui,|ui|{
             ui.set_width((ctx.content_rect().width() - 60.).clamp(260., 620.));
             ui.heading(match picker.operation {
                 FileOperation::Export(format) => format.title(),
@@ -104,7 +105,7 @@ impl UiState {
             }
             if let Some(path) = &picker.overwrite {
                 ui.label(format!("Replace the existing file {}?", path.display()));
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui.button("Replace file").clicked() {
                         command = Some(Command::AcceptProjectFile(FileAcceptance::ConfirmOverwrite));
                     }
@@ -194,13 +195,13 @@ impl UiState {
                 FileOperation::Project(_) => "SketchOtter project (.clay) · existing files require confirmation",
             });
             if picker.operation == FileOperation::Export(crate::persistence::material_export::ExportFormat::Blender) {
-                ui.checkbox(&mut picker.include_lights, "Include viewport lights")
+                crate::ui::design::checkbox(ui,&mut picker.include_lights, "Include viewport lights")
                     .on_hover_text("Export all current lights and ambient fill. Camera-relative lights use their current world positions. Blender shading may differ.");
             }
             if !picker.error.is_empty() {
-                ui.colored_label(Color32::LIGHT_RED, &picker.error);
+                ui.colored_label(ui.visuals().error_fg_color, &picker.error);
             }
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if ui
                     .add_enabled(
                         !picker.filename.trim().is_empty(),
@@ -212,7 +213,7 @@ impl UiState {
             }),
                     )
                     .clicked()
-                    || enter
+                    || (enter && !picker.filename.trim().is_empty())
                 {
                     command = Some(Command::AcceptProjectFile(FileAcceptance::Choose));
                 }
@@ -220,7 +221,7 @@ impl UiState {
                     command = Some(Command::CancelProjectFile);
                 }
             });
-        });
+        });});
         if !picker.native_waiting && modal.should_close() && command.is_none() {
             command = Some(Command::CancelProjectFile);
         }
