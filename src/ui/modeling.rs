@@ -37,6 +37,8 @@ pub(crate) struct ModelingControls {
     pub snap_target: crate::viewport::SnapTarget,
     pub snap_radius: Option<f32>,
     pub extrude_snap: Option<bool>,
+    pub auto_weld: Option<bool>,
+    pub weld_distance: Option<f32>,
     pub move_snap: crate::viewport::MoveSnap,
     pub new_group: bool,
     pub delete_keep_vertices: bool,
@@ -106,6 +108,8 @@ impl ModelingControls {
         self.snap_target = o.snap_target;
         self.snap_radius = Some(o.snap_radius);
         self.extrude_snap = Some(o.extrude_snap);
+        self.auto_weld = Some(o.auto_weld);
+        self.weld_distance = Some(o.weld_distance);
         self.move_snap = o.move_snap;
         self.new_group = o.new_group;
         self.delete_keep_vertices = o.delete_keep_vertices;
@@ -145,6 +149,8 @@ impl ModelingControls {
             snap_target: self.snap_target,
             snap_radius: self.snap_radius.unwrap_or(12.),
             extrude_snap: self.extrude_snap.unwrap_or(true),
+            auto_weld: self.auto_weld.unwrap_or(true),
+            weld_distance: self.weld_distance.unwrap_or(12.),
             move_snap: self.move_snap,
             new_group: self.new_group,
             delete_keep_vertices: self.delete_keep_vertices,
@@ -449,6 +455,31 @@ impl UiState {
                         ),
                         "Snap pick radius",
                     );
+                    if tool == ModelTool::EdgeExtrude && self.modeling.extrude_snap.unwrap_or(true)
+                    {
+                        search::setting_response(
+                            design::checkbox(
+                                ui,
+                                self.modeling.auto_weld.get_or_insert(true),
+                                "Auto-weld nearby vertices",
+                            ),
+                            "Auto-weld nearby vertices",
+                        );
+                        if self.modeling.auto_weld.unwrap_or(true) {
+                            search::setting_response(
+                                ui.add(
+                                    egui::DragValue::new(
+                                        self.modeling.weld_distance.get_or_insert(12.),
+                                    )
+                                    .range(1. ..=40.)
+                                    .prefix("Weld distance ")
+                                    .suffix(" px"),
+                                ),
+                                "Weld distance",
+                            );
+                            ui.weak("Green rings show endpoints that will share a vertex with the adjoining border.");
+                        }
+                    }
                     ui.weak("Nearby visible targets on this mesh · hold Shift for free extrusion");
                     ui.weak(if tool == ModelTool::PointExtrude { "One point (plus symmetry copies) connects to an existing vertex. Gold marks the join before release." } else { "One open edge (plus symmetry copies) joins another open edge. Gold marks the join before release." });
                 }

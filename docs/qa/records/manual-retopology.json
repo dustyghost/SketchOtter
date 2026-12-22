@@ -5,11 +5,13 @@
     "Project edits onto visible inactive surfaces without modifying references.",
     "Construct and inspect connected geometry. Verify cancellation, undo and persistence.",
     "Preview surface paths as a strip, quad, contour bridge or network and commit a separate submodel in one undo step.",
-    "Fit moved and new components, preserving protected vertices, reference identity and winding. Check gesture recovery and inspect overlaps."
+    "Fit moved and new components, preserving protected vertices, reference identity and winding. Check gesture recovery and inspect overlaps.",
+    "Automatically weld adjacent extruded border tips within the configured distance. Show a green ring and allow Shift to bypass the weld."
   ],
   "base_commit": "fbd6fe68dd4ba367ed76a31e9e1e406e9f0303b9",
-  "fingerprint": "cefa8a2ddca8bbbaf6f9e1c4e46a73ae593ac1702e9c1f6118d32396f76a4d77",
+  "fingerprint": "49078f0f65a3cb2ac6535483e5f22edc61b67a736f9239badd89b38f8e08ad94",
   "files": [
+    "docs/guide/extrusion.md",
     "docs/guide/manual-retopology.md",
     "docs/guide/modeling.md",
     "docs/guide/retopology.md",
@@ -17,6 +19,7 @@
     "src/app/commands/modeling.rs",
     "src/app/tests/guide_captures.rs",
     "src/app/tests/modeling.rs",
+    "src/app/tests/region_selection_capture.rs",
     "src/command.rs",
     "src/document/scene.rs",
     "src/sculpt/manual.rs",
@@ -54,7 +57,8 @@
       "reason": "Inspected the Vulkan cube capture. The turquoise grid, white points and violet poles are legible. Curved sculpt, pen, preview and repair captures remain outstanding.",
       "reviewer": "Codex and independent QA agent",
       "evidence": [
-        "CLAY_GUIDE_PREVIEW=/tmp/so-manual-guide cargo test --lib manual_projection_capture -- --ignored generated manual-projection.png. Inspected at 1000 by 780."
+        "CLAY_GUIDE_PREVIEW=/tmp/so-manual-guide cargo test --lib manual_projection_capture -- --ignored generated manual-projection.png. Inspected at 1000 by 780.",
+        "Inspected auto-weld-preview.png from extrusion_snap_auto_weld_offscreen. The green ring sits at the shared tip between the new and existing quads and the status line explains release and cancellation."
       ]
     },
     "pr": {
@@ -73,7 +77,8 @@
       "evidence": [
         "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests.",
         "cargo test --locked -j 1 --lib manual_projection -- --test-threads=1 passed 4 focused tests before live path preview. Includes strip and contour counts, shared cells and undo, projection, sheet and pin isolation.",
-        "The same four tests passed again with live preview and pentagon triangulation compiled. The later nested-loop guard and X-ray adjustment await CI."
+        "The same four tests passed again with live preview and pentagon triangulation compiled. The later nested-loop guard and X-ray adjustment await CI.",
+        "extrusion_snap_auto_weld_adjacent_quads_and_undo passed with surface projection, distance and toggle checks, Shift bypass, pointer loss and undo/redo. The joined patch has 23 vertices and 14 faces."
       ]
     },
     "solver": {
@@ -89,7 +94,8 @@
     "reviewer": "Independent QA agent",
     "evidence": [
       "QA agent inspected worktree diff, third test log and manual-projection.png. Confirmed prior source blockers addressed. Same-sheet folds and repeated indexing for multiple targets remain risks.",
-      "Follow-up review of the incremental path diff identified nested outlines and depth occlusion on convex references. Added rejection and a regression for contained outlines and changed previews to X-ray."
+      "Follow-up review of the incremental path diff identified nested outlines and depth occlusion on convex references. Added rejection and a regression for contained outlines and changed previews to X-ray.",
+      "Independent review of the extrusion weld identified pointer loss and occlusion risks. Added preview clearing and visibility checks for both endpoints."
     ]
   },
   "findings": [

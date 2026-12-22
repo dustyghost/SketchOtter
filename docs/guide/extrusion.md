@@ -140,7 +140,11 @@ Loose edges save in `.clay` projects and OBJ line records. Surface-only operatio
 
 **Snap and join** is on by default for point and edge extrusion. Drag a point near a visible vertex on the active mesh, or an open edge near a compatible open edge. A gold marker shows **Join vertex** or **Join edge** before release. Release connects to the existing target without duplicating its vertices. Hold **Shift** at any time during the drag for free extrusion; releasing Shift restores snapping. Move away from the target to continue freely, or press Escape to cancel.
 
-The pixel radius controls how near the target must be. Snapping uses one source component and its exact symmetry copies. Independent multiple selections extrude normally. Hidden, obstructed, or protected targets are skipped. Edge joins require separate endpoints and a valid connecting face. Each join is one Undo/Redo step and clears the measured repeat to avoid replaying the connection. Numeric Apply and tap repeat remain ordinary extrusion.
+For **Extrude edge**, **Auto-weld nearby vertices** is on by default under **Snap and join**. Extrude one border edge, then pull the adjoining edge out to meet it. A green ring marks each endpoint that will reuse the neighbouring border vertex. Release to make a shared seam. Hold **Shift** to bypass both joining and welding, or turn off auto-weld to keep whole-edge joining only.
+
+**Weld distance** starts at 12 px and accepts 1–40 px. Both screen distance and depth matter. A tip must meet an adjoining border on the active mesh, so unrelated vertices that line up in the view stay separate. A valid whole-edge join takes priority. Surface projection fits the tips before the weld check.
+
+**Snap radius** controls how near the pointer must be for a gold join. Those joins use one source component and its exact symmetry copies. Hidden, obstructed, or protected targets are skipped. Edge joins require separate endpoints and a valid connecting face. Each join is one Undo/Redo step and clears the measured repeat to avoid replaying the connection. Numeric Apply and tap repeat remain ordinary extrusion.
 
 ![A point attracted to an existing vertex before release](../images/extrusion-snap-vertex-false.png)
 

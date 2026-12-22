@@ -645,3 +645,62 @@ fn create_selected_face_offscreen_review() {
         assert_eq!(restored.mesh, after.mesh);
     }
 }
+
+#[test]
+#[ignore = "requires Vulkan; adjoining border weld preview"]
+fn extrusion_snap_auto_weld_offscreen() {
+    use crate::sculpt::{Geometry, Mesh};
+    let directory = std::path::PathBuf::from(std::env::var("CLAY_GUIDE_PREVIEW").unwrap());
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut g = Guide::new(&directory, [900, 720]);
+    g.interactive = true;
+    g.toolbar = false;
+    let mesh = Mesh {
+        vertices: vec![
+            Vec3(-0.5, -0.5, 0.),
+            Vec3(0., -0.5, 0.),
+            Vec3(0.5, -0.5, 0.),
+            Vec3(-0.5, 0., 0.),
+            Vec3(0., 0., 0.),
+            Vec3(0.5, 0., 0.),
+            Vec3(0., 0.51, 0.),
+            Vec3(0.5, 0.51, 0.),
+        ],
+        quads: vec![[0, 1, 4, 3], [1, 2, 5, 4], [4, 5, 7, 6]],
+        triangles: vec![
+            [0, 1, 4],
+            [0, 4, 3],
+            [1, 2, 5],
+            [1, 5, 4],
+            [4, 5, 7],
+            [4, 7, 6],
+        ],
+        mask: vec![0.; 8],
+        ..Default::default()
+    };
+    g.app
+        .document
+        .replace_geometry(Geometry::new(mesh))
+        .unwrap();
+    let mut symmetry = g.app.document.symmetry().clone();
+    symmetry.enabled = false;
+    g.app.document.set_symmetry(symmetry).unwrap();
+    g.app.camera = Default::default();
+    g.app.dispatch(Command::ModelingMode(true), &g.ctx);
+    g.app
+        .execute_action(Action::ModelTool(ModelTool::EdgeExtrude), &g.ctx);
+    let rect = g.frame(vec![]).0;
+    let scale = g.app.camera.scale_at(rect.size(), Vec3::default());
+    let start = rect.center() + Vec2::new(-0.25, 0.) * scale;
+    let tip = start - Vec2::new(0., 0.5) * scale;
+    g.frame(vec![
+        egui::Event::PointerMoved(start),
+        primary_event(start, true),
+    ]);
+    g.frame(vec![egui::Event::PointerMoved(tip)]);
+    g.save("auto-weld-preview");
+    assert_eq!(g.app.viewport.modeling.preview().unwrap().vertices.len(), 9);
+    g.frame(vec![primary_event(tip, false)]);
+    assert_eq!(g.app.document.mesh().vertices.len(), 9);
+    assert_eq!(g.app.document.mesh().quads.len(), 4);
+}

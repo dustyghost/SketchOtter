@@ -9,6 +9,7 @@ pub(super) struct EditOutcome {
     moved_faces: std::collections::BTreeMap<usize, usize>,
     point_tips: BTreeSet<Component>,
     pub snap_target: Option<Component>,
+    pub welded_vertices: Vec<Vec3>,
     pub fuse: crate::sculpt::FusePreview,
     pub notice: &'static str,
 }
@@ -21,6 +22,7 @@ impl EditOutcome {
             moved_faces: Default::default(),
             point_tips: Default::default(),
             snap_target: None,
+            welded_vertices: Vec::new(),
             fuse: Default::default(),
             notice: "",
         }
@@ -597,6 +599,7 @@ impl ModelingState {
                     moved_faces: Default::default(),
                     point_tips: Default::default(),
                     snap_target: None,
+                    welded_vertices: Vec::new(),
                     retain_caps: !r.joined && !r.collapsed,
                     fuse: r.preview,
                     notice: if r.partial_contact {
@@ -774,8 +777,11 @@ impl ModelingState {
         if result.mesh == *document.mesh() {
             return Ok(());
         }
-        let snapped = result.snap_target.is_some();
-        let selection = if snapped
+        let welded = !result.welded_vertices.is_empty();
+        let snapped = result.snap_target.is_some() || welded;
+        let selection = if welded {
+            BTreeSet::new()
+        } else if snapped
             || options.tool.is_transform()
             || matches!(
                 options.tool,
@@ -783,7 +789,8 @@ impl ModelingState {
                     | ModelTool::SurfaceSlide
                     | ModelTool::CutCell
                     | ModelTool::PointExtrude
-            ) {
+            )
+        {
             result.moved_selection(&drag.components)
         } else if result.retain_caps
             && matches!(

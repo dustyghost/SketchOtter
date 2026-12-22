@@ -297,6 +297,10 @@ pub(crate) struct ModelingOptions {
     pub snap_radius: f32,
     #[serde(default = "tap_repeat_default")]
     pub extrude_snap: bool,
+    #[serde(default = "tap_repeat_default")]
+    pub auto_weld: bool,
+    #[serde(default = "snapping::snap_radius_default")]
+    pub weld_distance: f32,
     #[serde(default)]
     pub move_snap: MoveSnap,
     #[serde(default)]
@@ -991,6 +995,15 @@ impl Viewport {
                     BTreeSet::new()
                 };
                 Self::paint_components(components, &result.mesh, scene, painter, highlighted);
+                for &position in &result.welded_vertices {
+                    let p = scene.project(position);
+                    painter.circle_filled(p, 4., Color32::from_rgb(80, 240, 124));
+                    painter.circle_stroke(
+                        p,
+                        9.,
+                        egui::Stroke::new(2_f32, Color32::from_rgb(80, 240, 124)),
+                    );
+                }
                 if let Some(target) = result.snap_target {
                     let (position, label) = match target {
                         Component::Vertex(v) => (
@@ -1830,6 +1843,7 @@ impl ModelingOptions {
             || self.construction.width > 1_000_000.
             || !self.amount.is_finite()
             || self.amount.abs() > 1_000_000.
+            || !(1. ..=40.).contains(&self.weld_distance)
             || !self.snap_radius.is_finite()
             || !(4. ..=40.).contains(&self.snap_radius)
             || !self.snap.is_finite()
