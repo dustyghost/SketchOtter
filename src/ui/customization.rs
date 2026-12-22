@@ -1408,6 +1408,8 @@ impl UiState {
     pub(super) fn workspace_selector(&mut self, ui: &mut egui::Ui) {
         egui::ComboBox::from_id_salt("active_workspace")
             .width(190.)
+            // Leave room for named layouts below the four built-in choices.
+            .height((ui.ctx().content_rect().height() - 100.).clamp(96., 420.))
             .truncate()
             .selected_text(format!("Workspace: {}", self.workspace_label()))
             .show_ui(ui, |ui| {

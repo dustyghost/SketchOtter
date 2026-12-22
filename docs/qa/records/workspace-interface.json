@@ -9,7 +9,7 @@
     "Offer editable Sculpt, Modeling and Painting starters before any layout is saved, retaining any existing workspace with the same name."
   ],
   "base_commit": "c2b7139afe2e182d22ae0d0b385a7e793da5aee9",
-  "fingerprint": "f4c24e1042ca3d9208815645c29121e86cab2f14c8c8cd34cba130fa9ac466b6",
+  "fingerprint": "eaade4328e569e5bd31762e7d5995fd72b11cec48cf12a121d3947a40aa93ac5",
   "files": [
     "docs/architecture/integration.md",
     "docs/guide/components.md",
@@ -95,7 +95,8 @@
         "After CI findings, the eight focused menu, material, shape and keyboard cases and both Vulkan interaction regressions passed. Docs and changed-file format checks passed again.",
         "Popup resizing follow-up: 12 focused tests passed, including quick_menu_resizes_without_dismissal_or_editing, pinning, dismissal, brush drag, docking, shape recovery and material swatches. Tested the toolbar grip separately in a small egui harness using the actual menu_body function and dropdown_grip_resizes_without_closing test after adjusting drag sizing. Final focused rerun passed 14/14 including both resize regressions, dismissal, primitive tile choice, compact Project access and scaled docking.",
         "Workspace selector follow-up: 17 focused passes, then 19 passes after Paint focus fixes, including a temporary selector capture fixture. Verified restart round trip, named theme switching, recovery visibility, legacy naming, and deletion while Paint focus is active.",
-        "Starter follow-up passed five focused checks including pointer access from a fresh selector, no document commands on selection, named workspace switching and two temporary capture fixtures. starter_workspaces_preserve_edits_and_prior_names runs in the standard CI partition."
+        "Starter follow-up passed five focused checks including pointer access from a fresh selector, no document commands on selection, named workspace switching and two temporary capture fixtures. starter_workspaces_preserve_edits_and_prior_names runs in the standard CI partition.",
+        "On d04b433 CI 51063811999 passed both starter regressions and both resize regressions. It exposed clipping at the sixth selector item in the separate search reveal test. The revised selector height is capped at 420 points and limited by the screen. Full PR CI reruns the original search test."
       ]
     },
     "visual": {
@@ -147,7 +148,8 @@
       "independent_qa reviewed popup resize code and captures, flagged compact menu exceptions, then confirmed both fixes, complete grips at 150% and 200% and 14/14 focused pass.",
       "independent_qa inspected the Q to Z depth visibility regression in CI run 51057965491 and the shared 560-point starting height. The same maximum height applies on compact displays. No review blockers. Runtime verification is in the updated PR GPU job, not a local rerun during user testing.",
       "independent_qa flagged two Paint focus issues in selector review. Rechecked the fixes, 19 passing cases and the rendered dropdown. No remaining blockers.",
-      "independent_qa checked starter layouts, same-name precedence, the five focused results and four renders. No blockers."
+      "independent_qa checked starter layouts, same-name precedence, the five focused results and four renders. No blockers.",
+      "independent_qa checked the sixth-item height fix against the search fixture and confirmed the compact fallback. No blockers."
     ]
   },
   "findings": [
@@ -300,6 +302,16 @@
       "status": "resolved",
       "resolution": "Remap both active and saved indices. Restore the original before switching or resetting and preserve a focused layout when saving a named copy.",
       "verification": "default_workspace_after_paint_focus_keeps_the_right_layout passed for both deletion cases, Save as and reset."
+    },
+    {
+      "id": "sixth-layout",
+      "impact": "The second named workspace after the four built-in choices was outside the 200-point popup clip.",
+      "action": "Raise the selector maximum when screen height permits.",
+      "evidence": "switching_workspaces_after_a_search_reveal_keeps_the_saved_hidden_panel in 51063811999",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Set the combo height from screen height with a 420-point upper bound.",
+      "verification": "The 1440\u00d71000 fixture has room for all six 32-point items, spacing and manager action. Existing pointer test retained for remote CI during desktop testing."
     }
   ]
 }
