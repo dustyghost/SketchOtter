@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "summary": "Prepare SketchOtter Alpha 9 from main.",
+  "acceptance": [
+    "Match Cargo, lockfile, Arch and release documentation for 0.1.0-alpha.9.",
+    "Summarize merged features since Alpha 8 and verify notices and packaging."
+  ],
+  "base_commit": "3cb741c3a10df5accf9553108f0979f754263267",
+  "fingerprint": "d76ae8a7943058bb2a9877f218689ed97f0c93c73565b28260fc27cee7e70820",
+  "files": [
+    ".github/RELEASE-NOTES.md",
+    ".github/RELEASING.md",
+    "Cargo.lock",
+    "Cargo.toml",
+    "README.md",
+    "legal/inputs.json",
+    "packaging/arch/PKGBUILD"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "Only release metadata and documentation change. No defect fix or app behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "not_applicable",
+      "reason": "Only release metadata and documentation change. No defect fix or app behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "not_applicable",
+      "reason": "Only release metadata and documentation change. No defect fix or app behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Compared release notes with merged changes and reviewed Cargo, Arch, README and release instructions together.",
+      "reviewer": "Codex (self-review)",
+      "evidence": [
+        "Restoring Alpha 8 in memory reproduced both Cargo input hashes. git diff --check passed.",
+        "scripts/check-notices.py --release verified 303 notices. All 16 existing-release tests and the package-release test passed.",
+        "scripts/check-docs.py checked 211 pages, 1794 local references and 10 filters. Native builds and real-device testing remain separate."
+      ]
+    },
+    "mesh": {
+      "status": "not_applicable",
+      "reason": "Only release metadata and documentation change. No defect fix or app behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "Only release metadata and documentation change. No defect fix or app behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "not_required",
+    "reason": "Small metadata and release notes update with no UI or geometry changes.",
+    "reviewer": "",
+    "evidence": []
+  },
+  "findings": []
+}

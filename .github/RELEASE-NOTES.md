@@ -1,14 +1,14 @@
-**SketchOtter Alpha 8 (0.1.0-alpha.8)**
+**SketchOtter Alpha 9 (0.1.0-alpha.9)**
 
-### Changes since Alpha 7
+### Changes since Alpha 8
 
-- Draw editable hoses and cables with the Tube brush. Choose a profile, reuse spiral paths, branch a tube or weld its junctions. This release also fixes symmetry previews and bend recovery. ([#235](https://github.com/dustyghost/SketchOtter/pull/235), [#237](https://github.com/dustyghost/SketchOtter/pull/237), [#241](https://github.com/dustyghost/SketchOtter/pull/241), [#243](https://github.com/dustyghost/SketchOtter/pull/243))
-- Keep sculpt edits on separate layers, capture snapshots and use Restore Shape to recover earlier details. Recovery controls now stay within reach in short windows. ([#251](https://github.com/dustyghost/SketchOtter/pull/251), [#253](https://github.com/dustyghost/SketchOtter/pull/253))
-- Preview hole repairs in Sculpt, including dense quad layouts. ([#231](https://github.com/dustyghost/SketchOtter/pull/231))
-- Paint roughness and metallic values, bake normal and displacement maps, and inspect reconstructed detail in 3D. Export reusable texture sets with the bakes you reviewed. ([#230](https://github.com/dustyghost/SketchOtter/pull/230), [#249](https://github.com/dustyghost/SketchOtter/pull/249), [#246](https://github.com/dustyghost/SketchOtter/pull/246), [#267](https://github.com/dustyghost/SketchOtter/pull/267))
-- Open and save projects through native dialogs. Viewport controls stay behind the dialog while you choose a file. ([#233](https://github.com/dustyghost/SketchOtter/pull/233))
+- Shape coils, spires and horns with the new Shell primitive. [#281](https://github.com/dustyghost/SketchOtter/pull/281)
+- See through a single submodel or all visible parts with temporary X-ray transparency. [#277](https://github.com/dustyghost/SketchOtter/pull/277)
+- Combine lattice, pose and curve edits in the deformation stack. Rotate the frame to line up with your model and undo individual changes after Apply. [#282](https://github.com/dustyghost/SketchOtter/pull/282), [#283](https://github.com/dustyghost/SketchOtter/pull/283)
+- Draw more evenly spaced freehand Detail strokes. Spacing now follows the distance the brush travels across frames. [#279](https://github.com/dustyghost/SketchOtter/pull/279)
+- Explore the expanded workspace menus and choose a theme for the interface. [#284](https://github.com/dustyghost/SketchOtter/pull/284)
 
-[All changes since Alpha 7](https://github.com/dustyghost/SketchOtter/compare/v0.1.0-alpha.7...v0.1.0-alpha.8)
+[All changes since Alpha 8](https://github.com/dustyghost/SketchOtter/compare/v0.1.0-alpha.8...v0.1.0-alpha.9)
 
 ### Downloads
 
@@ -20,7 +20,7 @@ Linux archives target glibc 2.35+ desktops with a working Vulkan driver. They ar
 
 Windows packages are unsigned. macOS packages have an ad-hoc signature and are not notarized. Operating systems may show download or launch warnings.
 
-**Corresponding source:** `sketchotter-v0.1.0-alpha.8-source.tar.gz` contains the exact app source, build scripts, lockfile and vendored Cargo dependencies for these binaries. See its README and pinned Rust toolchain to rebuild. The compiler and operating-system SDKs are installed separately. Licence notices are included in each binary archive and in About. `SHA256SUMS` contains the archive hashes.
+**Corresponding source:** `sketchotter-v0.1.0-alpha.9-source.tar.gz` contains the exact app source, build scripts, lockfile and vendored Cargo dependencies for these binaries. See its README and pinned Rust toolchain to rebuild. The compiler and operating-system SDKs are installed separately. Licence notices are included in each binary archive and in About. `SHA256SUMS` contains the archive hashes.
 
 ### Current limits
 
