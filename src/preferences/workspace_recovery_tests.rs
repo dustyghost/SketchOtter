@@ -169,8 +169,10 @@ fn workspace_interface_repairs_old_snapshots_without_losing_shortcuts_or_palette
 
 #[test]
 fn default_workspace_switches_across_restart_and_preserves_recovery_names() {
-    let mut prefs = Preferences::default();
-    prefs.appearance = Appearance::warm();
+    let mut prefs = Preferences {
+        appearance: Appearance::warm(),
+        ..Default::default()
+    };
     prefs.save_workspace_as("Detail").unwrap();
     prefs.appearance = Appearance::light();
     prefs.sync_active_workspace();
@@ -216,8 +218,10 @@ fn default_workspace_after_paint_focus_keeps_the_right_layout() {
         assert_eq!(prefs.workspaces[1].name, "C");
         assert_eq!(prefs.appearance, Appearance::default());
     }
-    let mut prefs = Preferences::default();
-    prefs.appearance = Appearance::warm();
+    let mut prefs = Preferences {
+        appearance: Appearance::warm(),
+        ..Default::default()
+    };
     prefs.focus_paint_workspace();
     prefs.save_workspace_as("Painting").unwrap();
     assert!(prefs.paint_workspace_backup.is_none());
