@@ -11,11 +11,68 @@ pub(super) fn menu_body(
     contents: impl FnOnce(&mut egui::Ui),
 ) {
     let height = (ui.ctx().content_rect().height() - reserved_height).max(40.);
-    let mut scroll = egui::ScrollArea::vertical().id_salt(id).max_height(height);
+    let width = (ui.ctx().content_rect().width() - 32.).max(120.);
+    ui.set_max_width(ui.available_width().min(width));
+    let mut scroll = egui::ScrollArea::both()
+        .id_salt(id)
+        .max_width(width)
+        .min_scrolled_height(32.)
+        .max_height(height);
     if reset_scroll {
         scroll = scroll.vertical_scroll_offset(0.);
     }
     scroll.show(ui, contents);
+}
+
+/// Placement is a request. The owner changes its saved layout after painting the row.
+#[derive(Clone, Copy)]
+pub(super) enum Move {
+    Pin,
+    Return,
+    Dock(Dock),
+}
+
+pub(super) fn placement(ui: &mut egui::Ui, pinned: bool, can_return: bool) -> Option<Move> {
+    let mut choice = None;
+    ui.horizontal(|ui| {
+        if (!pinned || can_return) && menu_pin(ui, pinned).clicked() {
+            choice = Some(if pinned { Move::Return } else { Move::Pin });
+        }
+        for (glyph, label, dock) in [
+            (Glyph::DockLeft, "Make collapsible on left", Dock::Left),
+            (Glyph::DockRight, "Make collapsible on right", Dock::Right),
+        ] {
+            if design::icon_button(ui, glyph, label).clicked() {
+                choice = Some(Move::Dock(dock));
+            }
+        }
+        if can_return
+            && !pinned
+            && design::icon_button(ui, Glyph::Undo, "Return to toolbar menu").clicked()
+        {
+            choice = Some(Move::Return);
+        }
+    });
+    choice
+}
+
+pub(super) fn floating<'a>(
+    ctx: &egui::Context,
+    title: &str,
+    id: egui::Id,
+    position: [f32; 2],
+    open: &'a mut bool,
+) -> egui::Window<'a> {
+    let area = ctx.content_rect();
+    let width = (area.width() - 32.).clamp(120., 320.);
+    egui::Window::new(title.to_owned())
+        .id(id)
+        .current_pos(position)
+        .open(open)
+        .default_width(width)
+        .max_width((area.width() - 32.).max(120.))
+        .max_height((area.height() - 72.).max(80.))
+        .collapsible(false)
 }
 
 pub(super) fn menu_pin(ui: &mut egui::Ui, pinned: bool) -> egui::Response {
@@ -59,7 +116,9 @@ impl UiState {
         commands: &mut Vec<Command>,
     ) {
         design::menu(ui, Glyph::Open, "Project", false, false, |ui| {
-            self.project_menu_contents(ui, document, commands);
+            menu_body(ui, "project_body", 88., false, |ui| {
+                self.project_menu_contents(ui, document, commands)
+            });
         });
     }
 
@@ -221,13 +280,15 @@ impl UiState {
         {
             let response = ui.add(design::button(ui, glyph, label).selected(true))
                 .on_hover_text("Docked as a collapsible section. Click to expand; right-click for layout options.");
-            if response.clicked() {
-                self.preferences
+            if response.clicked()
+                && let Some(section) = self
+                    .preferences
                     .menu_sections
                     .iter_mut()
                     .find(|s| s.menu == menu)
-                    .unwrap()
-                    .open = true;
+            {
+                section.open = true;
+                self.narrow_panel = Some(section.dock);
             }
             self.section_context(response, SidebarSection::Builtin(menu));
             return;
@@ -281,21 +342,44 @@ impl UiState {
         menu: BuiltinMenu,
         pinned: bool,
     ) -> bool {
-        let mut unpin = false;
-        ui.horizontal(|ui| {
-            ui.weak("Panel");
-            if menu_pin(ui, pinned).clicked() {
-                if pinned {
-                    unpin = true;
-                } else {
-                    let pos = ui.min_rect().min;
-                    self.preferences.pin_menu(menu, [pos.x, pos.y]);
-                }
-                ui.close_kind(egui::UiKind::Menu);
+        let docked = self
+            .preferences
+            .menu_sections
+            .iter()
+            .any(|s| s.menu == menu);
+        let pos = ui.cursor().min;
+        let Some(change) = placement(ui, pinned, pinned || docked) else {
+            return false;
+        };
+        match change {
+            Move::Pin => self.preferences.pin_menu(menu, [pos.x, pos.y]),
+            Move::Return => self.preferences.undock_menu(menu),
+            Move::Dock(dock) => {
+                self.preferences.dock_menu(menu, dock);
+                self.narrow_panel = Some(dock);
             }
-            self.menu_dock_options(ui, menu);
-        });
-        unpin
+        }
+        if ui
+            .stack()
+            .iter()
+            .any(|s| s.info.kind == Some(egui::UiKind::Menu))
+        {
+            ui.close_kind(egui::UiKind::Menu);
+        }
+        pinned && matches!(change, Move::Return)
+    }
+
+    pub(super) fn place_tool(&mut self, ui: &egui::Ui, tool: Tool, dock: Dock) {
+        if let Some(panel) = self.preferences.panels.iter_mut().find(|p| p.tool == tool) {
+            panel.dock = dock;
+            panel.open = true;
+            if dock == Dock::Floating {
+                let p = ui.min_rect().min;
+                panel.position = [p.x, p.y];
+            } else {
+                self.narrow_panel = Some(dock);
+            }
+        }
     }
 
     pub(super) fn pinned_menus(
@@ -317,29 +401,23 @@ impl UiState {
                 && !self.settings_open
                 && !self.mesh_capacity_open
                 && !self.layout_open;
-            let max_height = (ctx.content_rect().height() - 80.).max(120.);
-            let response = egui::Window::new(pinned.menu.label())
-                .id(egui::Id::new(("pinned_menu", pinned.menu)))
-                .open(&mut open)
-                .enabled(enabled)
-                .current_pos(pinned.position)
-                .default_width(320.)
-                .default_height(if pinned.menu == BuiltinMenu::Materials {
-                    700.
-                } else {
-                    340.
-                })
-                .resizable(false)
-                .collapsible(false)
-                .max_height(max_height)
-                .show(ctx, |ui| {
-                    // Placement controls must stay reachable when the menu body scrolls.
-                    unpin = self.menu_placement_controls(ui, pinned.menu, true);
-                    ui.separator();
-                    menu_body(ui, ("pinned_menu_body", pinned.menu), 160., false, |ui| {
-                        self.builtin_menu_contents(pinned.menu, ui, document, camera, commands);
-                    });
+            let response = floating(
+                ctx,
+                pinned.menu.label(),
+                egui::Id::new(("pinned_menu", pinned.menu)),
+                pinned.position,
+                &mut open,
+            )
+            .enabled(enabled)
+            .resizable(false)
+            .show(ctx, |ui| {
+                // Placement controls must stay reachable when the menu body scrolls.
+                unpin = self.menu_placement_controls(ui, pinned.menu, true);
+                ui.separator();
+                menu_body(ui, ("pinned_menu_body", pinned.menu), 160., false, |ui| {
+                    self.builtin_menu_contents(pinned.menu, ui, document, camera, commands);
                 });
+            });
             if let Some(response) = response {
                 self.search_placement_drag(
                     SidebarSection::Builtin(pinned.menu),

@@ -29,6 +29,8 @@ impl App {
             self.ui.customization.popup_menu = None;
             self.ui.customization.popup_blocks_viewport = false;
             self.ui.viewport_menu.context = None;
+            self.ui.viewport_menu.pinned = false;
+            self.ui.viewport_menu.restored_panel = None;
             self.ui.viewport_menu.hold = None;
             let refresh_library =
                 Command::Instances(crate::command::InstanceCommand::ListPersonalBrushes);

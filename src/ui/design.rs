@@ -3,7 +3,7 @@ use eframe::egui::{self, Color32, Vec2};
 mod theme;
 pub(super) use theme::{appearance, theme};
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Glyph {
+pub(crate) enum Glyph {
     Search,
     Pan,
     Zoom,
@@ -452,7 +452,7 @@ pub(super) fn icon_button(ui: &mut egui::Ui, glyph: Glyph, label: &str) -> egui:
         d.insert_temp(egui::Id::new(("icon_button", label)), response.rect);
         d.insert_temp(egui::Id::new(("icon_button_id", label)), response.id);
     });
-    response.on_hover_text(label)
+    help(response, label)
 }
 
 /// A single surface for floating controls; no window border or drop shadow.
@@ -505,7 +505,7 @@ pub(super) fn menu(
         menu
     };
     let (response, popup) = menu.ui(ui, contents);
-    if keep_open && popup.is_some() {
+    if popup.is_some() {
         // The popup has handled Escape; don't also exit the underlying tool.
         ui.input_mut(|input| {
             input.events.retain(|event| {
@@ -627,8 +627,25 @@ pub(super) fn help(response: egui::Response, text: impl Into<String>) -> egui::R
     }
 }
 
+/// When a wrapped header and footer can fill the whole display, let the
+/// entire workflow scroll as well as its specialist editor.
+pub(super) fn workflow_window<'a>(
+    ctx: &egui::Context,
+    title: &str,
+    width: f32,
+) -> egui::Window<'a> {
+    let size = ctx.content_rect().size();
+    let available = (size.x - 32.).max(120.);
+    egui::Window::new(title.to_owned())
+        .default_width(width.min(available))
+        .max_width(available)
+        .max_height((size.y - 64.).max(80.))
+        .vscroll(size.y < 560.)
+        .hscroll(size.x < width + 32.)
+}
+
 /// Action styling for a workflow with an optional preview followed by a commit.
-pub(super) fn workflow_action(
+pub(crate) fn workflow_action(
     ui: &mut egui::Ui,
     glyph: Glyph,
     label: &str,
@@ -680,6 +697,9 @@ pub(super) fn workflow_feedback(
                     ui.spinner();
                 }
                 let mut title = egui::RichText::new(feedback.title()).strong();
+                if matches!(feedback, Feedback::Blocked) {
+                    title = title.color(ui.visuals().warn_fg_color);
+                }
                 if matches!(feedback, Feedback::Error) {
                     title = title.color(ui.visuals().error_fg_color);
                 }

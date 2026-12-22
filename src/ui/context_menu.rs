@@ -2,15 +2,7 @@
 use super::*;
 use crate::viewport::{ComponentMode, ModelTool, SelectionSpan};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ViewportMenuContext {
-    Modeling,
-    Components,
-    Visibility,
-    Mask,
-    Transform,
-    Slice,
-}
+pub(crate) use crate::preferences::ViewportMenuContext;
 #[derive(Default)]
 pub(crate) struct ViewportMenuState {
     pub context: Option<ViewportMenuContext>,
@@ -24,6 +16,7 @@ pub(crate) struct ViewportMenuState {
     pub slice_was_active: bool,
     pub components_were_active: bool,
     pub pinned: bool,
+    pub restored_panel: Option<(ViewportMenuContext, [f32; 2])>,
     pub rect: Option<egui::Rect>,
     pub consumed_input: bool,
     pub commands: Vec<Command>,
@@ -95,7 +88,7 @@ fn unavailable_menu_help(ui: &mut egui::Ui, entries: &[ViewportMenuEntry]) {
     if count == 0 {
         return;
     }
-    ui.collapsing(format!("Why are {count} actions unavailable?"), |ui| {
+    ui.collapsing(format!("Unavailable actions ({count})"), |ui| {
         for entry in entries.iter().filter(|entry| !entry.enabled) {
             ui.strong(&entry.label);
             ui.label(entry.hint.split("\n\n").next().unwrap_or(&entry.hint));
@@ -240,10 +233,10 @@ pub(crate) fn hold_binding_editor(
     ui.push_id(label, |ui| {
         ui.label(format!("{label}: {}", hold.label()));
         ui.horizontal_wrapped(|ui| {
-            ui.checkbox(&mut hold.ctrl, "Ctrl");
-            ui.checkbox(&mut hold.shift, "Shift");
-            ui.checkbox(&mut hold.alt, "Alt");
-            ui.checkbox(&mut hold.command, "Cmd");
+            crate::ui::design::checkbox(ui, &mut hold.ctrl, "Ctrl");
+            crate::ui::design::checkbox(ui, &mut hold.shift, "Shift");
+            crate::ui::design::checkbox(ui, &mut hold.alt, "Alt");
+            crate::ui::design::checkbox(ui, &mut hold.command, "Cmd");
             egui::ComboBox::from_id_salt("hold_key")
                 .selected_text(hold.key.as_deref().unwrap_or("No key"))
                 .show_ui(ui, |ui| {
@@ -291,15 +284,7 @@ impl UiState {
             (self.modeling.mode == ComponentMode::Edge)
                 .then_some(&mut self.modeling.bridge_segments),
         ) {
-            let function = matches!(
-                action,
-                Action::ModelTool(_)
-                    | Action::ModelSelect
-                    | Action::ModelExtrude
-                    | Action::ModelLoopCut
-                    | Action::ModelTopology(_)
-                    | Action::ModelDissolveLoops
-            );
+            let function = !keeps_menu_open(&action);
             commands.push(Command::Action(action));
             if popup && function {
                 ui.close_kind(egui::UiKind::Menu);
@@ -719,6 +704,18 @@ impl UiState {
         ctx: &egui::Context,
         document: &Document,
     ) -> (Option<Action>, bool) {
+        // Only import a changed snapshot. Opening a shortcut must not jump back
+        // to yesterday's pointer or inherit a hold from another workspace.
+        if !self.zen_mode && self.viewport_menu.restored_panel != self.preferences.quick_panel {
+            let state = &mut self.viewport_menu;
+            state.restored_panel = self.preferences.quick_panel;
+            state.context = state.restored_panel.map(|p| p.0);
+            state.position = state.restored_panel.map(|p| p.1.into());
+            state.pinned = state.context.is_some();
+            state.hold = None;
+            state.selected = 0;
+            state.just_opened = true;
+        }
         let Some(context) = self.viewport_menu.context else {
             self.viewport_menu.consumed_input = false;
             return (None, false);
@@ -726,8 +723,14 @@ impl UiState {
         self.viewport_menu.consumed_input = false;
         let just_opened = std::mem::take(&mut self.viewport_menu.just_opened);
         let entries = self.viewport_menu_entries(context, document);
+        if egui::Popup::is_any_open(ctx) && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+            egui::Popup::close_all(ctx);
+            ctx.input_mut(|i| consume_menu_key(i, egui::Key::Escape));
+            self.viewport_menu.consumed_input = true;
+            return (None, false);
+        }
         let cancelled = ctx.input(|i| {
-            !i.focused
+            (!i.focused && !self.viewport_menu.pinned)
                 || i.key_pressed(egui::Key::Escape)
                 || (!self.viewport_menu.pinned
                     && self
@@ -741,6 +744,11 @@ impl UiState {
                 consume_menu_key(i, egui::Key::Escape);
             });
             self.viewport_menu.context = None;
+            self.viewport_menu.pinned = false;
+            self.viewport_menu.restored_panel = None;
+            if !self.zen_mode {
+                self.preferences.quick_panel = None;
+            }
             self.viewport_menu.consumed_input = true;
             return (None, true);
         }
@@ -773,22 +781,27 @@ impl UiState {
             .viewport_menu
             .position
             .unwrap_or(ctx.content_rect().center());
-        let position = egui::pos2(
-            pos.x
-                .min(ctx.content_rect().right() - 280.)
-                .max(ctx.content_rect().left()),
-            pos.y
-                .min(
-                    ctx.content_rect().bottom()
-                        - if context == ViewportMenuContext::Components {
-                            (ctx.content_rect().height() - 90.).min(620.)
-                        } else {
-                            420.
-                        },
-                )
-                .max(ctx.content_rect().top()),
-        );
+        let position = if just_opened && !self.viewport_menu.pinned {
+            egui::pos2(
+                pos.x
+                    .min(ctx.content_rect().right() - 280.)
+                    .max(ctx.content_rect().left()),
+                pos.y
+                    .min(
+                        ctx.content_rect().bottom()
+                            - if context == ViewportMenuContext::Components {
+                                (ctx.content_rect().height() - 90.).min(620.)
+                            } else {
+                                420.
+                            },
+                    )
+                    .max(ctx.content_rect().top()),
+            )
+        } else {
+            pos
+        };
         let mut open = true;
+        let mut dock_to = None;
         let response = egui::Window::new(match context {
             ViewportMenuContext::Modeling => "Modeling functions",
             ViewportMenuContext::Components => "Select / mask / visibility / slice",
@@ -803,6 +816,7 @@ impl UiState {
         .resizable(false)
         .collapsible(false)
         .default_width(280.)
+        .max_width((ctx.content_rect().width() - 32.).max(120.))
         .min_height(if context == ViewportMenuContext::Components {
             (ctx.content_rect().height() - 90.).min(560.)
         } else {
@@ -812,15 +826,17 @@ impl UiState {
         .vscroll(false)
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
+            use super::menus::Move;
             ui.horizontal(|ui| {
-                let pinned = self.viewport_menu.pinned;
-                if super::menus::menu_pin(ui, pinned)
-                .on_hover_text(
-                    "Keep this menu open while working in the viewport. Drag its title to move it.",
-                )
-                .clicked()
-                {
-                    self.viewport_menu.pinned = !pinned;
+                match super::menus::placement(
+                    ui,
+                    self.viewport_menu.pinned,
+                    self.viewport_menu.pinned,
+                ) {
+                    Some(Move::Pin) => self.viewport_menu.pinned = true,
+                    Some(Move::Return) => self.viewport_menu.pinned = false,
+                    Some(Move::Dock(dock)) => dock_to = Some(dock),
+                    None => {}
                 }
                 ui.weak(if self.viewport_menu.pinned {
                     "Pinned"
@@ -828,15 +844,30 @@ impl UiState {
                     "Quick menu"
                 });
             });
-            ui.weak("Up/Down choose · Enter apply · Escape close");
+            let tiny = ctx.content_rect().height() < 360.;
+            let help = "Up/Down choose · Enter apply · Escape close";
+            if !tiny {
+                ui.weak(help);
+            }
             // Keep the pin reachable while the long tool/options list scrolls.
             // Q, Z and E share a window, but must not inherit each other's
             // scroll position. A newly opened chooser starts with its tabs.
-            super::menus::menu_body(ui, context as u8, 145., just_opened, |ui| {
-                if let Some(entry) = entries.get(index) {
-                    ui.label(format!("{}: {}", entry.label, entry.hint));
+            let reserved = if tiny { 110. } else { 145. };
+            super::menus::menu_body(ui, context as u8, reserved, just_opened, |ui| {
+                let guidance = |ui: &mut egui::Ui| {
+                    if let Some(entry) = entries.get(index) {
+                        ui.label(format!("{}: {}", entry.label, entry.hint));
+                    }
+                    unavailable_menu_help(ui, &entries);
+                };
+                if tiny {
+                    ui.collapsing("Command help", |ui| {
+                        ui.weak(help);
+                        guidance(ui);
+                    });
+                } else {
+                    guidance(ui);
                 }
-                unavailable_menu_help(ui, &entries);
                 if matches!(
                     context,
                     ViewportMenuContext::Components
@@ -1009,7 +1040,23 @@ impl UiState {
             self.viewport_menu.position = Some(response.response.rect.min);
             self.viewport_menu.rect = Some(response.response.rect);
         }
-        let outside = !just_opened
+        if let Some(dock) = dock_to {
+            let menu = match context {
+                ViewportMenuContext::Modeling | ViewportMenuContext::Components => {
+                    BuiltinMenu::Modeling
+                }
+                ViewportMenuContext::Transform => BuiltinMenu::Transform,
+                ViewportMenuContext::Mask => BuiltinMenu::Mask,
+                ViewportMenuContext::Visibility => BuiltinMenu::Visibility,
+                ViewportMenuContext::Slice => BuiltinMenu::Slice,
+            };
+            self.set_zen_mode(false);
+            self.preferences.dock_menu(menu, dock);
+            self.narrow_panel = Some(dock);
+            open = false;
+        }
+        let outside = !egui::Popup::is_any_open(ctx)
+            && !just_opened
             && !self.viewport_menu.pinned
             && response.is_some_and(|r| {
                 ctx.input(|i| {
@@ -1019,43 +1066,61 @@ impl UiState {
                             .is_some_and(|p| !r.response.rect.contains(p))
                 })
             });
-        let selection_option = matches!(
-            action,
-            Some(
-                Action::ModelSelectThrough(_)
-                    | Action::ModelRegionChange(_)
-                    | Action::TemporaryMaskVisibleOnly(_)
-                    | Action::ModelClearSelection
-                    | Action::ModelUndoSelection
-                    | Action::ModelRedoSelection
-                    | Action::ModelFaces
-                    | Action::ModelEdges
-                    | Action::ModelVertices
-                    | Action::ModelTarget(_)
-                    | Action::ModelSelectSingle
-                    | Action::ModelSelectLoops
-                    | Action::ModelSelectRing
-                    | Action::ModelInteraction(_)
-                    | Action::ModelAxis(_)
-                    | Action::Transform
-                    | Action::LineTransform
-                    | Action::RespectMask
-                    | Action::InvertMask
-                    | Action::ClearMask
-                    | Action::InvertVisibility
-                    | Action::ShowAllFaces
-            )
-        );
+        let selection_option = action.as_ref().is_some_and(keeps_menu_open);
         self.viewport_menu.consumed_input =
             action.is_some() || !open || !self.viewport_menu.commands.is_empty();
+        let applied = self
+            .viewport_menu
+            .commands
+            .iter()
+            .any(|c| matches!(c, Command::ModelApply));
         let closed = !open
             || outside
-            || (action.is_some() && !selection_option && !self.viewport_menu.pinned);
+            || ((applied || (action.is_some() && !selection_option)) && !self.viewport_menu.pinned);
         if closed {
             self.viewport_menu.context = None;
+            self.viewport_menu.pinned = false;
+        }
+        if !self.zen_mode {
+            self.preferences.quick_panel = if self.viewport_menu.pinned {
+                self.viewport_menu
+                    .context
+                    .zip(self.viewport_menu.position.map(|p| [p.x, p.y]))
+            } else {
+                None
+            };
+            self.viewport_menu.restored_panel = self.preferences.quick_panel;
         }
         (action, closed)
     }
+}
+
+fn keeps_menu_open(action: &Action) -> bool {
+    matches!(
+        action,
+        Action::ModelSelectThrough(_)
+            | Action::ModelRegionChange(_)
+            | Action::TemporaryMaskVisibleOnly(_)
+            | Action::ModelClearSelection
+            | Action::ModelUndoSelection
+            | Action::ModelRedoSelection
+            | Action::ModelFaces
+            | Action::ModelEdges
+            | Action::ModelVertices
+            | Action::ModelTarget(_)
+            | Action::ModelSelectSingle
+            | Action::ModelSelectLoops
+            | Action::ModelSelectRing
+            | Action::ModelInteraction(_)
+            | Action::ModelAxis(_)
+            | Action::Transform
+            | Action::LineTransform
+            | Action::RespectMask
+            | Action::InvertMask
+            | Action::ClearMask
+            | Action::InvertVisibility
+            | Action::ShowAllFaces
+    )
 }
 
 #[cfg(all(test, not(feature = "focused-retopology")))]

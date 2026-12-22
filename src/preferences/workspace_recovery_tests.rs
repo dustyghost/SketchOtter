@@ -117,3 +117,52 @@ fn fresh_workspace_collapses_advanced_panels_without_changing_saved_values() {
     let restored: Preferences = serde_json::from_value(old).unwrap();
     assert!(restored.panels.iter().all(|p| p.open));
 }
+
+#[test]
+fn workspace_interface_repairs_old_snapshots_without_losing_shortcuts_or_palette() {
+    let mut prefs = Preferences::default();
+    prefs.appearance.viewport = [73, 5, 111];
+    prefs.appearance.buttons = [55, 74, 90];
+    prefs.quick_panel = Some((ViewportMenuContext::Modeling, [900., 730.]));
+    prefs.pin_menu(BuiltinMenu::Mask, [480., 310.]);
+    let original = prefs.menus.clone();
+    prefs.save_workspace_as("Inking").unwrap();
+    prefs.focus_paint_workspace();
+    assert!(prefs.quick_panel.is_none());
+    let (old, _) = prefs.paint_workspace_backup.as_mut().unwrap();
+    old.panels.truncate(5);
+    old.right_width = 1200.;
+    old.sidebar_order.push(old.sidebar_order[0]);
+    old.menu_sections.push(MenuSection {
+        menu: BuiltinMenu::Mask,
+        dock: Dock::Left,
+        open: true,
+    });
+    let w = &mut prefs.workspaces[0];
+    w.menus[0].columns = 0;
+    w.pinned_menus[0].position = [1e6, -1e6];
+    let path =
+        std::env::temp_dir().join(format!("workspace-interface-{}.json", std::process::id()));
+    std::fs::write(&path, serde_json::to_vec(&prefs).unwrap()).unwrap();
+    let mut restored = load(&path).unwrap();
+    assert_eq!(restored.workspaces[0].menus[0].columns, 1);
+    assert_eq!(restored.workspaces[0].pinned_menus[0].position, [16., 16.]);
+    restored.restore_paint_workspace();
+    assert!(restored.menu_sections.is_empty());
+    assert_eq!(restored.panels.len(), Tool::ALL.len());
+    assert_eq!(restored.menus, original);
+    assert_eq!(restored.bindings, prefs.bindings);
+    assert_eq!(restored.appearance, prefs.workspaces[0].appearance);
+    assert_eq!(restored.quick_panel, prefs.workspaces[0].quick_panel);
+    assert_eq!(
+        restored.recover_floating_panels(egui::Rect::from_min_size(
+            egui::Pos2::ZERO,
+            egui::vec2(640., 480.)
+        )),
+        2
+    );
+    restored.sync_active_workspace();
+    save(&path, &restored).unwrap();
+    assert_eq!(restored, load(&path).unwrap());
+    std::fs::remove_file(path).unwrap();
+}

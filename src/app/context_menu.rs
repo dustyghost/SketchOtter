@@ -80,7 +80,9 @@ impl App {
             _ => ViewportMenuContext::Modeling,
         };
         self.ui.viewport_menu.context = Some(context);
-        self.ui.viewport_menu.position = Some(position);
+        if !self.ui.viewport_menu.pinned {
+            self.ui.viewport_menu.position = Some(position);
+        }
         self.ui.viewport_menu.selected = self
             .ui
             .viewport_menu_entries(context, &self.document)
@@ -114,6 +116,24 @@ impl App {
         self.viewport.wait_for_release();
     }
     pub(crate) fn show_viewport_menu(&mut self, ctx: &egui::Context) {
+        if self.editor_input_blocked()
+            || self.ui.layout_open
+            || self.ui.settings_open
+            || self.ui.mesh_capacity_open
+            || self.ui.viewport_controls.editor_open
+            || self.ui.customization.popup_blocks_viewport
+        {
+            // The topmost dialog owns Escape and the pointer. A saved pin
+            // reappears when the dialog closes, a transient chooser does not.
+            let menu = &mut self.ui.viewport_menu;
+            menu.consumed_input = false;
+            menu.rect = None;
+            if !menu.pinned {
+                menu.context = None;
+                menu.hold = None;
+            }
+            return;
+        }
         let context = self.ui.viewport_menu.context;
         let (action, _) = self.ui.viewport_menu_popup(ctx, &self.document);
         if let Some(action) = action {

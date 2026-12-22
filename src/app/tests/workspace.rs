@@ -460,3 +460,135 @@ fn discoverable_workspace_offscreen_review() {
         app.viewport.destroy_renderer();
     }
 }
+
+#[test]
+fn workspace_interface_restored_quick_panel_docks_at_desktop_scales() {
+    use crate::preferences::{Appearance, BuiltinMenu, Dock};
+    use crate::ui::context_menu::ViewportMenuContext;
+    for (scale, appearance) in [
+        (1., Appearance::default()),
+        (1.5, Appearance::light()),
+        (2., Appearance::warm()),
+    ] {
+        let mut app = App::default();
+        let ctx = egui::Context::default();
+        let history = app.document.history_counts();
+        app.ui.preferences.appearance = appearance;
+        app.ui.preferences.quick_panel = Some((ViewportMenuContext::Modeling, [1800., 1000.]));
+        #[cfg(target_os = "linux")]
+        let mut capture = std::env::var_os("CLAY_WORKFLOW_CAPTURES").map(|dir| {
+            let capture = crate::viewport::UiCapture::new([640, 480]);
+            app.viewport.initialize_renderer(&capture.state).unwrap();
+            (capture, std::path::PathBuf::from(dir))
+        });
+        let mut run = |app: &mut App, events, save: bool| {
+            let mut input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    Pos2::ZERO,
+                    Vec2::new(640., 480.) / scale,
+                )),
+                events,
+                ..Default::default()
+            };
+            input
+                .viewports
+                .get_mut(&egui::ViewportId::ROOT)
+                .unwrap()
+                .native_pixels_per_point = Some(scale);
+            let output = ctx.run(input, |ctx| app.workspace_ui(ctx));
+            assert_eq!(output.pixels_per_point, scale);
+            #[cfg(target_os = "linux")]
+            if let Some((capture, dir)) = &mut capture {
+                let rgba = capture.render(&ctx, output);
+                if save {
+                    capture.save(dir.join(format!("workspace-{}.png", scale * 100.)), &rgba);
+                }
+            }
+            #[cfg(not(target_os = "linux"))]
+            let _ = save;
+        };
+        for step in 0..6 {
+            run(&mut app, vec![], step == 5);
+        }
+        assert!(app.ui.viewport_menu.pinned);
+        let dock = ctx
+            .data(|d| {
+                d.get_temp::<egui::Rect>(egui::Id::new(("icon_button", "Make collapsible on left")))
+            })
+            .unwrap();
+        assert!(ctx.content_rect().contains_rect(dock), "{scale} {dock:?}");
+        for pressed in [true, false] {
+            run(&mut app, pointer(dock.center(), pressed), false);
+        }
+        assert_eq!(app.ui.preferences.quick_panel, None);
+        assert!(
+            app.ui
+                .preferences
+                .menu_sections
+                .iter()
+                .any(|s| s.menu == BuiltinMenu::Modeling && s.dock == Dock::Left && s.open)
+        );
+        assert_eq!(app.document.history_counts(), history);
+    }
+}
+
+#[test]
+fn workspace_interface_zen_and_modal_dismissal_preserve_the_saved_pin() {
+    use crate::ui::context_menu::ViewportMenuContext as Menu;
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let size = Vec2::new(900., 720.);
+    app.ui.preferences.quick_panel = Some((Menu::Modeling, [20., 30.]));
+    for _ in 0..3 {
+        frame(&mut app, &ctx, size, vec![]);
+    }
+    let saved = app.ui.preferences.quick_panel;
+    app.ui.set_zen_mode(true);
+    app.open_quick_menu(&ctx, Action::TransformMenu);
+    assert_eq!(app.ui.viewport_menu.context, Some(Menu::Transform));
+    escape(&mut app, &ctx, size);
+    assert_eq!(app.ui.preferences.quick_panel, saved);
+    app.ui.set_zen_mode(false);
+    frame(&mut app, &ctx, size, vec![]);
+    assert_eq!(app.ui.viewport_menu.context, Some(Menu::Modeling));
+    app.ui.about_open = true;
+    frame(&mut app, &ctx, size, vec![]);
+    assert!(app.ui.viewport_menu.rect.is_none());
+    escape(&mut app, &ctx, size);
+    assert_eq!(app.ui.preferences.quick_panel, saved);
+}
+
+#[test]
+fn workspace_interface_escape_closes_the_popup_before_the_surface_preview() {
+    let (mut app, ctx) = setup_projection();
+    let size = Vec2::new(1440., 1000.);
+    app.dispatch(Command::OpenProjection, &ctx);
+    for _ in 0..3 {
+        frame(&mut app, &ctx, size, vec![]);
+    }
+    let output = frame(&mut app, &ctx, size, vec![]);
+    let pos = text_point(&output, "Tool controls");
+    for pressed in [true, false] {
+        frame(&mut app, &ctx, size, pointer(pos, pressed));
+    }
+    assert!(egui::Popup::is_any_open(&ctx));
+    escape(&mut app, &ctx, size);
+    assert!(!egui::Popup::is_any_open(&ctx));
+    assert!(app.ui.projection.open);
+    escape(&mut app, &ctx, size);
+    assert!(!app.ui.projection.open);
+}
+
+#[test]
+fn workspace_interface_short_display_does_not_overwrite_shelf_height() {
+    let ctx = egui::Context::default();
+    let mut app = App::default();
+    app.ui.preferences.menus[0].placement = crate::preferences::Placement::Top;
+    app.ui.preferences.menus[0].items.clear();
+    app.ui.preferences.shelf_sizes[0] = 610.;
+    for _ in 0..3 {
+        frame(&mut app, &ctx, Vec2::new(1100., 480.), vec![]);
+    }
+    assert_eq!(app.ui.preferences.shelf_sizes[0], 610.);
+    assert!(app.ui.viewport_menu.viewport_rect.unwrap().height() > 40.);
+}

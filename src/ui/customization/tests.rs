@@ -972,6 +972,16 @@ fn viewport_background_picker_previews_and_reset_only_changes_active_workspace()
     );
     frame(&mut state, &ctx, &doc, vec![]);
     let (output, _) = frame(&mut state, &ctx, &doc, vec![]);
+    click(&mut state, &ctx, &doc, text_center(&output, "Light"), mouse);
+    assert_eq!(
+        state.preferences.appearance.panels,
+        Appearance::light().panels
+    );
+    assert_eq!(state.preferences.appearance.viewport, original.viewport);
+    let (output, _) = frame(&mut state, &ctx, &doc, vec![]);
+    click(&mut state, &ctx, &doc, text_center(&output, "Warm"), mouse);
+    assert_eq!(state.preferences.appearance, original);
+    let (output, _) = frame(&mut state, &ctx, &doc, vec![]);
     let original_colour = egui::Color32::from_rgb(15, 67, 137);
     let swatch = output
         .shapes

@@ -667,13 +667,13 @@ impl App {
             self.paths.viewport_size = Some(ui.available_size());
             self.sync_path_brush_radius();
         }
-        if self.ui.tool_change.is_none()
+        if !self.editor_input_blocked()
             && self.ui.projection.open
             && ui.input(|i| i.key_pressed(egui::Key::Escape))
         {
             self.cancel_projection();
         }
-        if self.ui.tool_change.is_none()
+        if !self.editor_input_blocked()
             && self.ui.fusion.open
             && ui.input(|i| i.key_pressed(egui::Key::Escape))
         {
@@ -1391,6 +1391,13 @@ impl App {
 impl App {
     /// Workspace rendering is shared by the desktop update and interaction regressions.
     fn workspace_ui(&mut self, ctx: &egui::Context) {
+        // Native egui menus observe Escape without consuming it. Dismiss the
+        // popup before previews, shortcuts or the viewport see the same key.
+        if egui::Popup::is_any_open(ctx)
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape))
+        {
+            egui::Popup::close_all(ctx);
+        }
         if self.pending_native_layer_bake.is_none() {
             self.workspace_shortcuts(ctx);
         }
@@ -1474,7 +1481,7 @@ impl App {
             egui::TopBottomPanel::bottom("recovery_error").show(ctx, |ui| {
                 ui.horizontal_wrapped(|ui| {
                     ui.colored_label(
-                        egui::Color32::LIGHT_RED,
+                        ui.visuals().error_fg_color,
                         format!(
                             "Recovery failed: {}",
                             self.recovery_error.as_deref().unwrap()

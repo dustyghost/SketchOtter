@@ -280,6 +280,16 @@ pub(crate) fn viewport_background(ctx: &egui::Context) -> egui::Color32 {
     ctx.data(|d| d.get_temp::<egui::Color32>(egui::Id::new("workspace_viewport_background")))
         .unwrap_or(egui::Color32::from_rgb(23, 26, 31))
 }
+/// Saved identity of the shared shortcut chooser.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) enum ViewportMenuContext {
+    Modeling,
+    Components,
+    Visibility,
+    Mask,
+    Transform,
+    Slice,
+}
 /// Stable identities for built-in menus displayed as popups, windows or sections.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub(crate) enum BuiltinMenu {
@@ -357,6 +367,8 @@ pub(crate) struct Workspace {
     pub viewport_controls_auto_layout: bool,
     #[serde(default)]
     pub pinned_menus: Vec<PinnedMenu>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quick_panel: Option<(ViewportMenuContext, [f32; 2])>,
     #[serde(default)]
     pub menu_sections: Vec<MenuSection>,
     #[serde(default)]
@@ -440,6 +452,8 @@ pub(crate) struct Preferences {
     #[serde(default = "expanded_default")]
     pub viewport_controls_auto_layout: bool,
     pub pinned_menus: Vec<PinnedMenu>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quick_panel: Option<(ViewportMenuContext, [f32; 2])>,
     #[serde(default)]
     pub menu_sections: Vec<MenuSection>,
     #[serde(default)]
@@ -521,6 +535,7 @@ impl Default for Preferences {
             viewport_controls: default_viewport_controls(),
             viewport_controls_auto_layout: true,
             pinned_menus: Vec::new(),
+            quick_panel: None,
             menu_sections: Vec::new(),
             sidebar_order: Vec::new(),
             workspaces: Vec::new(),
@@ -634,6 +649,7 @@ impl Preferences {
         self.hide_duplicate_tool(menu);
         if let Some(section) = self.menu_sections.iter_mut().find(|s| s.menu == menu) {
             section.dock = dock;
+            section.open = true;
         } else {
             self.menu_sections.push(MenuSection {
                 menu,
@@ -834,6 +850,7 @@ impl Preferences {
             }
         }
         self.pinned_menus.clear();
+        self.quick_panel = None;
         self.menu_sections.clear();
         self.sidebar_order.clear();
         self.right_width = 320.;
@@ -854,6 +871,7 @@ impl Preferences {
             viewport_controls: self.viewport_controls.clone(),
             viewport_controls_auto_layout: self.viewport_controls_auto_layout,
             pinned_menus: self.pinned_menus.clone(),
+            quick_panel: self.quick_panel,
             menu_sections: self.menu_sections.clone(),
             sidebar_order: self.sidebar_order.clone(),
             left_width: self.left_width,
@@ -869,6 +887,7 @@ impl Preferences {
         self.viewport_controls = workspace.viewport_controls.clone();
         self.viewport_controls_auto_layout = workspace.viewport_controls_auto_layout;
         self.pinned_menus = workspace.pinned_menus.clone();
+        self.quick_panel = workspace.quick_panel;
         self.menu_sections = workspace.menu_sections.clone();
         self.sidebar_order = workspace.sidebar_order.clone();
         self.left_width = workspace.left_width;
@@ -921,7 +940,8 @@ impl Preferences {
                     .filter(|m| m.placement == Placement::Floating)
                     .map(|m| &mut m.position),
             )
-            .chain(self.pinned_menus.iter_mut().map(|m| &mut m.position));
+            .chain(self.pinned_menus.iter_mut().map(|m| &mut m.position))
+            .chain(self.quick_panel.iter_mut().map(|(_, p)| p));
         for position in positions {
             let next = [
                 position[0].clamp(min.x, max.x),
