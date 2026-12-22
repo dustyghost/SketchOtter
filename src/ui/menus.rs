@@ -13,7 +13,10 @@ pub(super) fn menu_body(
     let height = (ui.ctx().content_rect().height() - reserved_height).max(40.);
     let width = (ui.ctx().content_rect().width() - 32.).max(120.);
     ui.set_max_width(ui.available_width().min(width));
-    let mut scroll = egui::ScrollArea::both()
+    // Let nested swatch grids wrap to their panel. Only pan sideways
+    // when the display cannot fit a standard menu.
+    let mut scroll = egui::ScrollArea::vertical()
+        .hscroll(width < 320.)
         .id_salt(id)
         .max_width(width)
         .min_scrolled_height(32.)
@@ -409,6 +412,11 @@ impl UiState {
                 &mut open,
             )
             .enabled(enabled)
+            .default_height(if pinned.menu == BuiltinMenu::Materials {
+                700.
+            } else {
+                340.
+            })
             .resizable(false)
             .show(ctx, |ui| {
                 // Placement controls must stay reachable when the menu body scrolls.

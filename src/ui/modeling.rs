@@ -878,6 +878,23 @@ impl UiState {
                 commands.push(Command::ModelSelectLoop);
             }
         });
+        if self.modeling.mode == ComponentMode::Edge {
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(self.modeling.count > 0, egui::Button::new("Mark UV seams"))
+                    .clicked()
+                {
+                    commands.push(Command::UvSeams(true));
+                }
+                if ui
+                    .add_enabled(self.modeling.count > 0, egui::Button::new("Clear UV seams"))
+                    .clicked()
+                {
+                    commands.push(Command::UvSeams(false));
+                }
+            });
+            ui.weak("Select edges, then mark or clear seams. Unwrap uses the marked seams.");
+        }
         ui.horizontal_wrapped(|ui| {
             for (label, action) in [
                 ("Grow selection", Action::ModelGrowSelection),
@@ -942,23 +959,6 @@ impl UiState {
                 .clicked()
         {
             commands.push(Command::ModelBoundary);
-        }
-        if self.modeling.mode == ComponentMode::Edge {
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add_enabled(self.modeling.count > 0, egui::Button::new("Mark UV seams"))
-                    .clicked()
-                {
-                    commands.push(Command::UvSeams(true));
-                }
-                if ui
-                    .add_enabled(self.modeling.count > 0, egui::Button::new("Clear UV seams"))
-                    .clicked()
-                {
-                    commands.push(Command::UvSeams(false));
-                }
-            });
-            ui.weak("Select edges, then mark or clear seams. Unwrap uses the marked seams.");
         }
         ui.horizontal_wrapped(|ui| {
             if ui

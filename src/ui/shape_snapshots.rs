@@ -33,8 +33,6 @@ impl UiState {
             .unwrap_or(false);
         let header = egui::CollapsingHeader::new("Shape Snapshots")
             .open(reveal.then_some(true)).show(ui, |ui| {
-            ui.weak("Save the visible shape of this submodel, including strokes made with recording off. Use it as a source for the Restore Shape brush.");
-            Self::restore_shape_status(ui, document);
             let key = egui::Id::new(("shape_snapshot_form", document.active_model_id()));
             let project = document.layer_snapshot_form_session();
             let mut form = ui.ctx().data_mut(|data| data.get_temp::<Form>(key))
@@ -57,6 +55,8 @@ impl UiState {
             } else if let Some(reason) = capture_reason {
                 ui.weak(reason);
             }
+            ui.weak("Save the visible shape of this submodel, including strokes made with recording off. Use it as a source for the Restore Shape brush.");
+            Self::restore_shape_status(ui, document);
             let mut captured = false;
             if let Some(name) = &form.pending
                 && let Some(shape) = shapes.iter().find(|shape| &shape.name == name)

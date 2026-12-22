@@ -931,7 +931,7 @@ impl UiState {
                     self.place_tool(ui, panel.tool, dock);
                 }
                 ui.separator();
-                menus::menu_body(ui, ("tool_body", panel.tool.label()), 145., false, |ui| {
+                menus::menu_body(ui, ("tool_body", panel.tool.label()), 110., false, |ui| {
                     self.tool_controls(
                         panel.tool,
                         ui,

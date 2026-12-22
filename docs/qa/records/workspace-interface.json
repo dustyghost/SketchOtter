@@ -7,7 +7,7 @@
     "#242 Consistent theme roles and workflow controls, preserve palettes and in-progress edits"
   ],
   "base_commit": "c2b7139afe2e182d22ae0d0b385a7e793da5aee9",
-  "fingerprint": "c73aa2223115f23f0d345c424facc2337354640cfd19445a7477b52b0f6c4b29",
+  "fingerprint": "95c2dbbac6d84b0e22c6ebb51db26deff3a05f99da7e1faf83809dca940c4f0d",
   "files": [
     "docs/architecture/integration.md",
     "docs/guide/components.md",
@@ -85,7 +85,8 @@
       "reviewer": "Codex implementer and independent_qa",
       "evidence": [
         "docs/validation/workspace-interface/README.md maps task steps and source inspections to focused tests. 23/23 passed after correcting toolbar reachability, including brush drag, Tube, visibility Apply/Cancel/Undo, bake and export. 12/12 passed on the last workspace, migration, theme and pin run.",
-        "Completed cases in earlier runs include simulated pen selection, projection preview, cage edits and interrupted search. Physical stylus, native dialogs and monitor moves were not tested."
+        "Completed cases in earlier runs include simulated pen selection, projection preview, cage edits and interrupted search. Physical stylus, native dialogs and monitor moves were not tested.",
+        "After CI findings, the eight focused menu, material, shape and keyboard cases and both Vulkan interaction regressions passed. Docs and changed-file format checks passed again."
       ]
     },
     "visual": {
@@ -94,7 +95,8 @@
       "reviewer": "Codex implementer and independent_qa",
       "evidence": [
         "Linux software Vulkan discoverable_workspace_offscreen_review passed at 1280\u00d7900, 800\u00d7720 and 640\u00d7480. Inspected Project, Search and saved first sculpt after reopening.",
-        "docs/images/quick-menu-pin.png and docs/validation/workspace-interface/workspace-{100,150,200}.png show placement and scrolling. Dark, Light and Warm use different scales here. Extreme viewport backgrounds and platform accessibility were not visually tested."
+        "docs/images/quick-menu-pin.png and docs/validation/workspace-interface/workspace-{100,150,200}.png show placement and scrolling. Dark, Light and Warm use different scales here. Extreme viewport backgrounds and platform accessibility were not visually tested.",
+        "Inspected 640\u00d7480 floating Submodels at 150% with Capture Shape visible. Regenerated Transform and Modeling images match all four checked-in captures byte for byte."
       ]
     },
     "pr": {
@@ -125,7 +127,8 @@
     "reason": "Substantial UI change",
     "reviewer": "independent_qa",
     "evidence": [
-      "Independent UX, visual and PR review of diff, original acceptance, workflow matrix, rendered controls, reopened sculpt and raw test logs. Rechecked fixes and verified 23/23, 12/12 and offscreen walkthrough. No open blockers."
+      "Independent UX, visual and PR review of diff, original acceptance, workflow matrix, rendered controls, reopened sculpt and raw test logs. Rechecked fixes and verified 23/23, 12/12 and offscreen walkthrough. No open blockers.",
+      "independent_qa reassessed all five CI fixes, matrix, three raw logs (10 passes) and captures of Shape and Blender lighting. No blockers."
     ]
   },
   "findings": [
@@ -178,6 +181,56 @@
       "status": "resolved",
       "resolution": "Use semantic error colour",
       "verification": "Reviewed updated source and preset contrast tests"
+    },
+    {
+      "id": "seams",
+      "impact": "Edge commands fell below the Modeling window",
+      "action": "Place seam controls next to Select loop",
+      "evidence": "CI run 51022037918 failed uv_island_controls_offscreen_review",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Place seam controls next to Select loop",
+      "verification": "uv_island_controls_offscreen_review passed locally with the existing test unchanged"
+    },
+    {
+      "id": "lighting",
+      "impact": "Blender light option invisible",
+      "action": "Size the file modal before scrolling and scroll only on short screens",
+      "evidence": "CI run 51022037918 failed viewport_lighting_offscreen_review",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Size the file modal before scrolling and scroll only on short screens",
+      "verification": "viewport_lighting_offscreen_review passed locally with the existing test unchanged"
+    },
+    {
+      "id": "materials",
+      "impact": "Default clay inaccessible after editing its copy",
+      "action": "Restore Materials height and limit horizontal scrolling to narrow displays",
+      "evidence": "CI run 51022037918 failed appearance_default_material_uses_regular_copy_edit_and_reset",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Restore Materials height and limit horizontal scrolling to narrow displays",
+      "verification": "appearance_default_material_uses_regular_copy_edit_and_reset passed locally with the existing test unchanged"
+    },
+    {
+      "id": "shape",
+      "impact": "Capture Shape clipped after revealing the floating section",
+      "action": "Move guidance below capture and reserve less empty space for panel controls",
+      "evidence": "CI run 51022037918 failed workflow_shape_layers_short_window_reaches_restore_recovery",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Move guidance below capture and reserve less empty space for panel controls",
+      "verification": "workflow_shape_layers_short_window_reaches_restore_recovery passed locally with the existing test unchanged"
+    },
+    {
+      "id": "tab",
+      "impact": "Shortcut assignment unreachable with Tab",
+      "action": "Avoid nested search scrolling on tall displays",
+      "evidence": "CI run 51022037918 failed keyboard_assignment_does_not_bind_its_activation_key",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Avoid nested search scrolling on tall displays",
+      "verification": "keyboard_assignment_does_not_bind_its_activation_key passed locally with the existing test unchanged"
     }
   ]
 }
