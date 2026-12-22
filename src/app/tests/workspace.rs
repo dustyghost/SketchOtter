@@ -592,3 +592,45 @@ fn workspace_interface_short_display_does_not_overwrite_shelf_height() {
     assert_eq!(app.ui.preferences.shelf_sizes[0], 610.);
     assert!(app.ui.viewport_menu.viewport_rect.unwrap().height() > 40.);
 }
+
+#[test]
+fn quick_menu_resizes_without_dismissal_or_editing() {
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let size = Vec2::new(1200., 900.);
+    frame(&mut app, &ctx, size, vec![]);
+    app.open_quick_menu(&ctx, Action::TransformMenu);
+    app.ui.viewport_menu.position = Some(Pos2::new(70., 70.));
+    let history = app.document.history_counts();
+    for pinned in [false, true] {
+        app.ui.viewport_menu.pinned = pinned;
+        for _ in 0..4 {
+            frame(&mut app, &ctx, size, vec![]);
+        }
+        let before = app.ui.viewport_menu.rect.unwrap();
+        let start = before.right_bottom() - Vec2::splat(3.);
+        let delta = if pinned {
+            Vec2::new(-70., -100.)
+        } else {
+            Vec2::new(120., 100.)
+        };
+        let end = start + delta;
+        for events in [
+            pointer(start, true),
+            vec![egui::Event::PointerMoved(end)],
+            pointer(end, false),
+            vec![],
+            vec![],
+        ] {
+            frame(&mut app, &ctx, size, events);
+        }
+        let after = app.ui.viewport_menu.rect.unwrap();
+        assert!(
+            (after.size() - before.size() - delta).length() < 16.,
+            "{before:?} -> {after:?}"
+        );
+        assert!(app.ui.viewport_menu.context.is_some());
+        assert_eq!(app.ui.viewport_menu.pinned, pinned);
+        assert_eq!(app.document.history_counts(), history);
+    }
+}

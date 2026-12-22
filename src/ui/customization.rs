@@ -815,7 +815,6 @@ impl UiState {
                 [position.x, position.y],
                 &mut open,
             )
-            .resizable(false)
             .order(egui::Order::Foreground)
             .show(ctx, |ui| {
                 custom_dock_options(ui, &menu);
@@ -833,15 +832,8 @@ impl UiState {
             // Use the press, since a pen tap or a drag starting outside may not
             // produce a click on release. Keep nested popups interactive.
             let outside = !egui::Popup::is_any_open(ctx)
-                && response.is_some_and(|window| {
-                    ctx.input(|input| {
-                        input.pointer.any_pressed()
-                            && input
-                                .pointer
-                                .interact_pos()
-                                .is_some_and(|pos| !window.response.rect.contains(pos))
-                    })
-                });
+                && response
+                    .is_some_and(|window| super::menus::pressed_outside(ctx, window.response.rect));
             if !open || chose_action || outside {
                 self.customization.popup_menu = None;
             }

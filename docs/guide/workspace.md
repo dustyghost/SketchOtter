@@ -127,6 +127,11 @@ Higher limits allow more geometry; they do not reserve RAM or guarantee smooth e
 1. Open a menu, such as **Mask**.
 2. Click its pushpin icon, **Pin menu open**.
 3. Drag the floating window's title bar to place it.
+4. Drag an edge or corner to resize it. The placement buttons stay above the scrolling list.
+
+You can also resize a quick menu or custom shortcut popup before pinning it.
+On a toolbar drop-down, drag the striped lower-right corner. Menu sizes are
+remembered during the session. They are separate from saved workspace positions.
 
 **Unpin menu** or the window close button returns a built-in or custom menu to the toolbar.
 To hide a custom menu, select **Hidden** in **Custom menus and shelves**.

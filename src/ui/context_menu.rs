@@ -813,16 +813,17 @@ impl UiState {
         .id(egui::Id::new("viewport_tool_menu"))
         .open(&mut open)
         .current_pos(position)
-        .resizable(false)
+        .resizable(true)
+        .min_size([210., 130.])
         .collapsible(false)
         .default_width(280.)
         .max_width((ctx.content_rect().width() - 32.).max(120.))
-        .min_height(if context == ViewportMenuContext::Components {
+        .default_height(if context == ViewportMenuContext::Components {
             (ctx.content_rect().height() - 90.).min(560.)
         } else {
-            0.
+            420.
         })
-        .max_height((ctx.content_rect().height() - 50.).max(120.))
+        .max_height((ctx.content_rect().height() - 64.).max(120.))
         .vscroll(false)
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
@@ -844,7 +845,7 @@ impl UiState {
                     "Quick menu"
                 });
             });
-            let tiny = ctx.content_rect().height() < 360.;
+            let tiny = ctx.content_rect().height() < 360. || ui.available_height() < 220.;
             let help = "Up/Down choose · Enter apply · Escape close";
             if !tiny {
                 ui.weak(help);
@@ -1058,14 +1059,7 @@ impl UiState {
         let outside = !egui::Popup::is_any_open(ctx)
             && !just_opened
             && !self.viewport_menu.pinned
-            && response.is_some_and(|r| {
-                ctx.input(|i| {
-                    i.pointer.any_pressed()
-                        && i.pointer
-                            .interact_pos()
-                            .is_some_and(|p| !r.response.rect.contains(p))
-                })
-            });
+            && response.is_some_and(|r| super::menus::pressed_outside(ctx, r.response.rect));
         let selection_option = action.as_ref().is_some_and(keeps_menu_open);
         self.viewport_menu.consumed_input =
             action.is_some() || !open || !self.viewport_menu.commands.is_empty();

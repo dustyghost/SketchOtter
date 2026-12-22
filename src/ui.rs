@@ -468,7 +468,9 @@ impl UiState {
                     self.workspace_selector(ui);
                 }
                 if narrow {
-                    ui.menu_button("Panels", |ui| self.compact_sidebar_menu(ui));
+                    ui.menu_button("Panels", |ui| {
+                        menus::menu_body(ui, "compact_panels", 110., false, |ui| self.compact_sidebar_menu(ui));
+                    });
                 }
                 if design::help(ui.add(design::button(ui, Glyph::View, "Zen mode")),
                     "Hide workspace panels while keeping navigation and search within reach")
@@ -501,30 +503,28 @@ impl UiState {
                     self.builtin_menu(ui, BuiltinMenu::Modeling, document, camera, &mut commands);
                     self.builtin_menu(ui, BuiltinMenu::View, document, camera, &mut commands);
                     ui.menu_button("More tools", |ui| {
-                        egui::ScrollArea::vertical()
-                            .max_height((ui.ctx().content_rect().height() - 100.).max(120.))
-                            .show(ui, |ui| {
-                        if short {
-                            ui.weak("Workspace tools");
-                            for menu in [BuiltinMenu::Symmetry, BuiltinMenu::Edit, BuiltinMenu::Settings] {
+                        menus::menu_body(ui, "compact_tools", 130., false, |ui| {
+                            if short {
+                                ui.weak("Workspace tools");
+                                for menu in [BuiltinMenu::Symmetry, BuiltinMenu::Edit, BuiltinMenu::Settings] {
+                                    self.builtin_menu(ui, menu, document, camera, &mut commands);
+                                }
+                                self.custom_menu_bar(ui, document, &mut commands);
+                                ui.separator();
+                            }
+                            ui.weak("Appearance");
+                            for menu in [BuiltinMenu::Materials, BuiltinMenu::Colours, BuiltinMenu::Textures] {
                                 self.builtin_menu(ui, menu, document, camera, &mut commands);
                             }
-                            self.custom_menu_bar(ui, document, &mut commands);
+                            self.toolbar_action(ui, Glyph::Layers, "UV layout", Action::OpenUv, document, &mut commands);
                             ui.separator();
-                        }
-                        ui.weak("Appearance");
-                        for menu in [BuiltinMenu::Materials, BuiltinMenu::Colours, BuiltinMenu::Textures] {
-                            self.builtin_menu(ui, menu, document, camera, &mut commands);
-                        }
-                        self.toolbar_action(ui, Glyph::Layers, "UV layout", Action::OpenUv, document, &mut commands);
-                        ui.separator();
-                        ui.weak("Model and view");
-                        for menu in [BuiltinMenu::Mesh, BuiltinMenu::Slice, BuiltinMenu::Transform,
-                            BuiltinMenu::Primitive, BuiltinMenu::Submodels, BuiltinMenu::Mask,
-                            BuiltinMenu::Visibility, BuiltinMenu::Wireframe, BuiltinMenu::References] {
-                            self.builtin_menu(ui, menu, document, camera, &mut commands);
-                        }
-                            });
+                            ui.weak("Model and view");
+                            for menu in [BuiltinMenu::Mesh, BuiltinMenu::Slice, BuiltinMenu::Transform,
+                                BuiltinMenu::Primitive, BuiltinMenu::Submodels, BuiltinMenu::Mask,
+                                BuiltinMenu::Visibility, BuiltinMenu::Wireframe, BuiltinMenu::References] {
+                                self.builtin_menu(ui, menu, document, camera, &mut commands);
+                            }
+                        });
                     });
                     return;
                 }

@@ -7,7 +7,7 @@
     "#242 Consistent theme roles and workflow controls, preserve palettes and in-progress edits"
   ],
   "base_commit": "c2b7139afe2e182d22ae0d0b385a7e793da5aee9",
-  "fingerprint": "5c39bb598cc6ac195ff393e41fc341997722ff06f3ee48f35551ba864dd36536",
+  "fingerprint": "ca666ab7f4cd3cd85beda78132f896cbecd439f8a1ba88ed76afa46b2b18f68b",
   "files": [
     "docs/architecture/integration.md",
     "docs/guide/components.md",
@@ -86,7 +86,8 @@
       "evidence": [
         "docs/validation/workspace-interface/README.md maps task steps and source inspections to focused tests. 23/23 passed after correcting toolbar reachability, including brush drag, Tube, visibility Apply/Cancel/Undo, bake and export. 12/12 passed on the last workspace, migration, theme and pin run.",
         "Completed cases in earlier runs include simulated pen selection, projection preview, cage edits and interrupted search. Physical stylus, native dialogs and monitor moves were not tested.",
-        "After CI findings, the eight focused menu, material, shape and keyboard cases and both Vulkan interaction regressions passed. Docs and changed-file format checks passed again."
+        "After CI findings, the eight focused menu, material, shape and keyboard cases and both Vulkan interaction regressions passed. Docs and changed-file format checks passed again.",
+        "Popup resizing follow-up: 12 focused tests passed, including quick_menu_resizes_without_dismissal_or_editing, pinning, dismissal, brush drag, docking, shape recovery and material swatches. Tested the toolbar grip separately in a small egui harness using the actual menu_body function and dropdown_grip_resizes_without_closing test after adjusting drag sizing. Final focused rerun passed 14/14 including both resize regressions, dismissal, primitive tile choice, compact Project access and scaled docking."
       ]
     },
     "visual": {
@@ -96,7 +97,8 @@
       "evidence": [
         "Linux software Vulkan discoverable_workspace_offscreen_review passed at 1280\u00d7900, 800\u00d7720 and 640\u00d7480. Inspected Project, Search and saved first sculpt after reopening.",
         "docs/images/quick-menu-pin.png and docs/validation/workspace-interface/workspace-{100,150,200}.png show placement and scrolling. Dark, Light and Warm use different scales here. Extreme viewport backgrounds and platform accessibility were not visually tested.",
-        "Inspected 640\u00d7480 floating Submodels at 150% with Capture Shape visible. Regenerated Transform and Modeling images match all four checked-in captures byte for byte."
+        "Inspected 640\u00d7480 floating Submodels at 150% with Capture Shape visible. Regenerated Transform and Modeling images match all four checked-in captures byte for byte.",
+        "Inspected refreshed Transform and Modeling captures at 640\u00d7480. Corner handles, docking buttons and scrolling commands remain visible. Updated docs/guide/workspace.md with session sizing behaviour."
       ]
     },
     "pr": {
@@ -130,7 +132,8 @@
     "evidence": [
       "Independent UX, visual and PR review of diff, original acceptance, workflow matrix, rendered controls, reopened sculpt and raw test logs. Rechecked fixes and verified 23/23, 12/12 and offscreen walkthrough. No open blockers.",
       "independent_qa reassessed all five CI fixes, matrix, three raw logs (10 passes) and captures of Shape and Blender lighting. No blockers.",
-      "independent_qa checked the Boolean control order, Union render and passing offscreen test. No blockers."
+      "independent_qa checked the Boolean control order, Union render and passing offscreen test. No blockers.",
+      "independent_qa reviewed popup resize code and captures, flagged compact menu exceptions, then confirmed both fixes, complete grips at 150% and 200% and 14/14 focused pass."
     ]
   },
   "findings": [
@@ -243,6 +246,26 @@
       "status": "resolved",
       "resolution": "Show method settings and Bake before the two help paragraphs.",
       "verification": "surface_boolean_method_offscreen_review passed locally including the four-model assertion and Undo to the original geometry."
+    },
+    {
+      "id": "grip",
+      "impact": "A first drag could jump or change height over several frames",
+      "evidence": "Initial isolated dropdown_grip_resizes_without_closing run showed 282 points of growth on a 120-point drag",
+      "action": "Measure against the content origin and allocate the requested scroll height",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Use the pointer relative to the body and preserve natural sizing before dragging.",
+      "verification": "Isolated egui test passed grow and shrink with the menu remaining open."
+    },
+    {
+      "id": "compact-resize",
+      "impact": "Panels and More tools lacked a grip. The quick menu corner was partly clipped at high scaling.",
+      "action": "Use the shared menu body and reserve more window chrome.",
+      "evidence": "Independent review of compact toolbar and first 150% and 200% renders",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Shared grip for both compact menus and taller bottom margin on quick windows.",
+      "verification": "Source review, refreshed captures at 640\u00d7480, 14/14 focused rerun."
     }
   ]
 }

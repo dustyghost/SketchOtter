@@ -10,21 +10,83 @@ pub(super) fn menu_body(
     reset_scroll: bool,
     contents: impl FnOnce(&mut egui::Ui),
 ) {
-    let height = (ui.ctx().content_rect().height() - reserved_height).max(40.);
+    let dropdown = ui
+        .stack()
+        .iter()
+        .any(|entry| entry.info.kind == Some(egui::UiKind::Menu));
+    let height = if dropdown {
+        (ui.ctx().content_rect().height() - reserved_height).max(40.)
+    } else {
+        ui.available_height().max(32.)
+    };
     let width = (ui.ctx().content_rect().width() - 32.).max(120.);
-    ui.set_max_width(ui.available_width().min(width));
+    let id = ui.make_persistent_id(id);
+    // A toolbar popup starts at its natural size. Once dragged, keep its
+    // preferred body size separate from the screen-constrained dimensions.
+    let preferred = dropdown
+        .then(|| ui.data(|d| d.get_temp::<egui::Vec2>(id)))
+        .flatten();
+    let limit = egui::vec2(width, height);
+    if let Some(size) = preferred {
+        ui.set_width(size.x.min(width));
+    } else {
+        ui.set_max_width(ui.available_width().min(width));
+    }
     // Let nested swatch grids wrap to their panel. Only pan sideways
     // when the display cannot fit a standard menu.
     let mut scroll = egui::ScrollArea::vertical()
-        .hscroll(width < 320.)
+        .hscroll(ui.available_width() < 260.)
+        .auto_shrink(dropdown && preferred.is_none())
         .id_salt(id)
         .max_width(width)
-        .min_scrolled_height(32.)
-        .max_height(height);
+        .min_scrolled_height(preferred.map_or(32., |s| s.y.min(height)))
+        .max_height(preferred.map_or(height, |s| s.y.min(height)));
     if reset_scroll {
         scroll = scroll.vertical_scroll_offset(0.);
     }
-    scroll.show(ui, contents);
+    let body = scroll.show(ui, contents);
+    if dropdown {
+        let width = ui.min_rect().width().max(24.);
+        let (row, _) = ui.allocate_exact_size(egui::vec2(width, 16.), egui::Sense::hover());
+        let grip =
+            egui::Rect::from_min_max(row.right_top() - egui::vec2(24., 0.), row.right_bottom());
+        let response = ui
+            .interact(grip, id.with("grip"), egui::Sense::drag())
+            .on_hover_cursor(egui::CursorIcon::ResizeNwSe)
+            .on_hover_text("Drag to resize menu");
+        let stroke = ui.style().interact(&response).fg_stroke;
+        for offset in [5., 10., 15.] {
+            let end = grip.right_bottom();
+            ui.painter().line_segment(
+                [end - egui::vec2(offset, 0.), end - egui::vec2(0., offset)],
+                stroke,
+            );
+        }
+        if response.dragged()
+            && let Some(pointer) = response.interact_pointer_pos()
+        {
+            let size = (pointer - body.inner_rect.min
+                + egui::vec2(
+                    grip.width() / 2.,
+                    -grip.height() / 2. - ui.spacing().item_spacing.y,
+                ))
+            .max(egui::vec2(80., 64.))
+            .min(limit);
+            ui.data_mut(|d| d.insert_temp(id, size));
+        }
+    }
+}
+
+/// The outer part of an egui window edge also starts a resize drag.
+pub(super) fn pressed_outside(ctx: &egui::Context, rect: egui::Rect) -> bool {
+    let bounds = rect.expand(ctx.style().interaction.resize_grab_radius_side);
+    ctx.input(|input| {
+        input.pointer.any_pressed()
+            && input
+                .pointer
+                .interact_pos()
+                .is_some_and(|pos| !bounds.contains(pos))
+    })
 }
 
 /// Placement is a request. The owner changes its saved layout after painting the row.
@@ -72,6 +134,8 @@ pub(super) fn floating<'a>(
         .id(id)
         .current_pos(position)
         .open(open)
+        .resizable(true)
+        .min_size([180., 110.])
         .default_width(width)
         .max_width((area.width() - 32.).max(120.))
         .max_height((area.height() - 72.).max(80.))
@@ -417,7 +481,6 @@ impl UiState {
             } else {
                 340.
             })
-            .resizable(false)
             .show(ctx, |ui| {
                 // Placement controls must stay reachable when the menu body scrolls.
                 unpin = self.menu_placement_controls(ui, pinned.menu, true);
@@ -1185,4 +1248,75 @@ fn primitive_menu_stays_open_until_tile_choice() {
     assert!(
         matches!(&commands[..],[Command::RequestShape(p)] if p.kind==crate::sculpt::PrimitiveKind::Lathe)
     );
+}
+
+#[cfg(all(test, not(feature = "focused-retopology")))]
+#[test]
+fn dropdown_grip_resizes_without_closing() {
+    let ctx = egui::Context::default();
+    let frame = |events| {
+        let mut button = egui::Pos2::ZERO;
+        let mut grip = None;
+        let _ = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(900., 700.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    button = ui
+                        .menu_button("Tools", |ui| {
+                            grip = Some(ui.make_persistent_id("body").with("grip"));
+                            menu_body(ui, "body", 100., false, |ui| {
+                                for _ in 0..8 {
+                                    ui.label("Modeling tools");
+                                }
+                            });
+                        })
+                        .response
+                        .rect
+                        .center();
+                });
+            },
+        );
+        (
+            button,
+            grip.and_then(|id| ctx.read_response(id))
+                .map(|r| r.rect.center()),
+        )
+    };
+    let click = |pos, pressed| {
+        vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]
+    };
+    let button = frame(vec![]).0;
+    frame(click(button, true));
+    frame(click(button, false));
+    frame(vec![]);
+    let start = frame(vec![]).1.unwrap();
+    let end = start + egui::vec2(120., 90.);
+    frame(click(start, true));
+    frame(vec![egui::Event::PointerMoved(end)]);
+    frame(click(end, false));
+    let after = frame(vec![]).1.unwrap();
+    assert!(
+        after.x > start.x + 80. && after.y > start.y + 60.,
+        "{start:?} -> {after:?}"
+    );
+    frame(click(after, true));
+    frame(vec![egui::Event::PointerMoved(start)]);
+    frame(click(start, false));
+    let smaller = frame(vec![]).1.unwrap();
+    assert!(smaller.x < after.x - 30. && smaller.y < after.y - 50.);
 }
