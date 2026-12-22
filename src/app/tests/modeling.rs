@@ -3465,14 +3465,21 @@ fn edge_loop_corner_limit_stops_at_rectangle_and_preserves_selection_history() {
     assert_eq!(app.viewport.selected_edges(&app.document), side);
     app.dispatch(Command::ModelSelectLoop, &ctx);
     assert_eq!(app.viewport.selected_edges(&app.document), side);
+    // Selection history covers growth and region edits. Ordinary taps replace it.
+    let limited = app.viewport.modeling.selected.clone();
+    navigation_frame(&mut app, &ctx, vec![]);
+    app.dispatch(Command::Action(Action::ModelGrowSelection), &ctx);
+    let grown = app.viewport.modeling.selected.clone();
+    assert_eq!(grown.len(), 11); // five border edges plus six incident edges
+    navigation_frame(&mut app, &ctx, vec![]);
+    app.dispatch(Command::Action(Action::ModelUndoSelection), &ctx);
+    assert_eq!(app.viewport.modeling.selected, limited);
+    navigation_frame(&mut app, &ctx, vec![]);
+    app.dispatch(Command::Action(Action::ModelRedoSelection), &ctx);
+    assert_eq!(app.viewport.modeling.selected, grown);
     app.ui.modeling.loop_stop_angle = None;
     tap(&mut app, &ctx, seed);
     assert_eq!(app.viewport.selected_edges(&app.document).len(), 16);
-    app.dispatch(Command::Action(Action::ModelUndoSelection), &ctx);
-    assert_eq!(app.viewport.modeling.selected.len(), 5);
-    navigation_frame(&mut app, &ctx, vec![]);
-    app.dispatch(Command::Action(Action::ModelRedoSelection), &ctx);
-    assert_eq!(app.viewport.modeling.selected.len(), 16);
     assert_eq!(app.document.geometry_snapshot(), before);
     assert_eq!(app.document.history_counts(), history);
 }

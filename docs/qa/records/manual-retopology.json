@@ -11,7 +11,7 @@
     "Edge Loop optionally stops in both directions before a turn at or above the chosen angle, so one click can select a single side of a subdivided rectangle."
   ],
   "base_commit": "fbd6fe68dd4ba367ed76a31e9e1e406e9f0303b9",
-  "fingerprint": "4f0c8041de40317d7b0f2c678963f1324986736ff0ffdf70430cc73059befbf7",
+  "fingerprint": "2f4786594cdda34eb6a716644b5aa610a03bfee27c9e7da4a14920d5c8968875",
   "files": [
     "docs/guide/components.md",
     "docs/guide/extrusion.md",
@@ -66,7 +66,8 @@
       "evidence": [
         "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests.",
         "Added live post-stroke preview in the Surface Path Brush HUD and documented the explicit final build. Input-device review remains open.",
-        "wire_scope_offscreen_review clicked Show wireframe, Active submodel only, Transparent and All submodels in the docked Wire settings menu. Switched submodels through the document command."
+        "wire_scope_offscreen_review clicked Show wireframe, Active submodel only, Transparent and All submodels in the docked Wire settings menu. Switched submodels through the document command.",
+        "edge_loop_corner_limit_offscreen_review clicked Stop at corners and the middle border segment on a 5 by 3 grid. The 45 degree default selected five edges."
       ]
     },
     "visual": {
@@ -76,7 +77,8 @@
       "evidence": [
         "CLAY_GUIDE_PREVIEW=/tmp/so-manual-guide cargo test --lib manual_projection_capture -- --ignored generated manual-projection.png. Inspected at 1000 by 780.",
         "Inspected auto-weld-preview.png from extrusion_snap_auto_weld_offscreen. The green ring sits at the shared tip between the new and existing quads and the status line explains release and cancellation.",
-        "Vulkan capture of two cubes at 1000 \u00d7 600 on the wire scope change against fa54461. Inspected /tmp/so-wires/wire-all.png, wire-active.png and wire-switched.png. Both cubes showed edges, then just the left. Switching selection and choosing Transparent kept the left cube shaded with only the right in wireframe."
+        "Vulkan capture of two cubes at 1000 \u00d7 600 on the wire scope change against fa54461. Inspected /tmp/so-wires/wire-all.png, wire-active.png and wire-switched.png. Both cubes showed edges, then just the left. Switching selection and choosing Transparent kept the left cube shaded with only the right in wireframe.",
+        "Inspected /tmp/so-loop-review/loop-corners.png from 8389339 at 1120 by 720. The lower side is cyan up to both corners, the status reads 5 selected and the turn slider fits the docked panel."
       ]
     },
     "pr": {
@@ -87,7 +89,7 @@
         "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests.",
         "python3 scripts/check-docs.py checked 212 pages, 1798 local references and 10 filters.",
         "Both wire_scope_ tests passed, including CPU edge and fill counts for all three modes. Updated navigation and manual retopology guides. scripts/check-docs.py checked 212 pages and 1799 references. Dense GPU and platform coverage left to CI.",
-        "Edge loop corner limit documented in docs/guide/components.md. scripts/check-docs.py checked 212 pages and 1799 references. Runtime and visual checks pending while the user is running SketchOtter."
+        "Edge loop corner limit documented in docs/guide/components.md. scripts/check-docs.py checked 212 pages and 1799 references. Modeling preset roundtrip and legacy defaults passed."
       ]
     },
     "mesh": {
@@ -98,7 +100,8 @@
         "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests.",
         "cargo test --locked -j 1 --lib manual_projection -- --test-threads=1 passed 4 focused tests before live path preview. Includes strip and contour counts, shared cells and undo, projection, sheet and pin isolation.",
         "The same four tests passed again with live preview and pentagon triangulation compiled. The later nested-loop guard and X-ray adjustment await CI.",
-        "extrusion_snap_auto_weld_adjacent_quads_and_undo passed with surface projection, distance and toggle checks, Shift bypass, pointer loss and undo/redo. The joined patch has 23 vertices and 14 faces."
+        "extrusion_snap_auto_weld_adjacent_quads_and_undo passed with surface projection, distance and toggle checks, Shift bypass, pointer loss and undo/redo. The joined patch has 23 vertices and 14 faces.",
+        "edge_loop_corner_limit_stops_at_rectangle_and_preserves_selection_history passed for 1, 45, 90 and 91 degrees, disabled cutoff and a folded grid. Replaced an incorrect assumption about ordinary tap history with checks of Grow selection, Undo and Redo, preserving document history and geometry."
       ]
     },
     "solver": {
@@ -117,7 +120,8 @@
       "Follow-up review of the incremental path diff identified nested outlines and depth occlusion on convex references. Added rejection and a regression for contained outlines and changed previews to X-ray.",
       "Independent review of the extrusion weld identified pointer loss and occlusion risks. Added preview clearing and visibility checks for both endpoints.",
       "Independent QA agent inspected wire scope diff against fa54461, guide, focused log and all three two-cube captures. No concrete defects found.",
-      "Independent reviewer inspected the corner cutoff change against 99b2d8e. No source blocker found. Added explicit selection Undo and Redo assertions after review."
+      "Independent reviewer inspected the corner cutoff change against 99b2d8e. No source blocker found. Added explicit selection Undo and Redo assertions after review.",
+      "Independent reviewer checked the corrected growth history assertions and verified the 45 degree capture with five edges selected."
     ]
   },
   "findings": [
