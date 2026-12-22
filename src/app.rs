@@ -47,6 +47,7 @@ pub struct App {
     pub(crate) document: Document,
     pub(crate) camera: Camera,
     pub(crate) viewport: Viewport,
+    tracker: crate::spatial::Tracker,
     ui: UiState,
     tablet: Tablet,
     pressure: f32,
@@ -175,6 +176,7 @@ impl Default for App {
             tube_junction_weld: Default::default(),
             camera: Camera::default(),
             viewport: Viewport::default(),
+            tracker: Default::default(),
             ui: UiState::default(),
             tablet: Tablet::new(),
             pressure: 1.,
@@ -1621,6 +1623,11 @@ impl eframe::App for App {
         self.viewport.destroy_renderer();
     }
     fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+        self.tracker.update(
+            ctx,
+            &mut self.ui.cameras.spatial,
+            &mut self.camera.head_offset,
+        );
         self.tablet.observe_repaints(ctx);
         if let Some(trace) = &mut self.frame_trace {
             trace.record(ctx);

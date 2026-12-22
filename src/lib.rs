@@ -22,6 +22,7 @@ mod recovery;
 pub mod reference;
 pub mod saved_camera;
 pub mod sculpt;
+mod spatial;
 mod tablet;
 mod touch;
 mod ui;

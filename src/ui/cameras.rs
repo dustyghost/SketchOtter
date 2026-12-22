@@ -3,6 +3,7 @@ use crate::command::CameraCommand as C;
 
 #[derive(Default)]
 pub(crate) struct Controls {
+    pub spatial: crate::spatial::Settings,
     pub open: bool,
     pub notice: String,
     pub active: Option<String>,
@@ -71,6 +72,7 @@ impl UiState {
             .default_width(370.)
             .min_width(260.)
             .show(ctx, |ui| {
+                self.cameras.spatial.controls(ui);
                 if let Some(reason) = reason { ui.label(reason); }
                 ui.add_enabled_ui(reason.is_none(), |ui| {
                     ui.horizontal_wrapped(|ui| {

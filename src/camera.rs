@@ -3,6 +3,8 @@ use crate::sculpt::Vec3;
 use eframe::egui::Vec2;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Camera {
+    /// Transient screen-relative orbit in radians, excluded from bookmarks.
+    pub head_offset: Vec2,
     pub yaw: f32,
     pub pitch: f32,
     /// Clockwise screen-space rotation, in radians.
@@ -16,6 +18,7 @@ pub struct Camera {
 impl Default for Camera {
     fn default() -> Self {
         Self {
+            head_offset: Vec2::ZERO,
             yaw: 0.,
             pitch: 0.,
             roll: 0.,
@@ -56,6 +59,7 @@ impl Camera {
             return Err("The viewport has no usable size".into());
         }
         let camera = Self {
+            head_offset: Vec2::ZERO,
             yaw: view.yaw,
             pitch: view.pitch,
             roll: view.roll,
@@ -136,6 +140,19 @@ impl Camera {
         *self = Self::default();
     }
     pub fn basis(&self) -> (Vec3, Vec3, Vec3) {
+        let (right, up, view) = self.manual_basis();
+        let angle = self.head_offset.length();
+        if angle == 0. {
+            return (right, up, view);
+        }
+        let axis = (up * self.head_offset.x + right * self.head_offset.y) * (1. / angle);
+        (
+            right.rotated(axis, angle),
+            up.rotated(axis, angle),
+            view.rotated(axis, angle),
+        )
+    }
+    fn manual_basis(&self) -> (Vec3, Vec3, Vec3) {
         let (s, c) = self.yaw.sin_cos();
         let (p, q) = self.pitch.sin_cos();
         let right = Vec3(c, 0., -s);
@@ -163,7 +180,7 @@ impl Camera {
         if distance == 0. || !distance.is_finite() {
             return;
         }
-        let (right, up, view) = self.basis();
+        let (right, up, view) = self.manual_basis();
         // One finite rotation about the drag's screen-plane axis. Combining
         // both components avoids an arbitrary yaw-first/pitch-first order and
         // makes subdividing a straight drag equivalent to one large event.

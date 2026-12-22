@@ -151,3 +151,31 @@ fn camera_name_input(g: &mut Guide, key: &str, value: &str) {
     g.frame(vec![egui::Event::Text(value.into())]);
     g.frame(vec![]);
 }
+
+#[test]
+#[ignore = "manual spatial view inspection with a synthetic offset, requires Vulkan"]
+fn spatial_view_offscreen_review() {
+    let directory = std::env::temp_dir().join("sketchotter-spatial");
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut g = Guide::new(&directory, [1100, 800]);
+    g.interactive = true;
+    let mut primitive = Primitive::for_kind(PrimitiveKind::Cube);
+    primitive.size = Vec3(0.8, 1.2, 0.6);
+    g.app
+        .document
+        .replace_geometry(Geometry::new(primitive.mesh().unwrap()))
+        .unwrap();
+    g.app.camera.yaw = 0.3;
+    g.frame(vec![]);
+    g.frame(vec![]);
+    click_guide_label(&mut g, "Cameras…");
+    g.save("controls");
+    click_guide_label(&mut g, "Start webcam");
+    // Guide runs the viewport alone, without starting the app's webcam worker.
+    g.save("enabled");
+    click_guide_label(&mut g, "Stop webcam");
+    g.app.ui.cameras.open = false;
+    g.save("neutral");
+    g.app.camera.head_offset = egui::vec2(0.035, -0.015);
+    g.save("lean");
+}

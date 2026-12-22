@@ -3,7 +3,7 @@ use super::{Arc, Camera, DisplayMesh, Mutex, Scene, egui};
 
 #[derive(PartialEq, Eq)]
 struct Key {
-    bits: [u32; 12],
+    bits: [u32; 14],
     perspective: bool,
     sort: bool,
 }
@@ -16,6 +16,8 @@ impl Key {
                 rect.min.y,
                 rect.max.x,
                 rect.max.y,
+                camera.head_offset.x,
+                camera.head_offset.y,
                 camera.yaw,
                 camera.pitch,
                 camera.roll,

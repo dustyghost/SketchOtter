@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "summary": "Opt-in local webcam parallax in Saved cameras",
+  "acceptance": [
+    "Head translation moves the viewport subtly and recentres without altering bookmarks",
+    "Pause during strokes, handle camera loss and provide explicit stop"
+  ],
+  "base_commit": "3cb741c3a10df5accf9553108f0979f754263267",
+  "fingerprint": "6a7a4a40eb6de56e22f22ac45c02c72a128ebbf54ccefed1bcc955efbb86ed2e",
+  "files": [
+    "docs/guide/navigation.md",
+    "src/app.rs",
+    "src/app/cameras.rs",
+    "src/app/tests/cameras.rs",
+    "src/app/tests/cameras_capture.rs",
+    "src/camera.rs",
+    "src/lib.rs",
+    "src/spatial.py",
+    "src/spatial.rs",
+    "src/ui/cameras.rs",
+    "src/viewport/projection.rs",
+    "src/viewport/scene/cache.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "New viewport effect only, no defect, mesh edits or solver changes",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "blocked",
+      "reason": "Live camera interaction remains unverified. No webcam activated in QA.",
+      "reviewer": "Codex independent QA agent /root/qa",
+      "evidence": [
+        "The offscreen guide clicked Cameras\u2026, Start webcam and Stop webcam in the viewport harness. The application capture worker and floating stop button are outside that harness.",
+        "OpenCV 4.14 loaded the cascade. The implementer simulated a blank frame, upper-right face and camera disconnect in Python. Check real motion, calibration and the floating Stop control with a consenting webcam user."
+      ]
+    },
+    "visual": {
+      "status": "passed",
+      "reason": "Inspected controls and synthetic lean against the same cube at 1100 by 800.",
+      "reviewer": "Codex independent QA agent /root/qa",
+      "evidence": [
+        "/tmp/sketchotter-spatial/controls.png and enabled.png show legible start, stop, recenter and strength controls. neutral.png and lean.png show a slightly wider right face and changed silhouette with stable framing. Live camera latency and indicator are untested."
+      ]
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Source and focused tests reviewed, including saved views, picking, input and cache invalidation.",
+      "reviewer": "Codex independent QA agent /root/qa",
+      "evidence": [
+        "cargo test --config profile.test.package.sketchotter.debug=0 -j 1 --locked --lib spatial_view -- --include-ignored --test-threads=1 passed 5 tests in /tmp/so-spatial-final.log.",
+        "docs/guide/navigation.md covers Linux setup, local processing, controls and recovery. Labels checked against the source and rendered controls. Full CI outstanding."
+      ]
+    },
+    "mesh": {
+      "status": "not_applicable",
+      "reason": "New viewport effect only, no defect, mesh edits or solver changes",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "New viewport effect only, no defect, mesh edits or solver changes",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Independent read-only review of the diff, tests, guide and screenshots.",
+    "reviewer": "Codex independent QA agent /root/qa",
+    "evidence": [
+      "Agent reviewed both fixes and the five passing checks, inspected four captures and identified remaining live webcam limitations."
+    ]
+  },
+  "findings": [
+    {
+      "id": "failure",
+      "blocking": true,
+      "status": "resolved",
+      "impact": "Camera failure moved the view mid-stroke",
+      "evidence": "Disabled branch cleared offset while dragging",
+      "action": "Freeze until release",
+      "resolution": "Guard clearing with pointer input through release",
+      "verification": "spatial_view_camera_failure_preserves_stroke_until_after_release passed"
+    },
+    {
+      "id": "recall",
+      "blocking": true,
+      "status": "resolved",
+      "impact": "Bookmark recall briefly reset live head position",
+      "evidence": "Camera::from_saved_view returns a neutral offset",
+      "action": "Preserve live offset across recall",
+      "resolution": "Copy current head_offset when recalling a bookmark",
+      "verification": "spatial_view_recall_keeps_the_current_head_position passed"
+    }
+  ]
+}

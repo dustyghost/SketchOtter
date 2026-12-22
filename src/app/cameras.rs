@@ -57,7 +57,8 @@ impl App {
                     .get(index)
                     .ok_or("Saved camera no longer exists")?
                     .view;
-                let next = Camera::from_saved_view(view, viewport_size()?)?;
+                let mut next = Camera::from_saved_view(view, viewport_size()?)?;
+                next.head_offset = self.camera.head_offset;
                 self.change_camera(next);
                 self.ui
                     .cameras

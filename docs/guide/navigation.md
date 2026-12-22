@@ -6,6 +6,7 @@ Get a clear look at the shape you are making. Start a sculpt stroke on clay; sta
 
 - [Orbit and pan](#orbit-and-pan)
 - [Roll and saved cameras](#roll-and-saved-cameras)
+- [Spatial View](#spatial-view)
 - [Zoom](#zoom)
 - [Touch and trackpad gestures](#touch-and-trackpad-gestures)
 - [Viewport buttons](#viewport-buttons)
@@ -39,6 +40,24 @@ The thin inset frame reserves a **20-pixel navigation strip**. Start a pen/left 
 ### Snap to an axis
 
 Tap X, Y, or Z on the top-right orientation gizmo. Dimmed axes face away from you. Drag the gizmo to orbit using the current screen axes. Axis snaps clear roll; free orbit has no world-up constraint, in both sculpting and modeling.
+
+## Spatial View
+
+Use your webcam to look around a sculpt by leaning left, right, up or down. Spatial View makes a small orbit around the model origin in either projection. It starts off each session. The webcam stays on when you close **Saved cameras**.
+
+On Linux, install the optional tracker once with Python 3 and pip.
+
+```sh
+python3 -m venv ~/.local/share/sketchotter/spatial-venv
+~/.local/share/sketchotter/spatial-venv/bin/python -m pip install 'opencv-python-headless<5'
+```
+
+1. Open **View → Saved cameras…**. Sit in your usual position and choose **Start webcam**. The first detected face sets the centre.
+2. When **Tracking** appears, lean sideways. Watch a nearby feature move against the background. Adjust **Strength** or click **Recenter** after changing seats.
+3. Draw a stroke. The view holds steady while the pointer is down. Saving a camera keeps your manual framing without the temporary orbit.
+4. Click **Stop webcam** or **Webcam on · Stop** to release the webcam and restore your manual view.
+
+Keep one face in view. If tracking loses you, the view eases back to centre. If the webcam cannot start, check that the default camera is available and the Python environment above is installed. Detection runs locally. The helper sends only face positions and tracking status to SketchOtter and saves no images.
 
 ## Roll and saved cameras
 

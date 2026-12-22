@@ -6,6 +6,7 @@ fn fixture() -> (App, egui::Context) {
     let ctx = egui::Context::default();
     navigation_frame(&mut app, &ctx, vec![]);
     app.camera = Camera {
+        head_offset: Vec2::ZERO,
         yaw: 0.8,
         pitch: -0.45,
         roll: 0.7,
@@ -374,4 +375,18 @@ fn cameras_real_controls_save_recall_update_rename_delete_and_reset() {
     assert!(app.document.saved_cameras().is_empty());
     assert_eq!(app.document.geometry_snapshot(), geometry);
     assert_eq!(app.document.history_counts(), (0, 0));
+}
+
+#[test]
+fn spatial_view_recall_keeps_the_current_head_position() {
+    let (mut app, ctx) = fixture();
+    app.camera.head_offset = Vec2::new(0.02, -0.01);
+    app.dispatch(Command::Camera(C::Save("Neutral".into())), &ctx);
+    let yaw = app.camera.yaw;
+    app.camera.yaw += 0.4;
+    let live = Vec2::new(-0.01, 0.03);
+    app.camera.head_offset = live;
+    app.dispatch(Command::Camera(C::Recall(0)), &ctx);
+    assert_eq!(app.camera.yaw, yaw);
+    assert_eq!(app.camera.head_offset, live);
 }

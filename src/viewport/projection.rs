@@ -121,6 +121,27 @@ mod tests {
         )
     }
     #[test]
+    fn spatial_view_keeps_picking_on_the_displayed_surface() {
+        for perspective in [false, true] {
+            let camera = Camera {
+                perspective,
+                head_offset: Vec2::new(0.035, -0.01),
+                ..Default::default()
+            };
+            let vertices = vec![
+                Vec3(-0.8, -0.5, 0.5),
+                Vec3(0.8, -0.5, 0.5),
+                Vec3(0., 0.7, 0.5),
+            ];
+            let scene = scene(&camera, vertices);
+            let point = Vec3(0., 0., 0.5);
+            let pixel = scene.project(point);
+            assert!(pixel.x < scene.center.x && pixel.y > scene.center.y);
+            assert!((scene.pick(pixel).unwrap().0 - point).len() < 1e-5);
+        }
+    }
+
+    #[test]
     fn screen_roll_keeps_projection_and_surface_picking_aligned() {
         for perspective in [false, true] {
             let mut camera = Camera {
