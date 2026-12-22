@@ -142,6 +142,30 @@ impl PathEditor {
         let enabled = self.brush_controls_enabled();
         let editing = drawing || self.suspended.is_some() || self.dirty(document);
         let tube_active = self.tube.is_some();
+        if !tube_active && brush == PathBrush::Surface {
+            ui.horizontal_wrapped(|ui| {
+                ui.checkbox(&mut self.show_cells, "Topology brush")
+                    .on_hover_text(
+                        "Preview faces after each stroke. Finish in Modeling → Manual retopology.",
+                    );
+                if self.show_cells {
+                    if self.join_distance == 0. {
+                        self.join_distance = 0.02;
+                    }
+                    ui.add(
+                        egui::DragValue::new(&mut self.join_distance)
+                            .speed(0.001)
+                            .range(0.00001..=10.)
+                            .prefix("Join tolerance "),
+                    );
+                    if let Some(cache) = &self.cells
+                        && let Err(error) = &cache.result
+                    {
+                        ui.weak(error);
+                    }
+                }
+            });
+        }
         let mut new_axis = None;
         ui.add_enabled_ui(enabled, |ui| {
             ui.horizontal_wrapped(|ui| {

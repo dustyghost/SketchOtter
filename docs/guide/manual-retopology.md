@@ -12,7 +12,7 @@ Use **Modeling** to build a separate low-resolution mesh over a sculpt. Save a c
 
 You can also start from a four-point perimeter path, [closed rings](paths.md#draw-a-ring-with-one-pen-drag) made in order along a limb, or intersecting paths. **Bridge closed contours** uses every closed path on the active model. Use **Segments** to set the common ring count.
 
-**Fill path intersections** uses the straight segments between path control points. Draw two parallel paths and cross them with two more. Adjust **Join tolerance** in model units to join nearby crossings. Inspect the result from several angles before applying. Keep the tolerance smaller than gaps between folds. Only enclosed triangular and four-sided cells become faces. Open strokes remain on the sculpt. Editing a path later does not change a mesh you already created.
+Enable **Topology brush** in **Path Brush → Surface** to see enclosed faces after each stroke. Complete each path. To create the editable mesh, choose **Modeling → Manual retopology → Fill path intersections** and use the same join tolerance. This uses the straight segments between path control points. Draw two parallel paths and cross them with two more. Adjust **Join tolerance** in model units to join nearby crossings. Inspect the result from several angles before applying. Keep the tolerance smaller than gaps between folds. Triangles and quads keep their boundaries. Larger cells are triangulated and the extra edges are visible. Open strokes remain on the sculpt. Editing a path later does not change a mesh you already created.
 
 ## Extend and refine
 

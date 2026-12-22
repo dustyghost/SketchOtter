@@ -144,7 +144,11 @@ impl App {
                     .document
                     .paths()
                     .iter()
-                    .filter(|p| p.target == id && id != 0)
+                    .filter(|p| {
+                        p.target == id
+                            && id != 0
+                            && p.mode == crate::sculpt::paths::PathMode::Surface
+                    })
                     .collect();
                 let controls = &self.ui.modeling;
                 let mesh = crate::sculpt::manual::build(

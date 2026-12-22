@@ -29,7 +29,7 @@ struct Cache {
     revision: u64,
     index: std::rc::Rc<Surface<'static>>,
 }
-thread_local! {static CACHE:std::cell::RefCell<Option<Cache>>=const {std::cell::RefCell::new(None)};}
+thread_local! {static CACHE:std::cell::RefCell<Vec<Cache>>=const {std::cell::RefCell::new(Vec::new())};}
 fn reference_index(
     mesh: &Mesh,
     key: &std::sync::Arc<()>,
@@ -37,13 +37,11 @@ fn reference_index(
 ) -> Result<std::rc::Rc<Surface<'static>>, String> {
     CACHE.with_borrow_mut(|slot| {
         let key = std::sync::Arc::downgrade(key);
-        if let Some(last) = slot
-            && last.revision == revision
-            && last.key.ptr_eq(&key)
-        {
+        slot.retain(|entry| entry.revision == revision && entry.key.strong_count() > 0);
+        if let Some(last) = slot.iter().find(|entry| entry.key.ptr_eq(&key)) {
             return Ok(last.index.clone());
         }
-        *slot = None;
+
         let geometry = Mesh {
             vertices: mesh.vertices.clone(),
             triangles: mesh.triangles.clone(),
@@ -56,7 +54,7 @@ fn reference_index(
             std::borrow::Cow::Owned(geometry),
             &|| false,
         )?);
-        *slot = Some(Cache {
+        slot.push(Cache {
             key,
             revision,
             index: index.clone(),
@@ -185,7 +183,7 @@ fn fit(
     crate::sculpt::manual::validate(mesh)
 }
 
-pub(super) fn overlay(
+pub(in crate::viewport) fn overlay(
     mesh: &Mesh,
     scene: &Scene,
     painter: &egui::Painter,

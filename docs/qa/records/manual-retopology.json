@@ -8,7 +8,7 @@
     "Fit moved and new components, preserving protected vertices, reference identity and winding. Check gesture recovery and inspect overlaps."
   ],
   "base_commit": "fbd6fe68dd4ba367ed76a31e9e1e406e9f0303b9",
-  "fingerprint": "5dc425c96b901c9d0085590d6c25bb8e2bb127e411b2e41e1310be2cdacf9768",
+  "fingerprint": "cefa8a2ddca8bbbaf6f9e1c4e46a73ae593ac1702e9c1f6118d32396f76a4d77",
   "files": [
     "docs/guide/manual-retopology.md",
     "docs/guide/modeling.md",
@@ -29,6 +29,8 @@
     "src/viewport/modeling/extrude_snapping.rs",
     "src/viewport/modeling/manual_projection.rs",
     "src/viewport/modeling/transform.rs",
+    "src/viewport/paths.rs",
+    "src/viewport/paths/hud.rs",
     "src/viewport/scene.rs"
   ],
   "reviews": {
@@ -43,7 +45,8 @@
       "reason": "Reviewed Modeling and retopology guide against command handlers. Mouse/pen and navigation matrix not yet accepted.",
       "reviewer": "Codex and independent QA agent",
       "evidence": [
-        "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests."
+        "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests.",
+        "Added live post-stroke preview in the Surface Path Brush HUD and documented the explicit final build. Input-device review remains open."
       ]
     },
     "visual": {
@@ -68,7 +71,9 @@
       "reason": "Focused projection and shared cell tests passed. Full #125 attribute and downstream editing matrix and curved geometry acceptance remain open.",
       "reviewer": "Codex and independent QA agent",
       "evidence": [
-        "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests."
+        "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests.",
+        "cargo test --locked -j 1 --lib manual_projection -- --test-threads=1 passed 4 focused tests before live path preview. Includes strip and contour counts, shared cells and undo, projection, sheet and pin isolation.",
+        "The same four tests passed again with live preview and pentagon triangulation compiled. The later nested-loop guard and X-ray adjustment await CI."
       ]
     },
     "solver": {
@@ -83,7 +88,8 @@
     "reason": "Independent source review and follow-up on corrected projection, brush and preview paths, plus inspection of the Vulkan cube capture.",
     "reviewer": "Independent QA agent",
     "evidence": [
-      "QA agent inspected worktree diff, third test log and manual-projection.png. Confirmed prior source blockers addressed. Same-sheet folds and repeated indexing for multiple targets remain risks."
+      "QA agent inspected worktree diff, third test log and manual-projection.png. Confirmed prior source blockers addressed. Same-sheet folds and repeated indexing for multiple targets remain risks.",
+      "Follow-up review of the incremental path diff identified nested outlines and depth occlusion on convex references. Added rejection and a regression for contained outlines and changed previews to X-ray."
     ]
   },
   "findings": [
@@ -123,8 +129,9 @@
       "evidence": "Independent QA review of Modeling and surface path code against #295 and related issues.",
       "action": "Cache reference geometry and bound crossing counts.",
       "blocking": true,
-      "status": "open",
-      "resolution": "Bounded junctions and cached a single reference. Multiple targets can still cause repeated index builds."
+      "status": "resolved",
+      "resolution": "Reuse per-target spatial indexes at the current revision and bound control segments and junction counts.",
+      "verification": "QA agent confirmed multi-reference cache reuse by source inspection. Dense sculpt timing remains unverified."
     },
     {
       "id": "workflow",

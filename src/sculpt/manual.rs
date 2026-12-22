@@ -147,6 +147,17 @@ pub(crate) fn build(
             if paths.iter().any(|p| p.is_stale(reference)) {
                 return Err("Reproject stale paths before filling cells".into());
             }
+            let mut sheet = None;
+            for point in paths.iter().flat_map(|p| &p.points) {
+                let (_, normal, id) = hit(point.position)?;
+                if normal.dot(point.normal) <= 0.
+                    || sheet.replace(id).is_some_and(|prev| prev != id)
+                {
+                    return Err(
+                        "Draw the topology network on one continuous visible surface".into(),
+                    );
+                }
+            }
             let (points, cells) = network(paths, width)?;
             mesh.vertices = points;
             faces = cells;
@@ -187,6 +198,9 @@ pub(crate) fn build(
 // edges in tangent-plane order so adjacent cells share the same vertices.
 fn network(paths: &[&SurfacePath], tolerance: f32) -> Result<(Vec<Vec3>, Vec<Vec<usize>>), String> {
     use std::collections::{BTreeMap, BTreeSet};
+    if !tolerance.is_finite() || tolerance <= 0. {
+        return Err("Use a positive join tolerance".into());
+    }
     let mut segments = Vec::new();
     for path in paths {
         let mut p = path.points.clone();
@@ -217,7 +231,10 @@ fn network(paths: &[&SurfacePath], tolerance: f32) -> Result<(Vec<Vec3>, Vec<Vec
             let s = w.cross(u).dot(axis) / det;
             let p = a.position + u * t.clamp(0., 1.);
             let q = c.position + v * s.clamp(0., 1.);
-            if (p - q).len() > tolerance {
+            let gap = p - q;
+            // Near parallel sheets can be close in space but separated in depth.
+            let across = (a.normal + b.normal + c.normal + d.normal).norm();
+            if gap.len() > tolerance || gap.dot(across).abs() > tolerance * 0.25 {
                 continue;
             }
             if points.len() >= 2048 {
@@ -275,7 +292,7 @@ fn network(paths: &[&SurfacePath], tolerance: f32) -> Result<(Vec<Vec3>, Vec<Vec
                 a = b;
                 b = next;
             }
-            if (a, b) == (start, second) && (3..=4).contains(&face.len()) {
+            if (a, b) == (start, second) && face.len() >= 3 {
                 let area = face
                     .iter()
                     .enumerate()
@@ -286,13 +303,64 @@ fn network(paths: &[&SurfacePath], tolerance: f32) -> Result<(Vec<Vec3>, Vec<Vec
                     })
                     .sum::<f32>();
                 if area > 0. {
-                    cells.push(face)
+                    if face.len() <= 4 {
+                        cells.push(face)
+                    } else {
+                        let origin = points[start];
+                        let x = (points[second] - origin).norm();
+                        let y = normals[start].cross(x).norm();
+                        let xy: Vec<_> = face
+                            .iter()
+                            .flat_map(|&i| {
+                                let d = points[i] - origin;
+                                [d.dot(x) as f64, d.dot(y) as f64]
+                            })
+                            .collect();
+                        let tris = earcutr::earcut(&xy, &[], 2)
+                            .map_err(|_| "Cannot triangulate this cell")?;
+                        if tris.len() != 3 * (face.len() - 2) {
+                            return Err("Ambiguous cell. Adjust the path junctions".into());
+                        }
+                        for t in tris.chunks_exact(3) {
+                            cells.push(t.iter().map(|&i| face[i]).collect());
+                        }
+                    }
                 }
             }
         }
     }
     if cells.is_empty() {
-        return Err("No enclosed triangular or quad cells. Check path crossings".into());
+        return Err("Draw crossing paths to enclose a cell".into());
+    }
+    // A disconnected loop inside a cell would put two faces over the same
+    // area. Reject it before compacting the junctions into the output mesh.
+    let used_nodes: BTreeSet<_> = cells.iter().flatten().copied().collect();
+    for face in &cells {
+        let n = normals[face[0]];
+        let origin = points[face[0]];
+        let x = (points[face[1]] - origin).norm();
+        let y = n.cross(x).norm();
+        let project = |v: usize| {
+            let d = points[v] - origin;
+            (d.dot(x), d.dot(y))
+        };
+        for &i in &used_nodes {
+            if face.contains(&i) || normals[i].dot(n) <= 0. {
+                continue;
+            }
+            let (u, v) = project(i);
+            let mut inside = false;
+            for (&a, &b) in face.iter().zip(face.iter().cycle().skip(1)) {
+                let (ax, ay) = project(a);
+                let (bx, by) = project(b);
+                if (ay > v) != (by > v) && u < ax + (bx - ax) * (v - ay) / (by - ay) {
+                    inside = !inside;
+                }
+            }
+            if inside {
+                return Err("Nested cells would overlap. Connect the outlines or use Bridge closed contours".into());
+            }
+        }
     }
     let mut ids = BTreeMap::new();
     let mut used = vec![];
@@ -367,11 +435,29 @@ mod tests {
         let annulus = build(&reference, &[&inner, &outer], Layout::Contours, 8, 0.1, 0.).unwrap();
         assert_eq!(annulus.quads.len(), 8);
         assert_eq!(annulus.vertices.len(), 16);
+        assert!(
+            build(&reference, &[&inner, &outer], Layout::Network, 8, 0.01, 0.)
+                .unwrap_err()
+                .contains("Nested")
+        );
         let mut line = outer;
         line.closed = false;
         line.points.truncate(2);
         let strip = build(&reference, &[&line], Layout::Strip, 6, 0.1, 0.).unwrap();
         assert_eq!(strip.quads.len(), 6);
         assert_eq!(strip.vertices.len(), 14);
+        let mut pentagon = square(1.);
+        pentagon.points = (0..5)
+            .map(|i| {
+                let angle = std::f32::consts::TAU * i as f32 / 5.;
+                PathPoint {
+                    position: Vec3(angle.cos(), angle.sin(), 0.),
+                    normal: Vec3(0., 0., 1.),
+                }
+            })
+            .collect();
+        let filled = build(&reference, &[&pentagon], Layout::Network, 4, 0.01, 0.).unwrap();
+        assert_eq!(filled.triangles.len(), 3);
+        assert_eq!(filled.vertices.len(), 5);
     }
 }

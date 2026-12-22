@@ -66,6 +66,13 @@ struct GuideCache {
     warning: Option<String>,
 }
 
+struct CellPreview {
+    revision: u64,
+    target: u64,
+    draft: Option<SurfacePath>,
+    tolerance: f32,
+    result: Result<crate::sculpt::Mesh, String>,
+}
 struct GhostPaths {
     revision: u64,
     target: u64,
@@ -95,6 +102,9 @@ struct CornerDrag {
 
 #[derive(Default)]
 pub(crate) struct PathEditor {
+    show_cells: bool,
+    join_distance: f32,
+    cells: Option<CellPreview>,
     pub navigation_rect: Option<egui::Rect>,
     pub active: bool,
     pub panel: bool,
@@ -503,6 +513,72 @@ impl PathEditor {
             .and_then(|(id, _)| document.path(id))
     }
 
+    fn paint_cells(&mut self, document: &Document, scene: &Scene, painter: &egui::Painter) {
+        if !self.show_cells || self.brush != Some(PathBrush::Surface) || self.tube.is_some() {
+            self.cells = None;
+            return;
+        }
+        let revision = document.display_revision();
+        let target = document.active_model_id();
+        let tolerance = self.join_distance.max(0.00001);
+        if !self.gesture_active()
+            && self.cells.as_ref().is_none_or(|c| {
+                c.revision != revision
+                    || c.target != target
+                    || c.draft != self.draft
+                    || c.tolerance != tolerance
+            })
+        {
+            let draft = self.draft.clone();
+            let mut edited = draft.clone().filter(|p| p.points.len() >= 2);
+            if let Some(p) = &mut edited
+                && p.id == 0
+            {
+                p.surface_signature = crate::sculpt::paths::mesh_signature(document.mesh());
+            }
+            let paths: Vec<_> = document
+                .paths()
+                .iter()
+                .filter(|p| {
+                    p.target == target
+                        && p.mode == PathMode::Surface
+                        && edited.as_ref().is_none_or(|d| d.id != p.id)
+                })
+                .chain(edited.iter())
+                .collect();
+            let result = crate::sculpt::manual::build(
+                document.mesh(),
+                &paths,
+                crate::sculpt::manual::Layout::Network,
+                4,
+                tolerance,
+                0.,
+            );
+            self.cells = Some(CellPreview {
+                revision,
+                target,
+                draft,
+                tolerance,
+                result,
+            });
+        }
+        if let Some(c) = &self.cells
+            && c.revision == revision
+            && c.target == target
+            && let Ok(mesh) = &c.result
+        {
+            super::modeling::manual_projection::overlay(
+                mesh,
+                scene,
+                painter,
+                document,
+                super::Projection {
+                    xray: true,
+                    ..Default::default()
+                },
+            );
+        }
+    }
     fn paint_ghosts(&mut self, document: &Document, scene: &Scene, painter: &egui::Painter) {
         let revision = document.display_revision();
         let target = document.active_model_id();
@@ -1459,6 +1535,7 @@ impl PathEditor {
             return;
         }
         self.refresh_guide(document);
+        self.paint_cells(document, scene, painter);
         self.paint_ghosts(document, scene, painter);
         if let Some(tube) = &self.tube {
             tube.paint_rejected_mirrors(scene, painter);

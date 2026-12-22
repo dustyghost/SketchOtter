@@ -10,7 +10,7 @@ pub(super) enum PreviewInput {
 }
 
 mod edit;
-mod manual_projection;
+pub(super) mod manual_projection;
 pub(crate) use manual_projection::Projection;
 mod extrude_snapping;
 mod move_snapping;
