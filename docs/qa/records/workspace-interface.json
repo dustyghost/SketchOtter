@@ -7,7 +7,7 @@
     "#242 Consistent theme roles and workflow controls, preserve palettes and in-progress edits"
   ],
   "base_commit": "c2b7139afe2e182d22ae0d0b385a7e793da5aee9",
-  "fingerprint": "ca666ab7f4cd3cd85beda78132f896cbecd439f8a1ba88ed76afa46b2b18f68b",
+  "fingerprint": "2d0270845a6349924f0d7ebd0f00482c7917c0507625218745494612ea57d749",
   "files": [
     "docs/architecture/integration.md",
     "docs/guide/components.md",
@@ -133,7 +133,8 @@
       "Independent UX, visual and PR review of diff, original acceptance, workflow matrix, rendered controls, reopened sculpt and raw test logs. Rechecked fixes and verified 23/23, 12/12 and offscreen walkthrough. No open blockers.",
       "independent_qa reassessed all five CI fixes, matrix, three raw logs (10 passes) and captures of Shape and Blender lighting. No blockers.",
       "independent_qa checked the Boolean control order, Union render and passing offscreen test. No blockers.",
-      "independent_qa reviewed popup resize code and captures, flagged compact menu exceptions, then confirmed both fixes, complete grips at 150% and 200% and 14/14 focused pass."
+      "independent_qa reviewed popup resize code and captures, flagged compact menu exceptions, then confirmed both fixes, complete grips at 150% and 200% and 14/14 focused pass.",
+      "independent_qa inspected the Q to Z depth visibility regression in CI run 51057965491 and the shared 560-point starting height. The same maximum height applies on compact displays. No review blockers. Runtime verification is in the updated PR GPU job, not a local rerun during user testing."
     ]
   },
   "findings": [
@@ -266,6 +267,16 @@
       "status": "resolved",
       "resolution": "Shared grip for both compact menus and taller bottom margin on quick windows.",
       "verification": "Source review, refreshed captures at 640\u00d7480, 14/14 focused rerun."
+    },
+    {
+      "id": "depth",
+      "impact": "Opening Q first gave Z a 420-point default and put Through mesh below the fold.",
+      "action": "Start the shared quick chooser at the height required for component selection.",
+      "evidence": "region_selection_offscreen_review in 51057965491 failed at Through mesh",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Use 560 points for the initial height regardless of which quick key opens first. Preserve manual resizing.",
+      "verification": "Independent inspection of the shared window ID, prior component height and bounds at 1100\u00d7900 and 760\u00d7720. The PR GPU interactions-b job reruns region_selection_offscreen_review."
     }
   ]
 }

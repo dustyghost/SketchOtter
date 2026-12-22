@@ -818,11 +818,9 @@ impl UiState {
         .collapsible(false)
         .default_width(280.)
         .max_width((ctx.content_rect().width() - 32.).max(120.))
-        .default_height(if context == ViewportMenuContext::Components {
-            (ctx.content_rect().height() - 90.).min(560.)
-        } else {
-            420.
-        })
+        // Q, Z and E share the same resize state. Whichever opens first
+        // must leave room for Z's depth choices until the artist resizes it.
+        .default_height(560.)
         .max_height((ctx.content_rect().height() - 64.).max(120.))
         .vscroll(false)
         .order(egui::Order::Foreground)
