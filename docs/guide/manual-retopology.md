@@ -29,4 +29,8 @@ With **Project onto surface** enabled, choose **Select** and open **Manual retop
 
 Enable **Project onto surface** in Modeling. **Visible submodels** excludes the active mesh. Hide unrelated models or choose a named target with a saved path identity. Use a small positive **Surface offset** to lift edited vertices above the reference. Movement, rotation, scaling, edge and point extrusion, loop edits, bridges and boundary fills fit changed vertices to the reference. Face extrusion keeps its depth.
 
+**Select through references** is on by default while projecting. You can pick vertices, edges and faces even where a flat quad dips under the sculpt at zero offset. With **Show wireframe** in **Visible surface** mode, cyan lines show covered edges. Hover over an edge to highlight it, then drag with **Extrude edge** or **Move**.
+
+Only projection targets let clicks through. Choose a named reference to keep other parts in front from passing clicks through, or turn off **Select through references** to let every foreground surface block picking. The active mesh still hides its own rear components. Picking through a reference leaves the mesh and **Surface offset** unchanged.
+
 Projection uses nearby surface points. A large move around a sharp fold can be rejected or land on a different part of the same sheet. Work in small steps. A coarse face can pass through a curved sculpt even when its corners touch the surface. Add divisions where necessary. Disable projection to resume free editing.

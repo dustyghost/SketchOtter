@@ -1058,6 +1058,7 @@ impl App {
                     && !self.ui.mask_active
                     && !temporary_slice
                     && !temporary_components,
+                region_projection: temporary_components.then_some(self.ui.modeling.projection),
                 modeling: self
                     .ui
                     .modeling

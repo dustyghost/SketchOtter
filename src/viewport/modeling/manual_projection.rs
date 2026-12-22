@@ -5,6 +5,9 @@ use crate::sculpt::projection::Surface;
 #[derive(Default, Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
 pub(crate) struct Projection {
     pub enabled: bool,
+    // The default also applies to presets saved before this option existed.
+    #[serde(default)]
+    pub references_block_selection: bool,
     #[serde(skip)]
     pub brush: crate::sculpt::manual::Brush,
     #[serde(skip)]
@@ -265,10 +268,70 @@ pub(in crate::viewport) fn overlay(
         }
     }
 }
+// A straight edge between projected vertices can pass inside a curved
+// reference. Restore its wire without modifying the surface or depth buffer.
+pub(in crate::viewport) fn reference_edges(
+    mesh: &Mesh,
+    scene: &Scene,
+    painter: &egui::Painter,
+    triangles: bool,
+) {
+    let mut edges = BTreeSet::new();
+    for poly in mesh.polygons().iter().filter(|p| p.visible) {
+        for (a, b) in poly.edges() {
+            edges.insert([a.min(b), a.max(b)]);
+        }
+        if triangles && let [a, _, c, _] = poly.vertices[..] {
+            edges.insert([a.min(c), a.max(c)]);
+        }
+    }
+    edges.extend(mesh.visible_loose_edges());
+    for [a, b] in edges {
+        let start = mesh.vertices[a];
+        let delta = mesh.vertices[b] - start;
+        let Some([from, to]) = scene.clip_segment([start, mesh.vertices[b]]) else {
+            continue;
+        };
+        if !scene.rect.intersects(egui::Rect::from_two_pos(from, to)) {
+            continue;
+        }
+        // Match loose-wire visibility sampling, batching adjacent visible pieces.
+        let steps = (from.distance(to) / 4.).ceil().clamp(1., 1024.) as usize;
+        let mut run = None;
+        for i in 0..steps {
+            let p = from.lerp(to, (i as f32 + 0.5) / steps as f32);
+            let visible = scene.rect.contains(p)
+                && scene.pick_model(p).is_some_and(|(owner, hit, _)| {
+                    if !scene.is_projection_reference(owner) {
+                        return false;
+                    }
+                    let t = scene
+                        .axis_parameter(p, start, delta.norm())
+                        .unwrap_or(delta.len() * 0.5)
+                        .clamp(0., delta.len());
+                    let sample = start + delta.norm() * t;
+                    (hit - sample).dot(scene.view) > 0. && scene.point_unoccluded(sample)
+                });
+            if visible && run.is_none() {
+                run = Some(i);
+            }
+            if (!visible || i + 1 == steps)
+                && let Some(first) = run.take()
+            {
+                let last = if visible { i + 1 } else { i };
+                painter.line_segment(
+                    [first, last].map(|k| from.lerp(to, k as f32 / steps as f32)),
+                    (1.4, Color32::from_rgb(90, 205, 211)),
+                );
+            }
+        }
+    }
+}
+
 fn front(scene: &Scene, p: Vec3) -> bool {
     scene
-        .pick_model(scene.project(p))
-        .is_none_or(|(_, hit, _)| (p - hit).dot(scene.view) >= -1. / scene.scale_at(p).max(1.))
+        .component_surface(scene.project(p))
+        .is_none_or(|(hit, _)| (p - hit).dot(scene.view) >= -1. / scene.scale_at(p).max(1.))
 }
 
 impl Projection {

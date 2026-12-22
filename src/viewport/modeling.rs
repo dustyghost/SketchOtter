@@ -784,8 +784,8 @@ impl Viewport {
         let front_visible = |point| {
             scene.visible_depth(point)
                 && scene
-                    .pick_model(scene.project(point))
-                    .is_none_or(|(_, hit, normal)| {
+                    .component_surface(scene.project(point))
+                    .is_none_or(|(hit, normal)| {
                         (point - hit).dot(scene.view) >= -1. / scene.scale_at(point).max(1.)
                             && normal.dot(scene.view) > 0.
                     })
@@ -906,6 +906,14 @@ impl Viewport {
                 document,
                 model.projection,
             );
+        }
+        if options.wire
+            && options.wire_mode == WireMode::Visible
+            && !model.projection.inspect
+            && scene.picks_through_references()
+        {
+            let mesh = self.modeling.preview().unwrap_or(document.mesh());
+            manual_projection::reference_edges(mesh, scene, painter, options.wire_triangles);
         }
         if model.mode == ComponentMode::Edge {
             let edges = self

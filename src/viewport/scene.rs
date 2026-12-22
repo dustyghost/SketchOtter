@@ -34,6 +34,9 @@ pub(super) struct Scene {
     picking: Arc<OnceLock<picking::Index>>,
     world_groups: Option<Arc<OnceLock<picking_world::WorldGroups>>>,
     last_pick: Arc<Mutex<PickMemo>>,
+    // Only used for component queries. Model picking and reference fitting
+    // always see the complete scene. Documents contain at most 64 submodels.
+    pick_through: u64,
     active: usize,
     pub(super) center: Pos2,
     pub(super) right: Vec3,
@@ -335,6 +338,7 @@ impl Scene {
             picking: Arc::new(OnceLock::new()),
             world_groups: None,
             last_pick: Arc::new(Mutex::new(None)),
+            pick_through: 0,
             active,
             view,
             center,
@@ -868,6 +872,56 @@ impl Scene {
         (owner == self.active).then_some((position, normal))
     }
 
+    pub(super) fn component_scene(&self, doc: &Document, fit: super::Projection) -> Option<Self> {
+        if !fit.enabled || fit.references_block_selection {
+            return None;
+        }
+        let mut mask = 0u64;
+        for i in 0..doc.model_count() {
+            if i != self.active
+                && doc.model(i).is_some_and(|m| {
+                    m.metadata.visible && fit.target.is_none_or(|id| m.metadata.model_id == id)
+                })
+            {
+                mask |= 1u64 << i;
+            }
+        }
+        (mask != 0).then(|| Self {
+            pick_through: mask,
+            ..self.clone()
+        })
+    }
+
+    pub(super) fn picks_through_references(&self) -> bool {
+        self.pick_through != 0
+    }
+
+    pub(super) fn is_projection_reference(&self, owner: usize) -> bool {
+        owner < 64 && self.pick_through & (1u64 << owner) != 0
+    }
+
+    fn component_hit(&self, point: Pos2) -> Option<(Vec3, Vec3, usize)> {
+        if self.pick_through == 0 {
+            return self.pick_surface(point);
+        }
+        // Bypass the full-scene hit memo but reuse the spatial index. Instance
+        // owners follow the model slots and must still obstruct the pointer.
+        pick_faces(
+            self,
+            self.face_candidates(egui::Rect::from_min_max(point, point))
+                .map(|f| f.0)
+                .filter(|&face| {
+                    let owner = self.geometry.owners[face];
+                    !self.is_projection_reference(owner)
+                }),
+            point,
+        )
+    }
+
+    pub(super) fn component_surface(&self, point: Pos2) -> Option<(Vec3, Vec3)> {
+        self.component_hit(point).map(|(p, n, _)| (p, n))
+    }
+
     pub fn pick_model(&self, point: Pos2) -> Option<(usize, Vec3, Vec3)> {
         let (p, normal, face) = self.pick_surface(point)?;
         Some((self.geometry.owners[face], p, normal))
@@ -957,7 +1011,7 @@ impl Scene {
         Some(material)
     }
     pub(super) fn pick_face(&self, point: Pos2) -> Option<usize> {
-        let (_, _, face) = self.pick_surface(point)?;
+        let (_, _, face) = self.component_hit(point)?;
         (self.geometry.owners[face] == self.active).then_some(self.geometry.source_faces[face])
     }
     pub fn pick_polygroup(&self, point: Pos2, document: &Document) -> Option<usize> {
@@ -975,9 +1029,8 @@ impl Scene {
         )
     }
     pub fn pick(&self, point: Pos2) -> Option<(Vec3, Vec3)> {
-        self.pick_model(point)
-            .filter(|(owner, _, _)| *owner == self.active)
-            .map(|(_, p, n)| (p, n))
+        let (p, n, face) = self.component_hit(point)?;
+        (self.geometry.owners[face] == self.active).then_some((p, n))
     }
 }
 fn pick_surface(scene: &Scene, faces: &[(usize, f32)], point: Pos2) -> Option<(Vec3, Vec3, usize)> {
@@ -1079,8 +1132,8 @@ impl Scene {
         )?;
         if !xray
             && self
-                .pick_model(p)
-                .is_some_and(|(_, front, _)| (front - hit).len() * self.scale_at(hit) > 12.)
+                .component_surface(p)
+                .is_some_and(|(front, _)| (front - hit).len() * self.scale_at(hit) > 12.)
         {
             return None;
         }

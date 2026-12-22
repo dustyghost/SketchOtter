@@ -8,8 +8,8 @@ impl Scene {
     pub(super) fn point_unoccluded(&self, point: Vec3) -> bool {
         self.visible_depth(point)
             && self
-                .pick_model(self.project(point))
-                .is_none_or(|(_, hit, _)| {
+                .component_surface(self.project(point))
+                .is_none_or(|(hit, _)| {
                     (point - hit).dot(self.view) >= -1. / self.scale_at(point).max(1.)
                 })
     }

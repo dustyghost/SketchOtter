@@ -793,3 +793,69 @@ fn edge_loop_corner_limit_offscreen_review() {
     g.save("loop-corners");
     assert_eq!(g.app.viewport.selected_edges(&g.app.document).len(), 5);
 }
+
+#[test]
+#[ignore = "requires Vulkan; zero offset edge extrusion through a sphere"]
+fn projected_picking_zero_offset_offscreen() {
+    let directory = std::path::PathBuf::from(std::env::var("CLAY_GUIDE_PREVIEW").unwrap());
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut g = Guide::new(&directory, [900, 720]);
+    g.interactive = true;
+    g.toolbar = false;
+    let mut grid = Primitive::for_kind(PrimitiveKind::Grid);
+    grid.divisions = [2, 2, 1];
+    grid.size = Vec3(0.8, 0.8, 1.);
+    let mut mesh = grid.mesh().unwrap();
+    for v in &mut mesh.vertices {
+        v.2 = (1. - v.0 * v.0 - v.1 * v.1).sqrt();
+    }
+    let mut geo = crate::sculpt::Geometry::new(mesh);
+    geo.submodels.push(crate::sculpt::Submodel {
+        name: "Reference".into(),
+        mesh: crate::sculpt::Mesh::sphere(),
+        metadata: Default::default(),
+        mesh_settings: Default::default(),
+    });
+    g.app.document.replace_geometry(geo).unwrap();
+    let mut sym = g.app.document.symmetry().clone();
+    sym.enabled = false;
+    g.app.document.set_symmetry(sym).unwrap();
+    g.app.camera = Default::default();
+    g.app.dispatch(Command::ModelingMode(true), &g.ctx);
+    g.app
+        .execute_action(Action::ModelTool(ModelTool::EdgeExtrude), &g.ctx);
+    g.app.ui.wire = true;
+    g.app.ui.wire_active_only = true;
+    g.app.ui.modeling.projection.enabled = true;
+    g.app.ui.modeling.projection.references_block_selection = true;
+    let before = g.app.document.geometry_snapshot();
+    let rect = g.frame(vec![]).0;
+    let scale = g.app.camera.scale_at(rect.size(), Vec3::default());
+    let start = rect.center() + Vec2::new(0.2, -0.4) * scale;
+    let end = start - Vec2::new(0., 0.18) * scale;
+    for block in [true, false] {
+        g.app.ui.modeling.projection.references_block_selection = block;
+        g.frame(vec![egui::Event::PointerMoved(start)]);
+        g.save(if block {
+            "reference-blocked"
+        } else {
+            "reference-hover"
+        });
+        g.frame(vec![primary_event(start, true)]);
+        g.frame(vec![egui::Event::PointerMoved(end)]);
+        if !block {
+            g.save("reference-extrude");
+        }
+        g.frame(vec![primary_event(end, false)]);
+        if block {
+            assert_eq!(g.app.document.geometry_snapshot(), before);
+        }
+    }
+    assert_eq!(g.app.document.mesh().quads.len(), 5, "{}", g.app.ui.status);
+    assert_eq!(
+        g.app.document.model(1).unwrap().mesh,
+        &before.submodels[0].mesh
+    );
+    g.app.dispatch(Command::Undo, &g.ctx);
+    assert_eq!(g.app.document.geometry_snapshot(), before);
+}

@@ -1369,6 +1369,13 @@ impl UiState {
         let fit = &mut self.modeling.projection;
         design::checkbox(ui,&mut fit.enabled,"Project onto surface").on_hover_text("Fit changed vertices to visible inactive submodels. Face extrusion retains its normal depth.");
         if fit.enabled {
+            let mut through = !fit.references_block_selection;
+            if design::checkbox(ui, &mut through, "Select through references")
+                .on_hover_text("Pick the active mesh through projection targets. The active mesh still hides its own rear components.")
+                .changed()
+            {
+                fit.references_block_selection = !through;
+            }
             let models: Vec<_> = (0..document.model_count())
                 .filter(|&i| i != document.active_model_index())
                 .filter_map(|i| document.model(i))

@@ -8,10 +8,11 @@
     "Fit moved and new components, preserving protected vertices, reference identity and winding. Check gesture recovery and inspect overlaps.",
     "Automatically weld adjacent extruded border tips within the configured distance. Show a green ring and allow Shift to bypass the weld.",
     "Wire settings can follow the active submodel or draw every visible submodel. Transparent keeps inactive references shaded in active-only mode.",
-    "Edge Loop optionally stops in both directions before a turn at or above the chosen angle, so one click can select a single side of a subdivided rectangle."
+    "Edge Loop optionally stops in both directions before a turn at or above the chosen angle, so one click can select a single side of a subdivided rectangle.",
+    "Pick and extrude covered components through chosen projection references at zero offset while respecting active mesh depth."
   ],
   "base_commit": "fbd6fe68dd4ba367ed76a31e9e1e406e9f0303b9",
-  "fingerprint": "2f4786594cdda34eb6a716644b5aa610a03bfee27c9e7da4a14920d5c8968875",
+  "fingerprint": "146279f69756e00aa5c3a314a14cc9290086c0bf372ad5887a49bce7961eee94",
   "files": [
     "docs/guide/components.md",
     "docs/guide/extrusion.md",
@@ -24,6 +25,7 @@
     "src/app/commands/modeling.rs",
     "src/app/tests/guide_captures.rs",
     "src/app/tests/modeling.rs",
+    "src/app/tests/region_selection.rs",
     "src/app/tests/region_selection_capture.rs",
     "src/command.rs",
     "src/document/scene.rs",
@@ -50,14 +52,17 @@
     "src/viewport/modeling/wire_tests.rs",
     "src/viewport/paths.rs",
     "src/viewport/paths/hud.rs",
+    "src/viewport/projection.rs",
     "src/viewport/scene.rs"
   ],
   "reviews": {
     "reproduction": {
-      "status": "not_applicable",
-      "reason": "New manual editing workflow without solver changes",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Recreated the four quads from the live window on a sphere. The original project was unsaved.",
+      "reviewer": "Codex",
+      "evidence": [
+        "projected_picking_zero_offset_offscreen reproduced blocked extrusion with selection through references disabled and verified a fifth quad and undo with it enabled."
+      ]
     },
     "ux": {
       "status": "pending",
@@ -67,7 +72,8 @@
         "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests.",
         "Added live post-stroke preview in the Surface Path Brush HUD and documented the explicit final build. Input-device review remains open.",
         "wire_scope_offscreen_review clicked Show wireframe, Active submodel only, Transparent and All submodels in the docked Wire settings menu. Switched submodels through the document command.",
-        "edge_loop_corner_limit_offscreen_review clicked Stop at corners and the middle border segment on a 5 by 3 grid. The 45 degree default selected five edges."
+        "edge_loop_corner_limit_offscreen_review clicked Stop at corners and the middle border segment on a 5 by 3 grid. The 45 degree default selected five edges.",
+        "Select through references defaults on during projection. The switch restores foreground blocking."
       ]
     },
     "visual": {
@@ -78,7 +84,8 @@
         "CLAY_GUIDE_PREVIEW=/tmp/so-manual-guide cargo test --lib manual_projection_capture -- --ignored generated manual-projection.png. Inspected at 1000 by 780.",
         "Inspected auto-weld-preview.png from extrusion_snap_auto_weld_offscreen. The green ring sits at the shared tip between the new and existing quads and the status line explains release and cancellation.",
         "Vulkan capture of two cubes at 1000 \u00d7 600 on the wire scope change against fa54461. Inspected /tmp/so-wires/wire-all.png, wire-active.png and wire-switched.png. Both cubes showed edges, then just the left. Switching selection and choosing Transparent kept the left cube shaded with only the right in wireframe.",
-        "Inspected /tmp/so-loop-review/loop-corners.png from 8389339 at 1120 by 720. The lower side is cyan up to both corners, the status reads 5 selected and the turn slider fits the docked panel."
+        "Inspected /tmp/so-loop-review/loop-corners.png from 8389339 at 1120 by 720. The lower side is cyan up to both corners, the status reads 5 selected and the turn slider fits the docked panel.",
+        "Reviewed 900x720 reference-blocked, reference-hover and reference-extrude captures. The submerged grid becomes visible in cyan with gold hover and extrusion feedback."
       ]
     },
     "pr": {
@@ -89,7 +96,8 @@
         "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests.",
         "python3 scripts/check-docs.py checked 212 pages, 1798 local references and 10 filters.",
         "Both wire_scope_ tests passed, including CPU edge and fill counts for all three modes. Updated navigation and manual retopology guides. scripts/check-docs.py checked 212 pages and 1799 references. Dense GPU and platform coverage left to CI.",
-        "Edge loop corner limit documented in docs/guide/components.md. scripts/check-docs.py checked 212 pages and 1799 references. Modeling preset roundtrip and legacy defaults passed."
+        "Edge loop corner limit documented in docs/guide/components.md. scripts/check-docs.py checked 212 pages and 1799 references. Modeling preset roundtrip and legacy defaults passed.",
+        "The three projected_picking tests passed serially including the ignored rendering test. Documentation checks passed."
       ]
     },
     "mesh": {
@@ -101,7 +109,8 @@
         "cargo test --locked -j 1 --lib manual_projection -- --test-threads=1 passed 4 focused tests before live path preview. Includes strip and contour counts, shared cells and undo, projection, sheet and pin isolation.",
         "The same four tests passed again with live preview and pentagon triangulation compiled. The later nested-loop guard and X-ray adjustment await CI.",
         "extrusion_snap_auto_weld_adjacent_quads_and_undo passed with surface projection, distance and toggle checks, Shift bypass, pointer loss and undo/redo. The joined patch has 23 vertices and 14 faces.",
-        "edge_loop_corner_limit_stops_at_rectangle_and_preserves_selection_history passed for 1, 45, 90 and 91 degrees, disabled cutoff and a folded grid. Replaced an incorrect assumption about ordinary tap history with checks of Grow selection, Undo and Redo, preserving document history and geometry."
+        "edge_loop_corner_limit_stops_at_rectangle_and_preserves_selection_history passed for 1, 45, 90 and 91 degrees, disabled cutoff and a folded grid. Replaced an incorrect assumption about ordinary tap history with checks of Grow selection, Undo and Redo, preserving document history and geometry.",
+        "projected_picking_respects_active_depth_and_target and projected_picking_temporary_component_region passed alongside the offscreen test."
       ]
     },
     "solver": {
@@ -121,7 +130,8 @@
       "Independent review of the extrusion weld identified pointer loss and occlusion risks. Added preview clearing and visibility checks for both endpoints.",
       "Independent QA agent inspected wire scope diff against fa54461, guide, focused log and all three two-cube captures. No concrete defects found.",
       "Independent reviewer inspected the corner cutoff change against 99b2d8e. No source blocker found. Added explicit selection Undo and Redo assertions after review.",
-      "Independent reviewer checked the corrected growth history assertions and verified the 45 degree capture with five edges selected."
+      "Independent reviewer checked the corrected growth history assertions and verified the 45 degree capture with five edges selected.",
+      "Independent QA rechecked temporary region selection and partial wire occlusion after fixes, including the three regression tests and rendered captures. Loose edges and diagonals received source review only."
     ]
   },
   "findings": [
