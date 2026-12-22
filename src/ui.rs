@@ -1682,7 +1682,6 @@ impl UiState {
         }
         if self.boolean_enabled {
             ui.add_enabled_ui(!self.mesh_busy, |ui| {
-                ui.weak("Stack runs from bottom to top. Choose a role on each row. The eye bypasses an operand.");
                 use crate::sculpt::BooleanMethod;
                 let mut method = document.boolean_method();
                 egui::ComboBox::from_label("Boolean method")
@@ -1707,8 +1706,6 @@ impl UiState {
                     if resolution != document.boolean_resolution() {
                         commands.push(Command::BooleanResolution(resolution));
                     }
-                } else {
-                    ui.weak("Cut the original surfaces at their intersections. Uncut faces keep their detail.");
                 }
                 if ui.add_enabled(self.boolean_ready && document.model_count() < 64, egui::Button::new("Bake result"))
                     .on_hover_text("Create a sculptable mesh from this preview and hide its operands. Undo restores the stack.")
@@ -1720,6 +1717,10 @@ impl UiState {
                     ui.weak("Free a submodel slot to bake (64 maximum).");
                 }
                 ui.weak(&self.boolean_notice);
+                if method == BooleanMethod::Surface {
+                    ui.weak("Cut the original surfaces at their intersections. Uncut faces keep their detail.");
+                }
+                ui.weak("Stack runs from bottom to top. Choose a role on each row. The eye bypasses an operand.");
             });
             return;
         }
