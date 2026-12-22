@@ -271,11 +271,15 @@ impl App {
                 self.viewport.cancel(&mut self.document);
                 self.viewport.modeling.sync(&self.document);
                 let edges = self.viewport.selected_edges(&self.document).to_vec();
+                let limit = match self.ui.modeling.span {
+                    crate::viewport::SelectionSpan::Loop => self.ui.modeling.loop_stop_angle,
+                    _ => None,
+                };
                 crate::sculpt::ModelingSymmetry::new(self.document.mesh(), self.document.symmetry())
                     .and_then(|symmetry| {
                         self.document
                             .mesh()
-                            .expand_edge_loop(&edges)
+                            .expand_edge_loop_until(&edges, limit)
                             .map(|edges| symmetry.edges(&edges))
                     })
                     .map(|edges| {

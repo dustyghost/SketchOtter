@@ -940,7 +940,7 @@ impl Viewport {
                 component,
                 point,
                 model.span,
-                model.flat_angle,
+                model.target_angle(),
                 document.mesh(),
                 scene,
                 None,

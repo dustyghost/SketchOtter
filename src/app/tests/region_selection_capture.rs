@@ -752,3 +752,44 @@ fn wire_scope_offscreen_review() {
     click_guide_label(&mut g, "All submodels");
     assert!(g.app.ui.wire && !g.app.ui.wire_active_only);
 }
+
+#[test]
+#[ignore = "requires Vulkan; click the edge loop corner control and inspect selection"]
+fn edge_loop_corner_limit_offscreen_review() {
+    let directory = std::env::var_os("CLAY_GUIDE_PREVIEW")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut g = Guide::new(&directory, [1120, 720]);
+    g.toolbar = false;
+    g.interactive = true;
+    let mut grid = Primitive::for_kind(PrimitiveKind::Grid);
+    grid.divisions = [5, 3, 1];
+    grid.size.1 = 1.;
+    g.app
+        .document
+        .replace_geometry(crate::sculpt::Geometry::new(grid.mesh().unwrap()))
+        .unwrap();
+    g.app.camera.yaw = 0.;
+    g.app.camera.pitch = 0.;
+    g.app.dispatch(Command::ModelingMode(true), &g.ctx);
+    g.app
+        .dispatch(Command::ModelingComponent(ComponentMode::Edge), &g.ctx);
+    g.app.ui.modeling.span = crate::viewport::SelectionSpan::Loop;
+    g.app
+        .ui
+        .preferences
+        .dock_menu(BuiltinMenu::Modeling, Dock::Right);
+    g.frame(vec![]);
+    click_guide_label(&mut g, "Stop at corners");
+    assert_eq!(g.app.ui.modeling.loop_stop_angle, Some(45.));
+    let rect = g.frame(vec![]).0;
+    let seed = rect.center() + Vec2::new(0., rect.width().min(rect.height()) * 0.175 - 1.);
+    g.frame(vec![
+        egui::Event::PointerMoved(seed),
+        primary_event(seed, true),
+    ]);
+    g.frame(vec![primary_event(seed, false), egui::Event::PointerGone]);
+    g.save("loop-corners");
+    assert_eq!(g.app.viewport.selected_edges(&g.app.document).len(), 5);
+}

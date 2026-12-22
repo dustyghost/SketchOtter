@@ -52,7 +52,7 @@ Choose the selection pattern below Replace/Add/Remove:
 
 - **Individual:** paint faces, edges, or vertices under the pen.
 - **Loop** in Face mode: selects a strip of quads. Hover near a face edge to choose the direction across that edge; the full strip previews in gold. Move near a perpendicular edge to choose the other direction.
-- **Loop** in Edge mode: follows connected edges along an unambiguous loop, crease, or border chain.
+- **Loop** in Edge mode: follows connected edges along an unambiguous loop, crease, or border chain. To select one side of a subdivided rectangle, enable **Stop at corners**, leave **Turn angle** at 45° and tap any segment on that side. The gold preview stops in both directions before a turn of 45° or more. The angle measures the change of direction between consecutive edges in 3D. Straight is 0° and a square corner is 90°. Disable **Stop at corners** for the full loop. **Select loop** uses the same limit while **Loop** is the active target.
 - **Loop** in Vertex mode: selects the vertices along that loop. Hover slightly toward an incident edge to choose its direction.
 - **Parallel edges** in Edge mode: selects an edge ring by following opposite edges across connected quads. It follows topology, including around curved surfaces.
 
@@ -188,7 +188,7 @@ Save a setup you use often, such as a small inset for panels:
 2. Expand **Tool presets**, enter a name, and choose **Save tool preset**.
 3. Choose **Use …** to restore it later without changing geometry.
 
-Presets include component mode, action, target, transform interaction/direction, axis, amount, loop count, flat-island angle, construction/contact options, and protection/preview settings. They save in application preferences, independently of the project. Right-click a preset to add it to a menu or shelf, or assign a shortcut. Deleting a preset leaves its old shelf entry unavailable; a new preset will not take its place.
+Presets include component mode, action, target, transform interaction/direction, axis, amount, loop count, flat-island angle, edge loop corner limit, construction/contact options, and protection/preview settings. They save in application preferences, independently of the project. Right-click a preset to add it to a menu or shelf, or assign a shortcut. Deleting a preset leaves its old shelf entry unavailable; a new preset will not take its place.
 
 ![The Inset tool restored on the extruded faces](../images/modeling-milestone-preset.png)
 

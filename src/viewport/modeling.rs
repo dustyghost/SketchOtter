@@ -277,6 +277,8 @@ pub(crate) struct ModelingOptions {
     #[serde(default)]
     pub flat_angle: f32,
     #[serde(default)]
+    pub loop_stop_angle: Option<f32>,
+    #[serde(default)]
     pub erase_radius: f32,
     pub join: bool,
     pub loop_count: u32,
@@ -1095,7 +1097,7 @@ impl Viewport {
                         component,
                         point.unwrap(),
                         model.span,
-                        model.flat_angle,
+                        model.target_angle(),
                         document.mesh(),
                         scene,
                         self.modeling
@@ -1536,7 +1538,7 @@ impl Viewport {
                         Component::Face(face),
                         point.unwrap(),
                         model.span,
-                        model.flat_angle,
+                        model.target_angle(),
                         document.mesh(),
                         scene,
                         None,
@@ -1824,6 +1826,13 @@ impl Viewport {
 }
 
 impl ModelingOptions {
+    fn target_angle(&self) -> Option<f32> {
+        match self.span {
+            SelectionSpan::Flat => Some(self.flat_angle),
+            SelectionSpan::Loop => self.loop_stop_angle,
+            _ => None,
+        }
+    }
     pub fn validate(&self) -> Result<(), String> {
         if !(-1.0..=1.0).contains(&self.projection.offset)
             || ![
@@ -1836,6 +1845,9 @@ impl ModelingOptions {
             || self.transform_direction.len() > 1.001
             || !self.erase_radius.is_finite()
             || !(0. ..=160.).contains(&self.erase_radius)
+            || self
+                .loop_stop_angle
+                .is_some_and(|a| !(1. ..=180.).contains(&a))
             || !self.flat_angle.is_finite()
             || !(0. ..=180.).contains(&self.flat_angle)
             || !self.construction.width.is_finite()

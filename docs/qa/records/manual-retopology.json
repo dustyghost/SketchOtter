@@ -7,11 +7,13 @@
     "Preview surface paths as a strip, quad, contour bridge or network and commit a separate submodel in one undo step.",
     "Fit moved and new components, preserving protected vertices, reference identity and winding. Check gesture recovery and inspect overlaps.",
     "Automatically weld adjacent extruded border tips within the configured distance. Show a green ring and allow Shift to bypass the weld.",
-    "Wire settings can follow the active submodel or draw every visible submodel. Transparent keeps inactive references shaded in active-only mode."
+    "Wire settings can follow the active submodel or draw every visible submodel. Transparent keeps inactive references shaded in active-only mode.",
+    "Edge Loop optionally stops in both directions before a turn at or above the chosen angle, so one click can select a single side of a subdivided rectangle."
   ],
   "base_commit": "fbd6fe68dd4ba367ed76a31e9e1e406e9f0303b9",
-  "fingerprint": "1da63fe589581288babe3c2385bdc66c61c66033c0c97e0bea78311731e04d52",
+  "fingerprint": "4f0c8041de40317d7b0f2c678963f1324986736ff0ffdf70430cc73059befbf7",
   "files": [
+    "docs/guide/components.md",
     "docs/guide/extrusion.md",
     "docs/guide/manual-retopology.md",
     "docs/guide/modeling.md",
@@ -25,10 +27,12 @@
     "src/app/tests/region_selection_capture.rs",
     "src/command.rs",
     "src/document/scene.rs",
+    "src/sculpt/edges.rs",
     "src/sculpt/manual.rs",
     "src/sculpt/mod.rs",
     "src/sculpt/modeling/components.rs",
     "src/ui.rs",
+    "src/ui/context_menu.rs",
     "src/ui/menus.rs",
     "src/ui/modeling.rs",
     "src/viewport/gpu.rs",
@@ -41,7 +45,9 @@
     "src/viewport/modeling/edit.rs",
     "src/viewport/modeling/extrude_snapping.rs",
     "src/viewport/modeling/manual_projection.rs",
+    "src/viewport/modeling/selection.rs",
     "src/viewport/modeling/transform.rs",
+    "src/viewport/modeling/wire_tests.rs",
     "src/viewport/paths.rs",
     "src/viewport/paths/hud.rs",
     "src/viewport/scene.rs"
@@ -80,7 +86,8 @@
       "evidence": [
         "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests.",
         "python3 scripts/check-docs.py checked 212 pages, 1798 local references and 10 filters.",
-        "Both wire_scope_ tests passed, including CPU edge and fill counts for all three modes. Updated navigation and manual retopology guides. scripts/check-docs.py checked 212 pages and 1799 references. Dense GPU and platform coverage left to CI."
+        "Both wire_scope_ tests passed, including CPU edge and fill counts for all three modes. Updated navigation and manual retopology guides. scripts/check-docs.py checked 212 pages and 1799 references. Dense GPU and platform coverage left to CI.",
+        "Edge loop corner limit documented in docs/guide/components.md. scripts/check-docs.py checked 212 pages and 1799 references. Runtime and visual checks pending while the user is running SketchOtter."
       ]
     },
     "mesh": {
@@ -109,7 +116,8 @@
       "QA agent inspected worktree diff, third test log and manual-projection.png. Confirmed prior source blockers addressed. Same-sheet folds and repeated indexing for multiple targets remain risks.",
       "Follow-up review of the incremental path diff identified nested outlines and depth occlusion on convex references. Added rejection and a regression for contained outlines and changed previews to X-ray.",
       "Independent review of the extrusion weld identified pointer loss and occlusion risks. Added preview clearing and visibility checks for both endpoints.",
-      "Independent QA agent inspected wire scope diff against fa54461, guide, focused log and all three two-cube captures. No concrete defects found."
+      "Independent QA agent inspected wire scope diff against fa54461, guide, focused log and all three two-cube captures. No concrete defects found.",
+      "Independent reviewer inspected the corner cutoff change against 99b2d8e. No source blocker found. Added explicit selection Undo and Redo assertions after review."
     ]
   },
   "findings": [

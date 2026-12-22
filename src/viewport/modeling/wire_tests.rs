@@ -95,7 +95,7 @@ fn point_extrude_wire_picking_and_region_depth_work_without_faces_at_the_tip() {
             Component::Vertex(5),
             scene.project(mesh.vertices[5]),
             SelectionSpan::Connected,
-            0.,
+            None,
             &mesh,
             &scene,
             None,

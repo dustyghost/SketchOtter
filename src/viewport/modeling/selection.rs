@@ -6,7 +6,7 @@ pub(super) struct SelectionDrag {
     change: SelectionChange,
     mode: ComponentMode,
     span: SelectionSpan,
-    flat_angle: f32,
+    target_angle: Option<f32>,
     erase_radius: f32,
     last: Pos2,
     visited: BTreeSet<Component>,
@@ -116,7 +116,7 @@ impl Viewport {
         component: Component,
         point: Pos2,
         span: SelectionSpan,
-        flat_angle: f32,
+        target_angle: Option<f32>,
         mesh: &Mesh,
         scene: &Scene,
         symmetry: Option<&ModelingSymmetry>,
@@ -128,9 +128,9 @@ impl Viewport {
                 | SelectionSpan::Flat
                 | SelectionSpan::Group
                 | SelectionSpan::Border,
-            ) => Self::region_target(component, span, flat_angle, mesh),
+            ) => Self::region_target(component, span, target_angle.unwrap_or_default(), mesh),
             (Component::Edge(e), SelectionSpan::Loop) => mesh
-                .expand_edge_loop(&[e])
+                .expand_edge_loop_until(&[e], target_angle)
                 .map(|es| es.into_iter().map(Component::Edge).collect()),
             (Component::Edge(e), SelectionSpan::Ring) => mesh
                 .select_edge_ring(e)
@@ -266,7 +266,7 @@ impl Viewport {
                     component,
                     origin,
                     model.span,
-                    model.flat_angle,
+                    model.target_angle(),
                     document.mesh(),
                     scene,
                     symmetry,
@@ -293,7 +293,7 @@ impl Viewport {
                 change,
                 mode: model.mode,
                 span: model.span,
-                flat_angle: model.flat_angle,
+                target_angle: model.target_angle(),
                 erase_radius: model.erase_radius,
                 last: origin,
                 visited: BTreeSet::new(),
@@ -343,7 +343,7 @@ impl Viewport {
                             component,
                             p,
                             SelectionSpan::Single,
-                            drag.flat_angle,
+                            drag.target_angle,
                             document.mesh(),
                             scene,
                             symmetry,
@@ -365,7 +365,7 @@ impl Viewport {
                     component,
                     p,
                     drag.span,
-                    drag.flat_angle,
+                    drag.target_angle,
                     document.mesh(),
                     scene,
                     symmetry,

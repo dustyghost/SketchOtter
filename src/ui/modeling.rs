@@ -13,6 +13,7 @@ pub(crate) struct ModelingControls {
     pub change: SelectionChange,
     pub span: SelectionSpan,
     pub flat_angle: f32,
+    pub loop_stop_angle: Option<f32>,
     pub erase_radius: f32,
     pub count: usize,
     pub symmetry_error: Option<String>,
@@ -95,6 +96,7 @@ impl ModelingControls {
         self.change = o.change;
         self.span = o.span;
         self.flat_angle = o.flat_angle;
+        self.loop_stop_angle = o.loop_stop_angle;
         self.erase_radius = o.erase_radius;
         self.join = o.join;
         self.loop_count = o.loop_count;
@@ -127,6 +129,7 @@ impl ModelingControls {
             change: self.change,
             span: self.span,
             flat_angle: self.flat_angle,
+            loop_stop_angle: self.loop_stop_angle,
             erase_radius: self.erase_radius,
             join: self.join,
             loop_count: self.loop_count,
@@ -1243,17 +1246,12 @@ impl UiState {
                 crate::ui::context_menu::ViewportMenuContext::Modeling,
                 document,
             );
-            let flat_angle = (self.modeling.tool != ModelTool::CutCell
-                && self.modeling.span == SelectionSpan::Flat)
-                .then_some(&mut self.modeling.flat_angle);
             if let Some((_, action)) = crate::ui::context_menu::modeling_choices(
                 ui,
                 &entries,
                 None,
                 false,
-                flat_angle,
-                (self.modeling.mode == ComponentMode::Edge)
-                    .then_some(&mut self.modeling.bridge_segments),
+                &mut self.modeling,
             ) {
                 commands.push(Command::Action(action));
             }

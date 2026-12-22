@@ -245,6 +245,14 @@ impl Mesh {
     }
     /// Follow a crease/border chain first, then an unambiguous quad edge loop.
     pub fn expand_edge_loop(&self, selected: &[Edge]) -> Result<Vec<Edge>, String> {
+        self.expand_edge_loop_until(selected, None)
+    }
+    /// Stop before a local change of direction at or above the limit, in degrees.
+    pub(crate) fn expand_edge_loop_until(
+        &self,
+        selected: &[Edge],
+        stop_angle: Option<f32>,
+    ) -> Result<Vec<Edge>, String> {
         self.validate()?;
         let polygons = self.polygons();
         let mut incidence: BTreeMap<Edge, Vec<usize>> = BTreeMap::new();
@@ -283,8 +291,21 @@ impl Mesh {
                             }
                     })
                     .collect();
-                if candidates.len() == 1 && out.insert(candidates[0]) {
-                    pending.push(candidates[0]);
+                // Resolve topology first. An angle limit must never choose a branch.
+                let [next] = candidates.as_slice() else {
+                    continue;
+                };
+                if let Some(limit) = stop_angle {
+                    let other = |[a, b]: Edge| self.vertices[if a == vertex { b } else { a }];
+                    let incoming = self.vertices[vertex] - other(current);
+                    let outgoing = other(*next) - self.vertices[vertex];
+                    let turn = incoming.cross(outgoing).len().atan2(incoming.dot(outgoing));
+                    if incoming.len() == 0. || outgoing.len() == 0. || turn.to_degrees() >= limit {
+                        continue;
+                    }
+                }
+                if out.insert(*next) {
+                    pending.push(*next);
                 }
             }
         }
