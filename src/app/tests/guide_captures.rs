@@ -6066,3 +6066,22 @@ fn xray_submodel_offscreen_review() {
     let doc = &g.app.document;
     assert!(!doc.xray_part(doc.model(0).unwrap().metadata));
 }
+
+#[test]
+#[ignore = "Vulkan manual topology overlay"]
+fn manual_projection_capture() {
+    let directory = std::path::PathBuf::from(std::env::var("CLAY_GUIDE_PREVIEW").unwrap());
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut g = Guide::new(&directory, [1000, 780]);
+    g.interactive = true;
+    let mut cube = Primitive::for_kind(PrimitiveKind::Cube);
+    cube.divisions = [4; 3];
+    g.app
+        .document
+        .replace_geometry(crate::sculpt::Geometry::new(cube.mesh().unwrap()))
+        .unwrap();
+    g.app.dispatch(Command::ModelingMode(true), &g.ctx);
+    g.app.ui.modeling.projection.inspect = true;
+    g.frame(vec![]);
+    g.save("manual-projection");
+}

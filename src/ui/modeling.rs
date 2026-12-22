@@ -4,6 +4,10 @@ use crate::viewport::{ComponentMode, ModelTool, SelectionChange, SelectionSpan};
 #[derive(Default)]
 pub(crate) struct ModelingControls {
     pub active: bool,
+    pub layout: crate::sculpt::manual::Layout,
+    pub segments: usize,
+    pub width: f32,
+    pub projection: crate::viewport::Projection,
     pub mode: ComponentMode,
     pub tool: ModelTool,
     pub change: SelectionChange,
@@ -53,6 +57,14 @@ pub(crate) struct ModelingControls {
     pub group: usize,
 }
 impl ModelingControls {
+    pub fn path_settings(&self) -> crate::sculpt::manual::Settings {
+        (
+            self.layout,
+            self.segments,
+            self.width,
+            self.projection.offset,
+        )
+    }
     pub fn set_tool(&mut self, tool: ModelTool) {
         if tool == self.tool {
             return;
@@ -87,6 +99,7 @@ impl ModelingControls {
         self.bridge_segments = o.bridge_segments;
         self.axis = o.axis;
         self.amount = o.amount;
+        self.projection = o.projection;
         self.protect_mask = o.protect_mask;
         self.individual = o.individual;
         self.snap = o.snap;
@@ -125,6 +138,7 @@ impl ModelingControls {
                 self.transform_direction
             },
             amount: self.amount,
+            projection: self.projection,
             protect_mask: self.protect_mask,
             individual: self.individual,
             snap: self.snap,
@@ -1212,8 +1226,153 @@ impl UiState {
             ) {
                 commands.push(Command::Action(action));
             }
+            self.manual_controls(ui, document, commands);
             self.modeling_general_options(ui);
             self.modeling_tool_options(ui, document, commands);
         });
+    }
+}
+
+impl UiState {
+    fn manual_controls(
+        &mut self,
+        ui: &mut egui::Ui,
+        document: &Document,
+        commands: &mut Vec<Command>,
+    ) {
+        ui.collapsing("Manual retopology", |ui| {
+            self.retopology_tools(ui, commands)
+        });
+        self.projection_options(ui, document, commands);
+    }
+    fn retopology_tools(&mut self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
+        use crate::sculpt::manual::Layout;
+        let m = &mut self.modeling;
+        ui.label(
+            "Draw paths on the sculpt first. Preview before creating a separate editable submodel.",
+        );
+        for (kind, name) in [
+            (Layout::Quad, "Quad from last four-point path"),
+            (Layout::Strip, "Quad strip from last path"),
+            (Layout::Contours, "Bridge closed contours"),
+            (Layout::Network, "Fill path intersections"),
+        ] {
+            ui.radio_value(&mut m.layout, kind, name);
+        }
+        if m.segments == 0 {
+            m.segments = 12;
+        }
+        if m.width == 0. {
+            m.width = 0.02;
+        }
+        if matches!(m.layout, Layout::Strip | Layout::Contours) {
+            ui.add(egui::Slider::new(&mut m.segments, 3..=256).text("Segments"));
+        }
+        if matches!(m.layout, Layout::Strip | Layout::Network) {
+            ui.add(
+                egui::DragValue::new(&mut m.width)
+                    .speed(0.001)
+                    .range(0.00001..=10.)
+                    .prefix(if m.layout == Layout::Strip {
+                        "Width "
+                    } else {
+                        "Join tolerance "
+                    }),
+            );
+        }
+        if ui.button("Preview topology").clicked() {
+            commands.push(Command::ModelBuildPaths);
+        }
+        ui.horizontal_wrapped(|ui| {
+            if ui.button("Create submodel").clicked() {
+                commands.push(Command::ModelAcceptPaths);
+            }
+            if ui.button("Cancel preview").clicked() {
+                commands.push(Command::ModelDiscardPaths);
+            }
+        });
+        if m.projection.enabled && m.tool == ModelTool::Select {
+            use crate::sculpt::manual::Brush;
+            ui.label("Surface brush · drag with Select");
+            let brushes = [
+                (Brush::Off, "Off"),
+                (Brush::Quad, "Quad Draw"),
+                (Brush::Grab, "Grab"),
+                (Brush::Relax, "Relax"),
+                (Brush::Spread, "Spread"),
+                (Brush::Pinch, "Pinch"),
+                (Brush::Straighten, "Straighten"),
+                (Brush::Reproject, "Reproject"),
+                (Brush::Pin, "Pin"),
+            ];
+            ui.horizontal_wrapped(|ui| {
+                for (b, label) in brushes {
+                    ui.selectable_value(&mut m.projection.brush, b, label);
+                }
+            });
+            if m.projection.brush == Brush::Quad {
+                ui.label("Tap four corners in order. Snap to vertices, Alt-click to delete an edge or vertex, Escape to cancel.");
+            } else if m.projection.brush != Brush::Off {
+                if m.projection.radius == 0 {
+                    m.projection.radius = 65;
+                    m.projection.strength = 50;
+                }
+                ui.add(
+                    egui::Slider::new(&mut m.projection.radius, 5..=250).text("Radius in pixels"),
+                );
+                ui.add(egui::Slider::new(&mut m.projection.strength, 1..=100).text("Strength %"));
+                ui.weak("Pin uses the sculpt mask. Hold Shift to unpin.");
+            }
+        }
+        design::checkbox(ui, &mut m.projection.inspect, "Inspect topology");
+        if m.projection.inspect {
+            design::checkbox(ui, &mut m.projection.xray, "X-ray");
+            design::checkbox(ui, &mut m.projection.penetration, "Check reference penetration").on_hover_text("Red circles mark face centres behind a visible reference. Check from several views.");
+            ui.weak("Gold borders · pink triangles · red non-manifold edges · violet poles");
+        }
+    }
+    fn projection_options(
+        &mut self,
+        ui: &mut egui::Ui,
+        document: &Document,
+        commands: &mut Vec<Command>,
+    ) {
+        let fit = &mut self.modeling.projection;
+        design::checkbox(ui,&mut fit.enabled,"Project onto surface").on_hover_text("Fit changed vertices to visible inactive submodels. Face extrusion retains its normal depth.");
+        if fit.enabled {
+            let models: Vec<_> = (0..document.model_count())
+                .filter(|&i| i != document.active_model_index())
+                .filter_map(|i| document.model(i))
+                .filter(|m| m.metadata.visible)
+                .collect();
+            let label = fit.target.map_or("Visible submodels", |id| {
+                models
+                    .iter()
+                    .find(|m| m.metadata.model_id == id)
+                    .map_or("Unavailable", |m| m.name)
+            });
+            egui::ComboBox::from_id_salt("projection_target")
+                .selected_text(label)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut fit.target, None, "Visible submodels");
+                    for m in models.iter().filter(|m| m.metadata.model_id != 0) {
+                        ui.selectable_value(&mut fit.target, Some(m.metadata.model_id), m.name);
+                    }
+                });
+            ui.add(
+                egui::DragValue::new(&mut fit.offset)
+                    .prefix("Surface offset ")
+                    .speed(0.001)
+                    .range(-1.0..=1.0),
+            );
+            if models.is_empty() {
+                ui.label("Show a second submodel to project edits.");
+            }
+            if document.symmetry().enabled
+                && ui.button("Turn off symmetry for projection").clicked()
+            {
+                commands.push(Command::Action(Action::Symmetry));
+            }
+        }
     }
 }

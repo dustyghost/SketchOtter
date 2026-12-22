@@ -4,7 +4,7 @@
 
 Keep the detailed source so you can project its shape onto the rebuilt mesh. Use a guide path to steer the new edge flow.
 
-[Guide a retopology preview](#guide-a-retopology-preview) · [Try a first layout](#try-a-first-layout) · [Steer the edges](#steer-the-edges) · [Paint the density](#paint-the-density) · [Apply and recover detail](#apply-and-recover-detail)
+[Build topology by hand](manual-retopology.md) · [Guide a retopology preview](#guide-a-retopology-preview) · [Try a first layout](#try-a-first-layout) · [Steer the edges](#steer-the-edges) · [Paint the density](#paint-the-density) · [Apply and recover detail](#apply-and-recover-detail)
 
 ## Guide a retopology preview
 

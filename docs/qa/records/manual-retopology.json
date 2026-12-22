@@ -1,0 +1,138 @@
+{
+  "version": 1,
+  "summary": "Manual retopology in Modeling",
+  "acceptance": [
+    "Project edits onto visible inactive surfaces without modifying references.",
+    "Construct and inspect connected geometry. Verify cancellation, undo and persistence.",
+    "Preview surface paths as a strip, quad, contour bridge or network and commit a separate submodel in one undo step.",
+    "Fit moved and new components, preserving protected vertices, reference identity and winding. Check gesture recovery and inspect overlaps."
+  ],
+  "base_commit": "fbd6fe68dd4ba367ed76a31e9e1e406e9f0303b9",
+  "fingerprint": "5dc425c96b901c9d0085590d6c25bb8e2bb127e411b2e41e1310be2cdacf9768",
+  "files": [
+    "docs/guide/manual-retopology.md",
+    "docs/guide/modeling.md",
+    "docs/guide/retopology.md",
+    "src/app/commands.rs",
+    "src/app/commands/modeling.rs",
+    "src/app/tests/guide_captures.rs",
+    "src/app/tests/modeling.rs",
+    "src/command.rs",
+    "src/document/scene.rs",
+    "src/sculpt/manual.rs",
+    "src/sculpt/mod.rs",
+    "src/sculpt/modeling/components.rs",
+    "src/ui/modeling.rs",
+    "src/viewport/mod.rs",
+    "src/viewport/modeling.rs",
+    "src/viewport/modeling/edit.rs",
+    "src/viewport/modeling/extrude_snapping.rs",
+    "src/viewport/modeling/manual_projection.rs",
+    "src/viewport/modeling/transform.rs",
+    "src/viewport/scene.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "New manual editing workflow without solver changes",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "pending",
+      "reason": "Reviewed Modeling and retopology guide against command handlers. Mouse/pen and navigation matrix not yet accepted.",
+      "reviewer": "Codex and independent QA agent",
+      "evidence": [
+        "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests."
+      ]
+    },
+    "visual": {
+      "status": "pending",
+      "reason": "Inspected the Vulkan cube capture. The turquoise grid, white points and violet poles are legible. Curved sculpt, pen, preview and repair captures remain outstanding.",
+      "reviewer": "Codex and independent QA agent",
+      "evidence": [
+        "CLAY_GUIDE_PREVIEW=/tmp/so-manual-guide cargo test --lib manual_projection_capture -- --ignored generated manual-projection.png. Inspected at 1000 by 780."
+      ]
+    },
+    "pr": {
+      "status": "pending",
+      "reason": "Draft against fbd6fe6. Reviewed artist guide and Modeling and retopology cross-links. Full issue acceptance and CI still pending.",
+      "reviewer": "Codex and independent QA agent",
+      "evidence": [
+        "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests.",
+        "python3 scripts/check-docs.py checked 212 pages, 1798 local references and 10 filters."
+      ]
+    },
+    "mesh": {
+      "status": "pending",
+      "reason": "Focused projection and shared cell tests passed. Full #125 attribute and downstream editing matrix and curved geometry acceptance remain open.",
+      "reviewer": "Codex and independent QA agent",
+      "evidence": [
+        "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests."
+      ]
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "New manual editing workflow without solver changes",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Independent source review and follow-up on corrected projection, brush and preview paths, plus inspection of the Vulkan cube capture.",
+    "reviewer": "Independent QA agent",
+    "evidence": [
+      "QA agent inspected worktree diff, third test log and manual-projection.png. Confirmed prior source blockers addressed. Same-sheet folds and repeated indexing for multiple targets remain risks."
+    ]
+  },
+  "findings": [
+    {
+      "id": "projection",
+      "impact": "New extrusion tips could jump disconnected components and flat edits could invert.",
+      "evidence": "Independent QA review of Modeling and surface path code against #295 and related issues.",
+      "action": "Derive anchors over connectivity and compare retained face orientation to source.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Derive anchors over connectivity and compare retained face orientation to source.",
+      "verification": "Independent QA agent reinspected the revised logic. Full interactive acceptance is tracked separately."
+    },
+    {
+      "id": "brush",
+      "impact": "Brush affected nearby disconnected geometry.",
+      "evidence": "Independent QA review of Modeling and surface path code against #295 and related issues.",
+      "action": "Flood from the picked triangle, excluding masked or hidden vertices.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Flood from the picked triangle, excluding masked or hidden vertices.",
+      "verification": "Independent QA agent reinspected the revised logic. Full interactive acceptance is tracked separately."
+    },
+    {
+      "id": "preview",
+      "impact": "Preview input could reach sculpt tools or apply stale settings.",
+      "evidence": "Independent QA review of Modeling and surface path code against #295 and related issues.",
+      "action": "Consume model presses and check settings on acceptance.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Consume model presses and check settings on acceptance.",
+      "verification": "Independent QA agent reinspected the revised logic. Full interactive acceptance is tracked separately."
+    },
+    {
+      "id": "cost",
+      "impact": "Repeated reference indexing and unconstrained crossings could block input.",
+      "evidence": "Independent QA review of Modeling and surface path code against #295 and related issues.",
+      "action": "Cache reference geometry and bound crossing counts.",
+      "blocking": true,
+      "status": "open",
+      "resolution": "Bounded junctions and cached a single reference. Multiple targets can still cause repeated index builds."
+    },
+    {
+      "id": "workflow",
+      "impact": "Live stroke updates, fitting and input recovery require further acceptance.",
+      "evidence": "Independent QA review of Modeling and surface path code against #295 and related issues.",
+      "action": "Exercise all tasks in #151 and #125 and confirm the remaining story criteria before marking ready.",
+      "blocking": true,
+      "status": "open"
+    }
+  ]
+}

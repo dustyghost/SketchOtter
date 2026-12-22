@@ -18,7 +18,7 @@ pub(crate) mod objects;
 mod retopology_density;
 pub(crate) use modeling::{
     Component, ComponentMode, ModelAxis, ModelConstruction, ModelInteraction, ModelTool,
-    ModelingOptions, MoveSnap, SelectionChange, SelectionSpan, SnapTarget,
+    ModelingOptions, MoveSnap, Projection, SelectionChange, SelectionSpan, SnapTarget,
 };
 mod gizmo;
 mod gpu;

@@ -26,7 +26,7 @@ impl ModelingState {
         }
         // Point dragging refreshes its free result every frame. Edge dragging's
         // amount cache needs an explicit refresh when leaving a snap target.
-        if options.tool == ModelTool::EdgeExtrude {
+        if options.tool == ModelTool::EdgeExtrude && drag.direct.is_none() {
             drag.result = Some(Self::edit_result(
                 document,
                 &drag.components,

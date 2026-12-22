@@ -83,6 +83,55 @@ impl Mesh {
             }
         }
     }
+    pub(crate) fn extend_open_edges(
+        &self,
+        edges: &[[usize; 2]],
+        delta: Vec3,
+        symmetry: &ModelingSymmetry,
+    ) -> Result<Mesh, String> {
+        manifold(self)?;
+        let mut selected = BTreeSet::new();
+        for &[a, b] in edges {
+            selected.insert(edge(a, b));
+        }
+        let polygons = self.polygons();
+        let mut out = self.empty_topology();
+        let mut tips = BTreeMap::new();
+        let mut found = BTreeSet::new();
+        for p in &polygons {
+            out.push_polygon(&p.vertices, p.group, p.hidden);
+        }
+        for p in &polygons {
+            for (a, b) in p.edges() {
+                let e = edge(a, b);
+                if !selected.contains(&e) {
+                    continue;
+                }
+                if !p.visible || !found.insert(e) {
+                    return Err("Projected edge extrusion needs visible open borders".into());
+                }
+                for i in [a, b] {
+                    tips.entry(i).or_insert_with(|| {
+                        out.append_blend(self, &[(i, 1.)], self.vertices[i] + delta)
+                    });
+                }
+                let normal = normal(self, p);
+                if (self.vertices[b] - self.vertices[a])
+                    .cross(delta)
+                    .dot(normal)
+                    >= 0.
+                {
+                    return Err("Drag outwards from the open boundary".into());
+                }
+                out.push_polygon(&[b, a, tips[&a], tips[&b]], p.group, false);
+            }
+        }
+        if selected.is_empty() || selected != found {
+            return Err("Select an open boundary".into());
+        }
+        out.creases.extend(&self.creases);
+        self.finish_components(out, symmetry)
+    }
     fn finish_components(
         &self,
         mut out: Mesh,
@@ -711,6 +760,63 @@ impl Mesh {
         out.retain_loose_vertices();
         out.validate()?;
         symmetry.validate_result(&out)?;
+        Ok(out)
+    }
+}
+
+impl Mesh {
+    pub(crate) fn draw_quad(
+        &self,
+        points: &[(Vec3, Option<usize>)],
+        normal: Vec3,
+        protect: bool,
+    ) -> Result<Mesh, String> {
+        let mut out = self.clone();
+        let mut ids = Vec::new();
+        for &(p, snap) in points {
+            if let Some(i) = snap {
+                self.protect_model_vertices(&[i], protect)?;
+                ids.push(i);
+            } else {
+                let nearest = self
+                    .vertices
+                    .iter()
+                    .enumerate()
+                    .min_by(|(_, a), (_, b)| (**a - p).len().total_cmp(&(**b - p).len()))
+                    .ok_or("Start with a quad or strip")?
+                    .0;
+                let i = out.append_blend(self, &[(nearest, 1.)], p);
+                out.mask[i] = 0.;
+                ids.push(i);
+            }
+        }
+        if ids.len() != 4 {
+            return Err("Place four points".into());
+        }
+        let a = out.vertices[ids[0]];
+        if (out.vertices[ids[1]] - a)
+            .cross(out.vertices[ids[2]] - a)
+            .dot(normal)
+            < 0.
+        {
+            ids[1..].reverse();
+        }
+        for i in 0..4 {
+            let [a, b, c] = [i, (i + 1) % 4, (i + 2) % 4].map(|j| out.vertices[ids[j]]);
+            if (b - a).cross(c - b).dot(normal) <= 0. {
+                return Err("Place four distinct corners around a convex quad".into());
+            }
+        }
+        if out.polygroups.is_empty() {
+            out.polygroups.resize(out.triangles.len(), 0);
+        }
+        if out.hidden_faces.is_empty() {
+            out.hidden_faces.resize(out.triangles.len(), false);
+        }
+        out.push_polygon(&ids, 0, false);
+        out.extend_unmapped_faces(self);
+        out.canonicalize_polygroups();
+        manifold(&out)?;
         Ok(out)
     }
 }

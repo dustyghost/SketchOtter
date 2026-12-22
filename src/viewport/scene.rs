@@ -1060,6 +1060,47 @@ fn pick_faces(
     hit
 }
 
+impl Scene {
+    pub(super) fn pick_topology(&self, p: Pos2, xray: bool) -> Option<(Vec3, usize)> {
+        let (hit, _, face) = pick_faces(
+            self,
+            self.face_candidates(egui::Rect::from_min_max(p, p))
+                .map(|f| f.0)
+                .filter(|&f| self.geometry.owners[f] == self.active),
+            p,
+        )?;
+        if !xray
+            && self
+                .pick_model(p)
+                .is_some_and(|(_, front, _)| (front - hit).len() * self.scale_at(hit) > 12.)
+        {
+            return None;
+        }
+        Some((hit, self.geometry.source_faces[face]))
+    }
+    pub(super) fn pick_reference(
+        &self,
+        point: Pos2,
+        doc: &Document,
+        target: Option<u64>,
+    ) -> Option<(Vec3, Vec3)> {
+        let (p, n, _) = pick_faces(
+            self,
+            self.face_candidates(egui::Rect::from_min_max(point, point))
+                .map(|f| f.0)
+                .filter(|&f| {
+                    let owner = self.geometry.owners[f];
+                    owner != self.active
+                        && doc.model(owner).is_some_and(|m| {
+                            m.metadata.visible && target.is_none_or(|id| m.metadata.model_id == id)
+                        })
+                }),
+            point,
+        )?;
+        Some((p, n))
+    }
+}
+
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod tests {
     use super::*;

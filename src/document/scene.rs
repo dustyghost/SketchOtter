@@ -581,3 +581,36 @@ mod selection_storage_tests {
         }
     }
 }
+
+impl Document {
+    pub(crate) fn install_retopology(&mut self, mesh: crate::sculpt::Mesh) -> Result<(), String> {
+        self.require_modeling()?;
+        if self.model_count() >= 64 {
+            return Err("Submodels are limited to 64".into());
+        }
+        mesh.validate()?;
+        self.end_edit();
+        self.end_stroke();
+        let mut models = self.ordered_models();
+        let index = self.active_model_index();
+        let number = (1..)
+            .find(|n| {
+                !self
+                    .submodel_names()
+                    .any(|s| s == format!("Retopology {n}"))
+            })
+            .unwrap();
+        models.insert(
+            index,
+            crate::sculpt::Submodel {
+                name: format!("Retopology {number}"),
+                metadata: Default::default(),
+                mesh,
+                mesh_settings: Default::default(),
+            },
+        );
+        self.record_edit("Create retopology submodel");
+        self.install_models(models, index);
+        Ok(())
+    }
+}

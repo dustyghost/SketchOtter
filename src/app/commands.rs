@@ -392,6 +392,9 @@ impl App {
             | Command::ModelTopology(..)
             | Command::ModelRepeat
             | Command::ModelPreviewFuse
+            | Command::ModelBuildPaths
+            | Command::ModelAcceptPaths
+            | Command::ModelDiscardPaths
             | Command::ModelPreviewBoundary
             | Command::ModelApplyBoundary
             | Command::ModelCancelBoundary

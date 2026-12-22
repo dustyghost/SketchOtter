@@ -167,7 +167,10 @@ impl ModelingState {
         let delta = point - drag.start;
         let pivot = direct.pivot;
         let (direction, amount) = match options.tool {
-            ModelTool::Move | ModelTool::PointExtrude | ModelTool::SurfaceSlide => {
+            ModelTool::Move
+            | ModelTool::PointExtrude
+            | ModelTool::EdgeExtrude
+            | ModelTool::SurfaceSlide => {
                 let displacement = match direct.handle {
                     Handle::Axis(axis) => {
                         let amount = scene
@@ -188,6 +191,19 @@ impl ModelingState {
                         (Some(a), Some(b)) => a - b,
                         _ => Vec3::default(),
                     },
+                    Handle::Free if options.projection.enabled => {
+                        let Some((hit, _)) =
+                            scene.pick_reference(point, document, options.projection.target)
+                        else {
+                            drag.result =
+                                Some(Err("Keep the pointer over a visible reference".into()));
+                            return;
+                        };
+                        let origin = scene
+                            .pick_reference(drag.start, document, options.projection.target)
+                            .map_or(drag.anchor, |hit| hit.0);
+                        hit - origin
+                    }
                     _ => scene.at_depth(point, pivot) - scene.at_depth(drag.start, pivot),
                 };
                 (displacement.norm(), displacement.len())

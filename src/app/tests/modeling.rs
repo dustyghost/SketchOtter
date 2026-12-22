@@ -3371,3 +3371,43 @@ fn modeling_auto_groups_commit_with_geometry_and_undo_redo() {
     app.dispatch(Command::ModelTopology(TopologyEdit::CreateFace), &ctx);
     assert_eq!(app.document.geometry_snapshot(), after);
 }
+
+#[test]
+fn manual_projection_builds_shared_cells_and_preserves_reference_on_undo() {
+    use crate::sculpt::{
+        manual::Layout,
+        paths::{PathMode, PathPoint},
+    };
+    let (mut app, ctx, _) = setup();
+    let data = app.document.mesh().clone();
+    let [a, b, c] = data.triangles[0].map(|i| data.vertices[i]);
+    let normal = (b - a).cross(c - a).norm();
+    let point = |x: f32, y: f32| PathPoint {
+        position: a + (b - a) * x + (c - a) * y,
+        normal,
+    };
+    for line in [
+        [point(0.1, 0.05), point(0.1, 0.45)],
+        [point(0.2, 0.05), point(0.2, 0.45)],
+        [point(0.3, 0.05), point(0.3, 0.45)],
+        [point(0.05, 0.1), point(0.4, 0.1)],
+        [point(0.05, 0.3), point(0.4, 0.3)],
+    ] {
+        app.document
+            .create_path("Grid".into(), PathMode::Surface, line.to_vec(), false, 0.)
+            .unwrap();
+    }
+    let before = app.document.geometry_snapshot();
+    app.ui.modeling.layout = Layout::Network;
+    app.ui.modeling.width = 0.0001;
+    app.dispatch(Command::ModelBuildPaths, &ctx);
+    assert!(app.viewport.modeling.path_preview.is_some());
+    navigation_frame(&mut app, &ctx, vec![]);
+    assert_eq!(before, app.document.geometry_snapshot());
+    app.dispatch(Command::ModelAcceptPaths, &ctx);
+    assert_eq!(app.document.mesh().quads.len(), 2);
+    assert_eq!(app.document.mesh().vertices.len(), 6);
+    assert_eq!(app.document.model(1).unwrap().mesh, &data);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.geometry_snapshot(), before);
+}
