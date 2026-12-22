@@ -231,3 +231,48 @@ fn default_workspace_after_paint_focus_keeps_the_right_layout() {
     prefs.switch_to_default();
     assert_eq!(prefs.appearance, Appearance::default());
 }
+
+#[test]
+fn starter_workspaces_preserve_edits_and_prior_names() {
+    let mut prefs = Preferences::default();
+    let bindings = prefs.bindings.clone();
+    prefs.appearance = Appearance::warm();
+    prefs.save_workspace_as("Modeling").unwrap();
+    let original = prefs.workspaces[0].clone();
+    assert_eq!(prefs.starter_index(StarterWorkspace::Modeling), 0);
+    assert_eq!(prefs.workspaces[0], original);
+    let sculpt = prefs.starter_index(StarterWorkspace::Sculpt);
+    prefs.switch_workspace(sculpt);
+    assert!(prefs.sidebar_sections(Dock::Right).is_empty());
+    assert!(
+        prefs
+            .sidebar_sections(Dock::Left)
+            .contains(&SidebarSection::Tool(Tool::Brush))
+    );
+    prefs.left_width = 343.;
+    let paint = prefs.starter_index(StarterWorkspace::Painting);
+    prefs.switch_workspace(paint);
+    assert_eq!(prefs.appearance, Appearance::warm());
+    assert_eq!(
+        prefs.section_dock(SidebarSection::Builtin(BuiltinMenu::Colours)),
+        Some(Dock::Right)
+    );
+    prefs.switch_to_default();
+    let mut reopened: Preferences =
+        serde_json::from_str(&serde_json::to_string(&prefs).unwrap()).unwrap();
+    migration::migrate(&mut reopened).unwrap();
+    let index = reopened.starter_index(StarterWorkspace::Sculpt);
+    reopened.switch_workspace(index);
+    assert_eq!(reopened.left_width, 343.);
+    assert_eq!(reopened.workspaces.len(), 3);
+    assert_eq!(reopened.bindings, bindings);
+    reopened.validate().unwrap();
+    let mut fresh = Preferences::default();
+    let index = fresh.starter_index(StarterWorkspace::Modeling);
+    fresh.switch_workspace(index);
+    assert_eq!(
+        fresh.section_dock(SidebarSection::Builtin(BuiltinMenu::Modeling)),
+        Some(Dock::Left)
+    );
+    fresh.validate().unwrap();
+}

@@ -1,6 +1,6 @@
 //! User-owned menus, shelves and key bindings share the same action catalog.
 use super::*;
-use crate::preferences::{Appearance, CustomItem, CustomMenu, Placement};
+use crate::preferences::{Appearance, CustomItem, CustomMenu, Placement, StarterWorkspace};
 
 #[derive(Default)]
 pub(crate) struct Customization {
@@ -1418,14 +1418,28 @@ impl UiState {
                     self.select_workspace(ui.ctx(), None);
                 }
                 let mut selected = None;
+                for starter in StarterWorkspace::ALL {
+                    if ui
+                        .selectable_label(self.workspace_label() == starter.name(), starter.name())
+                        .clicked()
+                    {
+                        selected = Some(self.preferences.starter_index(starter));
+                    }
+                }
                 for (index, workspace) in self.preferences.workspaces.iter().enumerate() {
-                    if !workspace.is_reset_backup()
-                        && ui
-                            .selectable_label(
-                                self.preferences.active_workspace == Some(index),
-                                workspace.display_name(),
-                            )
-                            .clicked()
+                    if workspace.is_reset_backup()
+                        || StarterWorkspace::ALL
+                            .iter()
+                            .any(|s| s.name() == workspace.name)
+                    {
+                        continue;
+                    }
+                    if ui
+                        .selectable_label(
+                            self.preferences.active_workspace == Some(index),
+                            workspace.display_name(),
+                        )
+                        .clicked()
                     {
                         selected = Some(index);
                     }

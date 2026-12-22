@@ -1160,3 +1160,37 @@ fn workspace_dropdown_lists_default_and_named_layouts_without_reset_copies() {
     assert_eq!(state.preferences.workspaces.len(), 2);
     assert!(state.preferences.workspaces[0].is_reset_backup());
 }
+
+#[test]
+fn workspace_starters_are_available_before_saving_any_layout() {
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    let doc = Document::default();
+    let mut state = UiState::default();
+    let history = doc.history_counts();
+    frame(&mut state, &ctx, &doc, vec![]);
+    let (out, _) = frame(&mut state, &ctx, &doc, vec![]);
+    click(
+        &mut state,
+        &ctx,
+        &doc,
+        text_center(&out, "Workspace: Default"),
+        egui::PointerButton::Primary,
+    );
+    let (out, _) = frame(&mut state, &ctx, &doc, vec![]);
+    assert!(state.preferences.workspaces.is_empty());
+    for starter in StarterWorkspace::ALL {
+        text_center(&out, starter.name());
+    }
+    let (_, commands) = click(
+        &mut state,
+        &ctx,
+        &doc,
+        text_center(&out, "Painting"),
+        egui::PointerButton::Primary,
+    );
+    assert!(commands.is_empty());
+    assert_eq!(state.workspace_label(), "Painting");
+    assert_eq!(state.preferences.workspaces.len(), 1);
+    assert_eq!(doc.history_counts(), history);
+}

@@ -5,10 +5,11 @@
     "#50 Shared controls, dismissal, compact access, migration and restoration",
     "#238 Review artist tasks and address friction across workflows",
     "#242 Consistent theme roles and workflow controls, preserve palettes and in-progress edits",
-    "Show Default and named workspaces in the selector. Retain automatic reset backups in Manage saved workspaces."
+    "Show Default and named workspaces in the selector. Retain automatic reset backups in Manage saved workspaces.",
+    "Offer editable Sculpt, Modeling and Painting starters before any layout is saved, retaining any existing workspace with the same name."
   ],
   "base_commit": "c2b7139afe2e182d22ae0d0b385a7e793da5aee9",
-  "fingerprint": "9d9385f1d2b0ecab1559ada8774836b5b27bc13e5d136f3c93c76bbd715ce1bc",
+  "fingerprint": "f4c24e1042ca3d9208815645c29121e86cab2f14c8c8cd34cba130fa9ac466b6",
   "files": [
     "docs/architecture/integration.md",
     "docs/guide/components.md",
@@ -18,6 +19,9 @@
     "docs/images/quick-menu-pin.png",
     "docs/images/workspace-selector.png",
     "docs/validation/workspace-interface/README.md",
+    "docs/validation/workspace-interface/starter-Modeling.png",
+    "docs/validation/workspace-interface/starter-Painting.png",
+    "docs/validation/workspace-interface/starter-Sculpt.png",
     "docs/validation/workspace-interface/workspace-100.png",
     "docs/validation/workspace-interface/workspace-150.png",
     "docs/validation/workspace-interface/workspace-200.png",
@@ -90,7 +94,8 @@
         "Completed cases in earlier runs include simulated pen selection, projection preview, cage edits and interrupted search. Physical stylus, native dialogs and monitor moves were not tested.",
         "After CI findings, the eight focused menu, material, shape and keyboard cases and both Vulkan interaction regressions passed. Docs and changed-file format checks passed again.",
         "Popup resizing follow-up: 12 focused tests passed, including quick_menu_resizes_without_dismissal_or_editing, pinning, dismissal, brush drag, docking, shape recovery and material swatches. Tested the toolbar grip separately in a small egui harness using the actual menu_body function and dropdown_grip_resizes_without_closing test after adjusting drag sizing. Final focused rerun passed 14/14 including both resize regressions, dismissal, primitive tile choice, compact Project access and scaled docking.",
-        "Workspace selector follow-up: 17 focused passes, then 19 passes after Paint focus fixes, including a temporary selector capture fixture. Verified restart round trip, named theme switching, recovery visibility, legacy naming, and deletion while Paint focus is active."
+        "Workspace selector follow-up: 17 focused passes, then 19 passes after Paint focus fixes, including a temporary selector capture fixture. Verified restart round trip, named theme switching, recovery visibility, legacy naming, and deletion while Paint focus is active.",
+        "Starter follow-up passed five focused checks including pointer access from a fresh selector, no document commands on selection, named workspace switching and two temporary capture fixtures. starter_workspaces_preserve_edits_and_prior_names runs in the standard CI partition."
       ]
     },
     "visual": {
@@ -102,7 +107,8 @@
         "docs/images/quick-menu-pin.png and docs/validation/workspace-interface/workspace-{100,150,200}.png show placement and scrolling. Dark, Light and Warm use different scales here. Extreme viewport backgrounds and platform accessibility were not visually tested.",
         "Inspected 640\u00d7480 floating Submodels at 150% with Capture Shape visible. Regenerated Transform and Modeling images match all four checked-in captures byte for byte.",
         "Inspected refreshed Transform and Modeling captures at 640\u00d7480. Corner handles, docking buttons and scrolling commands remain visible. Updated docs/guide/workspace.md with session sizing behaviour.",
-        "Inspected docs/images/workspace-selector.png at 1280\u00d7900 with four automatic backups and three named examples. Only Default and named layouts appear above the manager action. Updated workspace guide, image index, architecture, matrix and 640\u00d7480 captures. Documentation checks passed."
+        "Inspected docs/images/workspace-selector.png at 1280\u00d7900 with four automatic backups and three named examples. Only Default and named layouts appear above the manager action. Updated workspace guide, image index, architecture, matrix and 640\u00d7480 captures. Documentation checks passed.",
+        "Inspected docs/images/workspace-selector.png and docs/validation/workspace-interface/starter-{Sculpt,Modeling,Painting}.png from software Vulkan at 1280\u00d7900. The brush and model remain unchanged across three distinct panel arrangements. Updated workspace guide, architecture and workflow matrix. Documentation checks passed."
       ]
     },
     "pr": {
@@ -140,7 +146,8 @@
       "independent_qa checked the Boolean control order, Union render and passing offscreen test. No blockers.",
       "independent_qa reviewed popup resize code and captures, flagged compact menu exceptions, then confirmed both fixes, complete grips at 150% and 200% and 14/14 focused pass.",
       "independent_qa inspected the Q to Z depth visibility regression in CI run 51057965491 and the shared 560-point starting height. The same maximum height applies on compact displays. No review blockers. Runtime verification is in the updated PR GPU job, not a local rerun during user testing.",
-      "independent_qa flagged two Paint focus issues in selector review. Rechecked the fixes, 19 passing cases and the rendered dropdown. No remaining blockers."
+      "independent_qa flagged two Paint focus issues in selector review. Rechecked the fixes, 19 passing cases and the rendered dropdown. No remaining blockers.",
+      "independent_qa checked starter layouts, same-name precedence, the five focused results and four renders. No blockers."
     ]
   },
   "findings": [

@@ -202,7 +202,21 @@ Actions use the current model or brush and retain normal undo/availability rules
 ## Save and switch workspaces
 
 Open **Workspace** in the toolbar. **Settings → Customize workspace** opens the same window.
-The workspace dropdown lists **Default** first, then workspaces you have named.
+The dropdown starts with **Default**, **Sculpt**, **Modeling** and **Painting**.
+Your other named layouts follow them. Switching workspaces changes the interface
+and keeps your current tool, model and edit history.
+
+| Starter | Layout |
+| --- | --- |
+| **Sculpt** | Brush settings, library, alphas and presets on the left, with the right side free for the viewport |
+| **Modeling** | Modeling functions on the left and Submodels, Transform and Mesh management on the right |
+| **Painting** | Brushes on the left and Colours, Materials and Textures on the right |
+
+Select a starter to create an editable layout. It inherits your current colours,
+viewport controls and custom menus. Later edits save to that layout. If you already
+have a workspace with that name, the selector opens your version. Deleting a saved
+starter in **Manage saved workspaces** makes the original starter available again.
+
 Choose **Default** to return to your everyday layout. It remembers your changes
 when you switch away. To start over with factory settings, use **Recover your
 layout → Start a default workspace**.
@@ -211,7 +225,7 @@ Automatic backups stay in **Manage saved workspaces**. To reuse one regularly,
 choose **Switch** beside it and use **Save as workspace** to name a copy.
 A saved workspace already called Default appears as **Default (saved)**.
 
-![Default followed by three example named workspaces in the toolbar](../images/workspace-selector.png)
+![Default and the Sculpt, Modeling and Painting starters in the toolbar](../images/workspace-selector.png)
 
 | Control | Use |
 | --- | --- |

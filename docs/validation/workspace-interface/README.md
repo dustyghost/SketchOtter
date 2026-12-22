@@ -18,7 +18,7 @@ High means that an artist could lose access, state or an intended action. Medium
 | High · UV, painting and textures | Expand the editor on a short screen. Switch between UVs and Paint & images. | Keep Close editor above scrolling settings, let tabs wrap and expose stale UV and linked-image warnings in the current palette. Preserve UV diagnostic colours. Group seam marking and clearing with Select loop. | `uv_island_controls_offscreen_review`, `ui/uv.rs`, `appearance_texture_controls` |
 | High · Bake and export | Choose a source, bake a small map, continue to Export and check files. | Reuse the #246 and #267 destination and recipe. Share readiness, export progress and next-action presentation. | `texture_workspace_bake_to_export` checks the manifest, candidate and unchanged geometry/history |
 | High · Layers, shapes and recovery | Begin a name, move the Submodels panel, then return. Recall, rename and delete a preset. | Keep form state outside placement IDs and show Capture Shape above the explanatory text. Retain project and model guards. Recovery errors use the theme error role. | `workflow_layer_snapshots`, `workflow_shape_layers_short_window`, `ui/shape_snapshots.rs`, `app/recovery.rs` |
-| High · Preferences and workspaces | Choose a backdrop, change theme, save a workspace, enter Paint focus, restore and restart. | Preserve the backdrop and measurements. Repair older saved layouts as well as live panels. Keep menu IDs, shortcuts and palette data. List Default and named layouts separately from automatic recovery copies. Skip the extra scroll container on tall displays so Tab reaches shortcut assignment. | `viewport_background_picker_previews`, `workspace_interface_repairs`, `keyboard_assignment_does_not_bind`, `workspace_dropdown_lists`, `default_workspace_switches` |
+| High · Preferences and workspaces | Choose a backdrop, change theme, save a workspace, enter Paint focus, restore and restart. | Preserve the backdrop and measurements. Repair older saved layouts as well as live panels. Keep menu IDs, shortcuts and palette data. Offer Default, Sculpt, Modeling and Painting first, followed by other named layouts. Keep automatic recovery copies in the manager. Skip the extra scroll container on tall displays so Tab reaches shortcut assignment. | `viewport_background_picker_previews`, `workspace_interface_repairs`, `keyboard_assignment_does_not_bind`, `workspace_dropdown_lists`, `default_workspace_switches`, `starter_workspaces_preserve`, `workspace_starters_are_available` |
 
 ## Issue acceptance
 
@@ -33,6 +33,8 @@ High means that an artist could lose access, state or an intended action. Medium
 | #242 and #238 · Scale and input | Offscreen egui pointer and key events, simulated pen input and Linux Vulkan captures. Physical stylus feel, native system pickers, platform accessibility and extreme-background grid and marker visibility require separate observation. |
 
 ## Visual evidence
+
+Starter layouts at 1280 × 900 show [Sculpt](starter-Sculpt.png), [Modeling](starter-Modeling.png) and [Painting](starter-Painting.png) with the same model and brush. The [selector](../../images/workspace-selector.png) opens before any starter is saved.
 
 Compare the [Transform menu on main at the start of this change](https://github.com/dustyghost/SketchOtter/blob/c2b7139afe2e182d22ae0d0b385a7e793da5aee9/docs/images/quick-menu-pin.png) with the [new pin and docking controls](../../images/quick-menu-pin.png).
 

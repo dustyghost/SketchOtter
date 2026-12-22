@@ -409,6 +409,25 @@ impl Workspace {
         }
     }
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum StarterWorkspace {
+    Sculpt,
+    Modeling,
+    Painting,
+}
+
+impl StarterWorkspace {
+    pub const ALL: [Self; 3] = [Self::Sculpt, Self::Modeling, Self::Painting];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Sculpt => "Sculpt",
+            Self::Modeling => "Modeling",
+            Self::Painting => "Painting",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ModelingPreset {
     pub id: u64,
@@ -1054,6 +1073,76 @@ impl Preferences {
                 self.keep_reset_backup(self.workspace(String::new()));
             }
         }
+    }
+
+    /// Create a normal editable workspace only on first use. Existing names
+    /// win, including layouts saved before the starters were introduced.
+    pub fn starter_index(&mut self, starter: StarterWorkspace) -> usize {
+        if let Some(index) = self
+            .workspaces
+            .iter()
+            .position(|w| w.name == starter.name())
+        {
+            return index;
+        }
+        let mut layout = self.workspace(starter.name().into());
+        layout.pinned_menus.clear();
+        layout.quick_panel = None;
+        layout.menu_sections.clear();
+        layout.sidebar_order.clear();
+        layout.left_width = 260.;
+        layout.right_width = 280.;
+        for menu in &mut layout.menus {
+            if menu.placement != Placement::Hidden {
+                menu.placement = Placement::Menu;
+            }
+        }
+        for panel in &mut layout.panels {
+            panel.dock = Dock::Hidden;
+        }
+        let mut tool = |kind, dock, open| {
+            if let Some(panel) = layout.panels.iter_mut().find(|p| p.tool == kind) {
+                panel.dock = dock;
+                panel.open = open;
+                layout.sidebar_order.push(SidebarSection::Tool(kind));
+            }
+        };
+        match starter {
+            StarterWorkspace::Sculpt => {
+                tool(Tool::Brush, Dock::Left, true);
+                tool(Tool::Library, Dock::Left, true);
+                tool(Tool::Alpha, Dock::Left, false);
+                tool(Tool::Presets, Dock::Left, false);
+            }
+            StarterWorkspace::Modeling => {
+                tool(Tool::Submodels, Dock::Right, true);
+                tool(Tool::Transform, Dock::Right, false);
+                tool(Tool::Mesh, Dock::Right, false);
+                layout.menu_sections.push(MenuSection {
+                    menu: BuiltinMenu::Modeling,
+                    dock: Dock::Left,
+                    open: true,
+                });
+            }
+            StarterWorkspace::Painting => {
+                tool(Tool::Brush, Dock::Left, true);
+                tool(Tool::Library, Dock::Left, true);
+                layout.right_width = 310.;
+                for menu in [
+                    BuiltinMenu::Colours,
+                    BuiltinMenu::Materials,
+                    BuiltinMenu::Textures,
+                ] {
+                    layout.menu_sections.push(MenuSection {
+                        menu,
+                        dock: Dock::Right,
+                        open: menu == BuiltinMenu::Colours,
+                    });
+                }
+            }
+        }
+        self.workspaces.push(layout);
+        self.workspaces.len() - 1
     }
 
     pub fn switch_to_default(&mut self) {
