@@ -317,7 +317,7 @@ impl Session {
             ui.checkbox(&mut m.safe, "Limit bend to avoid folding");
             if m.limited() {
                 ui.colored_label(
-                    Color32::YELLOW,
+                    ui.visuals().warn_fg_color,
                     if m.safe {
                         format!("Limited to {:.1}°", m.bend_limit())
                     } else {
@@ -377,11 +377,18 @@ impl Session {
                 ui.set_max_width(280.);
                 ui.spacing_mut().item_spacing.y = 4.;
                 ui.add_enabled_ui(allow && !self.dragging(), |ui| {
-                    ui.horizontal(|ui| {
-                        apply = ui
-                            .button("Apply")
-                            .on_hover_text("Apply the preview. Undo steps back through individual shape changes.")
-                            .clicked();
+                    ui.horizontal_wrapped(|ui| {
+                        apply = crate::ui::design::workflow_action(
+                            ui,
+                            crate::ui::design::Glyph::Transform,
+                            "Apply",
+                            true,
+                            true,
+                        )
+                        .on_hover_text(
+                            "Apply the preview. Undo steps back through individual shape changes.",
+                        )
+                        .clicked();
                         cancel = ui
                             .button("Cancel")
                             .on_hover_text("Discard this preview (Esc)")
@@ -414,10 +421,11 @@ impl Session {
                         {
                             self.history(true);
                         }
-                        ui.weak(format!("{} / {}",self.undo.len(),self.redo.len())).on_hover_text("Available undo / redo steps in this preview");
+                        ui.weak(format!("{} / {}", self.undo.len(), self.redo.len()))
+                            .on_hover_text("Available undo / redo steps in this preview");
                     });
                     if let Some(message) = &self.error {
-                        ui.colored_label(Color32::YELLOW, message);
+                        ui.colored_label(ui.visuals().error_fg_color, message);
                     }
                     egui::ScrollArea::vertical()
                         .scroll_bar_visibility(

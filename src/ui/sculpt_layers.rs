@@ -24,7 +24,7 @@ impl UiState {
         ui.label(format!("Selected submodel: {selected_name}"));
         let header = ui.collapsing("Sculpt Layers", |ui| {
             let model = document.active_model_id();
-            let key = ui.id().with(("new_sculpt_layer", model, document.layer_snapshot_form_session()));
+            let key = egui::Id::new(("new_sculpt_layer", model, document.layer_snapshot_form_session()));
             let mut name = ui
                 .ctx()
                 .data_mut(|data| data.get_temp::<String>(key))
@@ -36,8 +36,7 @@ impl UiState {
                         .desired_width(115.)
                         .hint_text("Layer name"),
                 );
-                if ui
-                    .add_enabled(!name.trim().is_empty(), egui::Button::new("New layer"))
+                if design::workflow_action(ui,Glyph::Plus,"New layer",!name.trim().is_empty(),false)
                     .clicked()
                 {
                     commands.push(Command::SculptLayers(LayerCommand::Create(name.clone())));
@@ -66,7 +65,7 @@ impl UiState {
                     ui.horizontal_wrapped(|ui| {
                         ui.add(egui::Label::new(layer.name()).wrap());
                         let mut visible = layer.visible();
-                        if ui.checkbox(&mut visible, "Show").changed() {
+                        if crate::ui::design::checkbox(ui,&mut visible, "Show").changed() {
                             commands
                                 .push(Command::SculptLayers(LayerCommand::Visible(row, visible)));
                         }
@@ -157,7 +156,7 @@ impl UiState {
         };
         let header = ui.collapsing(heading, |ui| {
             ui.weak(description);
-            let key = ui.id().with(("layer_snapshot_form", scope));
+            let key = egui::Id::new(("layer_snapshot_form", scope));
             let snapshots: Vec<_> = document.layer_snapshots(scope).collect();
             let session = document.layer_snapshot_form_session();
             let mut state = ui

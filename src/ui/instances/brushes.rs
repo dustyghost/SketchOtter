@@ -205,7 +205,7 @@ pub(in crate::ui) fn settings(
                                     if let Some(icon) = c.object_icon(ui.ctx(), a) {
                                         ui.image((icon, egui::Vec2::splat(28.)));
                                     }
-                                    ui.checkbox(&mut included, &a.name)
+                                    crate::ui::design::checkbox(ui, &mut included, &a.name)
                                 })
                                 .inner
                             })

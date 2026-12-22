@@ -127,7 +127,12 @@ pub(super) fn show(
         return;
     };
     let closed = curve.closed;
-    let key = ui.make_persistent_id(("tube_around_curve", path));
+    let key = egui::Id::new((
+        "tube_around_curve",
+        document.layer_snapshot_form_session(),
+        document.active_model_id(),
+        path,
+    ));
     let mut draft = ui
         .ctx()
         .data(|data| data.get_temp::<Draft>(key))
@@ -420,7 +425,7 @@ fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool, rev
     if closed {
         ui.weak("The final key shares the start angle at the seam, plus any full turns.");
     }
-    ui.checkbox(&mut twist.smooth, "Smooth transitions");
+    crate::ui::design::checkbox(ui, &mut twist.smooth, "Smooth transitions");
     ui.ctx().data_mut(|d| d.insert_temp(selected_id, selected));
 }
 

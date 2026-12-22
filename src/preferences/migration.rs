@@ -8,7 +8,23 @@ pub(super) fn migrate(prefs: &mut Preferences) -> Result<(), String> {
     migrate_paint_and_search(prefs)?;
     migrate_transform_shortcuts(prefs);
     migrate_interaction_and_add_missing_actions(prefs)?;
-    migrate_panels(prefs);
+    // Treat the live layout and all snapshots identically, including Paint's return layout.
+    let mut live = prefs.workspace(String::new());
+    repair_layout(&mut live);
+    prefs.apply_workspace(&live);
+    let count = prefs.workspaces.len();
+    prefs.active_workspace = prefs.active_workspace.filter(|i| *i < count);
+    if let Some((_, active)) = &mut prefs.paint_workspace_backup {
+        *active = active.filter(|i| *i < count);
+    }
+    for layout in prefs
+        .workspaces
+        .iter_mut()
+        .chain(&mut prefs.default_workspace)
+        .chain(prefs.paint_workspace_backup.iter_mut().map(|(w, _)| w))
+    {
+        repair_layout(layout);
+    }
     migrate_brush_controls(prefs);
     // Only extend the old, untouched seven-icon column. An edited layout,
     // including one where the user removed Symmetry, is never auto-upgraded.
@@ -22,7 +38,12 @@ pub(super) fn migrate(prefs: &mut Preferences) -> Result<(), String> {
         &mut prefs.viewport_controls,
         prefs.viewport_controls_auto_layout,
     );
-    for workspace in &mut prefs.workspaces {
+    for workspace in prefs
+        .workspaces
+        .iter_mut()
+        .chain(&mut prefs.default_workspace)
+        .chain(prefs.paint_workspace_backup.iter_mut().map(|(w, _)| w))
+    {
         upgrade(
             &mut workspace.viewport_controls,
             workspace.viewport_controls_auto_layout,
@@ -181,7 +202,44 @@ fn migrate_interaction_and_add_missing_actions(prefs: &mut Preferences) -> Resul
     Ok(())
 }
 
-fn migrate_panels(prefs: &mut Preferences) {
+fn repair_layout(prefs: &mut super::Workspace) {
+    fn unique<T: PartialEq>(seen: &mut Vec<T>, key: T) -> bool {
+        if seen.contains(&key) {
+            return false;
+        }
+        seen.push(key);
+        true
+    }
+    prefs.left_width = prefs.left_width.clamp(180., 600.);
+    prefs.right_width = prefs.right_width.clamp(180., 600.);
+    for size in &mut prefs.shelf_sizes {
+        *size = size.clamp(24., 800.);
+    }
+    let mut tools = Vec::new();
+    prefs.panels.retain(|p| unique(&mut tools, p.tool));
+    let mut menus = Vec::new();
+    prefs.pinned_menus.retain(|p| unique(&mut menus, p.menu));
+    prefs
+        .menu_sections
+        .retain(|p| matches!(p.dock, Dock::Left | Dock::Right) && unique(&mut menus, p.menu));
+    let mut order = Vec::new();
+    prefs.sidebar_order.retain(|s| unique(&mut order, *s));
+    for menu in &mut prefs.menus {
+        menu.columns = menu.columns.clamp(1, 8);
+    }
+    for position in prefs
+        .panels
+        .iter_mut()
+        .map(|p| &mut p.position)
+        .chain(prefs.menus.iter_mut().map(|m| &mut m.position))
+        .chain(prefs.pinned_menus.iter_mut().map(|p| &mut p.position))
+        .chain(prefs.quick_panel.iter_mut().map(|(_, p)| p))
+    {
+        if position.iter().any(|v| v.abs() > 100_000.) {
+            *position = [16., 16.];
+        }
+    }
+
     // Upgrade the original five-panel workspace without losing its custom layout.
     if prefs.panels.len() == 5 && !prefs.panels.iter().any(|p| p.tool == Tool::Mesh) {
         prefs.panels.push(Panel {
@@ -199,6 +257,11 @@ fn migrate_panels(prefs: &mut Preferences) {
                 open: true,
                 position: [600., 180.],
             });
+        }
+    }
+    for default in Preferences::default().panels {
+        if !prefs.panels.iter().any(|p| p.tool == default.tool) {
+            prefs.panels.push(default);
         }
     }
 }
@@ -230,11 +293,13 @@ fn migrate_brush_controls(prefs: &mut Preferences) {
         prefs.brush_controls_version = 1;
     }
     if prefs.brush_controls_version < 2 {
-        for menu in prefs
-            .menus
-            .iter_mut()
-            .chain(prefs.workspaces.iter_mut().flat_map(|w| &mut w.menus))
-        {
+        for menu in prefs.menus.iter_mut().chain(
+            prefs
+                .workspaces
+                .iter_mut()
+                .chain(&mut prefs.default_workspace)
+                .flat_map(|w| &mut w.menus),
+        ) {
             let stock = [
                 Action::BrushIcon,
                 Action::BrushSize,
@@ -278,7 +343,13 @@ fn migrate_brush_controls(prefs: &mut Preferences) {
         for menu in prefs
             .menus
             .iter_mut()
-            .chain(prefs.workspaces.iter_mut().flat_map(|w| &mut w.menus))
+            .chain(
+                prefs
+                    .workspaces
+                    .iter_mut()
+                    .chain(&mut prefs.default_workspace)
+                    .flat_map(|w| &mut w.menus),
+            )
             .chain(
                 prefs
                     .paint_workspace_backup

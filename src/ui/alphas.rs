@@ -576,10 +576,10 @@ impl UiState {
                         draft.preview = draft.adjustments.apply(&draft.asset.image);
                     }
                     if let Err(error) = &draft.preview {
-                        ui.colored_label(Color32::LIGHT_RED, error);
+                        ui.colored_label(ui.visuals().error_fg_color, error);
                     }
                     if let Err(error) = draft.asset.validate() {
-                        ui.colored_label(Color32::LIGHT_RED, error);
+                        ui.colored_label(ui.visuals().error_fg_color, error);
                     }
                 });
             ui.horizontal(|ui| {

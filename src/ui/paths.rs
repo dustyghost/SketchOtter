@@ -430,8 +430,14 @@ fn show_paths(
             ui.horizontal_wrapped(|ui| {
                 let response=ui.add_enabled(ready,egui::Button::new(egui::RichText::new("Stroke entire path").strong()));
                 if design::help(response,"Automatically apply the active brush over this entire saved path using the displayed size, constant pressure and current adaptive settings. Commits one undo step when finished; Cancel discards unfinished work.").clicked() { commands.push(Command::Path(PathCommand::StrokeEntirePath)); }
-                if ui.add_enabled(ready,egui::Button::new("Preview stroke")).on_hover_text("Inspect the result before choosing Apply stroke.").clicked() { commands.push(Command::Path(PathCommand::Preview)); }
+                if design::workflow_action(ui,Glyph::Path,"Preview stroke",ready,false).on_hover_text("Inspect the result before choosing Apply stroke.").clicked() { commands.push(Command::Path(PathCommand::Preview)); }
             });
+            if !ready {ui.weak(match editor.draft.as_ref(){
+                None=>"Select a surface path to preview a brush stroke.",
+                Some(p) if p.mode!=PathMode::Surface=>"Brush strokes need a surface path.",
+                Some(p) if p.is_stale(document.mesh())=>"Reproject the path onto the changed surface before stroking.",
+                _=>"Save the path changes before stroking.",
+            });}
             let linked=state.use_brush_size;
             if design::checkbox(ui, &mut state.use_brush_size,"Use active brush size").changed()
                 && linked && !state.use_brush_size
@@ -532,7 +538,7 @@ fn show_paths(
                     });
                 }
                 if path.id!=0 {
-                    if path.is_stale(document.mesh()) { ui.colored_label(egui::Color32::from_rgb(245,150,90),"Surface changed. Reproject before editing or applying this path."); }
+                    if path.is_stale(document.mesh()) { ui.colored_label(ui.visuals().warn_fg_color,"Surface changed. Reproject before editing or applying this path."); }
                     ui.horizontal_wrapped(|ui| {
                         ui.add(egui::DragValue::new(&mut state.reproject_distance).range(0.0001..=100.).speed(0.01).prefix("Distance "));
                         if ui.button(if path.mode==PathMode::Free { "Attach saved path to surface" } else { "Reproject saved path" }).clicked() { commands.push(Command::Path(PathCommand::Reproject)); }
@@ -541,8 +547,10 @@ fn show_paths(
             }
         });
             if preview {
-                ui.horizontal(|ui| {
-                    if ui.button("Apply stroke").clicked() {
+                ui.horizontal_wrapped(|ui| {
+                    if design::workflow_action(ui, Glyph::Path, "Apply stroke", true, true)
+                        .clicked()
+                    {
                         commands.push(Command::Path(PathCommand::Apply));
                     }
                     if ui.button("Cancel preview").clicked() {

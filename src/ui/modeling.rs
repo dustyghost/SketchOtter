@@ -190,14 +190,14 @@ impl UiState {
     }
     pub(super) fn modeling_general_options(&mut self, ui: &mut egui::Ui) {
         if self.modeling.tool == ModelTool::Delete {
-            ui.checkbox(
+            crate::ui::design::checkbox(ui,
                 &mut self.modeling.delete_keep_vertices,
                 "Keep unused vertices",
             )
             .on_hover_text("Deleting an edge also removes its attached faces; protected borders stay intact. Keep the selected vertices after deleting.");
         }
         search::setting_response(
-            ui.checkbox(
+            crate::ui::design::checkbox(ui,
                 &mut self.modeling.new_group,
                 "New vertex group after each edit",
             ),
@@ -419,7 +419,8 @@ impl UiState {
                 }
                 if matches!(tool, ModelTool::PointExtrude | ModelTool::EdgeExtrude) {
                     search::setting_response(
-                        ui.checkbox(
+                        crate::ui::design::checkbox(
+                            ui,
                             self.modeling.extrude_snap.get_or_insert(true),
                             "Snap and join",
                         ),
@@ -498,7 +499,7 @@ impl UiState {
                 });
                 let mut erase = self.modeling.erase_radius > 0.;
                 if search::setting_response(
-                    ui.checkbox(&mut erase, "Paint away selection"),
+                    crate::ui::design::checkbox(ui, &mut erase, "Paint away selection"),
                     "Paint away selection",
                 )
                 .changed()
@@ -877,6 +878,23 @@ impl UiState {
                 commands.push(Command::ModelSelectLoop);
             }
         });
+        if self.modeling.mode == ComponentMode::Edge {
+            ui.horizontal_wrapped(|ui| {
+                if ui
+                    .add_enabled(self.modeling.count > 0, egui::Button::new("Mark UV seams"))
+                    .clicked()
+                {
+                    commands.push(Command::UvSeams(true));
+                }
+                if ui
+                    .add_enabled(self.modeling.count > 0, egui::Button::new("Clear UV seams"))
+                    .clicked()
+                {
+                    commands.push(Command::UvSeams(false));
+                }
+            });
+            ui.weak("Select edges, then mark or clear seams. Unwrap uses the marked seams.");
+        }
         ui.horizontal_wrapped(|ui| {
             for (label, action) in [
                 ("Grow selection", Action::ModelGrowSelection),
@@ -941,23 +959,6 @@ impl UiState {
                 .clicked()
         {
             commands.push(Command::ModelBoundary);
-        }
-        if self.modeling.mode == ComponentMode::Edge {
-            ui.horizontal_wrapped(|ui| {
-                if ui
-                    .add_enabled(self.modeling.count > 0, egui::Button::new("Mark UV seams"))
-                    .clicked()
-                {
-                    commands.push(Command::UvSeams(true));
-                }
-                if ui
-                    .add_enabled(self.modeling.count > 0, egui::Button::new("Clear UV seams"))
-                    .clicked()
-                {
-                    commands.push(Command::UvSeams(false));
-                }
-            });
-            ui.weak("Select edges, then mark or clear seams. Unwrap uses the marked seams.");
         }
         ui.horizontal_wrapped(|ui| {
             if ui
@@ -1166,13 +1167,29 @@ impl UiState {
                         if ui.button(comparison).clicked() {
                             commands.push(Command::ModelCompareBoundary);
                         }
-                        if ui.button("Apply boundary fill").clicked() {
+                        if design::workflow_action(
+                            ui,
+                            Glyph::Mesh,
+                            "Apply boundary fill",
+                            true,
+                            true,
+                        )
+                        .clicked()
+                        {
                             commands.push(Command::ModelApplyBoundary);
                         }
                         if ui.button("Cancel boundary preview").clicked() {
                             commands.push(Command::ModelCancelBoundary);
                         }
-                    } else if ui.button("Preview boundary fill").clicked() {
+                    } else if design::workflow_action(
+                        ui,
+                        Glyph::Mesh,
+                        "Preview boundary fill",
+                        true,
+                        true,
+                    )
+                    .clicked()
+                    {
                         commands.push(Command::ModelPreviewBoundary);
                     }
                 });

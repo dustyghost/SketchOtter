@@ -109,9 +109,9 @@ impl UiState {
                             commands.push(Command::Camera(C::Save(name)));
                         }
                     });
-                    if let Some(error) = name_error { ui.colored_label(Color32::LIGHT_RED, error); }
+                    if let Some(error) = name_error { ui.colored_label(ui.visuals().error_fg_color, error); }
                     if !self.cameras.notice.is_empty() {
-                        ui.colored_label(Color32::LIGHT_RED, &self.cameras.notice);
+                        ui.colored_label(ui.visuals().error_fg_color, &self.cameras.notice);
                     } else if !self.cameras.feedback.is_empty() {
                         ui.label(&self.cameras.feedback);
                     }
@@ -157,7 +157,7 @@ impl UiState {
                                     ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new("camera_rename_name_rect"), response.rect));
                                     let _ = response;
                                     let error = crate::saved_camera::validate_name(name.trim(), cameras, Some(index)).err();
-                                    if let Some(error) = &error { ui.colored_label(Color32::LIGHT_RED, error); }
+                                    if let Some(error) = &error { ui.colored_label(ui.visuals().error_fg_color, error); }
                                     ui.horizontal_wrapped(|ui| {
                                         if ui.add_enabled(error.is_none(), egui::Button::new("Apply name")).clicked() {
                                             commands.push(Command::Camera(C::Rename(index, name.clone())));

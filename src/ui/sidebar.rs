@@ -3,24 +3,6 @@ use super::*;
 use crate::preferences::Placement;
 
 impl UiState {
-    pub(super) fn menu_dock_options(&mut self, ui: &mut egui::Ui, menu: BuiltinMenu) {
-        for (glyph, label, dock) in [
-            (Glyph::DockLeft, "Make collapsible on left", Dock::Left),
-            (Glyph::DockRight, "Make collapsible on right", Dock::Right),
-        ] {
-            if design::icon_button(ui, glyph, label).clicked() {
-                self.preferences.dock_menu(menu, dock);
-                if ui
-                    .stack()
-                    .iter()
-                    .any(|s| s.info.kind == Some(egui::UiKind::Menu))
-                {
-                    ui.close_kind(egui::UiKind::Menu);
-                }
-            }
-        }
-    }
-
     pub(super) fn builtin_section(
         &mut self,
         ui: &mut egui::Ui,
@@ -36,7 +18,7 @@ impl UiState {
             .find(|s| s.menu == menu)
             .unwrap()
             .open;
-        let header = egui::CollapsingHeader::new(menu.label())
+        let header = design::section_header(ui, menu.label())
             .id_salt(("builtin_section", menu))
             .open(Some(open))
             .show(ui, |ui| {
@@ -59,9 +41,13 @@ impl UiState {
         response
             .on_hover_text("Right-click to reorder or move this section.")
             .context_menu(|ui| {
-                let dock = self.preferences.section_dock(section).unwrap();
+                let Some(dock) = self.preferences.section_dock(section) else {
+                    return;
+                };
                 let sections = self.preferences.sidebar_sections(dock);
-                let index = sections.iter().position(|s| *s == section).unwrap();
+                let Some(index) = sections.iter().position(|s| *s == section) else {
+                    return;
+                };
                 if ui
                     .add_enabled(index > 0, egui::Button::new("Move section up"))
                     .clicked()
@@ -149,6 +135,10 @@ impl UiState {
                         customization::menu_options(ui, menu);
                     }
                     SidebarSection::Tool(tool) => {
+                        if ui.button("Pin menu open").clicked() {
+                            self.place_tool(ui, tool, Dock::Floating);
+                            ui.close();
+                        }
                         customization::sidebar_options(
                             ui,
                             if dock == Dock::Left {

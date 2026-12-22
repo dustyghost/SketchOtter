@@ -36,7 +36,7 @@ pub(super) fn controls(
             commands.push(Command::Instances(C::EditCopy(set.id, copy.unwrap_or(0))));
         }
     });
-    ui.checkbox(&mut set.visible, "Enable array");
+    crate::ui::design::checkbox(ui, &mut set.visible, "Enable array");
     if source {
         ui.strong(format!("Editing source: {name}"));
         ui.label("Sculpt the source surface; the grey linked copies update with it. Choose Edit array to change the pattern.");
@@ -67,7 +67,7 @@ pub(super) fn controls(
             .cloned()
             .unwrap_or_else(|| Adjustment::new(slot));
         let old = a.clone();
-        ui.checkbox(&mut a.visible, "Show this copy");
+        crate::ui::design::checkbox(ui, &mut a.visible, "Show this copy");
         vector(ui, "Move", &mut a.offset);
         vector(ui, "Rotate °", &mut a.rotation);
         vector(ui, "Scale X / Y / Z", &mut a.axis_scale);
@@ -91,7 +91,7 @@ pub(super) fn controls(
     }
     if state.invalid {
         ui.colored_label(
-            egui::Color32::LIGHT_RED,
+            ui.visuals().error_fg_color,
             "The last valid array is shown. Reduce the count or correct the values.",
         );
     }

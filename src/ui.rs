@@ -11,7 +11,7 @@ mod about;
 pub(crate) mod alphas;
 mod appearance;
 mod cameras;
-mod design;
+pub(crate) mod design;
 pub(crate) mod detail_bake;
 mod export_destination;
 mod material;
@@ -298,6 +298,13 @@ impl UiState {
     pub(crate) fn set_zen_mode(&mut self, enabled: bool) {
         // Navigation uses the current viewport bounds, so saved relative
         // positions follow its edges when workspace panels are hidden.
+        if enabled != self.zen_mode {
+            self.viewport_menu.rect = None;
+            self.viewport_menu.hold = None;
+            self.viewport_menu.context = None;
+            self.viewport_menu.pinned = false;
+            self.viewport_menu.restored_panel = None;
+        }
         self.zen_mode = enabled;
     }
 
@@ -413,7 +420,10 @@ impl UiState {
         let compact = self.preferences.compact_toolbar || narrow;
         let short = Self::short_workspace(ctx);
         egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
-            ui.spacing_mut().item_spacing = Vec2::new(6., 5.);
+            // TopBottomPanel starts at the previous frame's height. Let the rows
+            // grow up to the budget before the scroll area starts clipping.
+            let limit=(ctx.content_rect().height()*0.46).max(76.);
+            egui::ScrollArea::vertical().id_salt("toolbar_rows").min_scrolled_height(limit).max_height(limit).show(ui,|ui|{
             // Keep the project and finding tools in the same place in every layout.
             ui.horizontal_wrapped(|ui| {
                 if !short {
@@ -458,7 +468,9 @@ impl UiState {
                     self.workspace_selector(ui);
                 }
                 if narrow {
-                    ui.menu_button("Panels", |ui| self.compact_sidebar_menu(ui));
+                    ui.menu_button("Panels", |ui| {
+                        menus::menu_body(ui, "compact_panels", 110., false, |ui| self.compact_sidebar_menu(ui));
+                    });
                 }
                 if design::help(ui.add(design::button(ui, Glyph::View, "Zen mode")),
                     "Hide workspace panels while keeping navigation and search within reach")
@@ -491,30 +503,28 @@ impl UiState {
                     self.builtin_menu(ui, BuiltinMenu::Modeling, document, camera, &mut commands);
                     self.builtin_menu(ui, BuiltinMenu::View, document, camera, &mut commands);
                     ui.menu_button("More tools", |ui| {
-                        egui::ScrollArea::vertical()
-                            .max_height((ui.ctx().content_rect().height() - 100.).max(120.))
-                            .show(ui, |ui| {
-                        if short {
-                            ui.weak("Workspace tools");
-                            for menu in [BuiltinMenu::Symmetry, BuiltinMenu::Edit, BuiltinMenu::Settings] {
+                        menus::menu_body(ui, "compact_tools", 130., false, |ui| {
+                            if short {
+                                ui.weak("Workspace tools");
+                                for menu in [BuiltinMenu::Symmetry, BuiltinMenu::Edit, BuiltinMenu::Settings] {
+                                    self.builtin_menu(ui, menu, document, camera, &mut commands);
+                                }
+                                self.custom_menu_bar(ui, document, &mut commands);
+                                ui.separator();
+                            }
+                            ui.weak("Appearance");
+                            for menu in [BuiltinMenu::Materials, BuiltinMenu::Colours, BuiltinMenu::Textures] {
                                 self.builtin_menu(ui, menu, document, camera, &mut commands);
                             }
-                            self.custom_menu_bar(ui, document, &mut commands);
+                            self.toolbar_action(ui, Glyph::Layers, "UV layout", Action::OpenUv, document, &mut commands);
                             ui.separator();
-                        }
-                        ui.weak("Appearance");
-                        for menu in [BuiltinMenu::Materials, BuiltinMenu::Colours, BuiltinMenu::Textures] {
-                            self.builtin_menu(ui, menu, document, camera, &mut commands);
-                        }
-                        self.toolbar_action(ui, Glyph::Layers, "UV layout", Action::OpenUv, document, &mut commands);
-                        ui.separator();
-                        ui.weak("Model and view");
-                        for menu in [BuiltinMenu::Mesh, BuiltinMenu::Slice, BuiltinMenu::Transform,
-                            BuiltinMenu::Primitive, BuiltinMenu::Submodels, BuiltinMenu::Mask,
-                            BuiltinMenu::Visibility, BuiltinMenu::Wireframe, BuiltinMenu::References] {
-                            self.builtin_menu(ui, menu, document, camera, &mut commands);
-                        }
-                            });
+                            ui.weak("Model and view");
+                            for menu in [BuiltinMenu::Mesh, BuiltinMenu::Slice, BuiltinMenu::Transform,
+                                BuiltinMenu::Primitive, BuiltinMenu::Submodels, BuiltinMenu::Mask,
+                                BuiltinMenu::Visibility, BuiltinMenu::Wireframe, BuiltinMenu::References] {
+                                self.builtin_menu(ui, menu, document, camera, &mut commands);
+                            }
+                        });
                     });
                     return;
                 }
@@ -570,7 +580,7 @@ impl UiState {
                     }
                 });
             }
-        });
+        });});
         self.pinned_menus(ctx, document, camera, &mut commands);
         if self.arrange_references {
             egui::TopBottomPanel::top("reference_arrangement").show(ctx, |ui| {
@@ -823,7 +833,7 @@ impl UiState {
                                         if tool == Tool::Brush
                                             && let Some(tube) = tube.as_mut()
                                         {
-                                            let header = egui::CollapsingHeader::new(tool.label())
+                                            let header = design::section_header(ui, tool.label())
                                                 .id_salt(tool.label())
                                                 .open(Some(tube.editor.panel))
                                                 .show(ui, |ui| {
@@ -859,7 +869,7 @@ impl UiState {
                                             .position(|p| p.tool == tool)
                                             .unwrap();
                                         let tool = self.preferences.panels[index].tool;
-                                        let header = egui::CollapsingHeader::new(tool.label())
+                                        let header = design::section_header(ui, tool.label())
                                             .id_salt(tool.label())
                                             .open(Some(self.preferences.panels[index].open))
                                             .show(ui, |ui| {
@@ -908,26 +918,30 @@ impl UiState {
                 continue;
             }
             let mut visible = true;
-            if let Some(response) = egui::Window::new(panel.tool.label())
-                .id(egui::Id::new(("tool", panel.tool.label())))
-                .open(&mut visible)
-                .current_pos(panel.position)
-                .default_width(260.)
-                .show(ctx, |ui| {
-                    egui::ScrollArea::vertical()
-                        .max_height(600.)
-                        .show(ui, |ui| {
-                            self.tool_controls(
-                                panel.tool,
-                                ui,
-                                document,
-                                tablet_status,
-                                pressure,
-                                &mut commands,
-                            )
-                        });
-                })
-            {
+            if let Some(response) = menus::floating(
+                ctx,
+                panel.tool.label(),
+                egui::Id::new(("tool", panel.tool.label())),
+                panel.position,
+                &mut visible,
+            )
+            .default_width(260.)
+            .show(ctx, |ui| {
+                if let Some(menus::Move::Dock(dock)) = menus::placement(ui, true, false) {
+                    self.place_tool(ui, panel.tool, dock);
+                }
+                ui.separator();
+                menus::menu_body(ui, ("tool_body", panel.tool.label()), 110., false, |ui| {
+                    self.tool_controls(
+                        panel.tool,
+                        ui,
+                        document,
+                        tablet_status,
+                        pressure,
+                        &mut commands,
+                    )
+                });
+            }) {
                 self.search_placement_drag(
                     SidebarSection::Tool(panel.tool),
                     response.response.dragged(),
@@ -1668,7 +1682,6 @@ impl UiState {
         }
         if self.boolean_enabled {
             ui.add_enabled_ui(!self.mesh_busy, |ui| {
-                ui.weak("Stack runs from bottom to top. Choose a role on each row. The eye bypasses an operand.");
                 use crate::sculpt::BooleanMethod;
                 let mut method = document.boolean_method();
                 egui::ComboBox::from_label("Boolean method")
@@ -1693,8 +1706,6 @@ impl UiState {
                     if resolution != document.boolean_resolution() {
                         commands.push(Command::BooleanResolution(resolution));
                     }
-                } else {
-                    ui.weak("Cut the original surfaces at their intersections. Uncut faces keep their detail.");
                 }
                 if ui.add_enabled(self.boolean_ready && document.model_count() < 64, egui::Button::new("Bake result"))
                     .on_hover_text("Create a sculptable mesh from this preview and hide its operands. Undo restores the stack.")
@@ -1706,6 +1717,10 @@ impl UiState {
                     ui.weak("Free a submodel slot to bake (64 maximum).");
                 }
                 ui.weak(&self.boolean_notice);
+                if method == BooleanMethod::Surface {
+                    ui.weak("Cut the original surfaces at their intersections. Uncut faces keep their detail.");
+                }
+                ui.weak("Stack runs from bottom to top. Choose a role on each row. The eye bypasses an operand.");
             });
             return;
         }

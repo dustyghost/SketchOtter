@@ -127,21 +127,40 @@ Higher limits allow more geometry; they do not reserve RAM or guarantee smooth e
 1. Open a menu, such as **Mask**.
 2. Click its pushpin icon, **Pin menu open**.
 3. Drag the floating window's title bar to place it.
+4. Drag an edge or corner to resize it. The placement buttons stay above the scrolling list.
 
-The crossed-pin icon returns it to a drop-down. Closing a built-in window also returns it to the toolbar; closing a custom window hides it.
+You can also resize a quick menu or custom shortcut popup before pinning it.
+On a toolbar drop-down, drag the striped lower-right corner. Menu sizes are
+remembered during the session. They are separate from saved workspace positions.
 
-The Z selection/mask/visibility/slice chooser, Q Modeling functions and E
-Transform options share the same **Pin menu open** / **Unpin menu** icons near
-their headers. **Pinned** beside the icon confirms the state. These quick-menu
-pins last for the session; they do not change saved toolbar/sidebar placements.
-Tab focuses the pin button; Space or Enter activates it. Escape and focus loss
-retain the quick menus' normal dismissal behaviour.
+**Unpin menu** or the window close button returns a built-in or custom menu to the toolbar.
+To hide a custom menu, select **Hidden** in **Custom menus and shelves**.
+
+**Q** (Modeling), **Z** (selection) and **E** (Transform) share one quick window.
+Pin it to keep working on the model. **Pinned** confirms the change. The workspace
+remembers the last pinned chooser and position, including after a restart.
+Use another quick key to change the contents. **Unpin menu** restores temporary
+behaviour. **Escape** closes the chooser and removes its pin. In Zen mode,
+quick pins are temporary. Exit Zen mode to see the saved pin again. Docking
+returns you to the workspace.
+
+Use Up/Down to choose a command and Enter to run it. Tab reaches the placement
+buttons, where Space or Enter activates the focused control. Scroll the command
+list below the pin. On a short display, scroll the toolbar to reach extra rows.
 
 ![The Transform quick menu pinned at a compact viewport size](../images/quick-menu-pin.png)
 
 ### Dock a menu in a sidebar
 
 Click **Make collapsible on left/right** in an open or pinned menu. Click the resulting section header to collapse or expand it.
+
+Docking a quick chooser opens its full toolbar panel. **Select** opens **Modeling**.
+For temporary selection shapes and hold settings, press **Z** again.
+Use **Panels** to switch sides on a narrow screen.
+
+Right-click a tool section header and choose **Pin menu open** to float it.
+Use either dock button to put it back. Closing a floating tool hides it.
+**Workspace → Recover your layout** can restore hidden tools or bring floating windows back on screen.
 
 Right-click a header to move it up/down, switch sides, or return the menu to the toolbar. Drag the sidebar edge to resize it. Placement and expanded state save automatically.
 
@@ -183,7 +202,30 @@ Actions use the current model or brush and retain normal undo/availability rules
 ## Save and switch workspaces
 
 Open **Workspace** in the toolbar. **Settings → Customize workspace** opens the same window.
-The heading identifies the active arrangement and the workspace selector switches saved layouts.
+The dropdown starts with **Default**, **Sculpt**, **Modeling** and **Painting**.
+Your other named layouts follow them. Switching workspaces changes the interface
+and keeps your current tool, model and edit history.
+
+| Starter | Layout |
+| --- | --- |
+| **Sculpt** | Brush settings, library, alphas and presets on the left, with the right side free for the viewport |
+| **Modeling** | Modeling functions on the left and Submodels, Transform and Mesh management on the right |
+| **Painting** | Brushes on the left and Colours, Materials and Textures on the right |
+
+Select a starter to create an editable layout. It inherits your current colours,
+viewport controls and custom menus. Later edits save to that layout. If you already
+have a workspace with that name, the selector opens your version. Deleting a saved
+starter in **Manage saved workspaces** makes the original starter available again.
+
+Choose **Default** to return to your everyday layout. It remembers your changes
+when you switch away. To start over with factory settings, use **Recover your
+layout → Start a default workspace**.
+
+Automatic backups stay in **Manage saved workspaces**. To reuse one regularly,
+choose **Switch** beside it and use **Save as workspace** to name a copy.
+A saved workspace already called Default appears as **Default (saved)**.
+
+![Default and the Sculpt, Modeling and Painting starters in the toolbar](../images/workspace-selector.png)
 
 | Control | Use |
 | --- | --- |
@@ -203,6 +245,13 @@ Create a named workspace once, then arrange panels as you work: later layout and
 Keyboard bindings are shared across workspaces, so switching layouts keeps your shortcuts.
 Named workspaces store panels, menus and shelves, viewport controls, positions, widths,
 collapsed sections, compact toolbar choice, and colours. Your sculpt remains in its project file.
+
+### Change the interface colour
+
+Open **Workspace → Workspace colours and style**. Choose **Dark**, **Light** or **Warm**.
+These presets replace the four interface colours. Save a separate workspace first
+to keep a custom palette. Your viewport background, control spacing and corner
+rounding stay as you set them. **Reset background colour** changes only the backdrop.
 
 Default view buttons adapt to a short canvas. Placing, aligning or editing them
 keeps your chosen arrangement across restarts. **Restore default controls**
@@ -231,7 +280,9 @@ The recovery controls explain their scope before changing anything:
 
 A layout reset saves the previous arrangement first. Named workspaces retain their name;
 an unnamed layout becomes **Before layout reset** (with a number if necessary).
-Choose **Return to [workspace]** immediately, or use the workspace selector after restarting.
+Choose **Return to [workspace]** immediately, or use **Manage saved workspaces** after restarting.
+Older files do not distinguish automatic backups from manually saved layouts with
+the exact same generated names. Both remain available in the manager.
 Restoring hidden or floating panels is a normal layout edit, so it saves to the active workspace.
 
 ### Where preferences are stored

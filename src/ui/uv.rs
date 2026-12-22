@@ -192,10 +192,9 @@ impl UiState {
             return commands;
         }
         let mut open = true;
-        egui::Window::new("Textures workspace")
+        design::workflow_window(ctx, "Textures workspace", 480.)
             .id(egui::Id::new("uv_editor"))
             .open(&mut open)
-            .default_width(480.)
             .default_pos(egui::pos2(20., 110.))
             .default_height(800.)
             .max_height((ctx.content_rect().height() - 140.).max(200.))
@@ -215,29 +214,38 @@ impl UiState {
         model_faces: &[usize],
         commands: &mut Vec<Command>,
     ) {
-        self.uv_header(ui, document, commands);
-        ui.separator();
+        let short = ui.ctx().content_rect().height() < 360.;
+        if !short {
+            self.uv_header(ui, document, commands);
+            ui.separator();
+        }
         let page = self.uv.page;
         egui::ScrollArea::vertical()
             .id_salt(("texture_page", page as u8))
             .auto_shrink([false, true])
-            .show(ui, |ui| match page {
-                TexturePage::Uv => {
-                    ui.add_enabled_ui(!self.mesh_busy && self.pending.is_none(), |ui| {
-                        self.uv_layout(ui, document, model_faces, commands);
-                    });
+            .show(ui, |ui| {
+                if short {
+                    self.uv_header(ui, document, commands);
+                    ui.separator();
                 }
-                TexturePage::Paint => {
-                    ui.add_enabled_ui(!self.mesh_busy && self.pending.is_none(), |ui| {
-                        self.texture_controls(ui, document, commands);
-                        ui.separator();
-                        ui.strong("Assigned image / UV preview");
-                        self.uv_layout(ui, document, model_faces, commands);
-                    });
-                }
-                TexturePage::Bake => self.bake_map_contents(ui, document, commands, false),
-                TexturePage::Export => {
-                    self.texture_export_controls(ui, document, commands);
+                match page {
+                    TexturePage::Uv => {
+                        ui.add_enabled_ui(!self.mesh_busy && self.pending.is_none(), |ui| {
+                            self.uv_layout(ui, document, model_faces, commands);
+                        });
+                    }
+                    TexturePage::Paint => {
+                        ui.add_enabled_ui(!self.mesh_busy && self.pending.is_none(), |ui| {
+                            self.texture_controls(ui, document, commands);
+                            ui.separator();
+                            ui.strong("Assigned image / UV preview");
+                            self.uv_layout(ui, document, model_faces, commands);
+                        });
+                    }
+                    TexturePage::Bake => self.bake_map_contents(ui, document, commands, false),
+                    TexturePage::Export => {
+                        self.texture_export_controls(ui, document, commands);
+                    }
                 }
             });
     }
@@ -302,7 +310,9 @@ impl UiState {
                 ui.set_max_size(bounds.size());
                 ui.set_clip_rect(bounds);
                 ui.painter().rect_filled(bounds, 0., Color32::from_gray(18));
-                let sidebar_width = 300_f32.min(bounds.width() * 0.42);
+                let sidebar_width = (bounds.width() * 0.42)
+                    .clamp(200., 300.)
+                    .min(bounds.width() * 0.70);
                 let split = bounds.right() - sidebar_width;
                 let sidebar = egui::Rect::from_min_max(egui::pos2(split, bounds.top()), bounds.max);
                 ui.painter()
@@ -313,10 +323,13 @@ impl UiState {
                         .max_rect(sidebar.shrink(12.)),
                 );
                 controls.set_clip_rect(sidebar);
-                controls.horizontal_wrapped(|ui| self.appearance_strip(ui, document, commands));
-                controls.separator();
-                controls.heading("UVs and textures");
-                self.uv_header(&mut controls, document, commands);
+                // Keep exit available even when high scaling wraps every selector.
+                if bounds.height() >= 600. {
+                    controls.horizontal_wrapped(|ui| self.appearance_strip(ui, document, commands));
+                    controls.separator();
+                    controls.heading("UVs and textures");
+                    self.uv_header(&mut controls, document, commands);
+                }
                 if controls.button("Close editor").clicked() {
                     self.uv.open = false;
                     self.uv.drag = None;
@@ -330,6 +343,13 @@ impl UiState {
                     .auto_shrink([false, false])
                     .show(&mut controls, |ui| {
                         ui.set_max_width(sidebar_width - 24.);
+                        if bounds.height() < 600. {
+                            self.uv_header(ui, document, commands);
+                            ui.horizontal_wrapped(|ui| {
+                                self.appearance_strip(ui, document, commands)
+                            });
+                            ui.separator();
+                        }
                         if self.mesh_busy || self.pending.is_some() {
                             ui.disable();
                         }
@@ -416,7 +436,7 @@ impl UiState {
                 commands.push(Command::Texture(T::Cancel));
             }
         } else if let Some(retry) = self.uv.retry.clone() {
-            ui.colored_label(Color32::YELLOW, &self.uv.operation);
+            ui.colored_label(ui.visuals().warn_fg_color, &self.uv.operation);
             if ui.button("Retry texture operation").clicked() {
                 commands.push(Command::Texture(retry));
             }
@@ -573,7 +593,7 @@ impl UiState {
             if paint_level < document.mesh_settings().levels() {
                 ui.weak("For finer vertex paint, switch to its higher subdivision level before capturing.");
             }
-            ui.checkbox(&mut self.uv.bake_override, "Override image size and precision");
+            crate::ui::design::checkbox(ui,&mut self.uv.bake_override, "Override image size and precision");
             ui.weak(if self.uv.bake_override {
                 "Capture uses the size and precision in Create from model surface."
             } else {
@@ -599,7 +619,7 @@ impl UiState {
                 ui.label(format!("{}: {before} → {}", channel.label(), describe(width, height, precision)));
                 if let Some(texture) = old {
                     let users = (0..document.model_count()).filter(|&index| document.model(index).is_some_and(|model| model.mesh.uv.textures.iter().any(|image| image.id == texture.id))).count();
-                    if users > 1 { ui.colored_label(Color32::YELLOW, format!("Updates {users} linked models")); }
+                    if users > 1 { ui.colored_label(ui.visuals().warn_fg_color, format!("Updates {users} linked models")); }
                 }
                 ui.horizontal_wrapped(|ui| {
                     if ui.add_enabled(!self.uv.exchange_busy, egui::Button::new(replace_label)).clicked() {
@@ -703,7 +723,7 @@ impl UiState {
                     ui.label(format!("Working file: {}", exchange.path));
                 }
                 if self.uv.reload_conflict {
-                    ui.colored_label(Color32::YELLOW, "Local paint changed after linking.");
+                    ui.colored_label(ui.visuals().warn_fg_color, "Local paint changed after linking.");
                     ui.horizontal_wrapped(|ui| {
                         if ui.button("Replace local paint").clicked() {
                             commands.push(Command::Texture(T::Reload(channel, true)));
@@ -755,7 +775,7 @@ impl UiState {
             });
             if self.uv.reload_conflict {
                 ui.colored_label(
-                    Color32::YELLOW,
+                    ui.visuals().warn_fg_color,
                     "Local paint changed after export. Reload would replace it.",
                 );
                 ui.horizontal(|ui| {
@@ -851,7 +871,7 @@ impl UiState {
             ui.label("Select edges in Modeling to define seams. Unwrap runs in the background and can be cancelled.");
         }
         if !current {
-            ui.colored_label(Color32::YELLOW,if uv.corners.is_empty(){"Generate UVs to begin, or import a UV-mapped OBJ."}else{"Topology changed: these UVs are inactive. Undo the topology edit or unwrap again."});
+            ui.colored_label(ui.visuals().warn_fg_color,if uv.corners.is_empty(){"Generate UVs to begin, or import a UV-mapped OBJ."}else{"Topology changed: these UVs are inactive. Undo the topology edit or unwrap again."});
         }
     }
     fn uv_layout(
@@ -894,8 +914,8 @@ impl UiState {
 
         if self.uv.page != TexturePage::Paint {
             ui.horizontal_wrapped(|ui| {
-                ui.checkbox(&mut self.uv.checker, "3D checker");
-                ui.checkbox(&mut self.uv.stretch, "UV stretch");
+                crate::ui::design::checkbox(ui,&mut self.uv.checker, "3D checker");
+                crate::ui::design::checkbox(ui,&mut self.uv.stretch, "UV stretch");
                 ui.add(
                     egui::DragValue::new(&mut self.uv.padding)
                         .range(0.001..=0.1)

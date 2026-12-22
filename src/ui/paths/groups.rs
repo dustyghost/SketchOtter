@@ -122,7 +122,12 @@ pub(super) fn section_switcher(
     ui.weak("Settings apply only to the selected section.");
     let active = editor.draft.as_ref().map(|path| path.id);
     let can_switch = !editor.dirty(document) || editor.brush.is_some();
-    let active_key = ui.make_persistent_id(("current_connected_section", group.id()));
+    let active_key = egui::Id::new((
+        "current_connected_section",
+        document.layer_snapshot_form_session(),
+        document.active_model_id(),
+        group.id(),
+    ));
     let revealed = ui.ctx().data(|data| data.get_temp::<u64>(active_key));
     let mut switched = false;
     let mut rows = |ui: &mut egui::Ui| {

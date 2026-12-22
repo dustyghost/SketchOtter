@@ -972,6 +972,16 @@ fn viewport_background_picker_previews_and_reset_only_changes_active_workspace()
     );
     frame(&mut state, &ctx, &doc, vec![]);
     let (output, _) = frame(&mut state, &ctx, &doc, vec![]);
+    click(&mut state, &ctx, &doc, text_center(&output, "Light"), mouse);
+    assert_eq!(
+        state.preferences.appearance.panels,
+        Appearance::light().panels
+    );
+    assert_eq!(state.preferences.appearance.viewport, original.viewport);
+    let (output, _) = frame(&mut state, &ctx, &doc, vec![]);
+    click(&mut state, &ctx, &doc, text_center(&output, "Warm"), mouse);
+    assert_eq!(state.preferences.appearance, original);
+    let (output, _) = frame(&mut state, &ctx, &doc, vec![]);
     let original_colour = egui::Color32::from_rgb(15, 67, 137);
     let swatch = output
         .shapes
@@ -1115,4 +1125,72 @@ fn long_floating_custom_menu_keeps_placement_actions_outside_its_scroll_body() {
         Placement::Menu,
         "unpin must remain clickable after scrolling the content"
     );
+}
+
+#[test]
+fn workspace_dropdown_lists_default_and_named_layouts_without_reset_copies() {
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    let doc = Document::default();
+    let mut state = empty_state();
+    state.preferences.start_default_workspace();
+    state.preferences.save_workspace_as("Detail").unwrap();
+    state.preferences.appearance = Appearance::light();
+    frame(&mut state, &ctx, &doc, vec![]);
+    let (out, _) = frame(&mut state, &ctx, &doc, vec![]);
+    click(
+        &mut state,
+        &ctx,
+        &doc,
+        text_center(&out, "Workspace: Detail"),
+        egui::PointerButton::Primary,
+    );
+    let (out, _) = frame(&mut state, &ctx, &doc, vec![]);
+    text_center(&out, "Detail");
+    assert!(!out.shapes.iter().any(|shape|matches!(&shape.shape,egui::Shape::Text(t) if t.galley.text().starts_with("Before layout reset"))));
+    click(
+        &mut state,
+        &ctx,
+        &doc,
+        text_center(&out, "Default"),
+        egui::PointerButton::Primary,
+    );
+    assert_eq!(state.workspace_label(), "Default");
+    assert_eq!(state.preferences.appearance, Appearance::default());
+    assert_eq!(state.preferences.workspaces.len(), 2);
+    assert!(state.preferences.workspaces[0].is_reset_backup());
+}
+
+#[test]
+fn workspace_starters_are_available_before_saving_any_layout() {
+    let ctx = egui::Context::default();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    let doc = Document::default();
+    let mut state = UiState::default();
+    let history = doc.history_counts();
+    frame(&mut state, &ctx, &doc, vec![]);
+    let (out, _) = frame(&mut state, &ctx, &doc, vec![]);
+    click(
+        &mut state,
+        &ctx,
+        &doc,
+        text_center(&out, "Workspace: Default"),
+        egui::PointerButton::Primary,
+    );
+    let (out, _) = frame(&mut state, &ctx, &doc, vec![]);
+    assert!(state.preferences.workspaces.is_empty());
+    for starter in StarterWorkspace::ALL {
+        text_center(&out, starter.name());
+    }
+    let (_, commands) = click(
+        &mut state,
+        &ctx,
+        &doc,
+        text_center(&out, "Painting"),
+        egui::PointerButton::Primary,
+    );
+    assert!(commands.is_empty());
+    assert_eq!(state.workspace_label(), "Painting");
+    assert_eq!(state.preferences.workspaces.len(), 1);
+    assert_eq!(doc.history_counts(), history);
 }

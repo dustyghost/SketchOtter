@@ -187,73 +187,81 @@ impl UiState {
             }
             if moved { stale_selection = false; }
             if !stale_selection { self.search.selected = matches.get(selected).map(|entry| entry.key.clone()); }
-            ui.weak(format!("{} results · arrows to choose · Enter to run or reveal · Esc to close", matches.len()));
-            let list_height = (ctx.content_rect().height() * 0.40).clamp(90., 340.);
-            egui::ScrollArea::vertical().id_salt("search_results").max_height(list_height).show(ui, |ui| {
-                for (index, entry) in matches.iter().enumerate() {
-                    let shortcut = entry.action.as_ref().and_then(|action| self.preferences.shortcut(action)).map(|shortcut| shortcut.label()).unwrap_or_default();
-                    let label = format!("{}  ·  {}{}", entry.name, entry.kind, if shortcut.is_empty() { String::new() } else { format!("  ·  {shortcut}") });
-                    let response = ui.add_sized([ui.available_width(), 34.], egui::Button::new(label).selected(!stale_selection && index == selected).wrap());
-                    if moved && index == selected {
-                        response.scroll_to_me(Some(egui::Align::Center));
-                    }
-                    if response.clicked() {
-                        self.search.selected = Some(entry.key.clone());
-                        selected = index;
-                        stale_selection = false;
-                    }
-                    if response.double_clicked() {
-                        requested = Some((entry.key.clone(), SearchRequest::Default));
-                    }
-                }
-            });
-            if stale_selection {
-                ui.label("The selected result changed or was removed. Choose another result to continue.");
-                ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-            } else if let Some(entry) = matches.get(selected) {
-                ui.separator();
-                ui.strong(&entry.name);
-                ui.label(&entry.description);
-                ui.weak(format!("Location: {}", entry.location));
-                let unavailable = entry.action.as_ref().and_then(|action| self.action_unavailable(action, document));
-                if let Some(reason) = unavailable {
-                    ui.label(format!("Unavailable: {reason}"));
-                    if let Some(key) = prerequisite_key(reason)
-                        && let Some(prerequisite) = entries.iter().find(|entry| entry.key == key)
-                        && ui.button(format!("Show prerequisite: {}", prerequisite.name)).clicked()
-                    {
-                        requested = Some((prerequisite.key.clone(), SearchRequest::Reveal));
-                    }
-                }
-                ui.horizontal_wrapped(|ui| {
-                    if let Some(action) = &entry.action
-                        && !super::brush_controls::is_control(action)
-                        && ui.add_enabled(unavailable.is_none(), egui::Button::new("Run")).clicked()
-                    {
-                        requested = Some((entry.key.clone(), SearchRequest::Run));
-                    }
-                    if ui.button("Show in UI").clicked() {
-                        requested = Some((entry.key.clone(), SearchRequest::Reveal));
-                    }
-                    if entry.action.is_some() {
-                        if ui.button("Assign shortcut").clicked() {
-                            requested = Some((entry.key.clone(), SearchRequest::Bind));
+            let mut details = |ui: &mut egui::Ui| {
+                ui.weak(format!("{} results · arrows to choose · Enter to run or reveal · Esc to close", matches.len()));
+                let list_height = (ctx.content_rect().height() * 0.40).clamp(90., 340.);
+                egui::ScrollArea::vertical().id_salt("search_results").max_height(list_height).show(ui, |ui| {
+                    for (index, entry) in matches.iter().enumerate() {
+                        let shortcut = entry.action.as_ref().and_then(|action| self.preferences.shortcut(action)).map(|shortcut| shortcut.label()).unwrap_or_default();
+                        let label = format!("{}  ·  {}{}", entry.name, entry.kind, if shortcut.is_empty() { String::new() } else { format!("  ·  {shortcut}") });
+                        let response = ui.add_sized([ui.available_width(), 34.], egui::Button::new(label).selected(!stale_selection && index == selected).wrap());
+                        if moved && index == selected {
+                            response.scroll_to_me(Some(egui::Align::Center));
                         }
-                        if ui.button("Add to menu / shelf").clicked() {
-                            requested = Some((entry.key.clone(), SearchRequest::Shelf));
+                        if response.clicked() {
+                            self.search.selected = Some(entry.key.clone());
+                            selected = index;
+                            stale_selection = false;
                         }
-                    }
-                    if (entry.action.is_some() || entry.navigation.is_some())
-                        && ui.add_enabled(self.preferences.viewport_controls.len() < 128, egui::Button::new("Add to viewport")).clicked()
-                    {
-                        requested = Some((entry.key.clone(), SearchRequest::Viewport));
+                        if response.double_clicked() {
+                            requested = Some((entry.key.clone(), SearchRequest::Default));
+                        }
                     }
                 });
-                if (input.has_focus() || input.lost_focus()) && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
-                    requested = Some((entry.key.clone(), SearchRequest::Default));
+                if stale_selection {
+                    ui.label("The selected result changed or was removed. Choose another result to continue.");
+                    ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+                } else if let Some(entry) = matches.get(selected) {
+                    ui.separator();
+                    ui.strong(&entry.name);
+                    ui.label(&entry.description);
+                    ui.weak(format!("Location: {}", entry.location));
+                    let unavailable = entry.action.as_ref().and_then(|action| self.action_unavailable(action, document));
+                    if let Some(reason) = unavailable {
+                        ui.label(format!("Unavailable: {reason}"));
+                        if let Some(key) = prerequisite_key(reason)
+                            && let Some(prerequisite) = entries.iter().find(|entry| entry.key == key)
+                            && ui.button(format!("Show prerequisite: {}", prerequisite.name)).clicked()
+                        {
+                            requested = Some((prerequisite.key.clone(), SearchRequest::Reveal));
+                        }
+                    }
+                    ui.horizontal_wrapped(|ui| {
+                        if let Some(action) = &entry.action
+                            && !super::brush_controls::is_control(action)
+                            && ui.add_enabled(unavailable.is_none(), egui::Button::new("Run")).clicked()
+                        {
+                            requested = Some((entry.key.clone(), SearchRequest::Run));
+                        }
+                        if ui.button("Show in UI").clicked() {
+                            requested = Some((entry.key.clone(), SearchRequest::Reveal));
+                        }
+                        if entry.action.is_some() {
+                            if ui.button("Assign shortcut").clicked() {
+                                requested = Some((entry.key.clone(), SearchRequest::Bind));
+                            }
+                            if ui.button("Add to menu / shelf").clicked() {
+                                requested = Some((entry.key.clone(), SearchRequest::Shelf));
+                            }
+                        }
+                        if (entry.action.is_some() || entry.navigation.is_some())
+                            && ui.add_enabled(self.preferences.viewport_controls.len() < 128, egui::Button::new("Add to viewport")).clicked()
+                        {
+                            requested = Some((entry.key.clone(), SearchRequest::Viewport));
+                        }
+                    });
+                    if (input.has_focus() || input.lost_focus()) && ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)) {
+                        requested = Some((entry.key.clone(), SearchRequest::Default));
+                    }
+                } else {
+                    ui.label("No matches. Try a tool name, part of a name, or words such as cut, roll or save.");
                 }
+            };
+            if ctx.content_rect().height() < 680. {
+                egui::ScrollArea::vertical().id_salt("search_details")
+                    .max_height((ctx.content_rect().height()-130.).max(70.)).show(ui, details);
             } else {
-                ui.label("No matches. Try a tool name, part of a name, or words such as cut, roll or save.");
+                details(ui);
             }
             if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
                 close = true;

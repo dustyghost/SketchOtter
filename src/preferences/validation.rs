@@ -50,6 +50,13 @@ impl Preferences {
         {
             return Err("Unknown active workspace".into());
         }
+        if let Some((_, position)) = self.quick_panel
+            && position
+                .iter()
+                .any(|v| !v.is_finite() || v.abs() > 100_000.)
+        {
+            return Err("Invalid quick menu position".into());
+        }
         validate_menus(&self.menus)?;
         viewport_controls::validate(&self.viewport_controls)?;
         for (index, pinned) in self.pinned_menus.iter().enumerate() {
@@ -79,7 +86,7 @@ impl Preferences {
                 return Err("Duplicate sidebar section order".into());
             }
         }
-        for workspace in self.workspaces.iter().chain(
+        for workspace in self.workspaces.iter().chain(&self.default_workspace).chain(
             self.paint_workspace_backup
                 .iter()
                 .map(|(workspace, _)| workspace),
@@ -90,6 +97,7 @@ impl Preferences {
                 viewport_controls: workspace.viewport_controls.clone(),
                 viewport_controls_auto_layout: workspace.viewport_controls_auto_layout,
                 pinned_menus: workspace.pinned_menus.clone(),
+                quick_panel: workspace.quick_panel,
                 menu_sections: workspace.menu_sections.clone(),
                 sidebar_order: workspace.sidebar_order.clone(),
                 left_width: workspace.left_width,

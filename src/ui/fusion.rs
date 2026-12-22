@@ -128,11 +128,10 @@ impl UiState {
             return commands;
         }
         let mut open = true;
-        egui::Window::new("Join meshes")
+        design::workflow_window(ctx,"Join meshes",380.)
             .open(&mut open)
             .order(egui::Order::Foreground)
             .default_pos(egui::pos2(16., 80.))
-            .default_width(380.)
             .resizable(false)
             .show(ctx, |ui| {
                 let s = &mut self.fusion;
@@ -172,9 +171,9 @@ impl UiState {
                         ui.separator();
                         if s.ready {
                             let label = if s.intersections { "Highlight new patch" } else { "Highlight patch and rims" };
-                            ui.checkbox(&mut s.show_patch, label);
+                            crate::ui::design::checkbox(ui,&mut s.show_patch, label);
                             if s.has_removed_faces {
-                                ui.checkbox(&mut s.show_removed, "Show removed source faces");
+                                crate::ui::design::checkbox(ui,&mut s.show_removed, "Show removed source faces");
                             }
                         }
                         ui.weak("Apply creates a joined model and hides both originals, retaining their subdivision levels. New connector faces are unmapped in UVs. Escape cancels.");

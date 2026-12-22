@@ -1,6 +1,6 @@
 //! User-owned menus, shelves and key bindings share the same action catalog.
 use super::*;
-use crate::preferences::{Appearance, CustomItem, CustomMenu, Placement};
+use crate::preferences::{Appearance, CustomItem, CustomMenu, Placement, StarterWorkspace};
 
 #[derive(Default)]
 pub(crate) struct Customization {
@@ -28,7 +28,7 @@ enum Request {
     Workspaces,
     RemoveItem(u64, usize),
     DeleteMenu(u64),
-    DockMenu(u64, Placement),
+    DockMenu(u64, Placement, [f32; 2]),
 }
 fn request_id() -> egui::Id {
     egui::Id::new("customize_button_request")
@@ -105,38 +105,33 @@ pub(super) fn sidebar_options(ui: &mut egui::Ui, placement: Placement) {
     }
 }
 fn custom_dock_options(ui: &mut egui::Ui, menu: &CustomMenu) {
-    ui.horizontal(|ui| {
-        let pinned = menu.placement == Placement::Floating;
-        let pin_placement = if pinned {
-            Placement::Menu
-        } else {
-            Placement::Floating
+    use super::menus::Move;
+    let pos = ui.cursor().min;
+    if let Some(change) = super::menus::placement(
+        ui,
+        menu.placement == Placement::Floating,
+        menu.placement != Placement::Menu,
+    ) {
+        let placement = match change {
+            Move::Pin => Placement::Floating,
+            Move::Return => Placement::Menu,
+            Move::Dock(Dock::Left) => Placement::LeftPanel,
+            Move::Dock(_) => Placement::RightPanel,
         };
-        let mut placement = super::menus::menu_pin(ui, pinned)
-            .clicked()
-            .then_some(pin_placement);
-        for (glyph, label, destination) in [
-            (
-                super::Glyph::DockLeft,
-                "Make collapsible on left",
-                Placement::LeftPanel,
-            ),
-            (
-                super::Glyph::DockRight,
-                "Make collapsible on right",
-                Placement::RightPanel,
-            ),
-        ] {
-            if super::design::icon_button(ui, glyph, label).clicked() {
-                placement = Some(destination);
-            }
-        }
-        if let Some(placement) = placement {
-            ui.ctx()
-                .data_mut(|d| d.insert_temp(request_id(), Request::DockMenu(menu.id, placement)));
+        ui.ctx().data_mut(|d| {
+            d.insert_temp(
+                request_id(),
+                Request::DockMenu(menu.id, placement, [pos.x, pos.y]),
+            )
+        });
+        if ui
+            .stack()
+            .iter()
+            .any(|s| s.info.kind == Some(egui::UiKind::Menu))
+        {
             ui.close_kind(egui::UiKind::Menu);
         }
-    });
+    }
 }
 pub(super) fn menu_options(ui: &mut egui::Ui, menu: &CustomMenu) {
     if !matches!(menu.placement, Placement::LeftPanel | Placement::RightPanel) {
@@ -275,10 +270,19 @@ impl UiState {
         self.customization.chosen = Some(action);
     }
     pub(crate) fn workspace_label(&self) -> &str {
-        self.preferences
+        if let Some(saved) = self
+            .preferences
             .active_workspace
             .and_then(|i| self.preferences.workspaces.get(i))
-            .map_or("Custom", |w| w.name.as_str())
+        {
+            saved.display_name()
+        } else if self.preferences.paint_workspace_backup.is_some() {
+            "Paint focus"
+        } else if self.preferences.default_workspace.is_some() {
+            "Custom"
+        } else {
+            "Default"
+        }
     }
     pub(super) fn action_selected(
         &self,
@@ -667,6 +671,8 @@ impl UiState {
             }
             let id = egui::Id::new(("custom_dock", format!("{placement:?}")));
             let size = self.preferences.shelf_sizes[dock_index];
+            let height_limit = (ctx.available_rect().height() * 0.36).clamp(44., 800.);
+            let width_limit = (ctx.available_rect().width() * 0.36).clamp(100., 800.);
             let fit_controls = matches!(placement, Placement::Top | Placement::Bottom)
                 && menus.iter().any(|menu| {
                     menu.items.iter().any(|item| {
@@ -677,9 +683,14 @@ impl UiState {
                 });
             let mut contents = |ui: &mut egui::Ui| {
                 if fit_controls {
-                    for menu in &menus {
-                        self.custom_section(ui, menu, document, &mut commands);
-                    }
+                    egui::ScrollArea::vertical()
+                        .max_height(height_limit)
+                        .min_scrolled_height(32.)
+                        .show(ui, |ui| {
+                            for menu in &menus {
+                                self.custom_section(ui, menu, document, &mut commands);
+                            }
+                        });
                     return;
                 }
                 let height = ui.available_height();
@@ -699,29 +710,44 @@ impl UiState {
                 Placement::Top => egui::TopBottomPanel::top(id)
                     .resizable(true)
                     .default_height(size)
-                    .height_range(24. ..=800.)
+                    .height_range(24. ..=height_limit)
                     .show(ctx, &mut contents),
                 Placement::Bottom => egui::TopBottomPanel::bottom(id)
                     .resizable(true)
                     .default_height(size)
-                    .height_range(24. ..=800.)
+                    .height_range(24. ..=height_limit)
                     .show(ctx, &mut contents),
                 Placement::Left => egui::SidePanel::left(id)
                     .default_width(size)
-                    .width_range(100. ..=800.)
+                    .width_range(100. ..=width_limit)
                     .show(ctx, &mut contents),
                 Placement::Right => egui::SidePanel::right(id)
                     .default_width(size)
-                    .width_range(100. ..=800.)
+                    .width_range(100. ..=width_limit)
                     .show(ctx, &mut contents),
                 _ => unreachable!(),
             };
-            self.preferences.shelf_sizes[dock_index] =
-                if matches!(placement, Placement::Top | Placement::Bottom) {
+            // egui saves the constrained size in PanelState, too. Rebuild
+            // from preferences when more space becomes available again.
+            let horizontal = matches!(placement, Placement::Top | Placement::Bottom);
+            let limit = if horizontal {
+                height_limit
+            } else {
+                width_limit
+            };
+            // Both SidePanel and TopBottomPanel use this egui resize handle.
+            let resizing = ctx
+                .read_response(id.with("__resize"))
+                .is_some_and(|r| r.dragged());
+            if !fit_controls && size > limit && !resizing {
+                ctx.data_mut(|data| data.remove::<egui::containers::panel::PanelState>(id));
+            } else if !fit_controls && resizing {
+                self.preferences.shelf_sizes[dock_index] = if horizontal {
                     response.response.rect.height()
                 } else {
                     response.response.rect.width()
                 };
+            }
         }
 
         for menu in self.preferences.menus.clone() {
@@ -729,18 +755,20 @@ impl UiState {
                 continue;
             }
             let mut open = true;
-            let response = egui::Window::new(&menu.name)
-                .id(egui::Id::new(("custom_float", menu.id)))
-                .current_pos(menu.position)
-                .open(&mut open)
-                .max_height((ctx.content_rect().height() - 80.).max(80.))
-                .show(ctx, |ui| {
-                    custom_dock_options(ui, &menu);
-                    ui.separator();
-                    super::menus::menu_body(ui, ("custom_pinned", menu.id), 160., false, |ui| {
-                        self.custom_items(ui, &menu, document, &mut commands, false);
-                    });
+            let response = super::menus::floating(
+                ctx,
+                &menu.name,
+                egui::Id::new(("custom_float", menu.id)),
+                menu.position,
+                &mut open,
+            )
+            .show(ctx, |ui| {
+                custom_dock_options(ui, &menu);
+                ui.separator();
+                super::menus::menu_body(ui, ("custom_pinned", menu.id), 160., false, |ui| {
+                    self.custom_items(ui, &menu, document, &mut commands, false);
                 });
+            });
             if let Some(response) = &response {
                 self.search_placement_drag(
                     SidebarSection::Custom(menu.id),
@@ -752,7 +780,7 @@ impl UiState {
                     current.position = [response.response.rect.min.x, response.response.rect.min.y];
                 }
                 if !open {
-                    current.placement = Placement::Hidden;
+                    current.placement = Placement::Menu;
                 }
             }
         }
@@ -785,40 +813,36 @@ impl UiState {
         {
             let mut open = true;
             let before = commands.len();
-            let response = egui::Window::new(&menu.name)
-                .id(egui::Id::new("custom_shortcut_popup"))
-                .collapsible(false)
-                .resizable(false)
-                .auto_sized()
-                .default_width(310.)
-                .max_height((ctx.content_rect().height() - 32.).max(100.))
-                .open(&mut open)
-                .current_pos(
-                    self.customization
-                        .popup_position
-                        .unwrap_or(egui::pos2(350., 160.)),
-                )
-                .vscroll(true)
-                .show(ctx, |ui| {
-                    custom_dock_options(ui, &menu);
-                    ui.separator();
+            let position = self
+                .customization
+                .popup_position
+                .unwrap_or(ctx.content_rect().center());
+            let response = super::menus::floating(
+                ctx,
+                &menu.name,
+                egui::Id::new(("custom_shortcut_popup", menu.id)),
+                [position.x, position.y],
+                &mut open,
+            )
+            .order(egui::Order::Foreground)
+            .show(ctx, |ui| {
+                custom_dock_options(ui, &menu);
+                ui.separator();
+                super::menus::menu_body(ui, ("shortcut", menu.id), 145., false, |ui| {
                     self.custom_items(ui, &menu, document, &mut commands, true)
                 });
+            });
+            if let Some(window) = &response {
+                self.customization.popup_position = Some(window.response.rect.min);
+            }
             let chose_action = commands[before..]
                 .iter()
                 .any(|c| !matches!(c, Command::UpdateBrush(..)));
             // Use the press, since a pen tap or a drag starting outside may not
             // produce a click on release. Keep nested popups interactive.
             let outside = !egui::Popup::is_any_open(ctx)
-                && response.is_some_and(|window| {
-                    ctx.input(|input| {
-                        input.pointer.any_pressed()
-                            && input
-                                .pointer
-                                .interact_pos()
-                                .is_some_and(|pos| !window.response.rect.contains(pos))
-                    })
-                });
+                && response
+                    .is_some_and(|window| super::menus::pressed_outside(ctx, window.response.rect));
             if !open || chose_action || outside {
                 self.customization.popup_menu = None;
             }
@@ -846,8 +870,21 @@ impl UiState {
                     }
                 }
                 Request::DeleteMenu(id) => self.delete_custom_menu(id),
-                Request::DockMenu(id, placement) => {
+                Request::DockMenu(id, placement, position) => {
+                    if !self.preferences.menus.iter().any(|m| m.id == id) {
+                        return;
+                    }
+                    self.set_zen_mode(false);
+                    self.customization.popup_menu = None;
+                    match placement {
+                        Placement::LeftPanel => self.narrow_panel = Some(Dock::Left),
+                        Placement::RightPanel => self.narrow_panel = Some(Dock::Right),
+                        _ => {}
+                    }
                     if let Some(menu) = self.preferences.menus.iter_mut().find(|m| m.id == id) {
+                        if placement == Placement::Floating {
+                            menu.position = position;
+                        }
                         menu.placement = placement;
                         menu.collapsible = true;
                         menu.expanded = true;
@@ -964,7 +1001,7 @@ impl UiState {
                 });
             }
             super::context_menu::hold_binding_editor(ui, "Dedicated mask hold (optional)", &mut self.preferences.mask_hold);
-            for conflict in self.mask_binding_conflicts() { ui.colored_label(egui::Color32::YELLOW, conflict); }
+            for conflict in self.mask_binding_conflicts() { ui.colored_label(ui.visuals().warn_fg_color, conflict); }
             ui.weak("Alt reverses masking and visibility without changing the saved operation. The shared selection hold follows the Mask / visibility menu and wins overlapping holds. Right/middle drag and wheel remain available.");
             super::context_menu::hold_binding_editor(ui, "Hold for selection (Mask / visibility)", &mut self.preferences.visibility_hold);
             if self.preferences.visibility_hold.enabled() {
@@ -975,7 +1012,7 @@ impl UiState {
                 }
                 if h.ctrl || h.command { ui.weak("Selection overrides Ctrl/Cmd component-selection subtraction while its full chord is held."); }
                 for (action,binding) in &self.preferences.bindings {
-                    if let Some(binding) = binding && self.preferences.visibility_hold.key.as_ref() == Some(&binding.key) { ui.colored_label(egui::Color32::YELLOW, format!("Selection hold shares a key with {}. Clear or change one binding.", action.label())); }
+                    if let Some(binding) = binding && self.preferences.visibility_hold.key.as_ref() == Some(&binding.key) { ui.colored_label(ui.visuals().warn_fg_color, format!("Selection hold shares a key with {}. Clear or change one binding.", action.label())); }
                 }
             }
             ui.weak("Temporary selection takes priority over tool modifiers. Middle/right-button navigation remains available. Zoom takes priority over pan with shared modifiers. Pan starts off the model; on the model, brush modifiers apply. Choose Mask or Visibility in the Mask / visibility menu; the hold uses that mode and its remembered shape.");
@@ -1295,10 +1332,13 @@ impl UiState {
         commands: &mut Vec<Command>,
     ) {
         let response = if menu.collapsible {
-            let header = egui::CollapsingHeader::new(&menu.name)
+            let header = design::section_header(ui, &menu.name)
                 .id_salt(("custom_section", menu.id))
                 .open(Some(menu.expanded))
                 .show(ui, |ui| {
+                    if matches!(menu.placement, Placement::LeftPanel | Placement::RightPanel) {
+                        custom_dock_options(ui, menu);
+                    }
                     self.custom_items(ui, menu, document, commands, false)
                 });
             if header.header_response.clicked()
@@ -1312,6 +1352,9 @@ impl UiState {
                 egui::Label::new(egui::RichText::new(&menu.name).strong())
                     .sense(egui::Sense::click()),
             );
+            if matches!(menu.placement, Placement::LeftPanel | Placement::RightPanel) {
+                custom_dock_options(ui, menu);
+            }
             self.custom_items(ui, menu, document, commands, false);
             response
         };
@@ -1335,33 +1378,68 @@ impl UiState {
         // Bindings are global: another workspace can still contain this menu.
     }
     fn activate_workspace(&mut self, ctx: &egui::Context, index: usize) {
+        self.select_workspace(ctx, Some(index));
+    }
+
+    fn select_workspace(&mut self, ctx: &egui::Context, index: Option<usize>) {
         let layout_open = self.layout_open;
         self.finish_search_reveal(ctx, false);
         self.layout_open = layout_open;
-        self.preferences.switch_workspace(index);
+        if let Some(index) = index {
+            self.preferences.switch_workspace(index);
+        } else {
+            self.preferences.switch_to_default();
+        }
+        self.workspace_changed(ctx);
+    }
+
+    fn workspace_changed(&mut self, ctx: &egui::Context) {
+        self.viewport_menu = super::context_menu::ViewportMenuState {
+            viewport_rect: self.viewport_menu.viewport_rect,
+            ..Default::default()
+        };
+        self.narrow_panel = None;
+        egui::Popup::close_all(ctx);
         self.customization.selected_menu = None;
         self.customization.popup_menu = None;
         reset_panel_memory(ctx);
         super::design::appearance(ctx, &self.preferences.appearance);
     }
     pub(super) fn workspace_selector(&mut self, ui: &mut egui::Ui) {
-        let name = self
-            .preferences
-            .active_workspace
-            .and_then(|i| self.preferences.workspaces.get(i))
-            .map_or("Custom", |w| w.name.as_str())
-            .to_owned();
         egui::ComboBox::from_id_salt("active_workspace")
             .width(190.)
+            // Leave room for named layouts below the four built-in choices.
+            .height((ui.ctx().content_rect().height() - 100.).clamp(96., 420.))
             .truncate()
-            .selected_text(format!("Workspace: {name}"))
+            .selected_text(format!("Workspace: {}", self.workspace_label()))
             .show_ui(ui, |ui| {
+                if ui
+                    .selectable_label(self.workspace_label() == "Default", "Default")
+                    .clicked()
+                {
+                    self.select_workspace(ui.ctx(), None);
+                }
                 let mut selected = None;
+                for starter in StarterWorkspace::ALL {
+                    if ui
+                        .selectable_label(self.workspace_label() == starter.name(), starter.name())
+                        .clicked()
+                    {
+                        selected = Some(self.preferences.starter_index(starter));
+                    }
+                }
                 for (index, workspace) in self.preferences.workspaces.iter().enumerate() {
+                    if workspace.is_reset_backup()
+                        || StarterWorkspace::ALL
+                            .iter()
+                            .any(|s| s.name() == workspace.name)
+                    {
+                        continue;
+                    }
                     if ui
                         .selectable_label(
                             self.preferences.active_workspace == Some(index),
-                            &workspace.name,
+                            workspace.display_name(),
                         )
                         .clicked()
                     {
@@ -1404,17 +1482,15 @@ impl UiState {
         ui.weak("Restore reveals hidden panels. Recover brings floating title bars back on screen. Neither changes shortcuts or panel contents.");
         if self.customization.layout_reset_confirmation {
             ui.group(|ui| {
-                ui.label("Start with the default panel layout, shelves, viewport controls and colours? Your current arrangement is kept as a named workspace. Shortcuts and other saved workspaces stay unchanged.");
+                ui.label("Start with the default panel layout, shelves, viewport controls and colours? Find your previous layout in Manage saved workspaces. Shortcuts and other saved workspaces stay unchanged.");
                 ui.horizontal_wrapped(|ui| {
                     if ui.button("Use default layout").clicked() {
                         self.finish_search_reveal(ui.ctx(), false);
                         let name = self.preferences.start_default_workspace();
                         self.customization.feedback = format!("Default layout ready. Return to {name} at any time.");
                         self.customization.recovery_workspace = Some(name);
-                        self.customization.selected_menu = None;
-                        self.customization.popup_menu = None;
                         self.customization.layout_reset_confirmation = false;
-                        reset_panel_memory(ui.ctx());
+                        self.workspace_changed(ui.ctx());
                     }
                     if ui.button("Keep this layout").clicked() {
                         self.customization.layout_reset_confirmation = false;
@@ -1463,7 +1539,7 @@ impl UiState {
                 }
             }
         });
-        ui.weak("Named workspaces automatically remember menus, pinned menu positions, sidebar order, panel sizes, collapsed sections and colours. Keys are shared across workspaces.");
+        ui.weak("Default and named workspaces automatically remember menus, pinned menu positions, sidebar order, panel sizes, collapsed sections and colours. Keys are shared across workspaces.");
         egui::CollapsingHeader::new("Workspace colours and style")
             .open(super::search::requested_section(
                 ui.ctx(),
@@ -1474,14 +1550,9 @@ impl UiState {
                 let appearance = &mut self.preferences.appearance;
                 ui.horizontal(|ui| {
                     ui.label("Presets:");
-                    if ui.button("Dark").clicked() {
-                        *appearance = Appearance::default();
-                    }
-                    if ui.button("Light").clicked() {
-                        *appearance = Appearance::light();
-                    }
-                    if ui.button("Warm").clicked() {
-                        *appearance = Appearance::warm();
+                    for (name,preset) in [("Dark",Appearance::default()),("Light",Appearance::light()),("Warm",Appearance::warm())] {
+                        let palette=Appearance{viewport:appearance.viewport,spacing:appearance.spacing,rounding:appearance.rounding,..preset};
+                        if ui.selectable_label(*appearance==palette,name).clicked(){*appearance=palette;}
                     }
                 });
                 ui.horizontal_wrapped(|ui| {
@@ -1491,8 +1562,8 @@ impl UiState {
                         ("Accent", &mut appearance.accent),
                         ("Text", &mut appearance.text),
                     ] {
-                        ui.color_edit_button_srgb(colour);
-                        ui.label(name);
+                        let picker=ui.color_edit_button_srgb(colour);
+                        picker.labelled_by(ui.label(name).id);
                     }
                 });
                 ui.separator();
@@ -1527,10 +1598,11 @@ impl UiState {
             ))
             .show(ui, |ui| {
                 super::search::mark_destination(ui, "setting:Saved workspaces");
+                ui.weak("Automatic layout backups are kept here. Switch to one and use Save as workspace to add a named copy to the selector.");
                 let mut remove = None;
                 for (index, workspace) in self.preferences.workspaces.clone().iter().enumerate() {
                     ui.push_id(index, |ui| {
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             let response = ui.label(&workspace.name);
                             super::search::highlight_response(
                                 &response,

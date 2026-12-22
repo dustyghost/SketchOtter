@@ -38,14 +38,37 @@ impl Palette {
         let preferred_text = rgb(appearance.text);
         let dark = luminance(panel) < 0.18;
         let mode = if dark { Dark } else { Light };
-        let raised = mix(panel, rest, 0.32);
+        // Keep every panel-like surface on the same side of the contrast
+        // threshold even with a custom button colour opposite to the panel.
+        let surface = |amount: f32| {
+            (0..=16)
+                .rev()
+                .map(|n| mix(panel, rest, amount * n as f32 / 16.))
+                .find(|c| {
+                    if dark {
+                        luminance(*c) <= 0.18
+                    } else {
+                        luminance(*c) >= 0.18
+                    }
+                })
+                .unwrap_or(panel)
+        };
+        let raised = surface(0.32);
+        let faint = surface(0.18);
+        let worst = [panel, raised, faint]
+            .into_iter()
+            .max_by(|a, b| {
+                let ord = luminance(*a).total_cmp(&luminance(*b));
+                if dark { ord } else { ord.reverse() }
+            })
+            .unwrap();
         let field = mix(
             panel,
             if dark { Color32::BLACK } else { Color32::WHITE },
             0.38,
         );
-        let text = readable(preferred_text, panel, TEXT_CONTRAST);
-        let muted = readable(mix(panel, text, 0.76), panel, TEXT_CONTRAST);
+        let text = readable(preferred_text, worst, TEXT_CONTRAST);
+        let muted = readable(mix(panel, text, 0.76), worst, TEXT_CONTRAST);
         let warning = rgb(if dark { [246, 192, 111] } else { [143, 72, 9] });
         let error = rgb(if dark { [255, 151, 151] } else { [150, 34, 55] });
         Self {
@@ -53,7 +76,7 @@ impl Palette {
             panel,
             raised,
             field,
-            faint: mix(panel, rest, 0.18),
+            faint,
             rest,
             hover: mix(rest, accent, 0.13),
             press: mix(rest, accent, 0.24),
@@ -62,13 +85,14 @@ impl Palette {
             text,
             muted,
             outline: mix(raised, text, 0.24),
-            warning: readable(warning, raised, TEXT_CONTRAST),
-            error: readable(error, raised, TEXT_CONTRAST),
+            warning: readable(warning, worst, TEXT_CONTRAST),
+            error: readable(error, worst, TEXT_CONTRAST),
         }
     }
 
     fn visuals(self, v: &mut egui::Visuals, rounding: u8) {
         let corners = egui::CornerRadius::same(rounding);
+        v.disabled_alpha = 0.68;
         v.dark_mode = self.mode == egui::Theme::Dark;
         v.panel_fill = self.panel;
         v.window_fill = self.raised;
@@ -91,7 +115,7 @@ impl Palette {
         for (state, fill, emphasized) in [
             (&mut v.widgets.noninteractive, self.panel, false),
             (&mut v.widgets.inactive, self.rest, false),
-            (&mut v.widgets.hovered, self.hover, false),
+            (&mut v.widgets.hovered, self.hover, true),
             (&mut v.widgets.active, self.press, true),
             (&mut v.widgets.open, self.hover, true),
         ] {
@@ -256,7 +280,19 @@ mod tests {
                 }
                 assert!(contrast(v.selection.stroke.color, v.selection.bg_fill) >= TEXT_CONTRAST);
                 assert!(contrast(v.weak_text_color(), v.panel_fill) >= TEXT_CONTRAST);
-                assert!(contrast(v.warn_fg_color, v.window_fill) >= TEXT_CONTRAST);
+                for fill in [v.panel_fill, v.window_fill, v.faint_bg_color] {
+                    for text in [
+                        v.text_color(),
+                        v.weak_text_color(),
+                        v.warn_fg_color,
+                        v.error_fg_color,
+                    ] {
+                        assert!(
+                            contrast(text, fill) >= TEXT_CONTRAST,
+                            "{text:?} over {fill:?}"
+                        );
+                    }
+                }
                 assert!(contrast(v.error_fg_color, v.window_fill) >= TEXT_CONTRAST);
                 assert!(contrast(v.hyperlink_color, v.panel_fill) >= TEXT_CONTRAST);
                 assert!(

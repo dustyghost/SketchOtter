@@ -236,10 +236,10 @@ impl UiState {
                         }
                         if matches!(row.role,Role::Bake(BakedImageKind::Curvature|BakedImageKind::Thickness|BakedImageKind::Displacement)) {
                             let mut remap=row.mask_range.is_some();
-                            if ui.checkbox(&mut remap,"Map numeric values to a 0–1 mask copy").changed(){row.mask_range=remap.then_some([0.,1.]);}
+                            if crate::ui::design::checkbox(ui,&mut remap,"Map numeric values to a 0–1 mask copy").changed(){row.mask_range=remap.then_some([0.,1.]);}
                             if let Some(range)=&mut row.mask_range {ui.horizontal_wrapped(|ui|{ui.add(egui::DragValue::new(&mut range[0]).prefix("Black ").speed(0.01));ui.add(egui::DragValue::new(&mut range[1]).prefix("White ").speed(0.01));});ui.weak("Only the exported copy is remapped and clipped to this range. Raw bake data remains unchanged.");}
                         }
-                    } else if row.enabled {ui.colored_label(Color32::YELLOW,"Choose an available source for this map. Create or select its bake if needed.");}
+                    } else if row.enabled {ui.colored_label(ui.visuals().warn_fg_color,"Choose an available source for this map. Create or select its bake if needed.");}
                 });
                 ui.add_space(5.);
             }
@@ -249,8 +249,8 @@ impl UiState {
             });
             ui.collapsing("Advanced output settings",|ui| {
                 ui.label("Filename pattern");ui.text_edit_singleline(&mut recipe.filename).on_hover_text("Use {model} and {map}; no extension.");
-                ui.checkbox(&mut recipe.keep_separate,"Keep separate scalar maps alongside packed outputs");
-                ui.checkbox(&mut recipe.include_reference,"Include current bake reference geometry and validity package");
+                crate::ui::design::checkbox(ui,&mut recipe.keep_separate,"Keep separate scalar maps alongside packed outputs");
+                crate::ui::design::checkbox(ui,&mut recipe.include_reference,"Include current bake reference geometry and validity package");
                 if recipe.include_reference&&self.detail_bake.candidate.is_none(){ui.label("Bake a current candidate to include its reference package.");}
                 ui.add(egui::DragValue::new(&mut recipe.dielectric_f0).prefix("Dielectric F0 ").range(0. ..=1.).speed(0.001));
                 ui.weak("Specular/glossiness conversion assumes this dielectric reflectance. Default 0.04 corresponds to IOR 1.5.");
@@ -267,7 +267,7 @@ impl UiState {
                             if ui.selectable_label(matches!(component,PackComponent::Constant(_)),"Constant").clicked(){*component=PackComponent::Constant(1.);}
                             for role in Role::all(){if ui.selectable_label(matches!(*component,PackComponent::Map{role:r,..}if r==role),role.label()).clicked(){*component=PackComponent::Map{role,channel:0,invert:false};}}
                         });
-                        match component {PackComponent::Constant(value)=>{ui.add(egui::DragValue::new(value).range(0. ..=1.).speed(0.01));},PackComponent::Map{channel,invert,..}=>{egui::ComboBox::from_id_salt("sample_channel").selected_text(["R","G","B","A"][(*channel).min(3)as usize]).show_ui(ui,|ui|{for (i,label) in ["R","G","B","A"].into_iter().enumerate(){ui.selectable_value(channel,i as u8,label);}});ui.checkbox(invert,"Invert");}}
+                        match component {PackComponent::Constant(value)=>{ui.add(egui::DragValue::new(value).range(0. ..=1.).speed(0.01));},PackComponent::Map{channel,invert,..}=>{egui::ComboBox::from_id_salt("sample_channel").selected_text(["R","G","B","A"][(*channel).min(3)as usize]).show_ui(ui,|ui|{for (i,label) in ["R","G","B","A"].into_iter().enumerate(){ui.selectable_value(channel,i as u8,label);}});crate::ui::design::checkbox(ui,invert,"Invert");}}
                     });});}
                     if ui.button("Remove packed output").clicked(){remove=Some(index);}
                 });});}
@@ -299,13 +299,12 @@ impl UiState {
                 }
             }
             Err(error) => {
-                ui.colored_label(Color32::YELLOW, error);
+                ui.colored_label(ui.visuals().warn_fg_color, error);
             }
         }
-        if ui.add_enabled(!busy&&destination_ready&&plan.is_ok(),egui::Button::new("Export selected maps")).on_disabled_hover_text("Choose available maps, resolve the file plan above and choose a new destination folder.").clicked(){commands.push(Command::ExportTextureMaps(recipe,self.uv.texture_set_path.trim().to_owned()));}
+        if design::workflow_action(ui,Glyph::Export,"Export selected maps",!busy&&destination_ready&&plan.is_ok(),true).on_disabled_hover_text("Choose available maps, resolve the file plan above and choose a new destination folder.").clicked(){commands.push(Command::ExportTextureMaps(recipe,self.uv.texture_set_path.trim().to_owned()));}
         if busy {
-            ui.spinner();
-            ui.label("Exporting selected maps…");
+            design::workflow_feedback(ui, design::Feedback::Working, "Exporting selected maps…");
             if ui.button("Cancel texture export").clicked() {
                 commands.push(Command::CancelTextureMapsExport);
             }

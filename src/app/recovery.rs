@@ -138,7 +138,7 @@ impl App {
                 ui.label(recovery.directory.display().to_string());
                 if recovery.busy { ui.horizontal(|ui| { ui.spinner(); ui.label("Writing recovery copy…"); }); }
             }
-            if let Some(error) = &self.recovery_error { ui.colored_label(egui::Color32::LIGHT_RED, format!("Recovery failed: {error}")); }
+            if let Some(error) = &self.recovery_error { ui.colored_label(ui.visuals().error_fg_color, format!("Recovery failed: {error}")); }
             if ui.add_enabled(ready, egui::Button::new("Save recovery now")).on_hover_text("Save a separate copy of completed, unsaved edits").clicked() { save_now = true; }
             ui.separator();
             ui.strong("Available recovery copies");

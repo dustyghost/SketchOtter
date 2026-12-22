@@ -10,12 +10,136 @@ pub(super) fn menu_body(
     reset_scroll: bool,
     contents: impl FnOnce(&mut egui::Ui),
 ) {
-    let height = (ui.ctx().content_rect().height() - reserved_height).max(40.);
-    let mut scroll = egui::ScrollArea::vertical().id_salt(id).max_height(height);
+    let dropdown = ui
+        .stack()
+        .iter()
+        .any(|entry| entry.info.kind == Some(egui::UiKind::Menu));
+    let height = if dropdown {
+        (ui.ctx().content_rect().height() - reserved_height).max(40.)
+    } else {
+        ui.available_height().max(32.)
+    };
+    let width = (ui.ctx().content_rect().width() - 32.).max(120.);
+    let id = ui.make_persistent_id(id);
+    // A toolbar popup starts at its natural size. Once dragged, keep its
+    // preferred body size separate from the screen-constrained dimensions.
+    let preferred = dropdown
+        .then(|| ui.data(|d| d.get_temp::<egui::Vec2>(id)))
+        .flatten();
+    let limit = egui::vec2(width, height);
+    if let Some(size) = preferred {
+        ui.set_width(size.x.min(width));
+    } else {
+        ui.set_max_width(ui.available_width().min(width));
+    }
+    // Let nested swatch grids wrap to their panel. Only pan sideways
+    // when the display cannot fit a standard menu.
+    let mut scroll = egui::ScrollArea::vertical()
+        .hscroll(ui.available_width() < 260.)
+        .auto_shrink(dropdown && preferred.is_none())
+        .id_salt(id)
+        .max_width(width)
+        .min_scrolled_height(preferred.map_or(32., |s| s.y.min(height)))
+        .max_height(preferred.map_or(height, |s| s.y.min(height)));
     if reset_scroll {
         scroll = scroll.vertical_scroll_offset(0.);
     }
-    scroll.show(ui, contents);
+    let body = scroll.show(ui, contents);
+    if dropdown {
+        let width = ui.min_rect().width().max(24.);
+        let (row, _) = ui.allocate_exact_size(egui::vec2(width, 16.), egui::Sense::hover());
+        let grip =
+            egui::Rect::from_min_max(row.right_top() - egui::vec2(24., 0.), row.right_bottom());
+        let response = ui
+            .interact(grip, id.with("grip"), egui::Sense::drag())
+            .on_hover_cursor(egui::CursorIcon::ResizeNwSe)
+            .on_hover_text("Drag to resize menu");
+        let stroke = ui.style().interact(&response).fg_stroke;
+        for offset in [5., 10., 15.] {
+            let end = grip.right_bottom();
+            ui.painter().line_segment(
+                [end - egui::vec2(offset, 0.), end - egui::vec2(0., offset)],
+                stroke,
+            );
+        }
+        if response.dragged()
+            && let Some(pointer) = response.interact_pointer_pos()
+        {
+            let size = (pointer - body.inner_rect.min
+                + egui::vec2(
+                    grip.width() / 2.,
+                    -grip.height() / 2. - ui.spacing().item_spacing.y,
+                ))
+            .max(egui::vec2(80., 64.))
+            .min(limit);
+            ui.data_mut(|d| d.insert_temp(id, size));
+        }
+    }
+}
+
+/// The outer part of an egui window edge also starts a resize drag.
+pub(super) fn pressed_outside(ctx: &egui::Context, rect: egui::Rect) -> bool {
+    let bounds = rect.expand(ctx.style().interaction.resize_grab_radius_side);
+    ctx.input(|input| {
+        input.pointer.any_pressed()
+            && input
+                .pointer
+                .interact_pos()
+                .is_some_and(|pos| !bounds.contains(pos))
+    })
+}
+
+/// Placement is a request. The owner changes its saved layout after painting the row.
+#[derive(Clone, Copy)]
+pub(super) enum Move {
+    Pin,
+    Return,
+    Dock(Dock),
+}
+
+pub(super) fn placement(ui: &mut egui::Ui, pinned: bool, can_return: bool) -> Option<Move> {
+    let mut choice = None;
+    ui.horizontal(|ui| {
+        if (!pinned || can_return) && menu_pin(ui, pinned).clicked() {
+            choice = Some(if pinned { Move::Return } else { Move::Pin });
+        }
+        for (glyph, label, dock) in [
+            (Glyph::DockLeft, "Make collapsible on left", Dock::Left),
+            (Glyph::DockRight, "Make collapsible on right", Dock::Right),
+        ] {
+            if design::icon_button(ui, glyph, label).clicked() {
+                choice = Some(Move::Dock(dock));
+            }
+        }
+        if can_return
+            && !pinned
+            && design::icon_button(ui, Glyph::Undo, "Return to toolbar menu").clicked()
+        {
+            choice = Some(Move::Return);
+        }
+    });
+    choice
+}
+
+pub(super) fn floating<'a>(
+    ctx: &egui::Context,
+    title: &str,
+    id: egui::Id,
+    position: [f32; 2],
+    open: &'a mut bool,
+) -> egui::Window<'a> {
+    let area = ctx.content_rect();
+    let width = (area.width() - 32.).clamp(120., 320.);
+    egui::Window::new(title.to_owned())
+        .id(id)
+        .current_pos(position)
+        .open(open)
+        .resizable(true)
+        .min_size([180., 110.])
+        .default_width(width)
+        .max_width((area.width() - 32.).max(120.))
+        .max_height((area.height() - 72.).max(80.))
+        .collapsible(false)
 }
 
 pub(super) fn menu_pin(ui: &mut egui::Ui, pinned: bool) -> egui::Response {
@@ -59,7 +183,9 @@ impl UiState {
         commands: &mut Vec<Command>,
     ) {
         design::menu(ui, Glyph::Open, "Project", false, false, |ui| {
-            self.project_menu_contents(ui, document, commands);
+            menu_body(ui, "project_body", 88., false, |ui| {
+                self.project_menu_contents(ui, document, commands)
+            });
         });
     }
 
@@ -221,13 +347,15 @@ impl UiState {
         {
             let response = ui.add(design::button(ui, glyph, label).selected(true))
                 .on_hover_text("Docked as a collapsible section. Click to expand; right-click for layout options.");
-            if response.clicked() {
-                self.preferences
+            if response.clicked()
+                && let Some(section) = self
+                    .preferences
                     .menu_sections
                     .iter_mut()
                     .find(|s| s.menu == menu)
-                    .unwrap()
-                    .open = true;
+            {
+                section.open = true;
+                self.narrow_panel = Some(section.dock);
             }
             self.section_context(response, SidebarSection::Builtin(menu));
             return;
@@ -281,21 +409,44 @@ impl UiState {
         menu: BuiltinMenu,
         pinned: bool,
     ) -> bool {
-        let mut unpin = false;
-        ui.horizontal(|ui| {
-            ui.weak("Panel");
-            if menu_pin(ui, pinned).clicked() {
-                if pinned {
-                    unpin = true;
-                } else {
-                    let pos = ui.min_rect().min;
-                    self.preferences.pin_menu(menu, [pos.x, pos.y]);
-                }
-                ui.close_kind(egui::UiKind::Menu);
+        let docked = self
+            .preferences
+            .menu_sections
+            .iter()
+            .any(|s| s.menu == menu);
+        let pos = ui.cursor().min;
+        let Some(change) = placement(ui, pinned, pinned || docked) else {
+            return false;
+        };
+        match change {
+            Move::Pin => self.preferences.pin_menu(menu, [pos.x, pos.y]),
+            Move::Return => self.preferences.undock_menu(menu),
+            Move::Dock(dock) => {
+                self.preferences.dock_menu(menu, dock);
+                self.narrow_panel = Some(dock);
             }
-            self.menu_dock_options(ui, menu);
-        });
-        unpin
+        }
+        if ui
+            .stack()
+            .iter()
+            .any(|s| s.info.kind == Some(egui::UiKind::Menu))
+        {
+            ui.close_kind(egui::UiKind::Menu);
+        }
+        pinned && matches!(change, Move::Return)
+    }
+
+    pub(super) fn place_tool(&mut self, ui: &egui::Ui, tool: Tool, dock: Dock) {
+        if let Some(panel) = self.preferences.panels.iter_mut().find(|p| p.tool == tool) {
+            panel.dock = dock;
+            panel.open = true;
+            if dock == Dock::Floating {
+                let p = ui.min_rect().min;
+                panel.position = [p.x, p.y];
+            } else {
+                self.narrow_panel = Some(dock);
+            }
+        }
     }
 
     pub(super) fn pinned_menus(
@@ -317,29 +468,27 @@ impl UiState {
                 && !self.settings_open
                 && !self.mesh_capacity_open
                 && !self.layout_open;
-            let max_height = (ctx.content_rect().height() - 80.).max(120.);
-            let response = egui::Window::new(pinned.menu.label())
-                .id(egui::Id::new(("pinned_menu", pinned.menu)))
-                .open(&mut open)
-                .enabled(enabled)
-                .current_pos(pinned.position)
-                .default_width(320.)
-                .default_height(if pinned.menu == BuiltinMenu::Materials {
-                    700.
-                } else {
-                    340.
-                })
-                .resizable(false)
-                .collapsible(false)
-                .max_height(max_height)
-                .show(ctx, |ui| {
-                    // Placement controls must stay reachable when the menu body scrolls.
-                    unpin = self.menu_placement_controls(ui, pinned.menu, true);
-                    ui.separator();
-                    menu_body(ui, ("pinned_menu_body", pinned.menu), 160., false, |ui| {
-                        self.builtin_menu_contents(pinned.menu, ui, document, camera, commands);
-                    });
+            let response = floating(
+                ctx,
+                pinned.menu.label(),
+                egui::Id::new(("pinned_menu", pinned.menu)),
+                pinned.position,
+                &mut open,
+            )
+            .enabled(enabled)
+            .default_height(if pinned.menu == BuiltinMenu::Materials {
+                700.
+            } else {
+                340.
+            })
+            .show(ctx, |ui| {
+                // Placement controls must stay reachable when the menu body scrolls.
+                unpin = self.menu_placement_controls(ui, pinned.menu, true);
+                ui.separator();
+                menu_body(ui, ("pinned_menu_body", pinned.menu), 160., false, |ui| {
+                    self.builtin_menu_contents(pinned.menu, ui, document, camera, commands);
                 });
+            });
             if let Some(response) = response {
                 self.search_placement_drag(
                     SidebarSection::Builtin(pinned.menu),
@@ -1099,4 +1248,75 @@ fn primitive_menu_stays_open_until_tile_choice() {
     assert!(
         matches!(&commands[..],[Command::RequestShape(p)] if p.kind==crate::sculpt::PrimitiveKind::Lathe)
     );
+}
+
+#[cfg(all(test, not(feature = "focused-retopology")))]
+#[test]
+fn dropdown_grip_resizes_without_closing() {
+    let ctx = egui::Context::default();
+    let frame = |events| {
+        let mut button = egui::Pos2::ZERO;
+        let mut grip = None;
+        let _ = ctx.run(
+            egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(900., 700.),
+                )),
+                events,
+                ..Default::default()
+            },
+            |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    button = ui
+                        .menu_button("Tools", |ui| {
+                            grip = Some(ui.make_persistent_id("body").with("grip"));
+                            menu_body(ui, "body", 100., false, |ui| {
+                                for _ in 0..8 {
+                                    ui.label("Modeling tools");
+                                }
+                            });
+                        })
+                        .response
+                        .rect
+                        .center();
+                });
+            },
+        );
+        (
+            button,
+            grip.and_then(|id| ctx.read_response(id))
+                .map(|r| r.rect.center()),
+        )
+    };
+    let click = |pos, pressed| {
+        vec![
+            egui::Event::PointerMoved(pos),
+            egui::Event::PointerButton {
+                pos,
+                button: egui::PointerButton::Primary,
+                pressed,
+                modifiers: egui::Modifiers::NONE,
+            },
+        ]
+    };
+    let button = frame(vec![]).0;
+    frame(click(button, true));
+    frame(click(button, false));
+    frame(vec![]);
+    let start = frame(vec![]).1.unwrap();
+    let end = start + egui::vec2(120., 90.);
+    frame(click(start, true));
+    frame(vec![egui::Event::PointerMoved(end)]);
+    frame(click(end, false));
+    let after = frame(vec![]).1.unwrap();
+    assert!(
+        after.x > start.x + 80. && after.y > start.y + 60.,
+        "{start:?} -> {after:?}"
+    );
+    frame(click(after, true));
+    frame(vec![egui::Event::PointerMoved(start)]);
+    frame(click(start, false));
+    let smaller = frame(vec![]).1.unwrap();
+    assert!(smaller.x < after.x - 30. && smaller.y < after.y - 50.);
 }
