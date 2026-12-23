@@ -2,6 +2,7 @@
 
 ### Changes since Alpha 8
 
+- Build a separate low-resolution mesh over a sculpt with [manual retopology](https://github.com/dustyghost/SketchOtter/blob/v0.1.0-alpha.9/docs/guide/manual-retopology.md). Draw crossing strokes with **Topology Brush** to preview triangles and quads, then choose **Create submodel** to edit the result in Modeling. [#296](https://github.com/dustyghost/SketchOtter/pull/296)
 - Shape coils, spires and horns with the new Shell primitive. [#281](https://github.com/dustyghost/SketchOtter/pull/281)
 - See through a single submodel or all visible parts with temporary X-ray transparency. [#277](https://github.com/dustyghost/SketchOtter/pull/277)
 - Combine lattice, pose and curve edits in the deformation stack. Rotate the frame to line up with your model and undo individual changes after Apply. [#282](https://github.com/dustyghost/SketchOtter/pull/282), [#283](https://github.com/dustyghost/SketchOtter/pull/283)
