@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "summary": "Prepare SketchOtter Alpha 10 with manual retopology from main.",
+  "acceptance": [
+    "Match Cargo, Arch, notice inputs and release documentation for 0.1.0-alpha.10.",
+    "Describe manual retopology and retain changes since the last public alpha."
+  ],
+  "base_commit": "1c4f3234011d08574259c7b1f9074c74a3c552d8",
+  "fingerprint": "557897c47878efe73f10bb8fd84ecedd1c05a1ee93df6c782c556a2c941d4ec7",
+  "files": [
+    ".github/RELEASE-NOTES.md",
+    ".github/RELEASING.md",
+    "Cargo.lock",
+    "Cargo.toml",
+    "README.md",
+    "legal/inputs.json",
+    "packaging/arch/PKGBUILD"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "Only release metadata and documentation change. No defect fix or app behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "not_applicable",
+      "reason": "Only release metadata and documentation change. No defect fix or app behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "not_applicable",
+      "reason": "Only release metadata and documentation change. No defect fix or app behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Reviewed version-only manifest changes, Arch versions, README, releasing instructions and release notes against #296, the manual retopology guide and UI labels.",
+      "reviewer": "Codex (self-review)",
+      "evidence": [
+        "git diff --check passed. Verified both original Cargo hashes before updating legal inputs. Release notice checks passed for 303 notices.",
+        "16 existing-release tests and the package-release test passed. Documentation check covered 212 pages, 1802 local references and 10 filters. Native builds run in Actions. No physical device testing performed."
+      ]
+    },
+    "mesh": {
+      "status": "not_applicable",
+      "reason": "Only release metadata and documentation change. No defect fix or app behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "Only release metadata and documentation change. No defect fix or app behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "not_required",
+    "reason": "Small metadata and release notes update with no UI or geometry changes.",
+    "reviewer": "",
+    "evidence": []
+  },
+  "findings": []
+}

@@ -1,6 +1,6 @@
 {
-  "Cargo.lock": "6035de3600722eab7b066cee8552c2d0c78b98ff91ce016431b2e176d95cb47c",
-  "Cargo.toml": "3516701f48a9b40ec35208d8aa2efc49e66590c227fb11c3021d82acb8d28b19",
+  "Cargo.lock": "51d3de7cb644eb50f66b61df1c79b98a40c6039bfc03f160c9f2b8ab390467cd",
+  "Cargo.toml": "75657e59528f7c6eb5895f94a9ed69b7cb6fbd573e629b91ba727b8c4dc5f693",
   "about.toml": "1d4e855a5c0d74f4df2880313c34d390270d845608f749c608808b61796e32cb",
   "scripts/generate-notices.py": "c01ccd2731ad697fbd56aca969b3c44a6cdfc4539daee97c6cbbcb19129a6431",
   "legal/upstream/index.json": "3f836c8f01b43f8aff09856f7f769e8da7b577484e55bbcd86546b09aadecffd",

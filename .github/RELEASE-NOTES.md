@@ -1,6 +1,10 @@
-**SketchOtter Alpha 9 (0.1.0-alpha.9)**
+**SketchOtter Alpha 10 (0.1.0-alpha.10)**
 
-### Changes since Alpha 8
+### New in Alpha 10
+
+Build a separate low-resolution mesh over a sculpt with **Topology Brush**. Draw crossing strokes to preview triangles and quads, then choose **Create submodel** to edit the result in Modeling. You can also build a strip of quads along an existing path. [Manual retopology guide](https://github.com/dustyghost/SketchOtter/blob/v0.1.0-alpha.10/docs/guide/manual-retopology.md) · [#296](https://github.com/dustyghost/SketchOtter/pull/296)
+
+### Also included since Alpha 8
 
 - Shape coils, spires and horns with the new Shell primitive. [#281](https://github.com/dustyghost/SketchOtter/pull/281)
 - See through a single submodel or all visible parts with temporary X-ray transparency. [#277](https://github.com/dustyghost/SketchOtter/pull/277)
@@ -8,7 +12,7 @@
 - Draw more evenly spaced freehand Detail strokes. Spacing now follows the distance the brush travels across frames. [#279](https://github.com/dustyghost/SketchOtter/pull/279)
 - Explore the expanded workspace menus and choose a theme for the interface. [#284](https://github.com/dustyghost/SketchOtter/pull/284)
 
-[All changes since Alpha 8](https://github.com/dustyghost/SketchOtter/compare/v0.1.0-alpha.8...v0.1.0-alpha.9)
+[All changes since Alpha 8](https://github.com/dustyghost/SketchOtter/compare/v0.1.0-alpha.8...v0.1.0-alpha.10)
 
 ### Downloads
 
@@ -20,7 +24,7 @@ Linux archives target glibc 2.35+ desktops with a working Vulkan driver. They ar
 
 Windows packages are unsigned. macOS packages have an ad-hoc signature and are not notarized. Operating systems may show download or launch warnings.
 
-**Corresponding source:** `sketchotter-v0.1.0-alpha.9-source.tar.gz` contains the exact app source, build scripts, lockfile and vendored Cargo dependencies for these binaries. See its README and pinned Rust toolchain to rebuild. The compiler and operating-system SDKs are installed separately. Licence notices are included in each binary archive and in About. `SHA256SUMS` contains the archive hashes.
+**Corresponding source:** `sketchotter-v0.1.0-alpha.10-source.tar.gz` contains the exact app source, build scripts, lockfile and vendored Cargo dependencies for these binaries. See its README and pinned Rust toolchain to rebuild. The compiler and operating-system SDKs are installed separately. Licence notices are included in each binary archive and in About. `SHA256SUMS` contains the archive hashes.
 
 ### Current limits
 
