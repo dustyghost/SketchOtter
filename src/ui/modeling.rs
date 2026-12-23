@@ -1269,7 +1269,22 @@ impl UiState {
         document: &Document,
         commands: &mut Vec<Command>,
     ) {
+        if document.topology_edit(false).is_some()
+            && ui
+                .button("Continue drawing topology")
+                .on_hover_text("Undo mesh creation and return to the editable strokes.")
+                .clicked()
+        {
+            commands.push(Command::Undo);
+        }
         ui.collapsing("Manual retopology", |ui| {
+            if ui
+                .button("Topology Brush")
+                .on_hover_text("Draw directly on the active sculpt. Leaves Modeling.")
+                .clicked()
+            {
+                commands.push(Command::Path(crate::command::PathCommand::ActivateTopology));
+            }
             self.retopology_tools(ui, commands)
         });
         self.projection_options(ui, document, commands);

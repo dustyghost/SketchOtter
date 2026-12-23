@@ -25,8 +25,17 @@ impl Retention {
         Ok(())
     }
 }
+#[derive(Clone)]
+pub(crate) struct TopologyEdit {
+    pub recipe: crate::sculpt::manual::ink::Recipe,
+    pub wire: bool,
+    pub active_only: bool,
+    pub projecting: bool,
+    pub target: Option<u64>,
+}
 pub(crate) struct Entry {
     pub geometry: Geometry,
+    pub topology: Option<Box<TopologyEdit>>,
     pub label: &'static str,
     pub id: u64,
     pub settings: Option<crate::diagnostics::EditSettings>,
@@ -67,6 +76,7 @@ impl History {
             .as_ref()
             .map_or_else(Default::default, |s| s.memory());
         self.undo.push_back(Entry {
+            topology: None,
             geometry,
             label,
             id: self.next_id,
@@ -99,6 +109,10 @@ impl History {
                     textures.insert(texture.pixels.storage_id(), texture.pixels.byte_len());
                 }
             }
+            owned += entry.topology.as_ref().map_or(0, |r| {
+                r.recipe.bytes() + std::mem::size_of::<TopologyEdit>()
+                    - std::mem::size_of_val(&r.recipe)
+            });
             owned += entry.bytes + entry.settings_memory.owned;
             // Geometry estimates include the full recipe. A history branch may share
             // identical recipes or just the original coordinates across many edits.

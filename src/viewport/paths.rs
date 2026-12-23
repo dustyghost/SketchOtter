@@ -14,6 +14,7 @@ use std::collections::BTreeSet;
 mod branches;
 mod hud;
 mod spiral;
+pub(crate) mod topology;
 pub(crate) use spiral::SpiralDraft;
 mod tube;
 pub(crate) use tube::TubeDraft;
@@ -102,6 +103,7 @@ struct CornerDrag {
 
 #[derive(Default)]
 pub(crate) struct PathEditor {
+    pub topology: Option<topology::Draft>,
     show_cells: bool,
     join_distance: f32,
     cells: Option<CellPreview>,
@@ -197,7 +199,8 @@ impl PathEditor {
     }
 
     pub(crate) fn gesture_active(&self) -> bool {
-        self.drawing
+        self.topology.as_ref().is_some_and(|t| t.dragging())
+            || self.drawing
             || self.drag.is_some()
             || self.corner_drag.is_some()
             || self.ring_drag.is_some()
@@ -314,7 +317,9 @@ impl PathEditor {
     }
 
     pub(crate) fn has_unfinished(&self, document: &Document) -> bool {
-        self.suspended.is_some() || self.dirty(document)
+        self.suspended.is_some()
+            || self.dirty(document)
+            || self.topology.as_ref().is_some_and(|t| t.has_lines())
     }
 
     pub(crate) fn tube_history_busy(&self) -> bool {
@@ -1170,6 +1175,13 @@ impl PathEditor {
                 .find(|(_, rect)| self.brush.is_some() && rect.contains(pos))
                 .map(|(mode, _)| *mode)
                 .or_else(|| match self.tool {
+                    _ if self.topology.is_some()
+                        && (press_modifiers.alt || press_modifiers.shift)
+                        && !navigation::contains(response.rect, pos)
+                        && !gizmo_rect.contains(pos) =>
+                    {
+                        None
+                    }
                     _ if options.zoom_hold.active(press_modifiers) => Some(PathNavigation::Zoom),
                     _ if options.pan_hold.active(press_modifiers) => Some(PathNavigation::Pan),
                     _ if navigation::contains(response.rect, pos)
@@ -1181,7 +1193,11 @@ impl PathEditor {
                     _ => None,
                 });
             if self.camera_drag.is_none() && !self.frozen && self.confirm_delete.is_none() {
-                if self.branch_pick {
+                if let Some(t) = &mut self.topology {
+                    if !t.press(scene, pos, press_modifiers) {
+                        self.camera_drag = Some(PathNavigation::Orbit);
+                    }
+                } else if self.branch_pick {
                     self.pick_branch(document, scene, pos);
                 } else if self.branch_origin.is_some() && self.tool == PathTool::Add {
                     self.start_branch_stroke(scene, pos);
@@ -1370,7 +1386,9 @@ impl PathEditor {
             } else if !self.frozen
                 && let Some(pos) = pos
             {
-                if self.tool == PathTool::Whole {
+                if self.topology.is_some() {
+                    // Topology handles release and cancellation below.
+                } else if self.tool == PathTool::Whole {
                     if let Some(path) = &mut self.draft
                         && let Err(error) = self.transform.update(path, scene, pos)
                     {
@@ -1486,6 +1504,14 @@ impl PathEditor {
                     self.last_draw = Some(pos);
                 }
             }
+        }
+        if let Some(t) = &mut self.topology {
+            t.frame(ui, scene, painter, escape || !options.enabled);
+            if !primary {
+                self.camera_drag = None;
+                self.navigation_last = None;
+            }
+            return;
         }
         if !primary {
             let fit_freehand = self.drawing_new_tube_freehand();

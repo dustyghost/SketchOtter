@@ -118,13 +118,21 @@ impl App {
         self.ui.paths_active = self.viewport.paths.active;
         self.ui.path_brush_active =
             self.viewport.paths.active && self.viewport.paths.brush.is_some();
+        self.ui.topology_active = self.viewport.paths.topology.is_some();
+        self.ui.topology_redo = self
+            .viewport
+            .paths
+            .topology
+            .as_ref()
+            .is_some_and(|t| t.can_redo());
         self.ui.tube_brush_active = self.ui.path_brush_active && self.viewport.paths.tube.is_some();
         self.ui.paths_preview_active = self.paths.busy() || self.paths.has_preview();
         let editor = &self.viewport.paths;
         self.ui.paths_undo_draft = editor.active
             && !self.paths.busy()
             && editor.spiral.is_none()
-            && editor.tube_draft_undo_ready(&self.document);
+            && (editor.tube_draft_undo_ready(&self.document)
+                || editor.topology.as_ref().is_some_and(|t| t.can_undo()));
         self.ui.paths_history_reason = if !editor.active {
             None
         } else if editor.spiral.is_some() {
@@ -250,7 +258,28 @@ impl App {
         Ok(())
     }
 
+    pub(super) fn edit_generated_topology(&mut self, target: u64) {
+        self.ui.modeling.projection.enabled = true;
+        self.ui.modeling.projection.target = Some(target);
+        self.ui.wire = true;
+        self.ui.wire_active_only = true;
+        self.ui.modeling.active = true;
+        self.ui.modeling.tool = crate::viewport::ModelTool::Select;
+        self.ui.modeling.projection.brush = crate::sculpt::manual::Brush::Off;
+        self.viewport.modeling.sync(&self.document);
+    }
     pub(super) fn commit_path_gesture(&mut self, ctx: &egui::Context) {
+        if self
+            .viewport
+            .paths
+            .topology
+            .as_mut()
+            .is_some_and(|t| std::mem::take(&mut t.generate))
+        {
+            self.dispatch(Command::Path(PathCommand::GenerateTopology), ctx);
+            ctx.request_repaint();
+            return;
+        }
         if std::mem::take(&mut self.viewport.paths.exit_brush) {
             self.dispatch(Command::Path(PathCommand::Close), ctx);
             return;
@@ -412,6 +441,7 @@ impl App {
         if !matches!(
             command,
             PathCommand::Open
+                | PathCommand::ActivateTopology
                 | PathCommand::ActivateBrush
                 | PathCommand::ActivateTube
                 | PathCommand::New(_)
@@ -456,7 +486,66 @@ impl App {
         {
             return Err("Apply or cancel the spiral preview first".into());
         }
+        if self.viewport.paths.topology.is_some()
+            && !matches!(command, PathCommand::GenerateTopology)
+        {
+            if matches!(command, PathCommand::ActivateTopology) {
+                return Ok(());
+            }
+            if self.viewport.paths.has_unfinished(&self.document) {
+                return Err(
+                    "Create the topology or close the brush and discard its strokes first.".into(),
+                );
+            }
+            self.dispatch_path(PathCommand::Close)?;
+            return self.dispatch_path(command);
+        }
         match command {
+            PathCommand::ActivateTopology => {
+                self.document.require_modeling()?;
+                if self.viewport.paths.has_unfinished(&self.document)
+                    || self.viewport.paths.gesture_active()
+                {
+                    return Err(
+                        "Finish or discard the current path before using Topology Brush.".into(),
+                    );
+                }
+                if self.viewport.paths.active {
+                    self.dispatch_path(PathCommand::Close)?;
+                }
+                self.dispatch_path(PathCommand::Open)?;
+                let editor = &mut self.viewport.paths;
+                editor.clear_selection();
+                editor.panel = false;
+                editor.brush = Some(crate::viewport::paths::PathBrush::Surface);
+                editor.topology = Some(crate::viewport::paths::topology::Draft::new(
+                    &self.document,
+                    Default::default(),
+                ));
+                self.viewport.wait_for_release();
+                self.ui.status =
+                    "Topology Brush · Draw two lines and cross them with two more.".into();
+            }
+            PathCommand::GenerateTopology => {
+                let draft = self
+                    .viewport
+                    .paths
+                    .topology
+                    .as_ref()
+                    .ok_or("Select Topology Brush first")?;
+                let mesh = draft.mesh(&self.document)?;
+                let edit = crate::history::TopologyEdit {
+                    recipe: draft.recipe.clone(),
+                    wire: self.ui.wire,
+                    active_only: self.ui.wire_active_only,
+                    projecting: self.ui.modeling.projection.enabled,
+                    target: self.ui.modeling.projection.target,
+                };
+                let target = self.document.install_ink(mesh, edit)?;
+                self.dispatch_path(PathCommand::Close)?;
+                self.edit_generated_topology(target);
+                self.ui.status = "Topology created. Undo to continue drawing on this patch.".into();
+            }
             PathCommand::NewSpiral => {
                 let editor = &mut self.viewport.paths;
                 if editor.has_unfinished(&self.document) || editor.gesture_active() {

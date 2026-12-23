@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "summary": "Manual retopology in Modeling",
+  "summary": "Manual retopology with Topology Brush and Modeling",
   "acceptance": [
     "Project edits onto visible inactive surfaces without modifying references.",
     "Construct and inspect connected geometry. Verify cancellation, undo and persistence.",
@@ -9,34 +9,45 @@
     "Automatically weld adjacent extruded border tips within the configured distance. Show a green ring and allow Shift to bypass the weld.",
     "Wire settings can follow the active submodel or draw every visible submodel. Transparent keeps inactive references shaded in active-only mode.",
     "Edge Loop optionally stops in both directions before a turn at or above the chosen angle, so one click can select a single side of a subdivided rectangle.",
-    "Pick and extrude covered components through chosen projection references at zero offset while respecting active mesh depth."
+    "Pick and extrude covered components through chosen projection references at zero offset while respecting active mesh depth.",
+    "Topology Brush draws freehand and straight strokes on the sculpt, previews crossing nodes and triangles/quads, supports trimming and moving, creates a separate optionally thick mesh and restores curves on Undo."
   ],
   "base_commit": "fbd6fe68dd4ba367ed76a31e9e1e406e9f0303b9",
-  "fingerprint": "146279f69756e00aa5c3a314a14cc9290086c0bf372ad5887a49bce7961eee94",
+  "fingerprint": "29cde569c274dfb898623a17fbb627b8db34a55ec3b93412ea8f6cd63e44403b",
   "files": [
     "docs/guide/components.md",
     "docs/guide/extrusion.md",
     "docs/guide/manual-retopology.md",
     "docs/guide/modeling.md",
     "docs/guide/navigation.md",
+    "docs/guide/paths.md",
     "docs/guide/retopology.md",
     "src/app.rs",
     "src/app/commands.rs",
     "src/app/commands/modeling.rs",
+    "src/app/paths.rs",
+    "src/app/policy.rs",
     "src/app/tests/guide_captures.rs",
     "src/app/tests/modeling.rs",
     "src/app/tests/region_selection.rs",
     "src/app/tests/region_selection_capture.rs",
+    "src/app/tool_change.rs",
     "src/command.rs",
+    "src/command/path.rs",
     "src/document/scene.rs",
+    "src/history.rs",
     "src/sculpt/edges.rs",
     "src/sculpt/manual.rs",
+    "src/sculpt/manual/ink.rs",
     "src/sculpt/mod.rs",
     "src/sculpt/modeling/components.rs",
+    "src/sculpt/projection.rs",
     "src/ui.rs",
     "src/ui/context_menu.rs",
+    "src/ui/design.rs",
     "src/ui/menus.rs",
     "src/ui/modeling.rs",
+    "src/ui/paths.rs",
     "src/viewport/gpu.rs",
     "src/viewport/gpu/display.rs",
     "src/viewport/gpu/state.rs",
@@ -52,6 +63,7 @@
     "src/viewport/modeling/wire_tests.rs",
     "src/viewport/paths.rs",
     "src/viewport/paths/hud.rs",
+    "src/viewport/paths/topology.rs",
     "src/viewport/projection.rs",
     "src/viewport/scene.rs"
   ],
@@ -73,7 +85,8 @@
         "Added live post-stroke preview in the Surface Path Brush HUD and documented the explicit final build. Input-device review remains open.",
         "wire_scope_offscreen_review clicked Show wireframe, Active submodel only, Transparent and All submodels in the docked Wire settings menu. Switched submodels through the document command.",
         "edge_loop_corner_limit_offscreen_review clicked Stop at corners and the middle border segment on a 5 by 3 grid. The 45 degree default selected five edges.",
-        "Select through references defaults on during projection. The switch restores foreground blocking."
+        "Select through references defaults on during projection. The switch restores foreground blocking.",
+        "topology_ink_offscreen clicked Topology Brush beside Tube on the Brush Library panel and used pointer events on the sphere. Checked freehand and Shift strokes, endpoint extension, Alt erasure, Move, Draw and tap generation. The Continue drawing topology button dispatches the tested Undo command. No physical pen or continuous orbit test."
       ]
     },
     "visual": {
@@ -85,7 +98,8 @@
         "Inspected auto-weld-preview.png from extrusion_snap_auto_weld_offscreen. The green ring sits at the shared tip between the new and existing quads and the status line explains release and cancellation.",
         "Vulkan capture of two cubes at 1000 \u00d7 600 on the wire scope change against fa54461. Inspected /tmp/so-wires/wire-all.png, wire-active.png and wire-switched.png. Both cubes showed edges, then just the left. Switching selection and choosing Transparent kept the left cube shaded with only the right in wireframe.",
         "Inspected /tmp/so-loop-review/loop-corners.png from 8389339 at 1120 by 720. The lower side is cyan up to both corners, the status reads 5 selected and the turn slider fits the docked panel.",
-        "Reviewed 900x720 reference-blocked, reference-hover and reference-extrude captures. The submerged grid becomes visible in cyan with gold hover and extrusion feedback."
+        "Reviewed 900x720 reference-blocked, reference-hover and reference-extrude captures. The submerged grid becomes visible in cyan with gold hover and extrusion feedback.",
+        "Reviewed the 1100 \u00d7 1000 Vulkan captures in /tmp/so-ink3. The two-line Topology Brush tile fits the library. Six green crossings bound two orange quads. A diagonal produces two red triangles next to the remaining quad. The generated patch shows the moved corner and shared border over the sphere."
       ]
     },
     "pr": {
@@ -97,7 +111,8 @@
         "python3 scripts/check-docs.py checked 212 pages, 1798 local references and 10 filters.",
         "Both wire_scope_ tests passed, including CPU edge and fill counts for all three modes. Updated navigation and manual retopology guides. scripts/check-docs.py checked 212 pages and 1799 references. Dense GPU and platform coverage left to CI.",
         "Edge loop corner limit documented in docs/guide/components.md. scripts/check-docs.py checked 212 pages and 1799 references. Modeling preset roundtrip and legacy defaults passed.",
-        "The three projected_picking tests passed serially including the ignored rendering test. Documentation checks passed."
+        "The three projected_picking tests passed serially including the ignored rendering test. Documentation checks passed.",
+        "Updated docs/guide/manual-retopology.md and docs/guide/paths.md for the new brush and the renamed saved-path switch. scripts/check-docs.py passed for 212 pages and 1800 local references. Session-only drafts, near folds and dense-network performance remain limitations."
       ]
     },
     "mesh": {
@@ -110,7 +125,8 @@
         "The same four tests passed again with live preview and pentagon triangulation compiled. The later nested-loop guard and X-ray adjustment await CI.",
         "extrusion_snap_auto_weld_adjacent_quads_and_undo passed with surface projection, distance and toggle checks, Shift bypass, pointer loss and undo/redo. The joined patch has 23 vertices and 14 faces.",
         "edge_loop_corner_limit_stops_at_rectangle_and_preserves_selection_history passed for 1, 45, 90 and 91 degrees, disabled cutoff and a folded grid. Replaced an incorrect assumption about ordinary tap history with checks of Grow selection, Undo and Redo, preserving document history and geometry.",
-        "projected_picking_respects_active_depth_and_target and projected_picking_temporary_component_region passed alongside the offscreen test."
+        "projected_picking_respects_active_depth_and_target and projected_picking_temporary_component_region passed alongside the offscreen test.",
+        "topology_ink_curves_share_nodes_and_thicken checked one quad from sampled lines, a closed 8-vertex 12-triangle shell, a diagonal split and rejection of open strokes. The offscreen test checked two quads with six vertices, no draft mutation of the document, off-sculpt move rejection, exact mesh agreement and geometry Undo and Redo with wire and target restoration. Shared manual_projection_strip_quad_and_contour_counts also passed."
       ]
     },
     "solver": {
@@ -131,7 +147,8 @@
       "Independent QA agent inspected wire scope diff against fa54461, guide, focused log and all three two-cube captures. No concrete defects found.",
       "Independent reviewer inspected the corner cutoff change against 99b2d8e. No source blocker found. Added explicit selection Undo and Redo assertions after review.",
       "Independent reviewer checked the corrected growth history assertions and verified the 45 degree capture with five edges selected.",
-      "Independent QA rechecked temporary region selection and partial wire occlusion after fixes, including the three regression tests and rendered captures. Loose edges and diagonals received source review only."
+      "Independent QA rechecked temporary region selection and partial wire occlusion after fixes, including the three regression tests and rendered captures. Loose edges and diagonals received source review only.",
+      "Independent reviewer checked the Topology Brush diff, guide, /tmp/so-ink and /tmp/so-ink2 captures and logs. Follow-up source review addressed component and gap checks, collapsed endpoint strokes and projection and wire recovery. The implementer reviewed the final additional triangle capture and history assertions."
     ]
   },
   "findings": [
@@ -182,6 +199,26 @@
       "action": "Exercise all tasks in #151 and #125 and confirm the remaining story criteria before marking ready.",
       "blocking": true,
       "status": "open"
+    },
+    {
+      "id": "brush-snapping",
+      "impact": "A curve could move across empty space or snap across separate islands, and a very short stroke could collapse.",
+      "evidence": "Independent review of the endpoint and Move paths in the brush.",
+      "action": "Check visible connected components, sample the movement and snap paths and reject collapsed endpoints.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Added continuity guards and tested extension, collapsed endpoint rejection and a move off the sphere. Close islands were reviewed in source.",
+      "verification": "topology_ink_offscreen passed for collapsed stroke rejection, extension and an attempted move beyond the silhouette. Independent review covered the cross-island snap checks."
+    },
+    {
+      "id": "brush-history",
+      "impact": "Undo returned to a missing projection target with changed wire settings.",
+      "evidence": "Independent review of generation and Undo routing.",
+      "action": "Remember the old projection and wire settings with the strokes.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Undo restores the previous settings. Redo points to the sculpt again. Verified through the rendered gesture test.",
+      "verification": "topology_ink_offscreen checked wire scope and projection enabled state on Undo and named target on Redo."
     }
   ]
 }

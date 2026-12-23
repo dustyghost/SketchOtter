@@ -859,3 +859,157 @@ fn projected_picking_zero_offset_offscreen() {
     g.app.dispatch(Command::Undo, &g.ctx);
     assert_eq!(g.app.document.geometry_snapshot(), before);
 }
+
+#[test]
+#[ignore = "requires Vulkan, rendered brush strokes and history"]
+fn topology_ink_offscreen() {
+    let directory = std::path::PathBuf::from(std::env::var("CLAY_GUIDE_PREVIEW").unwrap());
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut g = Guide::new(&directory, [1100, 1000]);
+    g.interactive = true;
+    g.toolbar = false;
+    g.app
+        .document
+        .replace_geometry(crate::sculpt::Geometry::new(crate::sculpt::Mesh::sphere()))
+        .unwrap();
+    g.app.camera = Default::default();
+    let before = g.app.document.geometry_snapshot();
+    g.panel(Tool::Library, Dock::Left);
+    g.app.ui.preferences.left_width = 345.;
+    g.save("topology-library");
+    click_guide_label(&mut g, "Topology Brush");
+    g.panel(Tool::Library, Dock::Hidden);
+    assert!(g.app.ui.topology_active, "{}", g.app.ui.status);
+    let center = g.frame(vec![]).0.center();
+    g.frame(vec![]);
+    let at = |x: f32, y: f32| center + Vec2::new(x, y);
+    let stroke = |g: &mut Guide, a: Pos2, b: Pos2, m: egui::Modifiers| {
+        g.modifiers = m;
+        g.frame(vec![
+            egui::Event::PointerMoved(a),
+            egui::Event::PointerButton {
+                pos: a,
+                pressed: true,
+                modifiers: m,
+                button: egui::PointerButton::Primary,
+            },
+        ]);
+        g.frame(vec![egui::Event::PointerMoved(a.lerp(b, 0.5))]);
+        g.frame(vec![egui::Event::PointerMoved(b)]);
+        g.frame(vec![primary_event(b, false)]);
+        g.modifiers = egui::Modifiers::NONE;
+    };
+    for y in [-65., 65.] {
+        stroke(&mut g, at(-135., y), at(135., y), egui::Modifiers::NONE);
+    }
+    let original = g
+        .app
+        .viewport
+        .paths
+        .topology
+        .as_ref()
+        .unwrap()
+        .recipe
+        .lines
+        .clone();
+    stroke(&mut g, at(135., 65.), at(141., 65.), egui::Modifiers::NONE);
+    assert_eq!(
+        g.app.viewport.paths.topology.as_ref().unwrap().recipe.lines,
+        original
+    );
+    stroke(&mut g, at(135., 65.), at(180., 65.), egui::Modifiers::NONE);
+    let extended = &g.app.viewport.paths.topology.as_ref().unwrap().recipe.lines;
+    assert_eq!(extended.len(), 2);
+    assert!(extended[1].len() > original[1].len());
+    for x in [-90., 0., 90.] {
+        stroke(&mut g, at(x, -112.), at(x, 112.), egui::Modifiers::SHIFT);
+    }
+    g.save("topology-ink");
+    assert_eq!(g.app.document.geometry_snapshot(), before);
+    let draft = g.app.viewport.paths.topology.as_ref().unwrap();
+    assert_eq!(draft.recipe.lines.len(), 5);
+    let preview = draft.mesh(&g.app.document).unwrap();
+    assert_eq!((preview.quads.len(), preview.vertices.len()), (2, 6));
+    stroke(&mut g, at(-90., -65.), at(0., 65.), egui::Modifiers::SHIFT);
+    g.save("topology-triangles");
+    let split = g
+        .app
+        .viewport
+        .paths
+        .topology
+        .as_ref()
+        .unwrap()
+        .mesh(&g.app.document)
+        .unwrap();
+    assert_eq!((split.quads.len(), split.triangles.len()), (1, 4));
+    g.app.dispatch(Command::Undo, &g.ctx);
+    stroke(&mut g, at(35., 45.), at(35., 88.), egui::Modifiers::ALT);
+    assert_eq!(
+        g.app
+            .viewport
+            .paths
+            .topology
+            .as_ref()
+            .unwrap()
+            .mesh(&g.app.document)
+            .unwrap()
+            .quads
+            .len(),
+        1
+    );
+    g.app.dispatch(Command::Undo, &g.ctx);
+    click_guide_label(&mut g, "Move");
+    stroke(&mut g, at(0., 65.), at(425., 0.), egui::Modifiers::NONE);
+    assert_eq!(
+        g.app
+            .viewport
+            .paths
+            .topology
+            .as_ref()
+            .unwrap()
+            .mesh(&g.app.document)
+            .unwrap(),
+        preview
+    );
+    stroke(&mut g, at(0., 65.), at(12., 76.), egui::Modifiers::NONE);
+    let moved = g
+        .app
+        .viewport
+        .paths
+        .topology
+        .as_ref()
+        .unwrap()
+        .mesh(&g.app.document)
+        .unwrap();
+    assert_ne!(moved.vertices, preview.vertices);
+    assert_eq!(moved.quads.len(), 2);
+    click_guide_label(&mut g, "Draw");
+    g.app.ui.wire = true;
+    g.app.ui.wire_active_only = false;
+    stroke(&mut g, center, center, egui::Modifiers::NONE);
+    assert_eq!(g.app.document.model_count(), 2, "{}", g.app.ui.status);
+    assert_eq!(*g.app.document.mesh(), moved);
+    let after = g.app.document.geometry_snapshot();
+    g.save("topology-generated");
+    let target = g.app.ui.modeling.projection.target.unwrap();
+    assert_ne!(target, 0);
+    g.app.dispatch(Command::Undo, &g.ctx);
+    assert!(!g.app.ui.modeling.projection.enabled);
+    assert!(g.app.ui.wire && !g.app.ui.wire_active_only);
+    assert_eq!(g.app.document.geometry_snapshot(), before);
+    assert_eq!(
+        g.app
+            .viewport
+            .paths
+            .topology
+            .as_ref()
+            .unwrap()
+            .mesh(&g.app.document)
+            .unwrap(),
+        moved
+    );
+    g.app.dispatch(Command::Redo, &g.ctx);
+    assert_eq!(g.app.document.geometry_snapshot(), after);
+    assert_eq!(g.app.ui.modeling.projection.target, Some(target));
+    assert!(g.app.ui.modeling.projection.enabled);
+}

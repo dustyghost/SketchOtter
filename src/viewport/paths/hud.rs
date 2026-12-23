@@ -129,6 +129,10 @@ impl PathEditor {
 
     /// The shared brush controls can live in the viewport HUD or the Tube panel.
     pub(crate) fn brush_controls(&mut self, ui: &mut egui::Ui, document: &Document) {
+        if let Some(t) = &mut self.topology {
+            self.exit_brush |= t.controls(ui, document);
+            return;
+        }
         let Some(mut brush) = self.brush else { return };
         let drawing = self.editable_draft();
         let can_complete = drawing
@@ -144,7 +148,7 @@ impl PathEditor {
         let tube_active = self.tube.is_some();
         if !tube_active && brush == PathBrush::Surface {
             ui.horizontal_wrapped(|ui| {
-                ui.checkbox(&mut self.show_cells, "Topology brush")
+                ui.checkbox(&mut self.show_cells, "Preview path intersections")
                     .on_hover_text(
                         "Preview faces after each stroke. Finish in Modeling → Manual retopology.",
                     );

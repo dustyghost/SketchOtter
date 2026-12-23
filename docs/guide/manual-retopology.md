@@ -2,6 +2,18 @@
 
 Use **Modeling** to build a separate low-resolution mesh over a sculpt. Save a copy of the project first. Work on a single subdivision level and turn off symmetry for projection.
 
+## Draw with Topology Brush
+
+1. Select the sculpt in **Submodels**. On a fresh sphere, choose **Topology Brush** beside **Tube** in the **Brush Library**. You can also open it from **Modeling → Manual retopology**. The brush works directly on the active sculpt.
+2. Draw two parallel strokes. Cross both with two more strokes, letting each run a little beyond the others. Lift after each stroke. Green dots mark corners. An orange patch previews a quad and red marks a triangle. Open outlines and cells with more than four corners stay unfilled.
+3. Orbit using the viewport **Orbit** control or the secondary mouse button. Keep drawing on the visible surface. For a second quad, extend the parallel strokes from their ends and draw one more crossing stroke.
+4. Leave **Thickness** at zero for a single surface. For a solid accessory, enter a positive thickness in model units. The coloured preview shows the surface layout. Walls are added on creation.
+5. In **Draw** mode, tap the sculpt without dragging, or choose **Create submodel**. The new mesh opens in Modeling with projection aimed at the original sculpt. Save your project to keep both submodels.
+
+**Straight** or Shift-drag projects a straight screen line onto the sculpt. **Erase** or Alt-drag across a line removes the span between crossings or trims a loose end. Start the swipe on the sculpt. Choose **Move** and drag a green dot to reshape its connected strokes, or drag between dots to bend a curve. Press Escape during a drag to cancel it.
+
+Use **Undo** and **Redo** in the brush to revise strokes. To continue drawing after generation, choose **Continue drawing topology** in Modeling or use the app’s **Undo** while creation is the latest edit. The mesh returns to editable strokes. Add more lines and generate again. The draft and its edit history last only for this session. **Close → Discard strokes** removes the draft. For curves you want to reopen later, use saved paths instead.
+
 ## Start with a strip
 
 1. On the sculpt, use [Path Brush → Surface](paths.md) to place a short path along a feature such as a brow. Choose **Complete path**.
@@ -14,7 +26,7 @@ To see the new edges over a shaded sculpt, turn on **Show wireframe** and choose
 
 You can also start from a four-point perimeter path, [closed rings](paths.md#draw-a-ring-with-one-pen-drag) made in order along a limb, or intersecting paths. **Bridge closed contours** uses every closed path on the active model. Use **Segments** to set the common ring count.
 
-Enable **Topology brush** in **Path Brush → Surface** to see enclosed faces after each stroke. Complete each path. To create the editable mesh, choose **Modeling → Manual retopology → Fill path intersections** and use the same join tolerance. This uses the straight segments between path control points. Draw two parallel paths and cross them with two more. Adjust **Join tolerance** in model units to join nearby crossings. Inspect the result from several angles before applying. Keep the tolerance smaller than gaps between folds. Triangles and quads keep their boundaries. Larger cells are triangulated and the extra edges are visible. Open strokes remain on the sculpt. Editing a path later does not change a mesh you already created.
+Enable **Preview path intersections** in **Path Brush → Surface** to see enclosed faces after each stroke. Complete each path. To create the editable mesh, choose **Modeling → Manual retopology → Fill path intersections** and use the same join tolerance. This uses the straight segments between path control points. Draw two parallel paths and cross them with two more. Adjust **Join tolerance** in model units to join nearby crossings. Inspect the result from several angles before applying. Keep the tolerance smaller than gaps between folds. Triangles and quads keep their boundaries. Larger cells are triangulated and the extra edges are visible. Open strokes remain on the sculpt. Editing a path later does not change a mesh you already created.
 
 ## Extend and refine
 

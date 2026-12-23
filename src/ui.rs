@@ -91,6 +91,8 @@ pub(crate) struct UiState {
     pub paths_active: bool,
     pub tool_change: Option<PendingToolChange>,
     pub path_brush_active: bool,
+    pub topology_active: bool,
+    pub topology_redo: bool,
     pub tube_brush_active: bool,
     pub paths_history_ready: bool,
     pub paths_undo_draft: bool,
@@ -203,6 +205,8 @@ impl Default for UiState {
             paths_active: false,
             tool_change: None,
             path_brush_active: false,
+            topology_active: false,
+            topology_redo: false,
             tube_brush_active: false,
             paths_history_ready: true,
             paths_undo_draft: false,
@@ -1123,7 +1127,7 @@ impl UiState {
                         for (index, (label, selected, help, command, glyph)) in [
                             (
                                 "Path Brush",
-                                self.path_brush_active && !self.tube_brush_active,
+                                self.path_brush_active && !self.tube_brush_active && !self.topology_active,
                                 "Draw and edit paths in the viewport",
                                 PathCommand::ActivateBrush,
                                 Glyph::Path,
@@ -1134,6 +1138,13 @@ impl UiState {
                                 "Draw a live tube you can bend and taper",
                                 PathCommand::ActivateTube,
                                 Glyph::Tube,
+                            ),
+                            (
+                                "Topology Brush",
+                                self.topology_active,
+                                "Draw crossing strokes on the active sculpt to create triangles and quads",
+                                PathCommand::ActivateTopology,
+                                Glyph::Wire,
                             ),
                         ]
                         .into_iter()

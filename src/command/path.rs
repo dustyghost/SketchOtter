@@ -6,6 +6,8 @@ use crate::sculpt::{
 pub(crate) enum PathCommand {
     Open,
     ActivateBrush,
+    ActivateTopology,
+    GenerateTopology,
     ActivateTube,
     LeaveTubeForPaths,
     ApplyTube,

@@ -163,6 +163,13 @@ pub(crate) fn build(
             faces = cells;
         }
     }
+    finish(mesh, faces, hit)
+}
+fn finish(
+    mut mesh: Mesh,
+    faces: Vec<Vec<usize>>,
+    mut hit: impl FnMut(Vec3) -> Result<(Vec3, Vec3, usize), String>,
+) -> Result<Mesh, String> {
     let mut normals = Vec::new();
     let mut component = None;
     for p in &mut mesh.vertices {
@@ -197,7 +204,6 @@ pub(crate) fn build(
 // Construct a graph from the control segments in object space. Walk directed
 // edges in tangent-plane order so adjacent cells share the same vertices.
 fn network(paths: &[&SurfacePath], tolerance: f32) -> Result<(Vec<Vec3>, Vec<Vec<usize>>), String> {
-    use std::collections::{BTreeMap, BTreeSet};
     if !tolerance.is_finite() || tolerance <= 0. {
         return Err("Use a positive join tolerance".into());
     }
@@ -253,8 +259,24 @@ fn network(paths: &[&SurfacePath], tolerance: f32) -> Result<(Vec<Vec3>, Vec<Vec
             crossings[j].push((s, k));
         }
     }
+    let cells = walk_cells(&points, &normals, &mut crossings, true)?;
+    if cells.is_empty() {
+        return Err("Draw crossing paths to enclose a cell".into());
+    }
+    Ok(compact(&points, cells))
+}
+
+pub(crate) mod ink;
+type Crossings = Vec<(f32, usize)>;
+fn walk_cells(
+    points: &[Vec3],
+    normals: &[Vec3],
+    crossings: &mut [Crossings],
+    triangulate: bool,
+) -> Result<Vec<Vec<usize>>, String> {
+    use std::collections::{BTreeMap, BTreeSet};
     let mut adjacent = BTreeMap::<usize, BTreeSet<usize>>::new();
-    for mut line in crossings {
+    for line in crossings {
         line.sort_by(|a, b| a.0.total_cmp(&b.0));
         for pair in line.windows(2) {
             let (a, b) = (pair[0].1, pair[1].1);
@@ -304,8 +326,10 @@ fn network(paths: &[&SurfacePath], tolerance: f32) -> Result<(Vec<Vec3>, Vec<Vec
                     .sum::<f32>();
                 if area > 0. {
                     if face.len() <= 4 {
-                        cells.push(face)
-                    } else {
+                        if face.iter().copied().collect::<BTreeSet<_>>().len() == face.len() {
+                            cells.push(face)
+                        }
+                    } else if triangulate {
                         let origin = points[start];
                         let x = (points[second] - origin).norm();
                         let y = normals[start].cross(x).norm();
@@ -328,9 +352,6 @@ fn network(paths: &[&SurfacePath], tolerance: f32) -> Result<(Vec<Vec3>, Vec<Vec
                 }
             }
         }
-    }
-    if cells.is_empty() {
-        return Err("Draw crossing paths to enclose a cell".into());
     }
     // A disconnected loop inside a cell would put two faces over the same
     // area. Reject it before compacting the junctions into the output mesh.
@@ -362,6 +383,10 @@ fn network(paths: &[&SurfacePath], tolerance: f32) -> Result<(Vec<Vec3>, Vec<Vec
             }
         }
     }
+    Ok(cells)
+}
+fn compact(points: &[Vec3], mut cells: Vec<Vec<usize>>) -> (Vec<Vec3>, Vec<Vec<usize>>) {
+    use std::collections::BTreeMap;
     let mut ids = BTreeMap::new();
     let mut used = vec![];
     for cell in &mut cells {
@@ -373,7 +398,7 @@ fn network(paths: &[&SurfacePath], tolerance: f32) -> Result<(Vec<Vec3>, Vec<Vec
             });
         }
     }
-    Ok((used, cells))
+    (used, cells)
 }
 
 #[derive(Default, Clone, Copy, PartialEq, Eq, Debug)]

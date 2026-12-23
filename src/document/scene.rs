@@ -583,6 +583,44 @@ mod selection_storage_tests {
 }
 
 impl Document {
+    pub(crate) fn install_ink(
+        &mut self,
+        mesh: crate::sculpt::Mesh,
+        edit: crate::history::TopologyEdit,
+    ) -> Result<u64, String> {
+        let id = if self.active_model_id() != 0 {
+            self.active_model_id()
+        } else {
+            self.geometry
+                .submodels
+                .iter()
+                .map(|m| m.metadata.model_id)
+                .chain(self.geometry.paths.iter().map(|p| p.target))
+                .chain(self.snapshot_model_ids())
+                .max()
+                .unwrap_or(0)
+                .checked_add(1)
+                .ok_or("Model identity limit reached")?
+        };
+        self.install_retopology(mesh)?;
+        self.geometry.submodels[self.geometry.scene.active_index]
+            .metadata
+            .model_id = id;
+        if let Some(entry) = self.history.undo.back_mut() {
+            entry.topology = Some(Box::new(edit));
+            self.history.enforce_limits();
+        }
+        Ok(id)
+    }
+    pub(crate) fn topology_edit(&self, redo: bool) -> Option<&crate::history::TopologyEdit> {
+        (if redo {
+            self.history.redo.last()
+        } else {
+            self.history.undo.back()
+        })?
+        .topology
+        .as_deref()
+    }
     pub(crate) fn install_retopology(&mut self, mesh: crate::sculpt::Mesh) -> Result<(), String> {
         self.require_modeling()?;
         if self.model_count() >= 64 {

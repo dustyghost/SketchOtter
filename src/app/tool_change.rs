@@ -73,6 +73,12 @@ impl App {
             && !self.viewport.paths.has_suspended_draft()
             && (!self.viewport.paths.active
                 || self.paths.has_preview()
+                || self
+                    .viewport
+                    .paths
+                    .topology
+                    .as_ref()
+                    .is_some_and(|t| t.has_lines() && !t.dragging())
                 || (self
                     .viewport
                     .paths
@@ -100,6 +106,8 @@ impl App {
                     .apply_snap(&mut self.document, self.ui.modeling.options())
             } else if self.paths.has_preview() {
                 self.dispatch_path(PathCommand::Apply)
+            } else if self.viewport.paths.topology.is_some() {
+                self.dispatch_path(PathCommand::GenerateTopology)
             } else if self.viewport.paths.active
                 && self.viewport.paths.has_unfinished(&self.document)
             {

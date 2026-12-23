@@ -570,10 +570,10 @@ impl<'a> EditorPolicy<'a> {
                 || self.ui.paths_undo_draft || document.can_undo(),
                 |(undo, _)| undo > 0,
             ),
-            Action::Redo => self
-                .ui
-                .modifier_history
-                .map_or_else(|| document.can_redo(), |(_, redo)| redo > 0),
+            Action::Redo => self.ui.modifier_history.map_or_else(
+                || self.ui.topology_redo || document.can_redo(),
+                |(_, redo)| redo > 0,
+            ),
             Action::SelectBrush(id) => document.brushes().iter().any(|b| b.identity() == *id),
             Action::SelectObjectBrush(id) => {
                 id.is_none_or(|id| document.instances().brushes.iter().any(|b| b.id == id))

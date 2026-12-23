@@ -68,7 +68,7 @@ fn show_paths(
 ) -> Vec<Command> {
     let ctx = &viewport.ctx().clone();
     let mut commands = Vec::new();
-    if !editor.active {
+    if !editor.active || editor.topology.is_some() {
         return commands;
     }
     if !sidebar
