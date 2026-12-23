@@ -97,6 +97,8 @@ mod mirror_tests;
 
 mod edges;
 pub use edges::{BorderTarget, EdgeEdit};
+pub(crate) mod manual;
+pub use manual::ink::TopologyDrawing;
 mod modeling;
 pub(crate) use modeling::FusePreview;
 pub use modeling::{
@@ -104,7 +106,7 @@ pub use modeling::{
     Extrusion, LoopCut, ModelingSymmetry, TopologyEdit,
 };
 
-mod projection;
+pub(crate) mod projection;
 pub use projection::{ProjectionOptions, ProjectionReport};
 pub mod detail_bake;
 

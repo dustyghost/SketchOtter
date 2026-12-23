@@ -1247,17 +1247,23 @@ impl DisplayMesh {
     }
     /// Adjacent face normals let the shader reject back-facing edges without
     /// rebuilding edge buffers on every camera movement.
-    pub(super) fn edges(&self, triangles: bool) -> Vec<f32> {
+    pub(super) fn edges(&self, triangles: bool, active_only: bool) -> Vec<f32> {
         let key = |a, b| if a < b { (a, b) } else { (b, a) };
         let mut hidden = std::collections::HashSet::new();
         if !triangles {
             for &[a, b, c, d] in self.mesh.quads.iter() {
+                if active_only && a >= self.active_vertices {
+                    continue;
+                }
                 hidden.insert(key(a, c));
                 hidden.insert(key(b, d));
             }
         }
         let mut edges: HashMap<(usize, usize), (Vec3, Vec3)> = HashMap::new();
         for &[a, b, c] in self.mesh.triangles.iter() {
+            if active_only && a >= self.active_vertices {
+                continue;
+            }
             let normal = (self.mesh.vertices[b] - self.mesh.vertices[a])
                 .cross(self.mesh.vertices[c] - self.mesh.vertices[a])
                 .norm();

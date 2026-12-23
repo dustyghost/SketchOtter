@@ -18,7 +18,7 @@ pub(crate) mod objects;
 mod retopology_density;
 pub(crate) use modeling::{
     Component, ComponentMode, ModelAxis, ModelConstruction, ModelInteraction, ModelTool,
-    ModelingOptions, MoveSnap, SelectionChange, SelectionSpan, SnapTarget,
+    ModelingOptions, MoveSnap, Projection, SelectionChange, SelectionSpan, SnapTarget,
 };
 mod gizmo;
 mod gpu;
@@ -80,6 +80,13 @@ impl JoinDisplay {
 }
 pub(crate) use transform::{TransformMode, TransformOperation, TransformSpace};
 // Keep frame appearance separate from the geometry and picking cache keys.
+pub(crate) fn set_wire_active_only(ctx: &egui::Context, active_only: bool) {
+    ctx.data_mut(|d| d.insert_temp(egui::Id::new("viewport_wire_active_only"), active_only));
+}
+fn wire_active_only(ctx: &egui::Context) -> bool {
+    ctx.data(|d| d.get_temp(egui::Id::new("viewport_wire_active_only")))
+        .unwrap_or_default()
+}
 pub(crate) fn set_flat_shading(ctx: &egui::Context, flat: bool) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::new("viewport_flat_shading"), flat));
 }
@@ -139,6 +146,7 @@ pub(crate) struct ViewportOptions {
     pub instance_editor: Option<u64>,
     pub edge_select: bool,
     pub modeling: Option<ModelingOptions>,
+    pub region_projection: Option<Projection>,
     pub arrange_references: bool,
     pub references_visible: bool,
     pub slice: Option<crate::sculpt::SliceOptions>,
@@ -1000,11 +1008,39 @@ impl Viewport {
         {
             self.session.gesture = Some(Gesture::Orbit);
         }
+        let component_scene = options
+            .modeling
+            .map(|m| m.projection)
+            .or(options.region_projection)
+            .and_then(|fit| scene.component_scene(document, fit));
+        let edit_scene = component_scene.as_ref().unwrap_or(&scene);
+        let region_scene = if matches!(
+            options.select,
+            Some(SelectionTool::Region(RegionTool {
+                operation: RegionOperation::Components { .. },
+                ..
+            }))
+        ) {
+            if options.wire
+                && options.wire_mode == WireMode::Visible
+                && edit_scene.picks_through_references()
+            {
+                modeling::manual_projection::reference_edges(
+                    document.mesh(),
+                    edit_scene,
+                    &painter,
+                    options.wire_triangles,
+                );
+            }
+            edit_scene
+        } else {
+            &scene
+        };
         if self.update_visibility(
             ui,
             &response,
             &painter,
-            &scene,
+            region_scene,
             document,
             gizmo_rect,
             options.enabled
@@ -1121,7 +1157,7 @@ impl Viewport {
         let primary = resumed_drag.is_some()
             || (response.is_pointer_button_down_on() && ui.input(|i| i.pointer.primary_down()));
         if self.update_modeling(
-            ui, &response, &painter, &scene, document, options, gizmo_rect,
+            ui, &response, &painter, edit_scene, document, options, gizmo_rect,
         ) {
             draw_gizmo(camera, &painter, gizmo_rect, pointer);
             return;

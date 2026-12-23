@@ -20,13 +20,18 @@ impl ModelingState {
         let Some(drag) = &mut self.edit_drag else {
             return;
         };
-        let Some(pointer) = pointer else { return };
+        let Some(pointer) = pointer else {
+            if matches!(&drag.result,Some(Ok(preview)) if !preview.welded_vertices.is_empty()) {
+                drag.result = None;
+            }
+            return;
+        };
         if !drag.moved || drag.detached {
             return;
         }
         // Point dragging refreshes its free result every frame. Edge dragging's
         // amount cache needs an explicit refresh when leaving a snap target.
-        if options.tool == ModelTool::EdgeExtrude {
+        if options.tool == ModelTool::EdgeExtrude && drag.direct.is_none() {
             drag.result = Some(Self::edit_result(
                 document,
                 &drag.components,
@@ -52,8 +57,72 @@ impl ModelingState {
                 drag.amount = delta.len();
             }
             drag.result = Some(Ok(result));
+        } else if options.tool == ModelTool::EdgeExtrude
+            && options.auto_weld
+            && let Some(Ok(preview)) = &mut drag.result
+        {
+            weld_border_tips(document, scene, preview, options);
         }
     }
+}
+
+// Two successive extrusions share a root. Only close the seam if the
+// resulting side edges coincide with opposite winding at that root.
+fn weld_border_tips(
+    document: &Document,
+    scene: &Scene,
+    preview: &mut EditOutcome,
+    options: ModelingOptions,
+) {
+    let source = document.mesh();
+    let mesh = &preview.mesh;
+    let n = source.vertices.len();
+    if mesh.vertices.len() <= n || !mesh.vertices.starts_with(&source.vertices) {
+        return;
+    }
+    let border = mesh.open_model_edges();
+    let mut incoming = BTreeMap::new();
+    let mut outgoing = BTreeMap::new();
+    for &[a, b] in border.values() {
+        if a < n && b < n {
+            incoming.insert(b, a);
+            outgoing.insert(a, b);
+        }
+    }
+    let mut pairs = Vec::new();
+    for &[a, b] in border.values() {
+        let (tip, neighbor) = match (a < n, b < n) {
+            (true, false) => (b, incoming.get(&a)),
+            (false, true) => (a, outgoing.get(&b)),
+            _ => continue,
+        };
+        let Some(&target) = neighbor else { continue };
+        let p = mesh.vertices[tip];
+        let q = mesh.vertices[target];
+        if scene.project(p).distance(scene.project(q)) <= options.weld_distance
+            && (p - q).len() * scene.scale_at(q) <= options.weld_distance
+            && scene.point_unoccluded(q)
+            && scene.point_unoccluded(p)
+        {
+            pairs.push([tip, target]);
+        }
+    }
+    if pairs.is_empty() {
+        return;
+    }
+    let Ok(symmetry) = ModelingSymmetry::new(mesh, document.symmetry()) else {
+        return;
+    };
+    let Ok((joined, targets)) = mesh.weld_moved_vertices(&pairs, options.protect_mask, &symmetry)
+    else {
+        return;
+    };
+    if joined.quads.len() != mesh.quads.len() || joined.triangles.len() != mesh.triangles.len() {
+        return;
+    }
+    preview.welded_vertices = targets.values().map(|&i| joined.vertices[i]).collect();
+    preview.mesh = joined;
+    preview.notice = "Welded nearby border vertices";
 }
 
 fn point_join(
@@ -192,6 +261,149 @@ fn edge_join(
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod tests {
     use super::*;
+    #[test]
+    fn extrusion_snap_auto_weld_adjacent_quads_and_undo() {
+        let mut mesh = Mesh::default();
+        for y in 0..4 {
+            for x in 0..5 {
+                mesh.vertices
+                    .push(Vec3((x as f32 - 2.) * 0.2, (y as f32 - 1.5) * 0.2, 0.));
+                if x < 4 && y < 3 {
+                    let i = y * 5 + x;
+                    mesh.quads.push([i, i + 1, i + 6, i + 5]);
+                    mesh.triangles
+                        .extend([[i, i + 1, i + 6], [i, i + 6, i + 5]]);
+                }
+            }
+        }
+        // First extrusion at the upper right. The next drag should reuse 20.
+        mesh.vertices
+            .extend([Vec3(0.2, 0.51, 0.), Vec3(0.4, 0.51, 0.)]);
+        mesh.quads.push([18, 19, 21, 20]);
+        mesh.triangles.extend([[18, 19, 21], [18, 21, 20]]);
+        mesh.mask.resize(22, 0.);
+        let mut document = Document::default();
+        let mut geometry = crate::sculpt::Geometry::new(mesh.clone());
+        geometry.submodels.push(crate::sculpt::Submodel {
+            name: "Reference".into(),
+            metadata: Default::default(),
+            mesh_settings: Default::default(),
+            mesh: Mesh {
+                vertices: vec![
+                    Vec3(-1., -1., -0.02),
+                    Vec3(1., -1., -0.02),
+                    Vec3(1., 1., -0.02),
+                    Vec3(-1., 1., -0.02),
+                ],
+                triangles: vec![[0, 1, 2], [0, 2, 3]],
+                quads: vec![[0, 1, 2, 3]],
+                mask: vec![0.; 4],
+                ..Default::default()
+            },
+        });
+        document.replace_geometry(geometry).unwrap();
+        let mut symmetry = document.symmetry().clone();
+        symmetry.enabled = false;
+        document.set_symmetry(symmetry).unwrap();
+        let scene = Scene::from_geometry(
+            egui::Rect::from_min_size(Pos2::ZERO, Vec2::new(1000., 800.)),
+            &Default::default(),
+            std::sync::Arc::new(super::super::super::gpu::DisplayMesh::new(&document)),
+            false,
+        );
+        let mut ui = crate::ui::UiState::default();
+        ui.modeling.mode = ComponentMode::Edge;
+        ui.modeling.set_tool(ModelTool::EdgeExtrude);
+        let mut options = ui.modeling.options();
+        assert!(options.auto_weld && options.extrude_snap);
+        let mut state = ModelingState::default();
+        state.sync(&document);
+        let anchor = Vec3(0.1, 0.3, 0.);
+        state.edit_drag = Some(EditDrag {
+            start: scene.project(anchor),
+            direct: None,
+            detached: false,
+            rail: None,
+            initial_amount: 0.,
+            preview_options: options,
+            moved: true,
+            scale: scene.scale_at(anchor),
+            components: [Component::Edge([17, 18])].into(),
+            anchor,
+            revision: document.display_revision(),
+            amount: 0.2,
+            result: None,
+        });
+        let pointer = scene.project(Vec3(0.1, 0.5, 0.));
+        for (snap, weld, shift, radius, expected) in [
+            (true, true, false, 12., 23),
+            (true, true, true, 12., 24),
+            (false, true, false, 12., 24),
+            (true, false, false, 12., 24),
+            (true, true, false, 1., 24),
+            (true, true, false, 12., 23),
+        ] {
+            options.extrude_snap = snap;
+            options.auto_weld = weld;
+            options.weld_distance = radius;
+            state.advance_extrude_snap(&document, &scene, Some(pointer), options, shift);
+            let preview = state
+                .edit_drag
+                .as_ref()
+                .unwrap()
+                .result
+                .as_ref()
+                .unwrap()
+                .as_ref()
+                .unwrap();
+            assert_eq!(preview.mesh.vertices.len(), expected);
+            assert_eq!(preview.mesh.quads.len(), 14);
+            assert_eq!(preview.welded_vertices.len(), 24 - expected);
+            assert_eq!(document.mesh(), &mesh);
+        }
+        state.advance_extrude_snap(&document, &scene, None, options, true);
+        assert!(state.preview().is_none());
+        state.cancel();
+        options.projection.enabled = true;
+        options.projection.offset = 0.02;
+        state
+            .begin_direct(
+                &document,
+                &scene,
+                options,
+                scene.project(anchor),
+                [Component::Edge([17, 18])].into(),
+                anchor,
+                super::super::transform::Handle::Free,
+                false,
+            )
+            .unwrap();
+        for shift in [false, true, false] {
+            state.advance_direct_transform(&document, &scene, Some(pointer), options);
+            state.advance_extrude_snap(&document, &scene, Some(pointer), options, shift);
+            assert_eq!(
+                state.preview().unwrap().vertices.len(),
+                if shift { 24 } else { 23 }
+            );
+        }
+        state.commit_edit(&mut document, options).unwrap();
+        assert_eq!(document.mesh().vertices.len(), 23);
+        assert_eq!(
+            document
+                .mesh()
+                .quads
+                .iter()
+                .filter(|q| q.contains(&20))
+                .count(),
+            2
+        );
+        assert!(!document.mesh().open_model_edges().contains_key(&[18, 20]));
+        document.undo();
+        assert_eq!(document.mesh(), &mesh);
+        document.redo();
+        assert_eq!(document.mesh().vertices.len(), 23);
+    }
+
     #[test]
     fn extrusion_snap_join_targets_respect_depth_radius_masks_and_toggle() {
         for perspective in [false, true] {

@@ -9,7 +9,7 @@ Start with [a primitive](submodels.md#parametric-primitives) to sculpt, or [cut 
 | Arrange parts | [Submodels](submodels.md#submodels) · [Move, scale and rotate](transforms.md#model-transforms) · [Mirror](transforms.md#mirror-one-side) |
 | Edit components | [Pen modeling](components.md#pen-modeling) · [Q menu](components.md#switch-functions-beside-the-model) · [Edges and creases](edges.md) |
 | Improve a surface | [Add detail](mesh.md#mesh-management) · [Relax polygons](mesh.md#relax-stretched-polygons) · [Remesh](mesh.md#remesh-a-whole-surface) |
-| Rebuild the mesh | [Guided retopology](retopology.md#guide-a-retopology-preview) · [Recover detail](retopology.md#recover-detail-after-remeshing) |
+| Rebuild the mesh | [Manual retopology](manual-retopology.md) · [Guided retopology](retopology.md#guide-a-retopology-preview) · [Recover detail](retopology.md#recover-detail-after-remeshing) |
 | Change the shape | [Thickness](construction.md#thickness-modifier) · [Panels](construction.md#generate-panels-from-polygon-groups) · [Slice](construction.md#slice) |
 | Combine parts | [Merge down](joining.md#merge-down) · [Join locally](joining.md#join-meshes-locally) |
 

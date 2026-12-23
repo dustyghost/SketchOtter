@@ -71,6 +71,31 @@ fn root(parents: &mut [usize], mut i: usize) -> usize {
     }
     i
 }
+pub(crate) fn visible_components(
+    mesh: &Mesh,
+    cancel: &impl Fn() -> bool,
+) -> Result<Vec<usize>, String> {
+    let mut parents: Vec<_> = (0..mesh.vertices.len()).collect();
+    for (i, &[a, b, c]) in mesh.triangles.iter().enumerate() {
+        if i % 1024 == 0 && cancel() {
+            return Err("Projection cancelled".into());
+        }
+        if !mesh.face_visible(i) {
+            continue;
+        }
+        let a = root(&mut parents, a);
+        for v in [b, c] {
+            let b = root(&mut parents, v);
+            parents[b] = a;
+        }
+    }
+    let components = mesh
+        .triangles
+        .iter()
+        .map(|t| root(&mut parents, t[0]))
+        .collect();
+    Ok(components)
+}
 impl<'a> Surface<'a> {
     pub(crate) fn new(mesh: &'a Mesh, cancel: &impl Fn() -> bool) -> Result<Self, String> {
         Self::from_mesh(std::borrow::Cow::Borrowed(mesh), cancel)
@@ -79,25 +104,7 @@ impl<'a> Surface<'a> {
         mesh: std::borrow::Cow<'a, Mesh>,
         cancel: &impl Fn() -> bool,
     ) -> Result<Self, String> {
-        let mut parents: Vec<_> = (0..mesh.vertices.len()).collect();
-        for (i, &[a, b, c]) in mesh.triangles.iter().enumerate() {
-            if i % 1024 == 0 && cancel() {
-                return Err("Projection cancelled".into());
-            }
-            if !mesh.face_visible(i) {
-                continue;
-            }
-            let a = root(&mut parents, a);
-            for v in [b, c] {
-                let b = root(&mut parents, v);
-                parents[b] = a;
-            }
-        }
-        let components = mesh
-            .triangles
-            .iter()
-            .map(|t| root(&mut parents, t[0]))
-            .collect();
+        let components = visible_components(&mesh, cancel)?;
         let faces = (0..mesh.triangles.len())
             .filter(|&i| mesh.face_visible(i))
             .collect();

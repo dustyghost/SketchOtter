@@ -580,9 +580,13 @@ pub(super) fn brush_tile_with_icon(
                 egui::StrokeKind::Inside,
             );
         }
+        let stacked = name == "Topology Brush" && width < 108.;
         let image = egui::Rect::from_center_size(
-            egui::pos2(rect.center().x, rect.top() + 31.),
-            Vec2::splat(48.),
+            egui::pos2(
+                rect.center().x,
+                rect.top() + if stacked { 26. } else { 31. },
+            ),
+            Vec2::splat(if stacked { 42. } else { 48. }),
         );
         if let Some(texture) = icon(ui.ctx()) {
             ui.painter().image(
@@ -598,11 +602,14 @@ pub(super) fn brush_tile_with_icon(
             visuals.text_color(),
         );
         job.wrap.max_width = (width - 10.).max(1.);
-        job.wrap.max_rows = 1;
-        job.wrap.break_anywhere = true;
+        job.wrap.max_rows = if stacked { 2 } else { 1 };
+        job.wrap.break_anywhere = !stacked;
         let galley = ui.fonts_mut(|f| f.layout_job(job));
         ui.painter().galley(
-            egui::pos2(rect.center().x - galley.size().x / 2., rect.top() + 61.),
+            egui::pos2(
+                rect.center().x - galley.size().x / 2.,
+                rect.top() + if stacked { 48. } else { 61. },
+            ),
             galley,
             visuals.text_color(),
         );

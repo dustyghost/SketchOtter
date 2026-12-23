@@ -854,4 +854,134 @@ mod tests {
         symmetry.validate_result(&out).unwrap();
         assert_eq!(out.quads.len(), 5);
     }
+
+    #[test]
+    fn retopo_acceptance_patch_edits() {
+        use crate::sculpt::{AdaptiveBudget, AdaptivePhase, AdaptiveSettings, Brush, Dab, Kind};
+        let n = 8;
+        let rim: Vec<_> = (0..n)
+            .map(|i| {
+                let angle =
+                    std::f32::consts::TAU * (i as f32 + if i == 2 { 0.13 } else { 0. }) / n as f32;
+                let radius = if i == 3 { 0.56 } else { 1. };
+                [
+                    radius * angle.cos(),
+                    radius * angle.sin(),
+                    0.017 * (angle * 2.).cos(),
+                ]
+            })
+            .collect();
+        for strategy in [CapStrategy::Quads, CapStrategy::Adaptive] {
+            for triangles in [false, true] {
+                let mut source = tube(&rim);
+                if triangles {
+                    source.quads.clear()
+                }
+                source.mask[n] = 0.63;
+                source.materials = vec![Material::default(); 2 * n];
+                source.materials[n].base_color = [0.2, 0.3, 0.4];
+                let edges: Vec<_> = (0..n).map(|i| [i, (i + 1) % n]).collect();
+                let symmetry = ModelingSymmetry::new(&source, &Symmetry::default()).unwrap();
+                let result = source
+                    .fill_model_boundary(
+                        &edges,
+                        &symmetry,
+                        CapOptions {
+                            strategy,
+                            spacing: 55,
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+                result.validate().unwrap();
+                crate::sculpt::manual::validate(&result).unwrap();
+                assert_eq!(&result.vertices[..2 * n], source.vertices);
+                assert_eq!(&result.triangles[..2 * n], source.triangles);
+                assert_eq!(&result.mask[..2 * n], source.mask);
+                assert_eq!(&result.materials[..2 * n], source.materials);
+                let mut counts = std::collections::BTreeMap::new();
+                let mut total = 0.;
+                let mut neighbors = vec![std::collections::BTreeSet::new(); result.vertices.len()];
+                for (index, &t) in result.triangles.iter().enumerate() {
+                    for (i, j) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                        neighbors[i].insert(j);
+                        neighbors[j].insert(i);
+                        assert!(counts.insert((i, j), index).is_none());
+                    }
+                    if index < 2 * n {
+                        continue;
+                    }
+                    let [a, b, c] = t.map(|v| result.vertices[v]);
+                    let normal = (b - a).cross(c - a);
+                    assert!(normal.2 > 1e-6);
+                    let longest = (b - a).len().max((c - a).len()).max((b - c).len());
+                    assert!(longest * longest / normal.len() < 32.);
+                    total += normal.2;
+                }
+                let area: f32 = (0..n)
+                    .map(|i| source.vertices[i].cross(source.vertices[(i + 1) % n]).2)
+                    .sum();
+                assert!((area - total).abs() < 1e-4);
+                assert!(neighbors.iter().all(|v| v.len() <= 12));
+                for [a, b] in edges {
+                    assert!(counts.contains_key(&(a, b)) && counts.contains_key(&(b, a)))
+                }
+                let remaining = crate::sculpt::fusion::boundaries(&result).unwrap();
+                assert_eq!(remaining.len(), 1);
+                assert!(remaining[0].vertices.iter().all(|i| (n..2 * n).contains(i)));
+                let bottom: Vec<_> = (0..n).map(|i| [n + i, n + (i + 1) % n]).collect();
+                let symmetry = ModelingSymmetry::new(&result, &Symmetry::default()).unwrap();
+                let closed = result
+                    .fill_model_boundary(
+                        &bottom,
+                        &symmetry,
+                        CapOptions {
+                            strategy,
+                            spacing: 55,
+                            ..Default::default()
+                        },
+                    )
+                    .unwrap();
+                closed.validate_closed().unwrap();
+                let remeshed = closed.remesh(32).unwrap();
+                remeshed.validate_closed().unwrap();
+                assert_ne!(remeshed.triangles.len(), closed.triangles.len());
+                let mut sculpt = result.clone();
+                let brush = Brush::new(Kind::Standard);
+                let dab = Dab {
+                    center: Vec3(0., 0., 0.),
+                    normal: Vec3(0., 0., 1.),
+                    right: Vec3(1., 0., 0.),
+                    up: Vec3(0., 1., 0.),
+                    radius: 1.15,
+                    pressure: 0.4,
+                    delta: Vec3::default(),
+                    invert: false,
+                };
+                assert!(sculpt.stamp_many(&brush, &[dab]));
+                assert_ne!(sculpt.vertices, result.vertices);
+                let smooth = sculpt.smooth_whole_mesh(0.1, 1, &|| false).unwrap();
+                assert_ne!(smooth.vertices, sculpt.vertices);
+                let mut refined = smooth.subdivide().unwrap();
+                assert!(refined.vertices.len() > smooth.vertices.len());
+                let before = refined.triangles.len();
+                assert!(refined.adapt(
+                    &brush,
+                    &[dab],
+                    &AdaptiveSettings {
+                        enabled: true,
+                        relative: true,
+                        detail: 19.,
+                        simplify: false,
+                        ..Default::default()
+                    },
+                    &mut AdaptiveBudget::default(),
+                    AdaptivePhase::BeforeDeformation
+                ));
+                assert!(refined.triangles.len() > before);
+                refined.validate().unwrap();
+                crate::sculpt::manual::validate(&refined).unwrap();
+            }
+        }
+    }
 }

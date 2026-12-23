@@ -343,3 +343,32 @@ fn region_selection_visible_bent_quad_excludes_the_occluded_face() {
         assert_eq!(app.viewport.modeling.selected.len(), 2);
     }
 }
+
+#[test]
+fn projected_picking_temporary_component_region() {
+    let (mut app, ctx, _) = setup(ComponentMode::Face, false);
+    let mut patch = Primitive::for_kind(PrimitiveKind::Grid);
+    patch.divisions = [2, 2, 1];
+    let mut geo = Geometry::new(patch.mesh().unwrap());
+    let mut plane = Primitive::for_kind(PrimitiveKind::Plane);
+    plane.center.2 = 0.2;
+    geo.submodels.push(crate::sculpt::Submodel {
+        name: "Reference".into(),
+        mesh: plane.mesh().unwrap(),
+        metadata: Default::default(),
+        mesh_settings: Default::default(),
+    });
+    app.document.replace_geometry(geo).unwrap();
+    app.ui.modeling.projection.enabled = true;
+    app.execute_action(Action::ModelRegionShape(RegionShape::Rectangle), &ctx);
+    app.execute_action(Action::ModelSelectThrough(false), &ctx);
+    for block in [true, false] {
+        app.ui.modeling.projection.references_block_selection = block;
+        let rect = navigation_frame(&mut app, &ctx, vec![]);
+        drag(&mut app, &ctx, rect, RegionShape::Rectangle);
+        assert_eq!(
+            app.viewport.modeling.selected.len(),
+            if block { 0 } else { 4 }
+        );
+    }
+}

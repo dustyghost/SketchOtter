@@ -25,8 +25,17 @@ impl Retention {
         Ok(())
     }
 }
+#[derive(Clone)]
+pub(crate) struct TopologyEdit {
+    pub recipe: crate::sculpt::manual::ink::Recipe,
+    pub wire: bool,
+    pub active_only: bool,
+    pub projecting: bool,
+    pub target: Option<u64>,
+}
 pub(crate) struct Entry {
     pub geometry: Geometry,
+    pub topology: Option<Box<TopologyEdit>>,
     pub label: &'static str,
     pub id: u64,
     pub settings: Option<crate::diagnostics::EditSettings>,
@@ -67,6 +76,7 @@ impl History {
             .as_ref()
             .map_or_else(Default::default, |s| s.memory());
         self.undo.push_back(Entry {
+            topology: None,
             geometry,
             label,
             id: self.next_id,
@@ -99,6 +109,10 @@ impl History {
                     textures.insert(texture.pixels.storage_id(), texture.pixels.byte_len());
                 }
             }
+            owned += entry.topology.as_ref().map_or(0, |r| {
+                r.recipe.bytes() + std::mem::size_of::<TopologyEdit>()
+                    - std::mem::size_of_val(&r.recipe)
+            });
             owned += entry.bytes + entry.settings_memory.owned;
             // Geometry estimates include the full recipe. A history branch may share
             // identical recipes or just the original coordinates across many edits.
@@ -217,6 +231,8 @@ pub(crate) fn geometry_bytes(geometry: &Geometry) -> usize {
         .sum::<usize>()
         + geometry.scene.texture_library.iter().map(|t| std::mem::size_of::<crate::sculpt::texture::Texture>() + t.name.len() + t.profile.len() + t.exchange.as_ref().map_or(0, |e| e.path.len())).sum::<usize>()
         + path_bytes
+        + std::iter::once(&geometry.scene.active_metadata).chain(geometry.submodels.iter().map(|m| &m.metadata))
+            .filter_map(|m|m.topology_drawing.as_ref()).map(|d|d.recipe.bytes()+8).sum::<usize>()
         + std::iter::once(&geometry.settings).chain(geometry.submodels.iter().map(|model| &model.mesh_settings)).map(|settings|settings.smooth_reference_bytes() + settings.deformations.as_ref().map_or(0, |s|s.bytes())).sum::<usize>()
         + std::iter::once(&geometry.settings)
             .chain(geometry.submodels.iter().map(|model| &model.mesh_settings))

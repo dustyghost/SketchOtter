@@ -171,6 +171,9 @@ impl App {
         }
         if let Command::Path(command) = command {
             if let Err(error) = self.dispatch_path(command) {
+                if let Some(t) = &mut self.viewport.paths.topology {
+                    t.report(error.clone());
+                }
                 self.ui.status = error;
             }
             self.sync_path_history_state();
@@ -234,6 +237,27 @@ impl App {
             self.ui.modifier_history = self.viewport.modifier_counts();
             ctx.request_repaint();
             return;
+        }
+        if matches!(command, Command::Undo | Command::Redo)
+            && let Some(t) = &mut self.viewport.paths.topology
+        {
+            let redo = matches!(command, Command::Redo);
+            if t.history(redo) {
+                self.sync_path_history_state();
+                ctx.request_repaint();
+                return;
+            }
+            if t.has_lines()
+                && !(redo
+                    && self
+                        .document
+                        .topology_edit(true)
+                        .is_some_and(|e| e.recipe == t.recipe))
+            {
+                self.ui.status = "Finish the topology draft before changing model history.".into();
+                return;
+            }
+            let _ = self.dispatch_path(crate::command::PathCommand::Close);
         }
         if matches!(command, Command::Undo) && self.undo_tube_draft() {
             ctx.request_repaint();
@@ -392,6 +416,9 @@ impl App {
             | Command::ModelTopology(..)
             | Command::ModelRepeat
             | Command::ModelPreviewFuse
+            | Command::ModelBuildPaths
+            | Command::ModelAcceptPaths
+            | Command::ModelDiscardPaths
             | Command::ModelPreviewBoundary
             | Command::ModelApplyBoundary
             | Command::ModelCancelBoundary
@@ -625,8 +652,25 @@ impl App {
                     self.viewport.wait_for_release();
                 }
                 let label = self.document.undo_label();
+                let topology = self.document.topology_edit(false).cloned();
                 self.document.undo();
                 self.refresh_path_after_history();
+                if let Some(edit) = &topology {
+                    self.ui.modeling.projection.target = edit.target;
+                    self.ui.modeling.projection.enabled = edit.projecting;
+                    self.ui.wire = edit.wire;
+                    self.ui.wire_active_only = edit.active_only;
+                }
+                if let Some(edit) = topology
+                    && self
+                        .dispatch_path(crate::command::PathCommand::ActivateTopology)
+                        .is_ok()
+                {
+                    self.viewport.paths.topology = Some(
+                        crate::viewport::paths::topology::Draft::new(&self.document, edit.recipe),
+                    );
+                    self.sync_path_history_state();
+                }
                 self.refresh_object_after_history();
                 self.ui.status =
                     label.map_or("Nothing to undo".into(), |label| format!("Undid: {label}"));
@@ -639,8 +683,15 @@ impl App {
                     self.viewport.wait_for_release();
                 }
                 let label = self.document.redo_label();
+                let topology = self.document.topology_edit(true).is_some();
                 self.document.redo();
                 self.refresh_path_after_history();
+                if topology
+                    && let Some(reference) =
+                        self.document.model(self.document.active_model_index() + 1)
+                {
+                    self.edit_generated_topology(reference.metadata.model_id);
+                }
                 self.refresh_object_after_history();
                 self.ui.status =
                     label.map_or("Nothing to redo".into(), |label| format!("Redid: {label}"));

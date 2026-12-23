@@ -581,3 +581,117 @@ mod selection_storage_tests {
         }
     }
 }
+
+impl Document {
+    pub(crate) fn topology_drawing(
+        &self,
+    ) -> Result<Option<&crate::sculpt::manual::ink::Recipe>, String> {
+        let Some(saved) = &self.geometry.scene.active_metadata.topology_drawing else {
+            return Ok(None);
+        };
+        if saved.signature != crate::sculpt::paths::mesh_signature(self.mesh()) {
+            return Err("The sculpt or its visibility changed. Undo that change to resume the saved strokes.".into());
+        }
+        Ok(Some(&saved.recipe))
+    }
+    fn drawing_for_sculpt(
+        &self,
+        recipe: crate::sculpt::manual::ink::Recipe,
+    ) -> Result<Box<crate::sculpt::TopologyDrawing>, String> {
+        recipe.validate()?;
+        Ok(Box::new(crate::sculpt::TopologyDrawing {
+            signature: crate::sculpt::paths::mesh_signature(self.mesh()),
+            recipe,
+        }))
+    }
+    pub(crate) fn keep_topology(
+        &mut self,
+        recipe: crate::sculpt::manual::ink::Recipe,
+    ) -> Result<(), String> {
+        self.require_modeling()?;
+        let drawing = if recipe.lines.is_empty() {
+            None
+        } else {
+            Some(self.drawing_for_sculpt(recipe)?)
+        };
+        if self.geometry.scene.active_metadata.topology_drawing != drawing {
+            self.record_edit("Keep topology strokes");
+            self.geometry.scene.active_metadata.topology_drawing = drawing;
+            self.dirty = true;
+            self.display_changed();
+        }
+        Ok(())
+    }
+    pub(crate) fn install_ink(
+        &mut self,
+        mesh: crate::sculpt::Mesh,
+        edit: crate::history::TopologyEdit,
+    ) -> Result<u64, String> {
+        let id = if self.active_model_id() != 0 {
+            self.active_model_id()
+        } else {
+            self.geometry
+                .submodels
+                .iter()
+                .map(|m| m.metadata.model_id)
+                .chain(self.geometry.paths.iter().map(|p| p.target))
+                .chain(self.snapshot_model_ids())
+                .max()
+                .unwrap_or(0)
+                .checked_add(1)
+                .ok_or("Model identity limit reached")?
+        };
+        let drawing = self.drawing_for_sculpt(edit.recipe.clone())?;
+        self.install_retopology(mesh)?;
+        self.geometry.submodels[self.geometry.scene.active_index]
+            .metadata
+            .topology_drawing = Some(drawing);
+        self.geometry.submodels[self.geometry.scene.active_index]
+            .metadata
+            .model_id = id;
+        if let Some(entry) = self.history.undo.back_mut() {
+            entry.topology = Some(Box::new(edit));
+            self.history.enforce_limits();
+        }
+        Ok(id)
+    }
+    pub(crate) fn topology_edit(&self, redo: bool) -> Option<&crate::history::TopologyEdit> {
+        (if redo {
+            self.history.redo.last()
+        } else {
+            self.history.undo.back()
+        })?
+        .topology
+        .as_deref()
+    }
+    pub(crate) fn install_retopology(&mut self, mesh: crate::sculpt::Mesh) -> Result<(), String> {
+        self.require_modeling()?;
+        if self.model_count() >= 64 {
+            return Err("Submodels are limited to 64".into());
+        }
+        mesh.validate()?;
+        self.end_edit();
+        self.end_stroke();
+        let mut models = self.ordered_models();
+        let index = self.active_model_index();
+        let number = (1..)
+            .find(|n| {
+                !self
+                    .submodel_names()
+                    .any(|s| s == format!("Retopology {n}"))
+            })
+            .unwrap();
+        models.insert(
+            index,
+            crate::sculpt::Submodel {
+                name: format!("Retopology {number}"),
+                metadata: Default::default(),
+                mesh,
+                mesh_settings: Default::default(),
+            },
+        );
+        self.record_edit("Create retopology submodel");
+        self.install_models(models, index);
+        Ok(())
+    }
+}

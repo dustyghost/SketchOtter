@@ -1617,6 +1617,7 @@ fn modeling_construction_presets_roundtrip_and_keep_older_preferences_compatible
     let mut old = serde_json::to_value(app.ui.modeling.options()).unwrap();
     old.as_object_mut().unwrap().remove("construction");
     old.as_object_mut().unwrap().remove("flat_angle");
+    old.as_object_mut().unwrap().remove("loop_stop_angle");
     old.as_object_mut().unwrap().remove("extrude_snap");
     old.as_object_mut().unwrap().remove("move_snap");
     old.as_object_mut().unwrap().remove("new_group");
@@ -1634,6 +1635,7 @@ fn modeling_construction_presets_roundtrip_and_keep_older_preferences_compatible
     options.validate().unwrap();
     assert_eq!(options.construction.width, 0.1);
     assert_eq!(options.flat_angle, 0.);
+    assert_eq!(options.loop_stop_angle, None);
     assert!(options.extrude_snap);
     assert_eq!(options.move_snap, crate::viewport::MoveSnap::Off);
     assert!(!options.new_group);
@@ -1649,6 +1651,7 @@ fn modeling_construction_presets_roundtrip_and_keep_older_preferences_compatible
     app.ui.modeling.construction.triangulate = true;
     app.ui.modeling.amount = 0.08;
     app.ui.modeling.flat_angle = 25.;
+    app.ui.modeling.loop_stop_angle = Some(32.);
     app.ui.modeling.move_snap = crate::viewport::MoveSnap::Edge;
     app.ui.modeling.new_group = true;
     app.ui.modeling.bevel_follow_edge_loop = Some(false);
@@ -1661,6 +1664,7 @@ fn modeling_construction_presets_roundtrip_and_keep_older_preferences_compatible
         &ctx,
     );
     app.ui.modeling.construction.round = false;
+    app.ui.modeling.loop_stop_angle = None;
     app.dispatch(Command::Action(Action::ModelPreset(id)), &ctx);
     assert_eq!(app.ui.modeling.options(), options);
     app.dispatch(Command::ModelingComponent(ComponentMode::Face), &ctx);
@@ -3370,4 +3374,112 @@ fn modeling_auto_groups_commit_with_geometry_and_undo_redo() {
     app.viewport.modeling.selected.clear();
     app.dispatch(Command::ModelTopology(TopologyEdit::CreateFace), &ctx);
     assert_eq!(app.document.geometry_snapshot(), after);
+}
+
+#[test]
+fn manual_projection_builds_shared_cells_and_preserves_reference_on_undo() {
+    use crate::sculpt::{
+        manual::Layout,
+        paths::{PathMode, PathPoint},
+    };
+    let (mut app, ctx, _) = setup();
+    let data = app.document.mesh().clone();
+    let [a, b, c] = data.triangles[0].map(|i| data.vertices[i]);
+    let normal = (b - a).cross(c - a).norm();
+    let point = |x: f32, y: f32| PathPoint {
+        position: a + (b - a) * x + (c - a) * y,
+        normal,
+    };
+    for line in [
+        [point(0.1, 0.05), point(0.1, 0.45)],
+        [point(0.2, 0.05), point(0.2, 0.45)],
+        [point(0.3, 0.05), point(0.3, 0.45)],
+        [point(0.05, 0.1), point(0.4, 0.1)],
+        [point(0.05, 0.3), point(0.4, 0.3)],
+    ] {
+        app.document
+            .create_path("Grid".into(), PathMode::Surface, line.to_vec(), false, 0.)
+            .unwrap();
+    }
+    let before = app.document.geometry_snapshot();
+    app.ui.modeling.layout = Layout::Network;
+    app.ui.modeling.width = 0.0001;
+    app.dispatch(Command::ModelBuildPaths, &ctx);
+    assert!(app.viewport.modeling.path_preview.is_some());
+    navigation_frame(&mut app, &ctx, vec![]);
+    assert_eq!(before, app.document.geometry_snapshot());
+    app.dispatch(Command::ModelAcceptPaths, &ctx);
+    assert_eq!(app.document.mesh().quads.len(), 2);
+    assert_eq!(app.document.mesh().vertices.len(), 6);
+    assert_eq!(app.document.model(1).unwrap().mesh, &data);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.geometry_snapshot(), before);
+}
+
+#[test]
+fn edge_loop_corner_limit_stops_at_rectangle_and_preserves_selection_history() {
+    use crate::viewport::SelectionSpan;
+    let (mut app, ctx, _) = setup();
+    let mut grid = Primitive::for_kind(PrimitiveKind::Grid);
+    grid.divisions = [5, 3, 1];
+    grid.size.1 = 1.;
+    let mesh = grid.mesh().unwrap();
+    let side: Vec<_> = (0..5).map(|i| [i, i + 1]).collect();
+    for limit in [1., 45., 90.] {
+        assert_eq!(
+            mesh.expand_edge_loop_until(&[[2, 3]], Some(limit)).unwrap(),
+            side
+        );
+    }
+    for limit in [None, Some(91.)] {
+        assert_eq!(
+            mesh.expand_edge_loop_until(&[[2, 3]], limit).unwrap().len(),
+            16
+        );
+    }
+    // Fold the two right columns out of the screen. Each edge still looks
+    // straight from the front, but the third joint now turns by 45 degrees.
+    let mut folded = mesh.clone();
+    let hinge = mesh.vertices[3].0;
+    for v in &mut folded.vertices {
+        v.2 = (v.0 - hinge).max(0.);
+    }
+    assert_eq!(
+        folded.expand_edge_loop_until(&[[1, 2]], Some(40.)).unwrap(),
+        side[..3]
+    );
+    assert_eq!(
+        folded.expand_edge_loop_until(&[[1, 2]], Some(50.)).unwrap(),
+        side
+    );
+    app.document.replace_geometry(Geometry::new(mesh)).unwrap();
+    app.dispatch(Command::ModelingComponent(ComponentMode::Edge), &ctx);
+    app.ui.modeling.span = SelectionSpan::Loop;
+    app.ui.modeling.loop_stop_angle = Some(90.);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let history = app.document.history_counts();
+    let before = app.document.geometry_snapshot();
+    let scale = rect.width().min(rect.height()) * 0.35;
+    let seed = rect.center() + Vec2::new(0., scale * 0.5 - 1.);
+    tap(&mut app, &ctx, seed);
+    assert_eq!(app.viewport.selected_edges(&app.document), side);
+    app.dispatch(Command::ModelSelectLoop, &ctx);
+    assert_eq!(app.viewport.selected_edges(&app.document), side);
+    // Selection history covers growth and region edits. Ordinary taps replace it.
+    let limited = app.viewport.modeling.selected.clone();
+    navigation_frame(&mut app, &ctx, vec![]);
+    app.dispatch(Command::Action(Action::ModelGrowSelection), &ctx);
+    let grown = app.viewport.modeling.selected.clone();
+    assert_eq!(grown.len(), 11); // five border edges plus six incident edges
+    navigation_frame(&mut app, &ctx, vec![]);
+    app.dispatch(Command::Action(Action::ModelUndoSelection), &ctx);
+    assert_eq!(app.viewport.modeling.selected, limited);
+    navigation_frame(&mut app, &ctx, vec![]);
+    app.dispatch(Command::Action(Action::ModelRedoSelection), &ctx);
+    assert_eq!(app.viewport.modeling.selected, grown);
+    app.ui.modeling.loop_stop_angle = None;
+    tap(&mut app, &ctx, seed);
+    assert_eq!(app.viewport.selected_edges(&app.document).len(), 16);
+    assert_eq!(app.document.geometry_snapshot(), before);
+    assert_eq!(app.document.history_counts(), history);
 }

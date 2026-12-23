@@ -101,8 +101,7 @@ pub(super) fn modeling_choices(
     entries: &[ViewportMenuEntry],
     keyboard_index: Option<usize>,
     reveal: bool,
-    flat_angle: Option<&mut f32>,
-    bridge_segments: Option<&mut u32>,
+    modeling: &mut super::modeling::ModelingControls,
 ) -> Option<(usize, Action)> {
     let mut chosen = None;
     let highlighted = |i, entry: &ViewportMenuEntry| {
@@ -128,7 +127,33 @@ pub(super) fn modeling_choices(
             }
         }
     });
-    if let Some(angle) = flat_angle {
+    if modeling.tool != ModelTool::CutCell
+        && modeling.mode == ComponentMode::Edge
+        && modeling.span == SelectionSpan::Loop
+    {
+        let mut enabled = modeling.loop_stop_angle.is_some();
+        if search::setting_response(
+            design::checkbox(ui, &mut enabled, "Stop at corners"),
+            "Stop at corners",
+        )
+        .changed()
+        {
+            modeling.loop_stop_angle = enabled.then_some(45.);
+        }
+        if let Some(angle) = &mut modeling.loop_stop_angle {
+            search::setting_response(
+                ui.add(
+                    egui::Slider::new(angle, 1. ..=180.)
+                        .text("Turn angle")
+                        .suffix("°"),
+                ),
+                "Turn angle",
+            );
+            ui.weak("Stop in both directions at the first turn of this angle or more.");
+        }
+    }
+    if modeling.tool != ModelTool::CutCell && modeling.span == SelectionSpan::Flat {
+        let angle = &mut modeling.flat_angle;
         search::setting_response(
             ui.add(
                 egui::Slider::new(angle, 0. ..=180.)
@@ -142,12 +167,12 @@ pub(super) fn modeling_choices(
     ui.separator();
     ui.strong("Actions");
     ui.weak("Topology");
-    if let Some(segments) = bridge_segments
+    if modeling.mode == ComponentMode::Edge
         && entries
             .iter()
             .any(|entry| entry.action == Action::ModelTopology(crate::sculpt::TopologyEdit::Bridge))
     {
-        ui.add(egui::Slider::new(segments, 1..=16).text("Bridge segments"));
+        ui.add(egui::Slider::new(&mut modeling.bridge_segments, 1..=16).text("Bridge segments"));
         ui.weak("Bridge connects two open edge chains of equal length; segments divide the gap.");
     }
     ui.horizontal_wrapped(|ui| {
@@ -272,18 +297,7 @@ impl UiState {
     ) {
         let entries = self.viewport_menu_entries(ViewportMenuContext::Modeling, document);
         unavailable_menu_help(ui, &entries);
-        let flat_angle = (self.modeling.tool != ModelTool::CutCell
-            && self.modeling.span == SelectionSpan::Flat)
-            .then_some(&mut self.modeling.flat_angle);
-        if let Some((_, action)) = modeling_choices(
-            ui,
-            &entries,
-            None,
-            false,
-            flat_angle,
-            (self.modeling.mode == ComponentMode::Edge)
-                .then_some(&mut self.modeling.bridge_segments),
-        ) {
+        if let Some((_, action)) = modeling_choices(ui, &entries, None, false, &mut self.modeling) {
             let function = !keeps_menu_open(&action);
             commands.push(Command::Action(action));
             if popup && function {
@@ -965,18 +979,9 @@ impl UiState {
                     });
                 }
                 if context == ViewportMenuContext::Modeling {
-                    let flat_angle = (self.modeling.tool != ModelTool::CutCell
-                        && self.modeling.span == SelectionSpan::Flat)
-                        .then_some(&mut self.modeling.flat_angle);
-                    if let Some((i, chosen)) = modeling_choices(
-                        ui,
-                        &entries,
-                        Some(index),
-                        navigated,
-                        flat_angle,
-                        (self.modeling.mode == ComponentMode::Edge)
-                            .then_some(&mut self.modeling.bridge_segments),
-                    ) {
+                    if let Some((i, chosen)) =
+                        modeling_choices(ui, &entries, Some(index), navigated, &mut self.modeling)
+                    {
                         self.viewport_menu.selected = i;
                         action = Some(chosen);
                     }

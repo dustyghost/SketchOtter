@@ -34,6 +34,9 @@ pub(super) struct Scene {
     picking: Arc<OnceLock<picking::Index>>,
     world_groups: Option<Arc<OnceLock<picking_world::WorldGroups>>>,
     last_pick: Arc<Mutex<PickMemo>>,
+    // Only used for component queries. Model picking and reference fitting
+    // always see the complete scene. Documents contain at most 64 submodels.
+    pick_through: u64,
     active: usize,
     pub(super) center: Pos2,
     pub(super) right: Vec3,
@@ -335,6 +338,7 @@ impl Scene {
             picking: Arc::new(OnceLock::new()),
             world_groups: None,
             last_pick: Arc::new(Mutex::new(None)),
+            pick_through: 0,
             active,
             view,
             center,
@@ -518,8 +522,12 @@ impl Scene {
                     }
                 }
             }
+            let active_only = super::wire_active_only(painter.ctx());
             let mut seen_edges = std::collections::HashSet::new();
             let mut draw_edges = |i: usize| {
+                if active_only && geometry.owners[i] != geometry.active {
+                    return;
+                }
                 let t = mesh.triangles[i];
                 for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
                     if !hidden.contains(&edge_key(a, b)) && seen_edges.insert(edge_key(a, b)) {
@@ -572,9 +580,13 @@ impl Scene {
                     }
                 }
             };
-            if !wire || mode != WireMode::Transparent {
+            let transparent = wire && mode == WireMode::Transparent;
+            if !transparent || active_only {
+                let filled = faces
+                    .iter()
+                    .filter(|&&(i, _)| !transparent || geometry.owners[i] != geometry.active);
                 if super::flat_shading(painter.ctx()) {
-                    for &(i, _) in faces {
+                    for &(i, _) in filled {
                         let triangle = mesh.triangles[i];
                         let [a, b, c] = triangle.map(|v| mesh.vertices[v]);
                         // The visible face list already excludes degenerate triangles.
@@ -589,7 +601,7 @@ impl Scene {
                     for &(v, normal) in geometry.shading.vertices.iter() {
                         rendered.colored_vertex(positions[v], lit_color(v, normal));
                     }
-                    for &(i, _) in faces {
+                    for &(i, _) in filled {
                         rendered
                             .indices
                             .extend(geometry.shading.triangles[i].map(|v| v as u32));
@@ -860,6 +872,56 @@ impl Scene {
         (owner == self.active).then_some((position, normal))
     }
 
+    pub(super) fn component_scene(&self, doc: &Document, fit: super::Projection) -> Option<Self> {
+        if !fit.enabled || fit.references_block_selection {
+            return None;
+        }
+        let mut mask = 0u64;
+        for i in 0..doc.model_count() {
+            if i != self.active
+                && doc.model(i).is_some_and(|m| {
+                    m.metadata.visible && fit.target.is_none_or(|id| m.metadata.model_id == id)
+                })
+            {
+                mask |= 1u64 << i;
+            }
+        }
+        (mask != 0).then(|| Self {
+            pick_through: mask,
+            ..self.clone()
+        })
+    }
+
+    pub(super) fn picks_through_references(&self) -> bool {
+        self.pick_through != 0
+    }
+
+    pub(super) fn is_projection_reference(&self, owner: usize) -> bool {
+        owner < 64 && self.pick_through & (1u64 << owner) != 0
+    }
+
+    fn component_hit(&self, point: Pos2) -> Option<(Vec3, Vec3, usize)> {
+        if self.pick_through == 0 {
+            return self.pick_surface(point);
+        }
+        // Bypass the full-scene hit memo but reuse the spatial index. Instance
+        // owners follow the model slots and must still obstruct the pointer.
+        pick_faces(
+            self,
+            self.face_candidates(egui::Rect::from_min_max(point, point))
+                .map(|f| f.0)
+                .filter(|&face| {
+                    let owner = self.geometry.owners[face];
+                    !self.is_projection_reference(owner)
+                }),
+            point,
+        )
+    }
+
+    pub(super) fn component_surface(&self, point: Pos2) -> Option<(Vec3, Vec3)> {
+        self.component_hit(point).map(|(p, n, _)| (p, n))
+    }
+
     pub fn pick_model(&self, point: Pos2) -> Option<(usize, Vec3, Vec3)> {
         let (p, normal, face) = self.pick_surface(point)?;
         Some((self.geometry.owners[face], p, normal))
@@ -949,7 +1011,7 @@ impl Scene {
         Some(material)
     }
     pub(super) fn pick_face(&self, point: Pos2) -> Option<usize> {
-        let (_, _, face) = self.pick_surface(point)?;
+        let (_, _, face) = self.component_hit(point)?;
         (self.geometry.owners[face] == self.active).then_some(self.geometry.source_faces[face])
     }
     pub fn pick_polygroup(&self, point: Pos2, document: &Document) -> Option<usize> {
@@ -967,9 +1029,8 @@ impl Scene {
         )
     }
     pub fn pick(&self, point: Pos2) -> Option<(Vec3, Vec3)> {
-        self.pick_model(point)
-            .filter(|(owner, _, _)| *owner == self.active)
-            .map(|(_, p, n)| (p, n))
+        let (p, n, face) = self.component_hit(point)?;
+        (self.geometry.owners[face] == self.active).then_some((p, n))
     }
 }
 fn pick_surface(scene: &Scene, faces: &[(usize, f32)], point: Pos2) -> Option<(Vec3, Vec3, usize)> {
@@ -1058,6 +1119,47 @@ fn pick_faces(
         }
     }
     hit
+}
+
+impl Scene {
+    pub(super) fn pick_topology(&self, p: Pos2, xray: bool) -> Option<(Vec3, usize)> {
+        let (hit, _, face) = pick_faces(
+            self,
+            self.face_candidates(egui::Rect::from_min_max(p, p))
+                .map(|f| f.0)
+                .filter(|&f| self.geometry.owners[f] == self.active),
+            p,
+        )?;
+        if !xray
+            && self
+                .component_surface(p)
+                .is_some_and(|(front, _)| (front - hit).len() * self.scale_at(hit) > 12.)
+        {
+            return None;
+        }
+        Some((hit, self.geometry.source_faces[face]))
+    }
+    pub(super) fn pick_reference(
+        &self,
+        point: Pos2,
+        doc: &Document,
+        target: Option<u64>,
+    ) -> Option<(Vec3, Vec3)> {
+        let (p, n, _) = pick_faces(
+            self,
+            self.face_candidates(egui::Rect::from_min_max(point, point))
+                .map(|f| f.0)
+                .filter(|&f| {
+                    let owner = self.geometry.owners[f];
+                    owner != self.active
+                        && doc.model(owner).is_some_and(|m| {
+                            m.metadata.visible && target.is_none_or(|id| m.metadata.model_id == id)
+                        })
+                }),
+            point,
+        )?;
+        Some((p, n))
+    }
 }
 
 #[cfg(all(test, not(feature = "focused-retopology")))]
@@ -1307,7 +1409,16 @@ mod tests {
         mode: super::super::WireMode,
         triangles: bool,
     ) -> Vec<egui::epaint::ClippedShape> {
+        scoped_wire_shapes(document, mode, triangles, false)
+    }
+    fn scoped_wire_shapes(
+        document: &Document,
+        mode: super::super::WireMode,
+        triangles: bool,
+        active_only: bool,
+    ) -> Vec<egui::epaint::ClippedShape> {
         let context = egui::Context::default();
+        super::super::set_wire_active_only(&context, active_only);
         context
             .run(egui::RawInput::default(), |ctx| {
                 Scene::paint(
@@ -1329,7 +1440,7 @@ mod tests {
             .count()
     }
     #[test]
-    fn wire_modes_hide_occluded_edges_and_transparency_removes_surfaces() {
+    fn wire_scope_modes_hide_occluded_edges_and_transparency_removes_surfaces() {
         use super::super::WireMode;
         use crate::sculpt::{Geometry, Primitive, PrimitiveKind};
         let mut p = Primitive::for_kind(PrimitiveKind::Plane);
@@ -1360,6 +1471,18 @@ mod tests {
         document.end_stroke();
         let front = wire_shapes(&document, WireMode::Front, false);
         let visible = wire_shapes(&document, WireMode::Visible, false);
+        for mode in [WireMode::Visible, WireMode::Front, WireMode::Transparent] {
+            let scoped = scoped_wire_shapes(&document, mode, false, true);
+            assert_eq!(line_count(&scoped), 4);
+            let filled = scoped
+                .iter()
+                .filter_map(|s| match &s.shape {
+                    egui::Shape::Mesh(m) => Some(m.indices.len()),
+                    _ => None,
+                })
+                .sum::<usize>();
+            assert_eq!(filled, if mode == WireMode::Transparent { 6 } else { 12 });
+        }
         assert_eq!(line_count(&front), 8);
         assert_eq!(line_count(&visible), 4);
         let transparent = wire_shapes(&document, WireMode::Transparent, false);

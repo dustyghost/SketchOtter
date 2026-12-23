@@ -10,6 +10,8 @@ pub(super) enum PreviewInput {
 }
 
 mod edit;
+pub(super) mod manual_projection;
+pub(crate) use manual_projection::Projection;
 mod extrude_snapping;
 mod move_snapping;
 pub(crate) use move_snapping::MoveSnap;
@@ -266,12 +268,16 @@ impl Default for ModelConstruction {
 }
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub(crate) struct ModelingOptions {
+    #[serde(default)]
+    pub projection: Projection,
     pub mode: ComponentMode,
     pub tool: ModelTool,
     pub change: SelectionChange,
     pub span: SelectionSpan,
     #[serde(default)]
     pub flat_angle: f32,
+    #[serde(default)]
+    pub loop_stop_angle: Option<f32>,
     #[serde(default)]
     pub erase_radius: f32,
     pub join: bool,
@@ -293,6 +299,10 @@ pub(crate) struct ModelingOptions {
     pub snap_radius: f32,
     #[serde(default = "tap_repeat_default")]
     pub extrude_snap: bool,
+    #[serde(default = "tap_repeat_default")]
+    pub auto_weld: bool,
+    #[serde(default = "snapping::snap_radius_default")]
+    pub weld_distance: f32,
     #[serde(default)]
     pub move_snap: MoveSnap,
     #[serde(default)]
@@ -327,6 +337,10 @@ pub(crate) enum Component {
 }
 #[derive(Default)]
 pub(crate) struct ModelingState {
+    quad_points: Vec<(Vec3, Option<usize>)>,
+    brush_start: Option<(Pos2, Vec3, usize)>,
+    pub path_preview: Option<(Mesh, u64, u64, crate::sculpt::manual::Settings)>,
+    pub projection: Projection,
     pub selected: BTreeSet<Component>,
     selection_history: selection_growth::SelectionHistory,
     pub revision: u64,
@@ -365,6 +379,7 @@ struct FuseAmountPreview {
     result: edit::EditOutcome,
 }
 struct LoopPreview {
+    projection: Projection,
     edge: [usize; 2],
     count: u32,
     position: f32,
@@ -435,6 +450,9 @@ impl ModelingState {
     }
     pub fn sync(&mut self, document: &Document) {
         if self.revision != document.display_revision() {
+            self.quad_points.clear();
+            self.brush_start = None;
+            self.path_preview = None;
             self.symmetry = None;
             self.smooth = None;
             self.selected.clear();
@@ -458,6 +476,9 @@ impl ModelingState {
         self.smooth = None;
     }
     pub fn cancel(&mut self) {
+        self.quad_points.clear();
+        self.brush_start = None;
+        self.path_preview = None;
         self.selection_drag = None;
         self.smooth = None;
         self.drag = None;
@@ -560,7 +581,9 @@ impl ModelingState {
         {
             // A newly built boundary preview already validated the current symmetry.
             let boundary_preview = self.boundary_preview.take();
+            let path = self.path_preview.take();
             self.cancel();
+            self.path_preview = path;
             self.boundary_preview = boundary_preview;
             self.symmetry = Some((
                 document.symmetry().clone(),
@@ -761,8 +784,8 @@ impl Viewport {
         let front_visible = |point| {
             scene.visible_depth(point)
                 && scene
-                    .pick_model(scene.project(point))
-                    .is_none_or(|(_, hit, normal)| {
+                    .component_surface(scene.project(point))
+                    .is_none_or(|(hit, normal)| {
                         (point - hit).dot(scene.view) >= -1. / scene.scale_at(point).max(1.)
                             && normal.dot(scene.view) > 0.
                     })
@@ -857,6 +880,41 @@ impl Viewport {
             return false;
         };
         self.modeling.sync(document);
+        if let Some((preview, ..)) = &self.modeling.path_preview {
+            manual_projection::overlay(
+                preview,
+                scene,
+                painter,
+                document,
+                Projection {
+                    xray: true,
+                    ..Default::default()
+                },
+            );
+            if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.modeling.path_preview = None;
+            }
+            return response
+                .hover_pos()
+                .is_some_and(|p| scene.pick_model(p).is_some());
+        }
+        if model.projection.inspect {
+            manual_projection::overlay(
+                self.modeling.preview().unwrap_or(document.mesh()),
+                scene,
+                painter,
+                document,
+                model.projection,
+            );
+        }
+        if options.wire
+            && options.wire_mode == WireMode::Visible
+            && !model.projection.inspect
+            && scene.picks_through_references()
+        {
+            let mesh = self.modeling.preview().unwrap_or(document.mesh());
+            manual_projection::reference_edges(mesh, scene, painter, options.wire_triangles);
+        }
         if model.mode == ComponentMode::Edge {
             let edges = self
                 .modeling
@@ -947,6 +1005,15 @@ impl Viewport {
                     BTreeSet::new()
                 };
                 Self::paint_components(components, &result.mesh, scene, painter, highlighted);
+                for &position in &result.welded_vertices {
+                    let p = scene.project(position);
+                    painter.circle_filled(p, 4., Color32::from_rgb(80, 240, 124));
+                    painter.circle_stroke(
+                        p,
+                        9.,
+                        egui::Stroke::new(2_f32, Color32::from_rgb(80, 240, 124)),
+                    );
+                }
                 if let Some(target) = result.snap_target {
                     let (position, label) = match target {
                         Component::Vertex(v) => (
@@ -1038,7 +1105,7 @@ impl Viewport {
                         component,
                         point.unwrap(),
                         model.span,
-                        model.flat_angle,
+                        model.target_angle(),
                         document.mesh(),
                         scene,
                         self.modeling
@@ -1264,6 +1331,163 @@ impl Viewport {
                 })
             });
         let clicked = response.clicked_by(egui::PointerButton::Primary);
+        if model.projection.enabled
+            && model.tool == ModelTool::Select
+            && model.projection.brush != crate::sculpt::manual::Brush::Off
+        {
+            let fit = model.projection;
+            if fit.brush == crate::sculpt::manual::Brush::Quad {
+                let color = Color32::GOLD;
+                let points = &mut self.modeling.quad_points;
+                for &(v, _) in points.iter() {
+                    painter.circle_filled(scene.project(v), 4., color);
+                }
+                for pair in points.windows(2) {
+                    painter.line_segment(
+                        [scene.project(pair[0].0), scene.project(pair[1].0)],
+                        egui::Stroke::new(2_f32, color),
+                    );
+                }
+                if let Some(p) = eligible {
+                    let vertex = Self::component_at(p, ComponentMode::Vertex, document, scene);
+                    if ui.input(|i| i.modifiers.alt) {
+                        if let Some(c) = vertex
+                            .or_else(|| Self::component_at(p, ComponentMode::Edge, document, scene))
+                        {
+                            Self::paint_components(
+                                [c],
+                                document.mesh(),
+                                scene,
+                                painter,
+                                Color32::RED,
+                            );
+                            if clicked {
+                                points.clear();
+                                let mut delete = model;
+                                delete.tool = ModelTool::Delete;
+                                let revision = document.display_revision();
+                                let result = ModelingState::edit_result(
+                                    document,
+                                    &[c].into(),
+                                    Vec3::default(),
+                                    delete,
+                                    0.,
+                                )
+                                .and_then(|r| {
+                                    document.commit_modeling(
+                                        r.mesh,
+                                        "Erase topology",
+                                        revision,
+                                        false,
+                                    )
+                                });
+                                if let Err(e) = result {
+                                    self.status = Some(e)
+                                }
+                            }
+                        }
+                    } else if let Some((hit, normal)) =
+                        scene.pick_reference(p, document, fit.target)
+                    {
+                        let corner = if let Some(Component::Vertex(i)) = vertex {
+                            (document.mesh().vertices[i], Some(i))
+                        } else {
+                            (hit + normal * fit.offset, None)
+                        };
+                        let q = scene.project(corner.0);
+                        painter.circle_filled(
+                            q,
+                            5.,
+                            if corner.1.is_some() {
+                                Color32::GREEN
+                            } else {
+                                color
+                            },
+                        );
+                        if let Some(last) = points.last() {
+                            painter.line_segment(
+                                [scene.project(last.0), q],
+                                egui::Stroke::new(2_f32, color),
+                            );
+                        }
+                        if points.len() == 3 {
+                            painter.line_segment(
+                                [scene.project(points[0].0), q],
+                                egui::Stroke::new(2_f32, color),
+                            );
+                        }
+                        if clicked {
+                            if document.symmetry().enabled {
+                                self.status = Some("Turn symmetry off for Quad Draw".into());
+                                return true;
+                            }
+                            points.push(corner);
+                            if points.len() == 4 {
+                                let revision = document.display_revision();
+                                let result = document
+                                    .mesh()
+                                    .draw_quad(points, normal, model.protect_mask)
+                                    .and_then(|mesh| {
+                                        document.commit_modeling(
+                                            mesh,
+                                            "Quad Draw",
+                                            revision,
+                                            model.new_group,
+                                        )
+                                    });
+                                if let Err(e) = result {
+                                    self.status = Some(e);
+                                    points.pop();
+                                } else {
+                                    points.clear();
+                                }
+                            }
+                        }
+                    }
+                }
+                return eligible.is_some();
+            }
+            self.modeling.quad_points.clear();
+            let radius = fit.radius.max(5) as f32;
+            if let Some(p) = eligible {
+                painter.circle_stroke(p, radius, egui::Stroke::new(1.5_f32, Color32::WHITE));
+                if (pressed || clicked)
+                    && let Some((center, face)) = scene.pick_topology(p, fit.xray)
+                {
+                    self.modeling.brush_start = Some((p, center, face));
+                    self.session.gesture = Some(Gesture::Modeling);
+                }
+            }
+            if ui.input(|i| i.pointer.button_released(egui::PointerButton::Primary)) {
+                self.session.gesture = None;
+                if let (Some((start, center, face)), Some(p)) =
+                    (self.modeling.brush_start.take(), eligible)
+                {
+                    let d = p - start;
+                    let scale = scene.scale_at(center).max(1.);
+                    let delta = (scene.right * d.x - scene.up * d.y) * (1. / scale);
+                    let revision = document.display_revision();
+                    let result = fit
+                        .dab(
+                            document,
+                            face,
+                            center,
+                            delta,
+                            radius / scale,
+                            ui.input(|i| i.modifiers.shift),
+                        )
+                        .and_then(|mesh| {
+                            document.commit_modeling(mesh, "Surface brush", revision, false)
+                        });
+                    if let Err(e) = result {
+                        self.status = Some(e)
+                    }
+                }
+            }
+            return eligible.is_some();
+        }
+        self.modeling.brush_start = None;
+        self.modeling.quad_points.clear();
         if let (true, Some(handle), Some(point)) = (pressed || clicked, transform_handle, eligible)
             && self.session.gesture.is_none()
         {
@@ -1322,7 +1546,7 @@ impl Viewport {
                         Component::Face(face),
                         point.unwrap(),
                         model.span,
-                        model.flat_angle,
+                        model.target_angle(),
                         document.mesh(),
                         scene,
                         None,
@@ -1414,13 +1638,14 @@ impl Viewport {
                     }
                 });
             if let Some((edge, count, position)) = target {
-                if self
-                    .modeling
-                    .loop_preview
-                    .as_ref()
-                    .is_none_or(|p| p.edge != edge || p.count != count || p.position != position)
-                {
+                if self.modeling.loop_preview.as_ref().is_none_or(|p| {
+                    p.projection != model.projection
+                        || p.edge != edge
+                        || p.count != count
+                        || p.position != position
+                }) {
                     self.modeling.loop_preview = Some(LoopPreview {
+                        projection: model.projection,
                         edge,
                         count,
                         position,
@@ -1442,7 +1667,16 @@ impl Viewport {
                                         model.protect_mask,
                                         symmetry,
                                     )
-                                    .and_then(|r| {
+                                    .and_then(|mut r| {
+                                        if model.projection.enabled {
+                                            let old = r.mesh.vertices.clone();
+                                            model.projection.fit(document, &mut r.mesh)?;
+                                            for p in r.cuts.iter_mut().flatten() {
+                                                if let Some(i) = old.iter().position(|v| v == p) {
+                                                    *p = r.mesh.vertices[i];
+                                                }
+                                            }
+                                        }
                                         document
                                             .mesh()
                                             .check_model_protection(&r.mesh, model.protect_mask)?;
@@ -1600,17 +1834,28 @@ impl Viewport {
 }
 
 impl ModelingOptions {
+    fn target_angle(&self) -> Option<f32> {
+        match self.span {
+            SelectionSpan::Flat => Some(self.flat_angle),
+            SelectionSpan::Loop => self.loop_stop_angle,
+            _ => None,
+        }
+    }
     pub fn validate(&self) -> Result<(), String> {
-        if ![
-            self.transform_direction.0,
-            self.transform_direction.1,
-            self.transform_direction.2,
-        ]
-        .iter()
-        .all(|v| v.is_finite())
+        if !(-1.0..=1.0).contains(&self.projection.offset)
+            || ![
+                self.transform_direction.0,
+                self.transform_direction.1,
+                self.transform_direction.2,
+            ]
+            .iter()
+            .all(|v| v.is_finite())
             || self.transform_direction.len() > 1.001
             || !self.erase_radius.is_finite()
             || !(0. ..=160.).contains(&self.erase_radius)
+            || self
+                .loop_stop_angle
+                .is_some_and(|a| !(1. ..=180.).contains(&a))
             || !self.flat_angle.is_finite()
             || !(0. ..=180.).contains(&self.flat_angle)
             || !self.construction.width.is_finite()
@@ -1618,6 +1863,7 @@ impl ModelingOptions {
             || self.construction.width > 1_000_000.
             || !self.amount.is_finite()
             || self.amount.abs() > 1_000_000.
+            || !(1. ..=40.).contains(&self.weld_distance)
             || !self.snap_radius.is_finite()
             || !(4. ..=40.).contains(&self.snap_radius)
             || !self.snap.is_finite()

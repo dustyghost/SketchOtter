@@ -9,6 +9,7 @@ pub(super) struct EditOutcome {
     moved_faces: std::collections::BTreeMap<usize, usize>,
     point_tips: BTreeSet<Component>,
     pub snap_target: Option<Component>,
+    pub welded_vertices: Vec<Vec3>,
     pub fuse: crate::sculpt::FusePreview,
     pub notice: &'static str,
 }
@@ -21,6 +22,7 @@ impl EditOutcome {
             moved_faces: Default::default(),
             point_tips: Default::default(),
             snap_target: None,
+            welded_vertices: Vec::new(),
             fuse: Default::default(),
             notice: "",
         }
@@ -302,6 +304,37 @@ impl ModelingState {
         options: ModelingOptions,
         amount: f32,
     ) -> Result<EditOutcome, String> {
+        let mut result = Self::unprojected_edit(document, components, anchor, options, amount)?;
+        if options.projection.enabled
+            && matches!(
+                options.tool,
+                ModelTool::Move
+                    | ModelTool::Rotate
+                    | ModelTool::Scale
+                    | ModelTool::PointExtrude
+                    | ModelTool::EdgeExtrude
+                    | ModelTool::Slide
+                    | ModelTool::SurfaceSlide
+                    | ModelTool::LoopCut
+                    | ModelTool::EdgeSplit
+                    | ModelTool::FacePoint
+                    | ModelTool::FaceSplit
+            )
+        {
+            options.projection.fit(document, &mut result.mesh)?;
+            document
+                .mesh()
+                .check_model_protection(&result.mesh, options.protect_mask)?;
+        }
+        Ok(result)
+    }
+    fn unprojected_edit(
+        document: &Document,
+        components: &BTreeSet<Component>,
+        anchor: Vec3,
+        options: ModelingOptions,
+        amount: f32,
+    ) -> Result<EditOutcome, String> {
         if !amount.is_finite() {
             return Err("Amount must be finite".into());
         }
@@ -479,7 +512,16 @@ impl ModelingState {
                     .collect();
                 mesh.protect_model_vertices(&touched, options.protect_mask)?;
             }
-            let result = if options.tool == ModelTool::PointExtrude {
+            let result = if options.tool == ModelTool::EdgeExtrude
+                && options.projection.enabled
+                && options.transform_direction.len() > 1e-6
+            {
+                mesh.extend_open_edges(
+                    &edges,
+                    options.transform_direction * amount,
+                    &ModelingSymmetry::new(mesh, document.symmetry())?,
+                )?
+            } else if options.tool == ModelTool::PointExtrude {
                 if options.transform_direction.len() < 1e-7 {
                     return Err("Drag first to set the extrusion direction".into());
                 }
@@ -557,6 +599,7 @@ impl ModelingState {
                     moved_faces: Default::default(),
                     point_tips: Default::default(),
                     snap_target: None,
+                    welded_vertices: Vec::new(),
                     retain_caps: !r.joined && !r.collapsed,
                     fuse: r.preview,
                     notice: if r.partial_contact {
@@ -734,8 +777,11 @@ impl ModelingState {
         if result.mesh == *document.mesh() {
             return Ok(());
         }
-        let snapped = result.snap_target.is_some();
-        let selection = if snapped
+        let welded = !result.welded_vertices.is_empty();
+        let snapped = result.snap_target.is_some() || welded;
+        let selection = if welded {
+            BTreeSet::new()
+        } else if snapped
             || options.tool.is_transform()
             || matches!(
                 options.tool,
@@ -743,7 +789,8 @@ impl ModelingState {
                     | ModelTool::SurfaceSlide
                     | ModelTool::CutCell
                     | ModelTool::PointExtrude
-            ) {
+            )
+        {
             result.moved_selection(&drag.components)
         } else if result.retain_caps
             && matches!(
@@ -893,7 +940,7 @@ impl Viewport {
                 component,
                 point,
                 model.span,
-                model.flat_angle,
+                model.target_angle(),
                 document.mesh(),
                 scene,
                 None,
@@ -929,6 +976,7 @@ impl Viewport {
                     return;
                 }
                 if model.tool == ModelTool::PointExtrude
+                    || (model.projection.enabled && model.tool == ModelTool::EdgeExtrude)
                     || model.tool == ModelTool::SurfaceSlide
                     || (model.tool.is_transform() && model.interaction == ModelInteraction::Free)
                 {
@@ -1215,6 +1263,15 @@ impl ModelingState {
                 .mesh()
                 .edit_model_topology(edit, &faces, &edges, &vertices, &symmetry)?
         };
+        let mut result = result;
+        if matches!(
+            edit,
+            crate::sculpt::TopologyEdit::Fill
+                | crate::sculpt::TopologyEdit::Bridge
+                | crate::sculpt::TopologyEdit::BridgeChains
+        ) {
+            self.projection.fit(document, &mut result)?;
+        }
         document.mesh().check_model_protection(&result, protect)?;
         Ok(result)
     }

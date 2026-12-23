@@ -2,6 +2,8 @@
 
 [Documentation home](../../README.md#documentation) · [Sculpting and brushes](sculpting.md)
 
+To draw intersecting lines and create a mesh directly, use [Topology Brush](manual-retopology.md#draw-with-topology-brush).
+
 Choose **Path Brush** in the **Brush Library** to draw and edit paths in the viewport. Paths belong to a submodel and save with the project. You can use saved paths as sculpt guides or as routes for [assemblies of reusable models](instances.md#assemble-separate-pieces-along-a-path-advanced).
 
 - [Draw and edit a path](#draw-and-edit-a-path) or [make a ring](#draw-a-ring-with-one-pen-drag)

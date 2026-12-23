@@ -1,0 +1,261 @@
+{
+  "version": 1,
+  "summary": "Manual retopology with Topology Brush and Modeling",
+  "acceptance": [
+    "Project edits onto visible inactive surfaces without modifying references.",
+    "Construct and inspect connected geometry. Verify cancellation, undo and persistence.",
+    "Preview surface paths as a strip, quad, contour bridge or network and commit a separate submodel in one undo step.",
+    "Fit moved and new components, preserving protected vertices, reference identity and winding. Check gesture recovery and inspect overlaps.",
+    "Automatically weld adjacent extruded border tips within the configured distance. Show a green ring and allow Shift to bypass the weld.",
+    "Wire settings can follow the active submodel or draw every visible submodel. Transparent keeps inactive references shaded in active-only mode.",
+    "Edge Loop optionally stops in both directions before a turn at or above the chosen angle, so one click can select a single side of a subdivided rectangle.",
+    "Pick and extrude covered components through chosen projection references at zero offset while respecting active mesh depth.",
+    "Topology Brush draws freehand and straight strokes on the sculpt, previews crossing nodes and triangles/quads, supports trimming and moving, creates a separate optionally thick mesh and restores curves on Undo.",
+    "Keep editable strokes on the source, reopen, repair and generate. Reject stale drawings and disconnected components.",
+    "Verify boundary strategies through preview, application, history, project reload and downstream editing."
+  ],
+  "base_commit": "fbd6fe68dd4ba367ed76a31e9e1e406e9f0303b9",
+  "fingerprint": "e7a31fb94af14174ce797bd7db9e8f55c8a468bf4887ba8063a1367c20ccc299",
+  "files": [
+    "docs/guide/components.md",
+    "docs/guide/extrusion.md",
+    "docs/guide/manual-retopology.md",
+    "docs/guide/modeling.md",
+    "docs/guide/navigation.md",
+    "docs/guide/paths.md",
+    "docs/guide/retopology.md",
+    "docs/images/topology-brush-diagonal.png",
+    "docs/images/topology-brush-hole.png",
+    "src/app.rs",
+    "src/app/commands.rs",
+    "src/app/commands/modeling.rs",
+    "src/app/paths.rs",
+    "src/app/policy.rs",
+    "src/app/tests/guide_captures.rs",
+    "src/app/tests/modeling.rs",
+    "src/app/tests/paths.rs",
+    "src/app/tests/region_selection.rs",
+    "src/app/tests/region_selection_capture.rs",
+    "src/app/tool_change.rs",
+    "src/command.rs",
+    "src/command/path.rs",
+    "src/document/scene.rs",
+    "src/history.rs",
+    "src/sculpt/edges.rs",
+    "src/sculpt/manual.rs",
+    "src/sculpt/manual/ink.rs",
+    "src/sculpt/mod.rs",
+    "src/sculpt/modeling/components.rs",
+    "src/sculpt/modeling/topology/caps.rs",
+    "src/sculpt/modeling/topology/manual.rs",
+    "src/sculpt/project.rs",
+    "src/sculpt/projection.rs",
+    "src/ui.rs",
+    "src/ui/context_menu.rs",
+    "src/ui/design.rs",
+    "src/ui/menus.rs",
+    "src/ui/modeling.rs",
+    "src/ui/paths.rs",
+    "src/viewport/gpu.rs",
+    "src/viewport/gpu/display.rs",
+    "src/viewport/gpu/state.rs",
+    "src/viewport/gpu/tests.rs",
+    "src/viewport/gpu/viewport.wgsl",
+    "src/viewport/mod.rs",
+    "src/viewport/modeling.rs",
+    "src/viewport/modeling/edit.rs",
+    "src/viewport/modeling/extrude_snapping.rs",
+    "src/viewport/modeling/manual_projection.rs",
+    "src/viewport/modeling/selection.rs",
+    "src/viewport/modeling/transform.rs",
+    "src/viewport/modeling/wire_tests.rs",
+    "src/viewport/paths.rs",
+    "src/viewport/paths/hud.rs",
+    "src/viewport/paths/topology.rs",
+    "src/viewport/projection.rs",
+    "src/viewport/scene.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "passed",
+      "reason": "Recreated the four quads from the live window on a sphere. The original project was unsaved.",
+      "reviewer": "Codex",
+      "evidence": [
+        "projected_picking_zero_offset_offscreen reproduced blocked extrusion with selection through references disabled and verified a fifth quad and undo with it enabled.",
+        "CI run 51205408938 on 579f20e: cargo clippy --locked --all-targets -- -D warnings failed only on chunks_exact_to_as_chunks at src/sculpt/manual.rs:348. The standard suite passed 1770 tests, the focused CPU suite passed 101, and all three GPU groups and native packaging passed on that revision."
+      ]
+    },
+    "ux": {
+      "status": "passed",
+      "reason": "Reviewed stroke repair, navigation, history, persistence and boundary preview workflows against #151 and #125.",
+      "reviewer": "Codex and independent QA agent",
+      "evidence": [
+        "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests.",
+        "Added live post-stroke preview in the Surface Path Brush HUD and documented the explicit final build. Input-device review remains open.",
+        "wire_scope_offscreen_review clicked Show wireframe, Active submodel only, Transparent and All submodels in the docked Wire settings menu. Switched submodels through the document command.",
+        "edge_loop_corner_limit_offscreen_review clicked Stop at corners and the middle border segment on a 5 by 3 grid. The 45 degree default selected five edges.",
+        "Select through references defaults on during projection. The switch restores foreground blocking.",
+        "topology_ink_offscreen clicked Topology Brush beside Tube on the Brush Library panel and used pointer events on the sphere. Checked freehand and Shift strokes, endpoint extension, Alt erasure, Move, Draw and tap generation. The Continue drawing topology button dispatches the tested Undo command. No physical pen or continuous orbit test.",
+        "topology_ink_offscreen exercised orbit, continuation, span and node erase, hole repair, generation, Undo and Redo. retopo_acceptance_pen_history_and_components passed with synthetic pen events, separate islands, reverse retrace, Keep after Undo and project round trips. Physical tablet behaviour remains untested."
+      ]
+    },
+    "visual": {
+      "status": "passed",
+      "reason": "Reviewed rendered brush and boundary captures with independent QA.",
+      "reviewer": "Codex and independent QA agent",
+      "evidence": [
+        "CLAY_GUIDE_PREVIEW=/tmp/so-manual-guide cargo test --lib manual_projection_capture -- --ignored generated manual-projection.png. Inspected at 1000 by 780.",
+        "Inspected auto-weld-preview.png from extrusion_snap_auto_weld_offscreen. The green ring sits at the shared tip between the new and existing quads and the status line explains release and cancellation.",
+        "Vulkan capture of two cubes at 1000 \u00d7 600 on the wire scope change against fa54461. Inspected /tmp/so-wires/wire-all.png, wire-active.png and wire-switched.png. Both cubes showed edges, then just the left. Switching selection and choosing Transparent kept the left cube shaded with only the right in wireframe.",
+        "Inspected /tmp/so-loop-review/loop-corners.png from 8389339 at 1120 by 720. The lower side is cyan up to both corners, the status reads 5 selected and the turn slider fits the docked panel.",
+        "Reviewed 900x720 reference-blocked, reference-hover and reference-extrude captures. The submerged grid becomes visible in cyan with gold hover and extrusion feedback.",
+        "Reviewed the 1100 \u00d7 1000 Vulkan captures in /tmp/so-ink3. The two-line Topology Brush tile fits the library. Six green crossings bound two orange quads. A diagonal produces two red triangles next to the remaining quad. The generated patch shows the moved corner and shared border over the sphere.",
+        "Inspected topology-hole, topology-repair, topology-orbit and topology-reopened alongside wire and shaded cap captures. The illustrated guide includes diagonal and erased-cell examples. Independent review verified all nine final topology captures against the reviewed set and inspected revised dense wire."
+      ]
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Reviewed the changes against the existing story evidence and the additional brush and boundary criteria.",
+      "reviewer": "Codex and independent QA agent",
+      "evidence": [
+        "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests.",
+        "python3 scripts/check-docs.py checked 212 pages, 1798 local references and 10 filters.",
+        "Both wire_scope_ tests passed, including CPU edge and fill counts for all three modes. Updated navigation and manual retopology guides. scripts/check-docs.py checked 212 pages and 1799 references. Dense GPU and platform coverage left to CI.",
+        "Edge loop corner limit documented in docs/guide/components.md. scripts/check-docs.py checked 212 pages and 1799 references. Modeling preset roundtrip and legacy defaults passed.",
+        "The three projected_picking tests passed serially including the ignored rendering test. Documentation checks passed.",
+        "Updated docs/guide/manual-retopology.md and docs/guide/paths.md for the new brush and the renamed saved-path switch. scripts/check-docs.py passed for 212 pages and 1800 local references. Session-only drafts, near folds and dense-network performance remain limitations.",
+        "23 December 2026 CI follow-up: replaced tris.chunks_exact(3) with tris.as_chunks::<3>().0; the preceding exact triangle-count guard and each face-index mapping are unchanged. Inspected the one-line diff and existing pentagon regression. No public API, UI, geometry output, tests, workflows or artist instructions changed, so no guide changes are needed. Recomputed the fingerprint from all changed blobs and reproduced the preceding fingerprint before updating it. Ran the seven QA-record unit tests locally (passed); progress validation passed, strict validation still reports the four incomplete reviews and open blocking workflow finding. No local Rust toolchain is available, so Clippy and the existing regression need confirmation in new CI.",
+        "Reviewed the new project metadata, history, guide and regression coverage. Prior CI at 9b09163 passed Rust tests and lint. Local follow-up passed 13 focused tests, rustfmt, git diff --check and scripts/check-docs.py (212 pages and 1802 references). Keep strokes supersedes session-only drafts. Full platform checks run in CI."
+      ]
+    },
+    "mesh": {
+      "status": "passed",
+      "reason": "Reviewed connectivity, boundary protection, attribute preservation and downstream edits.",
+      "reviewer": "Codex and independent QA agent",
+      "evidence": [
+        "Source review of the Modeling controls, gesture routing, mesh validation and document transaction. See docs/guide/manual-retopology.md and the manual_projection tests.",
+        "cargo test --locked -j 1 --lib manual_projection -- --test-threads=1 passed 4 focused tests before live path preview. Includes strip and contour counts, shared cells and undo, projection, sheet and pin isolation.",
+        "The same four tests passed again with live preview and pentagon triangulation compiled. The later nested-loop guard and X-ray adjustment await CI.",
+        "extrusion_snap_auto_weld_adjacent_quads_and_undo passed with surface projection, distance and toggle checks, Shift bypass, pointer loss and undo/redo. The joined patch has 23 vertices and 14 faces.",
+        "edge_loop_corner_limit_stops_at_rectangle_and_preserves_selection_history passed for 1, 45, 90 and 91 degrees, disabled cutoff and a folded grid. Replaced an incorrect assumption about ordinary tap history with checks of Grow selection, Undo and Redo, preserving document history and geometry.",
+        "projected_picking_respects_active_depth_and_target and projected_picking_temporary_component_region passed alongside the offscreen test.",
+        "topology_ink_curves_share_nodes_and_thicken checked one quad from sampled lines, a closed 8-vertex 12-triangle shell, a diagonal split and rejection of open strokes. The offscreen test checked two quads with six vertices, no draft mutation of the document, off-sculpt move rejection, exact mesh agreement and geometry Undo and Redo with wire and target restoration. Shared manual_projection_strip_quad_and_contour_counts also passed.",
+        "13 focused tests passed serially including retopo_acceptance_patch_edits, retopo_acceptance_caps_offscreen, mask, mirror, UV and invalid boundary tests. Exercised sculpt, smooth, adapt, subdivision and remesh. Saved dense patch had 225 new triangles and worst aspect 24.69. Close folds of one connected sheet remain a risk."
+      ]
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "New manual editing workflow without solver changes",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Independent source review and follow-up on corrected projection, brush and preview paths, plus inspection of the Vulkan cube capture.",
+    "reviewer": "Independent QA agent",
+    "evidence": [
+      "QA agent inspected worktree diff, third test log and manual-projection.png. Confirmed prior source blockers addressed. Same-sheet folds and repeated indexing for multiple targets remain risks.",
+      "Follow-up review of the incremental path diff identified nested outlines and depth occlusion on convex references. Added rejection and a regression for contained outlines and changed previews to X-ray.",
+      "Independent review of the extrusion weld identified pointer loss and occlusion risks. Added preview clearing and visibility checks for both endpoints.",
+      "Independent QA agent inspected wire scope diff against fa54461, guide, focused log and all three two-cube captures. No concrete defects found.",
+      "Independent reviewer inspected the corner cutoff change against 99b2d8e. No source blocker found. Added explicit selection Undo and Redo assertions after review.",
+      "Independent reviewer checked the corrected growth history assertions and verified the 45 degree capture with five edges selected.",
+      "Independent QA rechecked temporary region selection and partial wire occlusion after fixes, including the three regression tests and rendered captures. Loose edges and diagonals received source review only.",
+      "Independent reviewer checked the Topology Brush diff, guide, /tmp/so-ink and /tmp/so-ink2 captures and logs. Follow-up source review addressed component and gap checks, collapsed endpoint strokes and projection and wire recovery. The implementer reviewed the final additional triangle capture and history assertions.",
+      "Independent QA reviewed the follow-up source, final test log and captures and measured dense triangle quality from the saved project. No outstanding blocker in the reviewed reproductions."
+    ]
+  },
+  "findings": [
+    {
+      "id": "projection",
+      "impact": "New extrusion tips could jump disconnected components and flat edits could invert.",
+      "evidence": "Independent QA review of Modeling and surface path code against #295 and related issues.",
+      "action": "Derive anchors over connectivity and compare retained face orientation to source.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Derive anchors over connectivity and compare retained face orientation to source.",
+      "verification": "Independent QA agent reinspected the revised logic. Full interactive acceptance is tracked separately."
+    },
+    {
+      "id": "brush",
+      "impact": "Brush affected nearby disconnected geometry.",
+      "evidence": "Independent QA review of Modeling and surface path code against #295 and related issues.",
+      "action": "Flood from the picked triangle, excluding masked or hidden vertices.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Flood from the picked triangle, excluding masked or hidden vertices.",
+      "verification": "Independent QA agent reinspected the revised logic. Full interactive acceptance is tracked separately."
+    },
+    {
+      "id": "preview",
+      "impact": "Preview input could reach sculpt tools or apply stale settings.",
+      "evidence": "Independent QA review of Modeling and surface path code against #295 and related issues.",
+      "action": "Consume model presses and check settings on acceptance.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Consume model presses and check settings on acceptance.",
+      "verification": "Independent QA agent reinspected the revised logic. Full interactive acceptance is tracked separately."
+    },
+    {
+      "id": "cost",
+      "impact": "Repeated reference indexing and unconstrained crossings could block input.",
+      "evidence": "Independent QA review of Modeling and surface path code against #295 and related issues.",
+      "action": "Cache reference geometry and bound crossing counts.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Reuse per-target spatial indexes at the current revision and bound control segments and junction counts.",
+      "verification": "QA agent confirmed multi-reference cache reuse by source inspection. Dense sculpt timing remains unverified."
+    },
+    {
+      "id": "workflow",
+      "impact": "Live stroke updates, fitting and input recovery require further acceptance.",
+      "evidence": "Independent QA review of Modeling and surface path code against #295 and related issues.",
+      "action": "Exercise all tasks in #151 and #125 and confirm the remaining story criteria before marking ready.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Reviewed existing projection and editing evidence and exercised the missing brush and cap workflows. Added editable drawing persistence, repair and component guards.",
+      "verification": "13 focused tests passed including both rendered workflows, synthetic pen and history, protected boundaries and downstream patch edits. See UX, visual and mesh evidence for scope."
+    },
+    {
+      "id": "brush-snapping",
+      "impact": "A curve could move across empty space or snap across separate islands, and a very short stroke could collapse.",
+      "evidence": "Independent review of the endpoint and Move paths in the brush.",
+      "action": "Check visible connected components, sample the movement and snap paths and reject collapsed endpoints.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Added continuity guards and tested extension, collapsed endpoint rejection and a move off the sphere. Close islands were reviewed in source.",
+      "verification": "topology_ink_offscreen passed for collapsed stroke rejection, extension and an attempted move beyond the silhouette. Independent review covered the cross-island snap checks."
+    },
+    {
+      "id": "brush-history",
+      "impact": "Undo returned to a missing projection target with changed wire settings.",
+      "evidence": "Independent review of generation and Undo routing.",
+      "action": "Remember the old projection and wire settings with the strokes.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Undo restores the previous settings. Redo points to the sculpt again. Verified through the rendered gesture test.",
+      "verification": "topology_ink_offscreen checked wire scope and projection enabled state on Undo and named target on Redo."
+    },
+    {
+      "id": "drawing-recovery",
+      "impact": "Recovered strokes could close without warning and moving nodes could refill holes.",
+      "evidence": "Independent inspection of saved state and erased cell tracking.",
+      "action": "Compare recovered work to the document and track moved corners.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Use document metadata for the dirty check and preserve erased cells by incident strokes.",
+      "verification": "topology_ink_offscreen and retopo_acceptance_pen_history_and_components passed."
+    },
+    {
+      "id": "dense-cap",
+      "impact": "Dense spacing produced narrow triangles.",
+      "evidence": "Worst measured aspect 41.86 on the saved dense cap.",
+      "action": "Improve interior spacing while protecting the rim.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Bounded additional relaxation retains improvements.",
+      "verification": "retopo_acceptance_caps_offscreen passed. Independent measurement found worst aspect 24.69 and no triangles above 32."
+    }
+  ]
+}

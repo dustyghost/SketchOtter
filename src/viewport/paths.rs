@@ -14,6 +14,7 @@ use std::collections::BTreeSet;
 mod branches;
 mod hud;
 mod spiral;
+pub(crate) mod topology;
 pub(crate) use spiral::SpiralDraft;
 mod tube;
 pub(crate) use tube::TubeDraft;
@@ -66,6 +67,13 @@ struct GuideCache {
     warning: Option<String>,
 }
 
+struct CellPreview {
+    revision: u64,
+    target: u64,
+    draft: Option<SurfacePath>,
+    tolerance: f32,
+    result: Result<crate::sculpt::Mesh, String>,
+}
 struct GhostPaths {
     revision: u64,
     target: u64,
@@ -95,6 +103,10 @@ struct CornerDrag {
 
 #[derive(Default)]
 pub(crate) struct PathEditor {
+    pub topology: Option<topology::Draft>,
+    show_cells: bool,
+    join_distance: f32,
+    cells: Option<CellPreview>,
     pub navigation_rect: Option<egui::Rect>,
     pub active: bool,
     pub panel: bool,
@@ -187,7 +199,8 @@ impl PathEditor {
     }
 
     pub(crate) fn gesture_active(&self) -> bool {
-        self.drawing
+        self.topology.as_ref().is_some_and(|t| t.dragging())
+            || self.drawing
             || self.drag.is_some()
             || self.corner_drag.is_some()
             || self.ring_drag.is_some()
@@ -304,7 +317,9 @@ impl PathEditor {
     }
 
     pub(crate) fn has_unfinished(&self, document: &Document) -> bool {
-        self.suspended.is_some() || self.dirty(document)
+        self.suspended.is_some()
+            || self.dirty(document)
+            || self.topology.as_ref().is_some_and(|t| t.changed())
     }
 
     pub(crate) fn tube_history_busy(&self) -> bool {
@@ -503,6 +518,72 @@ impl PathEditor {
             .and_then(|(id, _)| document.path(id))
     }
 
+    fn paint_cells(&mut self, document: &Document, scene: &Scene, painter: &egui::Painter) {
+        if !self.show_cells || self.brush != Some(PathBrush::Surface) || self.tube.is_some() {
+            self.cells = None;
+            return;
+        }
+        let revision = document.display_revision();
+        let target = document.active_model_id();
+        let tolerance = self.join_distance.max(0.00001);
+        if !self.gesture_active()
+            && self.cells.as_ref().is_none_or(|c| {
+                c.revision != revision
+                    || c.target != target
+                    || c.draft != self.draft
+                    || c.tolerance != tolerance
+            })
+        {
+            let draft = self.draft.clone();
+            let mut edited = draft.clone().filter(|p| p.points.len() >= 2);
+            if let Some(p) = &mut edited
+                && p.id == 0
+            {
+                p.surface_signature = crate::sculpt::paths::mesh_signature(document.mesh());
+            }
+            let paths: Vec<_> = document
+                .paths()
+                .iter()
+                .filter(|p| {
+                    p.target == target
+                        && p.mode == PathMode::Surface
+                        && edited.as_ref().is_none_or(|d| d.id != p.id)
+                })
+                .chain(edited.iter())
+                .collect();
+            let result = crate::sculpt::manual::build(
+                document.mesh(),
+                &paths,
+                crate::sculpt::manual::Layout::Network,
+                4,
+                tolerance,
+                0.,
+            );
+            self.cells = Some(CellPreview {
+                revision,
+                target,
+                draft,
+                tolerance,
+                result,
+            });
+        }
+        if let Some(c) = &self.cells
+            && c.revision == revision
+            && c.target == target
+            && let Ok(mesh) = &c.result
+        {
+            super::modeling::manual_projection::overlay(
+                mesh,
+                scene,
+                painter,
+                document,
+                super::Projection {
+                    xray: true,
+                    ..Default::default()
+                },
+            );
+        }
+    }
     fn paint_ghosts(&mut self, document: &Document, scene: &Scene, painter: &egui::Painter) {
         let revision = document.display_revision();
         let target = document.active_model_id();
@@ -1094,6 +1175,13 @@ impl PathEditor {
                 .find(|(_, rect)| self.brush.is_some() && rect.contains(pos))
                 .map(|(mode, _)| *mode)
                 .or_else(|| match self.tool {
+                    _ if self.topology.is_some()
+                        && (press_modifiers.alt || press_modifiers.shift)
+                        && !navigation::contains(response.rect, pos)
+                        && !gizmo_rect.contains(pos) =>
+                    {
+                        None
+                    }
                     _ if options.zoom_hold.active(press_modifiers) => Some(PathNavigation::Zoom),
                     _ if options.pan_hold.active(press_modifiers) => Some(PathNavigation::Pan),
                     _ if navigation::contains(response.rect, pos)
@@ -1105,7 +1193,11 @@ impl PathEditor {
                     _ => None,
                 });
             if self.camera_drag.is_none() && !self.frozen && self.confirm_delete.is_none() {
-                if self.branch_pick {
+                if let Some(t) = &mut self.topology {
+                    if !t.press(scene, pos, press_modifiers) {
+                        self.camera_drag = Some(PathNavigation::Orbit);
+                    }
+                } else if self.branch_pick {
                     self.pick_branch(document, scene, pos);
                 } else if self.branch_origin.is_some() && self.tool == PathTool::Add {
                     self.start_branch_stroke(scene, pos);
@@ -1294,7 +1386,9 @@ impl PathEditor {
             } else if !self.frozen
                 && let Some(pos) = pos
             {
-                if self.tool == PathTool::Whole {
+                if self.topology.is_some() {
+                    // Topology handles release and cancellation below.
+                } else if self.tool == PathTool::Whole {
                     if let Some(path) = &mut self.draft
                         && let Err(error) = self.transform.update(path, scene, pos)
                     {
@@ -1411,6 +1505,14 @@ impl PathEditor {
                 }
             }
         }
+        if let Some(t) = &mut self.topology {
+            t.frame(ui, scene, painter, escape || !options.enabled);
+            if !primary {
+                self.camera_drag = None;
+                self.navigation_last = None;
+            }
+            return;
+        }
         if !primary {
             let fit_freehand = self.drawing_new_tube_freehand();
             // A freehand Tube stroke creates a live object on lift. Point
@@ -1459,6 +1561,7 @@ impl PathEditor {
             return;
         }
         self.refresh_guide(document);
+        self.paint_cells(document, scene, painter);
         self.paint_ghosts(document, scene, painter);
         if let Some(tube) = &self.tube {
             tube.paint_rejected_mirrors(scene, painter);
