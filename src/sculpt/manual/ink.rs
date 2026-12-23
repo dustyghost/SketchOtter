@@ -102,6 +102,24 @@ impl Graph {
         graph.faces = walk_cells(&positions, &normals, &mut graph.marks, false)?;
         Ok(graph)
     }
+    pub fn key(&self, face: &[usize]) -> Vec<super::Vec3> {
+        face.iter().map(|&i| self.nodes[i].position).collect()
+    }
+    fn matches(nodes: &[Point], face: &[usize], key: &[super::Vec3], tol: f32) -> bool {
+        face.len() == key.len()
+            && face
+                .iter()
+                .all(|&i| key.iter().any(|&p| (p - nodes[i].position).len() <= tol))
+    }
+    pub fn contains_face(&self, key: &[super::Vec3], tol: f32) -> bool {
+        self.faces
+            .iter()
+            .any(|f| Self::matches(&self.nodes, f, key, tol))
+    }
+    pub fn hide(&mut self, holes: &[Vec<super::Vec3>]) {
+        self.faces
+            .retain(|f| !holes.iter().any(|h| Self::matches(&self.nodes, f, h, 0.)));
+    }
     pub fn build(&self, reference: &Mesh, thickness: f32) -> Result<Mesh, String> {
         if self.faces.is_empty() {
             return Err("Cross strokes to enclose a triangle or quad.".into());
@@ -183,15 +201,51 @@ impl Graph {
     }
 }
 
-#[derive(Clone, Default, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct TopologyDrawing {
+    pub(crate) signature: u64,
+    pub(crate) recipe: Recipe,
+}
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Recipe {
+    #[serde(default)]
+    pub holes: Vec<Vec<super::Vec3>>,
+    pub sheet: Option<usize>,
     pub lines: Curves,
     pub tolerance: f32,
     pub thickness: f32,
 }
 impl Recipe {
+    pub fn validate(&self) -> Result<(), String> {
+        let valid = |p: super::Vec3| p.len().is_finite();
+        if !self.tolerance.is_finite()
+            || self.tolerance <= 0.
+            || !(0.0..=100.).contains(&self.thickness)
+            || self.lines.is_empty()
+            || self.lines.iter().map(Vec::len).sum::<usize>() > 2048
+            || self.lines.iter().any(|l| {
+                l.len() < 2
+                    || l.iter()
+                        .any(|p| !valid(p.position) || !(0.5..=1.5).contains(&p.normal.len()))
+            })
+            || self.holes.len() > 2048
+            || self
+                .holes
+                .iter()
+                .any(|h| !(3..=4).contains(&h.len()) || h.iter().any(|&p| !valid(p)))
+        {
+            return Err("Invalid topology drawing in this submodel".into());
+        }
+        Ok(())
+    }
     pub fn bytes(&self) -> usize {
         std::mem::size_of::<Self>()
+            + self.holes.capacity() * std::mem::size_of::<Vec<super::Vec3>>()
+            + self
+                .holes
+                .iter()
+                .map(|h| h.capacity() * std::mem::size_of::<super::Vec3>())
+                .sum::<usize>()
             + self.lines.capacity() * std::mem::size_of::<Vec<Point>>()
             + self
                 .lines

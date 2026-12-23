@@ -8,6 +8,7 @@ pub(crate) enum PathCommand {
     ActivateBrush,
     ActivateTopology,
     GenerateTopology,
+    KeepTopology,
     ActivateTube,
     LeaveTubeForPaths,
     ApplyTube,

@@ -98,6 +98,7 @@ mod mirror_tests;
 mod edges;
 pub use edges::{BorderTarget, EdgeEdit};
 pub(crate) mod manual;
+pub use manual::ink::TopologyDrawing;
 mod modeling;
 pub(crate) use modeling::FusePreview;
 pub use modeling::{

@@ -239,6 +239,42 @@ pub(super) fn adaptive_cap(
             target * 0.15,
             options.fairing as f32 / 100.,
         );
+        // Dense splits can leave narrow fans. Relax only the new vertices,
+        // keeping a pass only if the worst triangle improves.
+        let worst = |mesh: &Mesh| {
+            refined
+                .iter()
+                .map(|t| {
+                    let [a, b, c] = t.map(|i| mesh.vertices[i]);
+                    let longest = [b - a, c - a, b - c]
+                        .into_iter()
+                        .map(|v| v.dot(v))
+                        .fold(0_f32, f32::max);
+                    longest / (b - a).cross(c - a).len()
+                })
+                .fold(0_f32, f32::max)
+        };
+        let mut aspect = worst(mesh);
+        for _ in 0..3 {
+            if aspect <= 12. {
+                break;
+            }
+            crate::sculpt::fusion::cancelled(cancel)?;
+            let saved = mesh.vertices[first_vertex..].to_vec();
+            fair_cap_interior(
+                mesh,
+                &refined,
+                first_vertex,
+                target * 0.1,
+                options.fairing as f32 / 100.,
+            );
+            let next = worst(mesh);
+            if next >= aspect {
+                mesh.vertices[first_vertex..].copy_from_slice(&saved);
+                break;
+            }
+            aspect = next;
+        }
     }
     for face in refined {
         mesh.push_polygon(&face, 0, false);

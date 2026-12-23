@@ -10,9 +10,27 @@ Use **Modeling** to build a separate low-resolution mesh over a sculpt. Save a c
 4. Leave **Thickness** at zero for a single surface. For a solid accessory, enter a positive thickness in model units. The coloured preview shows the surface layout. Walls are added on creation.
 5. In **Draw** mode, tap the sculpt without dragging, or choose **Create submodel**. The new mesh opens in Modeling with projection aimed at the original sculpt. Save your project to keep both submodels.
 
-**Straight** or Shift-drag projects a straight screen line onto the sculpt. **Erase** or Alt-drag across a line removes the span between crossings or trims a loose end. Start the swipe on the sculpt. Choose **Move** and drag a green dot to reshape its connected strokes, or drag between dots to bend a curve. Press Escape during a drag to cancel it.
+### Refine and repair a drawing
 
-Use **Undo** and **Redo** in the brush to revise strokes. To continue drawing after generation, choose **Continue drawing topology** in Modeling or use the app’s **Undo** while creation is the latest edit. The mesh returns to editable strokes. Add more lines and generate again. The draft and its edit history last only for this session. **Close → Discard strokes** removes the draft. For curves you want to reopen later, use saved paths instead.
+**Straight** or Shift-drag projects a straight screen line onto the sculpt. Start or end within nine screen pixels of a visible line or dot to snap. End on a line to make a T-junction. The brush samples a freehand stroke at roughly six to nine screen pixels. Intersections and joined endpoints form the corners. Small bends between them do not add mesh vertices.
+
+Choose **Move** and drag a green dot to reshape its connected strokes, or drag between dots to bend a curve. Press Escape during a drag to cancel. Draw on one connected, visible part at a time. The brush follows the active surface even in masked areas. It leaves the source geometry and masks intact. It draws only the strokes you make, without mirroring them. Switch off symmetry before editing the projected mesh.
+
+Try drawing a diagonal between opposite dots of an orange quad. Both halves turn red. Hold Alt and swipe across the diagonal to remove it. The adjacent quad stays intact. To remove a vertex and its incident spans, Alt-tap a green dot. **Erase** offers the same gestures without a modifier. Release Alt to return to the previous tool.
+
+![Two red triangles sharing a diagonal next to one orange quad](../images/topology-brush-diagonal.png)
+
+Redraw the diagonal to repair the triangles or choose **Fill erased cells** to fill the enclosed gap as a quad. **Undo** and **Redo** in the brush step through stroke edits.
+
+![The erased diagonal leaves an empty cell beside the surviving quad](../images/topology-brush-hole.png)
+
+### Keep a drawing and reopen it
+
+Choose **Keep strokes** and save the project as a .clay file. Reopen it, select the original sculpt in **Submodels**, then choose **Topology Brush**. Each sculpt holds one drawing. Creating a submodel also keeps the drawing on the sculpt. Saving keeps the current layout and settings. The Undo list lasts only for the session.
+
+**Close → Discard strokes** drops changes since you last kept the drawing. After generating a mesh, choose **Continue drawing topology** or use the app’s **Undo** while creation is the latest edit. The mesh returns to editable strokes. If you open a kept drawing later and generate again, you get another submodel.
+
+Changes to the sculpt’s geometry or hidden faces can make the saved drawing stale. Restore the original surface to resume it or choose **Start new drawing**. Keeping or generating the new drawing replaces the old one. Deleting the sculpt also deletes its drawing. Use Undo to recover it.
 
 ## Start with a strip
 

@@ -942,6 +942,56 @@ fn topology_ink_offscreen() {
         .mesh(&g.app.document)
         .unwrap();
     assert_eq!((split.quads.len(), split.triangles.len()), (1, 4));
+    let recipe = g
+        .app
+        .viewport
+        .paths
+        .topology
+        .as_ref()
+        .unwrap()
+        .recipe
+        .clone();
+    stroke(&mut g, at(-45., -18.), at(-45., 18.), egui::Modifiers::ALT);
+    g.save("topology-hole");
+    let erased = g.app.viewport.paths.topology.as_ref().unwrap();
+    assert_eq!(erased.mesh(&g.app.document).unwrap().quads.len(), 1);
+    assert_eq!(erased.recipe.holes.len(), 1);
+    click_guide_label(&mut g, "Move");
+    stroke(
+        &mut g,
+        at(-90., -65.),
+        at(-99., -70.),
+        egui::Modifiers::NONE,
+    );
+    let shifted = g.app.viewport.paths.topology.as_ref().unwrap();
+    assert_ne!(shifted.recipe.lines, recipe.lines);
+    assert_eq!(shifted.recipe.holes.len(), 1);
+    assert_eq!(shifted.mesh(&g.app.document).unwrap().quads.len(), 1);
+    g.app.dispatch(Command::Undo, &g.ctx);
+    click_guide_label(&mut g, "Draw");
+    g.app.dispatch(Command::Undo, &g.ctx);
+    assert_eq!(
+        g.app.viewport.paths.topology.as_ref().unwrap().recipe,
+        recipe
+    );
+    g.app.dispatch(Command::Redo, &g.ctx);
+    stroke(&mut g, at(-90., -65.), at(0., 65.), egui::Modifiers::SHIFT);
+    g.save("topology-repair");
+    assert_eq!(
+        g.app
+            .viewport
+            .paths
+            .topology
+            .as_ref()
+            .unwrap()
+            .mesh(&g.app.document)
+            .unwrap()
+            .triangles
+            .len(),
+        4
+    );
+    g.app.dispatch(Command::Undo, &g.ctx);
+    g.app.dispatch(Command::Undo, &g.ctx);
     g.app.dispatch(Command::Undo, &g.ctx);
     stroke(&mut g, at(35., 45.), at(35., 88.), egui::Modifiers::ALT);
     assert_eq!(
@@ -958,6 +1008,95 @@ fn topology_ink_offscreen() {
         1
     );
     g.app.dispatch(Command::Undo, &g.ctx);
+    let draw = g
+        .app
+        .viewport
+        .paths
+        .topology
+        .as_ref()
+        .unwrap()
+        .recipe
+        .clone();
+    stroke(&mut g, at(-90., -65.), at(-90., -65.), egui::Modifiers::ALT);
+    g.save("topology-vertex-erased");
+    assert_eq!(
+        g.app
+            .viewport
+            .paths
+            .topology
+            .as_ref()
+            .unwrap()
+            .mesh(&g.app.document)
+            .unwrap()
+            .quads
+            .len(),
+        1
+    );
+    g.app.dispatch(Command::Undo, &g.ctx);
+    g.frame(vec![
+        egui::Event::PointerMoved(center),
+        primary_event(center, true),
+    ]);
+    g.frame(vec![egui::Event::PointerMoved(at(120., 60.))]);
+    g.frame(vec![egui::Event::Key {
+        key: egui::Key::Escape,
+        physical_key: None,
+        pressed: true,
+        repeat: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    g.frame(vec![primary_event(at(120., 60.), false)]);
+    assert_eq!(g.app.viewport.paths.topology.as_ref().unwrap().recipe, draw);
+    let orbit = |p, down| egui::Event::PointerButton {
+        pos: p,
+        button: egui::PointerButton::Secondary,
+        pressed: down,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let yaw = g.app.camera.yaw;
+    g.frame(vec![egui::Event::PointerMoved(center), orbit(center, true)]);
+    g.frame(vec![egui::Event::PointerMoved(at(40., 0.))]);
+    g.frame(vec![orbit(at(40., 0.), false)]);
+    assert_ne!(g.app.camera.yaw, yaw);
+    g.save("topology-orbit");
+    stroke(
+        &mut g,
+        at(-125., -140.),
+        at(125., -140.),
+        egui::Modifiers::NONE,
+    );
+    assert!(
+        g.app
+            .viewport
+            .paths
+            .topology
+            .as_ref()
+            .unwrap()
+            .recipe
+            .lines
+            .len()
+            > draw.lines.len()
+    );
+    g.app.dispatch(Command::Undo, &g.ctx);
+    assert_eq!(g.app.viewport.paths.topology.as_ref().unwrap().recipe, draw);
+    g.app.camera = Default::default();
+    g.frame(vec![]);
+    click_guide_label(&mut g, "Keep strokes");
+    assert!(!g.app.viewport.paths.active, "{}", g.app.ui.status);
+    let file = directory.join("drawing.clay");
+    let path = file.to_str().unwrap();
+    crate::persistence::save_project(path, &g.app.document.project()).unwrap();
+    let project = crate::persistence::load_project(path).unwrap();
+    g.app.document.replace_project(project, path).unwrap();
+    assert_eq!(g.app.document.mesh(), &before.mesh);
+    let before = g.app.document.geometry_snapshot();
+    g.app.dispatch(
+        Command::Path(crate::command::PathCommand::ActivateTopology),
+        &g.ctx,
+    );
+    g.frame(vec![]);
+    assert_eq!(g.app.viewport.paths.topology.as_ref().unwrap().recipe, draw);
+    g.save("topology-reopened");
     click_guide_label(&mut g, "Move");
     stroke(&mut g, at(0., 65.), at(425., 0.), egui::Modifiers::NONE);
     assert_eq!(
@@ -1012,4 +1151,110 @@ fn topology_ink_offscreen() {
     assert_eq!(g.app.document.geometry_snapshot(), after);
     assert_eq!(g.app.ui.modeling.projection.target, Some(target));
     assert!(g.app.ui.modeling.projection.enabled);
+}
+
+#[test]
+#[ignore = "requires Vulkan to compare boundary patch previews"]
+fn retopo_acceptance_caps_offscreen() {
+    use crate::sculpt::{CapStrategy, Geometry, Mesh};
+    let directory = std::path::PathBuf::from(std::env::var("CLAY_GUIDE_PREVIEW").unwrap());
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut g = Guide::new(&directory, [800, 680]);
+    g.interactive = true;
+    g.toolbar = false;
+    let mut tube = Mesh::default();
+    let n = 9;
+    for z in [0.35, -0.65] {
+        for i in 0..n {
+            let angle = std::f32::consts::TAU * i as f32 / n as f32;
+            tube.vertices.push(Vec3(
+                0.68 * angle.cos(),
+                0.68 * angle.sin(),
+                z + 0.02 * (angle * 2.).cos(),
+            ));
+        }
+    }
+    tube.mask.resize(n * 2, 0.);
+    for i in 0..n {
+        let j = (i + 1) % n;
+        tube.quads.push([j, i, i + n, j + n]);
+        tube.triangles.extend([[j, i, i + n], [j, i + n, j + n]]);
+    }
+    g.app
+        .document
+        .replace_geometry(Geometry::new(tube))
+        .unwrap();
+    let mut sym = g.app.document.symmetry().clone();
+    sym.enabled = false;
+    g.app.document.set_symmetry(sym).unwrap();
+    g.app.camera = Default::default();
+    g.app.camera.pitch = 0.46;
+    g.app.dispatch(Command::ModelingMode(true), &g.ctx);
+    g.app
+        .dispatch(Command::ModelingComponent(ComponentMode::Edge), &g.ctx);
+    let mut counts = vec![];
+    for (name, strategy, spacing) in [
+        ("quads", CapStrategy::Quads, 100),
+        ("coarse", CapStrategy::Adaptive, 160),
+        ("dense", CapStrategy::Adaptive, 32),
+    ] {
+        g.frame(vec![]);
+        g.app.viewport.modeling.selected = (0..n)
+            .map(|i| {
+                let j = (i + 1) % n;
+                Component::Edge([i.min(j), i.max(j)])
+            })
+            .collect();
+        g.app.ui.modeling.cap_options.strategy = strategy;
+        g.app.ui.modeling.cap_options.spacing = spacing;
+        let before = g.app.document.geometry_snapshot();
+        g.app.dispatch(Command::ModelPreviewBoundary, &g.ctx);
+        let preview = g
+            .app
+            .viewport
+            .modeling
+            .preview()
+            .expect("cap preview")
+            .clone();
+        let summary = g.app.viewport.modeling.boundary_preview_summary().unwrap();
+        if name == "dense" {
+            let worst = preview.triangles[2 * n..]
+                .iter()
+                .map(|t| {
+                    let [a, b, c] = t.map(|i| preview.vertices[i]);
+                    let length = (b - a).len().max((b - c).len()).max((c - a).len());
+                    length * length / (b - a).cross(c - a).len()
+                })
+                .fold(0_f32, f32::max);
+            assert!(worst < 32., "worst aspect {worst}");
+            assert_eq!(summary.contains("narrow"), worst > 12., "{summary}");
+        }
+        if name == "quads" {
+            assert!(summary.contains("Triangles retained"), "{summary}");
+        }
+        counts.push(preview.triangles.len());
+        g.app.ui.wire = true;
+        g.save(&format!("boundary-{name}"));
+        g.app.ui.wire = false;
+        g.save(&format!("shaded-{name}"));
+        assert_eq!(g.app.document.geometry_snapshot(), before);
+        g.app.dispatch(Command::ModelCancelBoundary, &g.ctx);
+        assert_eq!(g.app.document.geometry_snapshot(), before);
+        g.app.dispatch(Command::ModelPreviewBoundary, &g.ctx);
+        g.app.dispatch(Command::ModelApplyBoundary, &g.ctx);
+        assert_eq!(g.app.document.mesh(), &preview);
+        let file = directory.join(format!("cap-{name}.clay"));
+        let path = file.to_str().unwrap();
+        crate::persistence::save_project(path, &g.app.document.project()).unwrap();
+        assert_eq!(
+            crate::persistence::load_project(path).unwrap().mesh,
+            preview
+        );
+        g.app.dispatch(Command::Undo, &g.ctx);
+        assert_eq!(g.app.document.geometry_snapshot(), before);
+        g.app.dispatch(Command::Redo, &g.ctx);
+        assert_eq!(g.app.document.mesh(), &preview);
+        g.app.dispatch(Command::Undo, &g.ctx);
+    }
+    assert!(counts[2] > counts[1]);
 }

@@ -1,4 +1,4 @@
-//! Session-local topology strokes. Only generation changes the document.
+//! Private topology strokes. Keep or generate commits the drawing with the sculpt.
 use super::{Color32, Document, PathPoint as Point, Pos2, Scene, Stroke, egui, faces_camera};
 use crate::sculpt::manual::ink::{Curves, Graph, Recipe};
 
@@ -19,13 +19,16 @@ struct Drag {
 pub(crate) struct Draft {
     pub recipe: Recipe,
     pub generate: bool,
+    pub keep: bool,
+    pub stale: Option<String>,
+    saved: Recipe,
     graph: Graph,
     revision: u64,
     components: Vec<usize>,
     drag: Option<Drag>,
     tool: Tool,
-    undo: Vec<Curves>,
-    redo: Vec<Curves>,
+    undo: Vec<Recipe>,
+    redo: Vec<Recipe>,
     error: Option<String>,
     discard: bool,
 }
@@ -90,6 +93,12 @@ fn sample(scene: &Scene, path: &[Pos2], components: &[usize]) -> Result<Vec<Poin
 impl Draft {
     pub fn new(doc: &Document, recipe: Recipe) -> Self {
         let mut draft = Self {
+            saved: doc
+                .topology_drawing()
+                .ok()
+                .flatten()
+                .cloned()
+                .unwrap_or_default(),
             recipe,
             revision: doc.display_revision(),
             components: crate::sculpt::projection::visible_components(doc.mesh(), &|| false)
@@ -99,6 +108,12 @@ impl Draft {
         draft.refresh();
         draft
     }
+    pub fn changed(&self) -> bool {
+        self.saved != self.recipe && (self.has_lines() || !self.saved.lines.is_empty())
+    }
+    pub fn current(&self, doc: &Document) -> bool {
+        self.revision == doc.display_revision()
+    }
     fn refresh(&mut self) {
         self.error = None;
         self.graph =
@@ -106,6 +121,7 @@ impl Draft {
                 self.error = Some(error);
                 Graph::default()
             });
+        self.graph.hide(&self.recipe.holes);
     }
     pub fn has_lines(&self) -> bool {
         !self.recipe.lines.is_empty()
@@ -131,7 +147,7 @@ impl Draft {
         let Some(lines) = from.pop() else {
             return false;
         };
-        to.push(std::mem::replace(&mut self.recipe.lines, lines));
+        to.push(std::mem::replace(&mut self.recipe, lines));
         self.refresh();
         true
     }
@@ -145,6 +161,20 @@ impl Draft {
         self.graph.build(doc.mesh(), self.recipe.thickness)
     }
     pub(super) fn controls(&mut self, ui: &mut egui::Ui, doc: &Document) -> bool {
+        if let Some(reason) = &self.stale {
+            ui.label(reason);
+            let close = ui.button("Close").clicked();
+            if ui
+                .button("Start new drawing")
+                .on_hover_text(
+                    "Keep or create to replace the old drawing. Close to leave it unchanged.",
+                )
+                .clicked()
+            {
+                self.stale = None
+            }
+            return close;
+        }
         let mut exit = false;
         ui.horizontal_wrapped(|ui| {
             ui.strong("Topology Brush");
@@ -182,8 +212,20 @@ impl Draft {
             self.generate |= ui
                 .add_enabled(ready, egui::Button::new("Create submodel"))
                 .clicked();
+            self.keep |= ui
+                .add_enabled(
+                    !self.dragging() && self.current(doc) && self.changed(),
+                    egui::Button::new("Keep strokes"),
+                )
+                .on_hover_text("Store this drawing on the sculpt, then save the project.")
+                .clicked();
+            if !self.recipe.holes.is_empty() && ui.button("Fill erased cells").clicked() {
+                let mut recipe = self.recipe.clone();
+                recipe.holes.clear();
+                self.replace(recipe);
+            }
             if ui.button("Close").clicked() {
-                if self.has_lines() {
+                if self.changed() {
                     self.discard = true
                 } else {
                     exit = true
@@ -201,7 +243,9 @@ impl Draft {
         } else {
             ui.weak(match self.tool {
                 Tool::Move => "Drag a crossing or a curve along the surface.",
-                Tool::Trim => "Swipe across a segment to erase up to the next crossings.",
+                Tool::Trim => {
+                    "Tap a green dot to remove its edges. Swipe across one span to erase it."
+                }
                 _ if self.graph.faces.is_empty() => {
                     "Cross strokes to enclose faces. Shift straightens. Alt erases."
                 }
@@ -229,10 +273,22 @@ impl Draft {
         anchor
     }
     pub(super) fn press(&mut self, scene: &Scene, pos: Pos2, m: egui::Modifiers) -> bool {
+        if self.stale.is_some() {
+            return false;
+        }
         let Some(point) = pick(scene, pos) else {
             return false;
         };
+        let sheet = scene
+            .pick_face(pos)
+            .and_then(|face| self.components.get(face))
+            .copied();
+        if self.has_lines() && self.recipe.sheet != sheet {
+            self.report("Draw on the same connected surface as the first stroke.".into());
+            return true;
+        }
         if !self.has_lines() {
+            self.recipe.sheet = sheet;
             self.recipe.tolerance = 3.5 / scene.scale_at(point.position).max(0.001)
         }
         let tool = if m.alt {
@@ -324,6 +380,21 @@ impl Draft {
     fn edit(&self, scene: &Scene, drag: &Drag) -> Result<Curves, String> {
         match drag.tool {
             Tool::Move => self.move_curve(scene, drag),
+            Tool::Trim if drag.path.iter().all(|p| p.distance(drag.path[0]) < 4.) => {
+                let node = self
+                    .graph
+                    .nodes
+                    .iter()
+                    .filter(|p| visible(scene, **p))
+                    .map(|p| (*p, scene.project(p.position).distance(drag.path[0])))
+                    .filter(|(_, d)| *d <= 8.)
+                    .min_by(|a, b| a.1.total_cmp(&b.1))
+                    .ok_or("Tap a green dot or swipe across a line.")?
+                    .0;
+                Ok(self
+                    .graph
+                    .trim(&self.recipe.lines, |a, b| a == node || b == node))
+            }
             Tool::Trim => Ok(self.graph.trim(&self.recipe.lines, |a, b| {
                 let (p, q) = (scene.project(a.position), scene.project(b.position));
                 drag.path.windows(2).any(|w| {
@@ -372,12 +443,44 @@ impl Draft {
                         .min_by(|a, b| a.1.total_cmp(&b.1));
                     if let Some((p, _)) = snap {
                         stroke[k] = p
+                    } else if let Some((i, station)) = self.nearest(scene, pos) {
+                        let line = &lines[i];
+                        let j = (station.floor() as usize).min(line.len() - 2);
+                        let a = scene.project(line[j].position);
+                        let b = scene.project(line[j + 1].position);
+                        let q = a.lerp(b, station - j as f32);
+                        if pos.distance(q) < 9.
+                            && sheet(q) == Some(component)
+                            && let Some(hit) = pick(scene, q)
+                            && hit.normal.dot(stroke[k].normal) > 0.
+                            && (hit.position - stroke[k].position).len()
+                                * scene.scale_at(hit.position)
+                                < 18.
+                        {
+                            stroke[k] = hit
+                        }
                     }
                 }
                 if stroke.first() == stroke.last()
                     || stroke.windows(2).any(|w| w[0].position == w[1].position)
                 {
                     return Err("Draw a longer stroke between distinct points.".into());
+                }
+                // Repeated swipes over one span must not introduce sample-sized junctions.
+                let near = |p: &Point, line: &Vec<Point>| {
+                    line.windows(2).any(|w| {
+                        let axis = w[1].position - w[0].position;
+                        let delta = p.position - w[0].position;
+                        let t = (delta.dot(axis) / axis.dot(axis).max(1e-16)).clamp(0., 1.);
+                        (delta - axis * t).len() < self.recipe.tolerance * 0.4
+                    })
+                };
+                if lines.iter().any(|line| {
+                    stroke.iter().all(|p| near(p, line)) || line.iter().all(|p| near(p, &stroke))
+                }) {
+                    return Err(
+                        "This stroke retraces an existing line. Extend it from its end.".into(),
+                    );
                 }
                 // Resume a line at its end. A deliberate turn starts a corner.
                 for line in &mut lines {
@@ -406,20 +509,79 @@ impl Draft {
         }
     }
 
-    fn apply(&mut self, scene: &Scene, drag: &Drag) -> Result<(), String> {
-        let lines = self.edit(scene, drag)?;
-        if lines == self.recipe.lines {
-            return Ok(());
+    fn preview(&self, scene: &Scene, drag: &Drag) -> Result<(Recipe, Graph), String> {
+        let mut recipe = self.recipe.clone();
+        recipe.lines = self.edit(scene, drag)?;
+        let mut graph = Graph::trace(&recipe.lines, recipe.tolerance)?;
+        if drag.tool == Tool::Trim {
+            // Removing a diagonal must not immediately fill its former two triangles with a quad.
+            recipe.holes = graph
+                .faces
+                .iter()
+                .filter(|f| !self.graph.contains_face(&graph.key(f), recipe.tolerance))
+                .map(|f| graph.key(f))
+                .collect();
+        } else if drag.tool == Tool::Move {
+            // Movement may change node positions but must keep the order and incidence of crossings.
+            let mut ids = vec![None; self.graph.nodes.len()];
+            let conflict = "Moving here would change the crossings. Move a shorter distance.";
+            if ids.len() != graph.nodes.len() {
+                return Err(conflict.into());
+            }
+            for (before, after) in self.graph.marks.iter().zip(&graph.marks) {
+                if before.len() != after.len() {
+                    return Err(conflict.into());
+                }
+                for (&(_, old), &(_, new)) in before.iter().zip(after) {
+                    if ids[old].replace(new).is_some_and(|id| id != new) {
+                        return Err(conflict.into());
+                    }
+                }
+            }
+            for hole in &mut recipe.holes {
+                for p in hole.iter_mut() {
+                    let old = self
+                        .graph
+                        .nodes
+                        .iter()
+                        .position(|n| n.position == *p)
+                        .ok_or(conflict)?;
+                    *p = graph.nodes[ids[old].ok_or(conflict)?].position;
+                }
+                if !graph.contains_face(hole, 0.) {
+                    return Err(conflict.into());
+                }
+            }
+        } else {
+            recipe.holes = graph
+                .faces
+                .iter()
+                .map(|face| graph.key(face))
+                .filter(|key| {
+                    self.recipe.holes.iter().any(|h| {
+                        h.len() == key.len()
+                            && h.iter()
+                                .all(|p| key.iter().any(|q| (*p - *q).len() <= recipe.tolerance))
+                    })
+                })
+                .collect();
         }
-        let graph = Graph::trace(&lines, self.recipe.tolerance)?;
-        self.graph = graph;
-        self.error = None;
+        graph.hide(&recipe.holes);
+        Ok((recipe, graph))
+    }
+    fn replace(&mut self, recipe: Recipe) {
         if self.undo.len() >= 32 {
             self.undo.remove(0);
         }
-        self.undo
-            .push(std::mem::replace(&mut self.recipe.lines, lines));
+        self.undo.push(std::mem::replace(&mut self.recipe, recipe));
         self.redo.clear();
+        self.refresh();
+    }
+    fn apply(&mut self, scene: &Scene, drag: &Drag) -> Result<(), String> {
+        let (recipe, _) = self.preview(scene, drag)?;
+        if recipe != self.recipe {
+            self.replace(recipe)
+        }
         Ok(())
     }
     pub(super) fn frame(
@@ -448,7 +610,7 @@ impl Draft {
             if released {
                 let drag = self.drag.take().unwrap();
                 let tap = drag.path.iter().all(|p| p.distance(drag.path[0]) < 4.);
-                if tap {
+                if tap && drag.tool != Tool::Trim {
                     if matches!(drag.tool, Tool::Draw | Tool::Straight)
                         && !self.graph.faces.is_empty()
                     {
@@ -467,16 +629,47 @@ impl Draft {
         let preview = self
             .drag
             .as_ref()
-            .filter(|drag| drag.path.len() > 1)
-            .and_then(|drag| self.edit(scene, drag).ok())
-            .and_then(|lines| {
-                Graph::trace(&lines, self.recipe.tolerance)
-                    .ok()
-                    .map(|g| (lines, g))
-            });
+            .filter(|d| d.tool == Tool::Trim || d.path.len() > 1)
+            .and_then(|d| self.preview(scene, d).ok());
         let (lines, graph) = preview
             .as_ref()
-            .map_or((&self.recipe.lines, &self.graph), |(l, g)| (l, g));
+            .map_or((&self.recipe.lines, &self.graph), |(r, g)| (&r.lines, g));
+        if self.drag.as_ref().is_some_and(|d| d.tool == Tool::Trim) {
+            for face in &self.graph.faces {
+                if !graph.contains_face(&self.graph.key(face), self.recipe.tolerance)
+                    && face.iter().all(|&i| visible(scene, self.graph.nodes[i]))
+                {
+                    painter.add(egui::Shape::convex_polygon(
+                        face.iter().map(|&i| screen(self.graph.nodes[i])).collect(),
+                        Color32::from_rgba_unmultiplied(255, 50, 50, 75),
+                        Stroke::new(2_f32, Color32::LIGHT_RED),
+                    ));
+                }
+            }
+        }
+        if self.drag.is_none()
+            && let Some(pos) = ui.input(|i| i.pointer.hover_pos())
+            && let Some((i, station)) = self.nearest(scene, pos)
+        {
+            let line = &self.recipe.lines[i];
+            let j = (station.floor() as usize).min(line.len() - 2);
+            let q = screen(line[j]).lerp(screen(line[j + 1]), station - j as f32);
+            if q.distance(pos) < 9. {
+                let erase = self.tool == Tool::Trim || ui.input(|i| i.modifiers.alt);
+                painter.circle_stroke(
+                    q,
+                    8.,
+                    Stroke::new(
+                        2_f32,
+                        if erase {
+                            Color32::LIGHT_RED
+                        } else {
+                            Color32::LIGHT_GREEN
+                        },
+                    ),
+                );
+            }
+        }
         let showing: Vec<_> = graph
             .nodes
             .iter()

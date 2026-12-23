@@ -319,7 +319,7 @@ impl PathEditor {
     pub(crate) fn has_unfinished(&self, document: &Document) -> bool {
         self.suspended.is_some()
             || self.dirty(document)
-            || self.topology.as_ref().is_some_and(|t| t.has_lines())
+            || self.topology.as_ref().is_some_and(|t| t.changed())
     }
 
     pub(crate) fn tube_history_busy(&self) -> bool {

@@ -2381,3 +2381,112 @@ fn branch_tube_from_segment(drag_from_guide: bool) {
     app.dispatch(Command::Undo, &ctx);
     assert_eq!(app.document.geometry_snapshot(), initial);
 }
+
+#[test]
+fn retopo_acceptance_pen_history_and_components() {
+    use crate::sculpt::{Geometry, Mesh, Vec3};
+    use egui::TouchPhase::{End, Move, Start};
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    let mut mesh = Mesh::default();
+    for x in [-0.405, 0.405] {
+        let i = mesh.vertices.len();
+        mesh.vertices.extend([
+            Vec3(x - 0.4, -0.6, 0.),
+            Vec3(x + 0.4, -0.6, 0.),
+            Vec3(x + 0.4, 0.6, 0.),
+            Vec3(x - 0.4, 0.6, 0.),
+        ]);
+        mesh.triangles
+            .extend([[i, i + 1, i + 2], [i, i + 2, i + 3]]);
+        mesh.mask.extend([0.; 4]);
+    }
+    app.document.replace_geometry(Geometry::new(mesh)).unwrap();
+    app.camera = Default::default();
+    let before = app.document.geometry_snapshot();
+    app.dispatch(Command::Path(PathCommand::ActivateTopology), &ctx);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    navigation_frame(&mut app, &ctx, vec![]);
+    let at = |x, y| rect.center() + Vec2::new(x, y);
+    let mut pen = crate::tablet::pen::PenInput::default();
+    let mut drag = |app: &mut App, a: Pos2, b: Pos2, modifiers: egui::Modifiers| {
+        for (phase, pos) in [(Start, a), (Move, a.lerp(b, 0.5)), (Move, b), (End, b)] {
+            let mut input = egui::RawInput {
+                modifiers,
+                events: vec![egui::Event::Touch {
+                    device_id: egui::TouchDeviceId(1),
+                    id: egui::TouchId(2),
+                    phase,
+                    pos,
+                    force: Some(0.7),
+                }],
+                ..Default::default()
+            };
+            pen.route(&mut input, |id| id == 2);
+            navigation_frame_with_modifiers(app, &ctx, input.events, modifiers);
+        }
+    };
+    let draw = egui::Modifiers::NONE;
+    for y in [-60., 60.] {
+        drag(&mut app, at(-174., y), at(-4., y), draw)
+    }
+    let lines = |app: &App| {
+        app.viewport
+            .paths
+            .topology
+            .as_ref()
+            .unwrap()
+            .recipe
+            .lines
+            .clone()
+    };
+    let parallel = lines(&app);
+    assert_eq!(parallel.len(), 2);
+    drag(&mut app, at(4., 60.), at(115., 60.), draw);
+    assert_eq!(lines(&app), parallel);
+    drag(&mut app, at(-4., 60.), at(-174., 60.), draw);
+    assert_eq!(lines(&app), parallel);
+    for x in [-145., -35.] {
+        drag(&mut app, at(x, -95.), at(x, 95.), draw)
+    }
+    let check = |app: &App| {
+        app.viewport
+            .paths
+            .topology
+            .as_ref()
+            .unwrap()
+            .mesh(&app.document)
+            .unwrap()
+    };
+    assert_eq!(check(&app).quads.len(), 1);
+    drag(&mut app, at(-90., -56.), at(-90., 56.), draw);
+    assert_eq!(check(&app).quads.len(), 2);
+    drag(
+        &mut app,
+        at(-145., 60.),
+        at(-145., 60.),
+        egui::Modifiers::ALT,
+    );
+    assert_eq!(check(&app).quads.len(), 1);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(check(&app).quads.len(), 2);
+    assert_eq!(app.document.geometry_snapshot(), before);
+    app.dispatch(Command::Path(PathCommand::GenerateTopology), &ctx);
+    assert_eq!(app.document.model_count(), 2, "{}", app.ui.status);
+    let project: crate::sculpt::Project =
+        serde_json::from_str(&serde_json::to_string(&app.document.project()).unwrap()).unwrap();
+    project.validate().unwrap();
+    assert_eq!(project.mesh.quads.len(), 2);
+    assert_eq!(project.submodels[0].mesh, before.mesh);
+    assert!(project.submodels[0].metadata.topology_drawing.is_some());
+    app.dispatch(Command::Undo, &ctx);
+    assert!(app.viewport.paths.topology.as_ref().unwrap().changed());
+    app.dispatch(Command::Path(PathCommand::KeepTopology), &ctx);
+    assert!(app.document.topology_drawing().unwrap().is_some());
+    let mut changed = app.document.project();
+    changed.mesh.vertices[0].2 += 0.1;
+    app.document
+        .replace_project(changed, "edited.clay")
+        .unwrap();
+    assert!(app.document.topology_drawing().is_err());
+}

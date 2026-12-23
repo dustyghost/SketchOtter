@@ -274,6 +274,17 @@ impl App {
             .paths
             .topology
             .as_mut()
+            .is_some_and(|t| std::mem::take(&mut t.keep))
+        {
+            self.dispatch(Command::Path(PathCommand::KeepTopology), ctx);
+            ctx.request_repaint();
+            return;
+        }
+        if self
+            .viewport
+            .paths
+            .topology
+            .as_mut()
             .is_some_and(|t| std::mem::take(&mut t.generate))
         {
             self.dispatch(Command::Path(PathCommand::GenerateTopology), ctx);
@@ -487,7 +498,10 @@ impl App {
             return Err("Apply or cancel the spiral preview first".into());
         }
         if self.viewport.paths.topology.is_some()
-            && !matches!(command, PathCommand::GenerateTopology)
+            && !matches!(
+                command,
+                PathCommand::GenerateTopology | PathCommand::KeepTopology
+            )
         {
             if matches!(command, PathCommand::ActivateTopology) {
                 return Ok(());
@@ -513,18 +527,35 @@ impl App {
                 if self.viewport.paths.active {
                     self.dispatch_path(PathCommand::Close)?;
                 }
+                let saved = self.document.topology_drawing();
+                let stale = saved.as_ref().err().cloned();
+                let saved = saved.ok().flatten().cloned().unwrap_or_default();
                 self.dispatch_path(PathCommand::Open)?;
                 let editor = &mut self.viewport.paths;
                 editor.clear_selection();
                 editor.panel = false;
                 editor.brush = Some(crate::viewport::paths::PathBrush::Surface);
-                editor.topology = Some(crate::viewport::paths::topology::Draft::new(
-                    &self.document,
-                    Default::default(),
-                ));
+                let mut draft = crate::viewport::paths::topology::Draft::new(&self.document, saved);
+                draft.stale = stale;
+                editor.topology = Some(draft);
                 self.viewport.wait_for_release();
                 self.ui.status =
                     "Topology Brush · Draw two lines and cross them with two more.".into();
+            }
+            PathCommand::KeepTopology => {
+                let draft = self
+                    .viewport
+                    .paths
+                    .topology
+                    .as_ref()
+                    .ok_or("Open Topology Brush first")?;
+                if draft.stale.is_some() || draft.dragging() || !draft.current(&self.document) {
+                    return Err("Finish the stroke on the current sculpt first.".into());
+                }
+                self.document.keep_topology(draft.recipe.clone())?;
+                self.dispatch_path(PathCommand::Close)?;
+                self.ui.status =
+                    "Strokes kept on the sculpt. Save the project to keep them on disk.".into();
             }
             PathCommand::GenerateTopology => {
                 let draft = self

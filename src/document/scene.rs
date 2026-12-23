@@ -583,6 +583,45 @@ mod selection_storage_tests {
 }
 
 impl Document {
+    pub(crate) fn topology_drawing(
+        &self,
+    ) -> Result<Option<&crate::sculpt::manual::ink::Recipe>, String> {
+        let Some(saved) = &self.geometry.scene.active_metadata.topology_drawing else {
+            return Ok(None);
+        };
+        if saved.signature != crate::sculpt::paths::mesh_signature(self.mesh()) {
+            return Err("The sculpt or its visibility changed. Undo that change to resume the saved strokes.".into());
+        }
+        Ok(Some(&saved.recipe))
+    }
+    fn drawing_for_sculpt(
+        &self,
+        recipe: crate::sculpt::manual::ink::Recipe,
+    ) -> Result<Box<crate::sculpt::TopologyDrawing>, String> {
+        recipe.validate()?;
+        Ok(Box::new(crate::sculpt::TopologyDrawing {
+            signature: crate::sculpt::paths::mesh_signature(self.mesh()),
+            recipe,
+        }))
+    }
+    pub(crate) fn keep_topology(
+        &mut self,
+        recipe: crate::sculpt::manual::ink::Recipe,
+    ) -> Result<(), String> {
+        self.require_modeling()?;
+        let drawing = if recipe.lines.is_empty() {
+            None
+        } else {
+            Some(self.drawing_for_sculpt(recipe)?)
+        };
+        if self.geometry.scene.active_metadata.topology_drawing != drawing {
+            self.record_edit("Keep topology strokes");
+            self.geometry.scene.active_metadata.topology_drawing = drawing;
+            self.dirty = true;
+            self.display_changed();
+        }
+        Ok(())
+    }
     pub(crate) fn install_ink(
         &mut self,
         mesh: crate::sculpt::Mesh,
@@ -602,7 +641,11 @@ impl Document {
                 .checked_add(1)
                 .ok_or("Model identity limit reached")?
         };
+        let drawing = self.drawing_for_sculpt(edit.recipe.clone())?;
         self.install_retopology(mesh)?;
+        self.geometry.submodels[self.geometry.scene.active_index]
+            .metadata
+            .topology_drawing = Some(drawing);
         self.geometry.submodels[self.geometry.scene.active_index]
             .metadata
             .model_id = id;

@@ -96,6 +96,9 @@ impl OpacityMode {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ModelMetadata {
+    /// Editable surface strokes belong to their sculpt even when it changes list position.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub topology_drawing: Option<Box<super::TopologyDrawing>>,
     /// Session identity for viewport flags, including models without a path ID.
     /// Arc<()> compares equal by value, so identity never affects edit equality.
     #[serde(skip)]
@@ -134,6 +137,7 @@ pub struct ModelMetadata {
 impl Default for ModelMetadata {
     fn default() -> Self {
         Self {
+            topology_drawing: None,
             view_key: Default::default(),
             opacity_mode: OpacityMode::Cutout,
             boolean_role: BooleanRole::Regular,
@@ -153,6 +157,9 @@ impl Default for ModelMetadata {
 }
 impl ModelMetadata {
     pub fn validate(&self) -> Result<(), String> {
+        if let Some(drawing) = &self.topology_drawing {
+            drawing.recipe.validate()?;
+        }
         if self.thickness_loops > 8 {
             return Err("Thickness modifier supports up to 8 rim loops".into());
         }
