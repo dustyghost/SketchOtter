@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "summary": "Include manual retopology in the Alpha 9 release notes.",
+  "acceptance": [
+    "Describe #296 alongside the original changes since Alpha 8.",
+    "Keep version 0.1.0-alpha.9 and link to its manual retopology guide."
+  ],
+  "base_commit": "1c4f3234011d08574259c7b1f9074c74a3c552d8",
+  "fingerprint": "a2adc3d80c281f076995572d891912de6d8a914399145d4cbb51f2cc643d703c",
+  "files": [
+    ".github/RELEASE-NOTES.md"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "Release notes only. No app behavior or bug fix changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "not_applicable",
+      "reason": "Release notes only. No app behavior or bug fix changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "not_applicable",
+      "reason": "Release notes only. No app behavior or bug fix changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Reviewed the release notes against the changes since Alpha 8. The existing guide and README already cover this version and workflow.",
+      "reviewer": "Codex (self-review)",
+      "evidence": [
+        "Verified #296 in main, Cargo 0.1.0-alpha.9, guide steps and Topology Brush and Create submodel labels in src/viewport/paths/topology.rs.",
+        "git diff --check passed. scripts/check-docs.py checked 212 pages, 1802 local references and 10 filters. The tagged guide URL will resolve on publication. No physical device tests performed."
+      ]
+    },
+    "mesh": {
+      "status": "not_applicable",
+      "reason": "Release notes only. No app behavior or bug fix changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "Release notes only. No app behavior or bug fix changes.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "not_required",
+    "reason": "Small documentation-only update.",
+    "reviewer": "",
+    "evidence": []
+  },
+  "findings": []
+}
