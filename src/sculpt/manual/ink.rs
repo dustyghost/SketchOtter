@@ -1,5 +1,5 @@
 //! A stroke is one curve. Samples along it describe curvature, never face corners.
-use super::{Crossings, Mesh, Surface, Vec3, compact, finish, walk_cells};
+use super::{Crossings, Mesh, Surface, compact, finish, walk_cells};
 use crate::sculpt::paths::PathPoint as Point;
 
 pub(crate) type Curves = Vec<Vec<Point>>;
@@ -204,6 +204,7 @@ impl Recipe {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::sculpt::Vec3;
     #[test]
     fn topology_ink_curves_share_nodes_and_thicken() {
         let point = |x, y| Point {

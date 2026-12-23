@@ -13,7 +13,7 @@
     "Topology Brush draws freehand and straight strokes on the sculpt, previews crossing nodes and triangles/quads, supports trimming and moving, creates a separate optionally thick mesh and restores curves on Undo."
   ],
   "base_commit": "fbd6fe68dd4ba367ed76a31e9e1e406e9f0303b9",
-  "fingerprint": "29cde569c274dfb898623a17fbb627b8db34a55ec3b93412ea8f6cd63e44403b",
+  "fingerprint": "57bcd59e950e4e2b91971192cafaa81ee2f144b6d28e28aebb6b06b20b1904ae",
   "files": [
     "docs/guide/components.md",
     "docs/guide/extrusion.md",
