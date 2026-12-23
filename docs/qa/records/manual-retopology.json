@@ -13,7 +13,7 @@
     "Topology Brush draws freehand and straight strokes on the sculpt, previews crossing nodes and triangles/quads, supports trimming and moving, creates a separate optionally thick mesh and restores curves on Undo."
   ],
   "base_commit": "fbd6fe68dd4ba367ed76a31e9e1e406e9f0303b9",
-  "fingerprint": "57bcd59e950e4e2b91971192cafaa81ee2f144b6d28e28aebb6b06b20b1904ae",
+  "fingerprint": "0138850c9ba86b902031a72b727615d2d06fc2bcbf90ff6c4a39f8ff114243eb",
   "files": [
     "docs/guide/components.md",
     "docs/guide/extrusion.md",
@@ -73,7 +73,8 @@
       "reason": "Recreated the four quads from the live window on a sphere. The original project was unsaved.",
       "reviewer": "Codex",
       "evidence": [
-        "projected_picking_zero_offset_offscreen reproduced blocked extrusion with selection through references disabled and verified a fifth quad and undo with it enabled."
+        "projected_picking_zero_offset_offscreen reproduced blocked extrusion with selection through references disabled and verified a fifth quad and undo with it enabled.",
+        "CI run 51205408938 on 579f20e: cargo clippy --locked --all-targets -- -D warnings failed only on chunks_exact_to_as_chunks at src/sculpt/manual.rs:348. The standard suite passed 1770 tests, the focused CPU suite passed 101, and all three GPU groups and native packaging passed on that revision."
       ]
     },
     "ux": {
@@ -112,7 +113,8 @@
         "Both wire_scope_ tests passed, including CPU edge and fill counts for all three modes. Updated navigation and manual retopology guides. scripts/check-docs.py checked 212 pages and 1799 references. Dense GPU and platform coverage left to CI.",
         "Edge loop corner limit documented in docs/guide/components.md. scripts/check-docs.py checked 212 pages and 1799 references. Modeling preset roundtrip and legacy defaults passed.",
         "The three projected_picking tests passed serially including the ignored rendering test. Documentation checks passed.",
-        "Updated docs/guide/manual-retopology.md and docs/guide/paths.md for the new brush and the renamed saved-path switch. scripts/check-docs.py passed for 212 pages and 1800 local references. Session-only drafts, near folds and dense-network performance remain limitations."
+        "Updated docs/guide/manual-retopology.md and docs/guide/paths.md for the new brush and the renamed saved-path switch. scripts/check-docs.py passed for 212 pages and 1800 local references. Session-only drafts, near folds and dense-network performance remain limitations.",
+        "23 December 2026 CI follow-up: replaced tris.chunks_exact(3) with tris.as_chunks::<3>().0; the preceding exact triangle-count guard and each face-index mapping are unchanged. Inspected the one-line diff and existing pentagon regression. No public API, UI, geometry output, tests, workflows or artist instructions changed, so no guide changes are needed. Recomputed the fingerprint from all changed blobs and reproduced the preceding fingerprint before updating it. Ran the seven QA-record unit tests locally (passed); progress validation passed, strict validation still reports the four incomplete reviews and open blocking workflow finding. No local Rust toolchain is available, so Clippy and the existing regression need confirmation in new CI."
       ]
     },
     "mesh": {

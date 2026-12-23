@@ -345,7 +345,7 @@ fn walk_cells(
                         if tris.len() != 3 * (face.len() - 2) {
                             return Err("Ambiguous cell. Adjust the path junctions".into());
                         }
-                        for t in tris.chunks_exact(3) {
+                        for t in tris.as_chunks::<3>().0 {
                             cells.push(t.iter().map(|&i| face[i]).collect());
                         }
                     }
