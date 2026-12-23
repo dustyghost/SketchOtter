@@ -1,10 +1,14 @@
 **SketchOtter Alpha 10 (0.1.0-alpha.10)**
 
-### New in Alpha 10
+### Changes since Alpha 9
 
 Build a separate low-resolution mesh over a sculpt with **Topology Brush**. Draw crossing strokes to preview triangles and quads, then choose **Create submodel** to edit the result in Modeling. You can also build a strip of quads along an existing path. [Manual retopology guide](https://github.com/dustyghost/SketchOtter/blob/v0.1.0-alpha.10/docs/guide/manual-retopology.md) · [#296](https://github.com/dustyghost/SketchOtter/pull/296)
 
-### Also included since Alpha 8
+[Compare Alpha 9 with Alpha 10](https://github.com/dustyghost/SketchOtter/compare/fbd6fe68dd4ba367ed76a31e9e1e406e9f0303b9...v0.1.0-alpha.10)
+
+### Upgrading from Alpha 8
+
+Alpha 9 was a draft. If you last used Alpha 8, you’ll also find these changes in Alpha 10.
 
 - Shape coils, spires and horns with the new Shell primitive. [#281](https://github.com/dustyghost/SketchOtter/pull/281)
 - See through a single submodel or all visible parts with temporary X-ray transparency. [#277](https://github.com/dustyghost/SketchOtter/pull/277)
@@ -12,7 +16,7 @@ Build a separate low-resolution mesh over a sculpt with **Topology Brush**. Draw
 - Draw more evenly spaced freehand Detail strokes. Spacing now follows the distance the brush travels across frames. [#279](https://github.com/dustyghost/SketchOtter/pull/279)
 - Explore the expanded workspace menus and choose a theme for the interface. [#284](https://github.com/dustyghost/SketchOtter/pull/284)
 
-[All changes since Alpha 8](https://github.com/dustyghost/SketchOtter/compare/v0.1.0-alpha.8...v0.1.0-alpha.10)
+[Compare Alpha 8 with Alpha 10](https://github.com/dustyghost/SketchOtter/compare/v0.1.0-alpha.8...v0.1.0-alpha.10)
 
 ### Downloads
 
