@@ -2420,11 +2420,17 @@ fn branch_tube_from_segment(drag_from_guide: bool) {
     assert_eq!(app.viewport.paths.draft.as_ref().unwrap().id, branch);
     if drag_from_guide {
         let stem_name = format!("Section 1 · {}", app.document.path(trunk).unwrap().name);
+        let picker = path_hud_button(&mut app, &ctx, "Section 2 of 2");
+        navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(picker)]);
+        click(&mut app, &ctx, picker);
         let stem_row = path_hud_button(&mut app, &ctx, &stem_name);
         navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(stem_row)]);
         click(&mut app, &ctx, stem_row);
         assert_eq!(app.viewport.paths.draft.as_ref().unwrap().id, trunk);
         let branch_name = format!("Section 2 · {}", app.document.path(branch).unwrap().name);
+        let picker = path_hud_button(&mut app, &ctx, "Section 1 of 2");
+        navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(picker)]);
+        click(&mut app, &ctx, picker);
         let branch_row = path_hud_button(&mut app, &ctx, &branch_name);
         navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(branch_row)]);
         click(&mut app, &ctx, branch_row);

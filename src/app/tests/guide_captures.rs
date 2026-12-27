@@ -2391,10 +2391,8 @@ fn click_guide_label(g: &mut Guide, label: &str) {
         .find(|(text, _)| text == label)
         .unwrap_or_else(|| panic!("{label} is visible"))
         .1;
-    g.frame(vec![
-        egui::Event::PointerMoved(point),
-        primary_event(point, true),
-    ]);
+    g.frame(vec![egui::Event::PointerMoved(point)]);
+    g.frame(vec![primary_event(point, true)]);
     g.frame(vec![primary_event(point, false), egui::Event::PointerGone]);
 }
 
@@ -6011,6 +6009,17 @@ fn tube_brush_offscreen_review() {
     assert_eq!(g.app.document.paths().len(), 1, "{}", g.app.ui.status);
     assert_eq!(g.app.document.instance_placements().unwrap().len(), 1);
     g.save("02-tube-applied");
+    let before = g.app.document.project();
+    click_guide_label(&mut g, "Thickness (×)");
+    g.save("03-tube-thickness");
+    click_guide_label(&mut g, "Rotation (°)");
+    g.save("04-tube-rotation");
+    assert!(g.app.document.project() == before);
+    click_guide_label(&mut g, "Add key");
+    let id = g.app.document.paths()[0].id;
+    assert_eq!(g.app.document.tube_curves(id).unwrap().1.points.len(), 3);
+    click_guide_label(&mut g, "Undo");
+    assert!(g.app.document.project() == before);
 }
 
 #[test]
@@ -6113,6 +6122,13 @@ fn tube_linked_offscreen_review() {
     drag(&mut g, egui::pos2(467., 564.), egui::pos2(368., 600.));
     assert_eq!(g.app.document.paths().len(), 4, "{}", g.app.ui.status);
     g.save("linked-branch");
+    let branch = g.app.viewport.paths.draft.as_ref().unwrap().id;
+    let before = g.app.document.project();
+    click_guide_label(&mut g, "Section 2 of 2");
+    g.save("branch-picker");
+    click_guide_label(&mut g, "Section 1 · Tube path");
+    assert_ne!(g.app.viewport.paths.draft.as_ref().unwrap().id, branch);
+    assert!(g.app.document.project() == before);
     click_guide_label(&mut g, "Unlink mirrors");
     assert!(
         g.app

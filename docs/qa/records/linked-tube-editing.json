@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "summary": "Keep new Tube mirrors linked, commit valid point placements directly and allow project saves during Tube editing. Let users drag over ordinary labels to scroll menus.",
+  "summary": "Keep new Tube mirrors linked, commit valid point placements directly and allow project saves during Tube editing. Let users drag over ordinary labels to scroll menus. Separate Shape, Thickness and Rotation in the Tube sidebar and switch connected sections beside Add branch.",
   "acceptance": [
     "Edit from either side with reflected preview, point operations, settings and branches.",
     "Undo, redo, reopen and explicitly unlink. Keep legacy independent tubes independent.",
@@ -8,10 +8,11 @@
     "Create a tube on the second tap, then undo individual extensions without an Apply step.",
     "Allow Save and Save As while editing a live tube. Preserve the brush, project history and file safety checks.",
     "Dragging ordinary label text scrolls an overflowing panel.",
-    "Keep explicit copyable labels and editable text selectable."
+    "Keep explicit copyable labels and editable text selectable.",
+    "Separate shape, thickness and rotation controls. Keep the current branch identifiable and easy to switch. Changing views or sections must not create an edit."
   ],
   "base_commit": "6ef98f15eb653214cc66d2d310e54313caa8ac71",
-  "fingerprint": "7b64c01944cb25233217b0b0f6c99299a856d3f51fa080e6853c0bfdd831be06",
+  "fingerprint": "4e0597e240eeb54ecd2c376d6bc9d3153946778a3d0141df6b7535e3a96fc760",
   "files": [
     "docs/guide/sculpting.md",
     "docs/images/README.md",
@@ -20,6 +21,7 @@
     "src/app/instances.rs",
     "src/app/paths.rs",
     "src/app/policy.rs",
+    "src/app/tests/discoverability.rs",
     "src/app/tests/files.rs",
     "src/app/tests/guide_captures.rs",
     "src/app/tests/path_assembly.rs",
@@ -62,33 +64,37 @@
     },
     "ux": {
       "status": "passed",
-      "reason": "Review linked Tube workflow",
+      "reason": "Reviewed the Tube workflow, simplified sidebar and corresponding guide changes.",
       "reviewer": "Codex and independent reviewer qa",
       "evidence": [
         "Independent reviewer qa operated a disposable 1280 x 850 Vulkan session from the library through mirrored creation, edits, undo, unlink, project JSON reload, extension, removal and branching. See local /tmp/otter-tube-qa/step0.png through step13.png and corresponding inputs.",
         "tube_point_placement_commits_each_valid_step verifies Escape, second tap, further point, undo and redo. File dialog coverage uses a disposable directory.",
         "Final /tmp/tube-save-check.log passed four targeted tests. Save As created second.clay and left tube.clay unchanged. Cancel and Undo also verified with the brush active.",
-        "Menu scrolling (Codex self-review). Headless egui pointer frames scrolled over help text. Explicit selectable labels and single-line editors retained drag sensing. No native app or physical pen test."
+        "Menu scrolling (Codex self-review). Headless egui pointer frames scrolled over help text. Explicit selectable labels and single-line editors retained drag sensing. No native app or physical pen test.",
+        "Independent 1280 \u00d7 850 pointer walkthrough in /tmp/otter-sidebar-qa/step0.png through step13.png. From the library, drew a tube, chose Oval, moved a thickness key to 44.531% and 1.7602\u00d7, undid and redid, then added 101.25\u00b0 rotation. Added a branch and switched twice. Each section retained its tab and values. Undo removed the branch. No scrolling needed."
       ]
     },
     "visual": {
       "status": "passed",
-      "reason": "Review linked Tube workflow",
+      "reason": "Reviewed the Tube workflow, simplified sidebar and corresponding guide changes.",
       "reviewer": "Codex and independent reviewer qa",
       "evidence": [
         "Inspected /tmp/otter-linked-review/{bend-warning,linked-branch,independent}.png from tube_linked_offscreen_review. A rejected edit leaves both guides unchanged with a readable recovery message. The section label and mirror state agree before and after unlinking.",
         "tube_brush_offscreen_review clicks four points and Stop placing. Scope is rendered pointer input on Linux. No physical pen or other platform claims.",
-        "Inspected the refreshed point placement and thickness chart after replacing missing arrow glyphs with text. /tmp/tube-guide-final.log passed."
+        "Inspected the refreshed point placement and thickness chart after replacing missing arrow glyphs with text. /tmp/tube-guide-final.log passed.",
+        "Reviewed the section picker and chart layout during the walkthrough. Rotation and Thickness now both call the percentage Position. Narrow sidebars use tighter tab spacing.",
+        "Final /tmp/sidebar-render.log passed both Vulkan reviews. QA inspected all eight captures at 1440 \u00d7 1000 and 1280 \u00d7 850, including both charts and the open section picker. Refreshed both Draw a tube screenshots."
       ]
     },
     "pr": {
       "status": "passed",
-      "reason": "Review linked Tube workflow",
+      "reason": "Reviewed the Tube workflow, simplified sidebar and corresponding guide changes.",
       "reviewer": "Codex and independent reviewer qa",
       "evidence": [
         "Inspected diff from 6ef98f1 including optional link metadata and guide update. Legacy recipes default to independent. Both guide images come from the rendered interaction test.",
         "python3 scripts/check-docs.py checked 212 pages and 1802 local references. git diff --check passed. Full suite and platform checks left to CI.",
-        "Menu scrolling (Codex self-review). Reviewed git diff and git diff --check passed. Both theme styles use the default. Explicit selection remains in app/diagnostics.rs and ui/detail_bake.rs. No documented copying steps, control names or layout changed, so no guide edits needed. Added an assertion to the theme preset test for CI."
+        "Menu scrolling (Codex self-review). Reviewed git diff and git diff --check passed. Both theme styles use the default. Explicit selection remains in app/diagnostics.rs and ui/detail_bake.rs. No documented copying steps, control names or layout changed, so no guide edits needed. Added an assertion to the theme preset test for CI.",
+        "Reviewed changes since 48bfbe6. /tmp/sidebar-next.log passed ten focused tests including both previously failing sidebar transitions after separating pointer travel from button press. The complete thickness plot is now required to fit without scrolling. Updated docs/guide/sculpting.md and its images. scripts/check-docs.py checked 212 pages, 1802 references and 10 filters. git diff --check passed."
       ]
     },
     "mesh": {
@@ -109,10 +115,11 @@
   },
   "independence": {
     "status": "passed",
-    "reason": "Independent review covered the substantial Tube changes. The later label default received self-review only. It leaves Tube controls, geometry and layout unchanged.",
+    "reason": "Independent review of the Tube implementation, sidebar interaction, rendered captures and focused tests. Label dragging previously self-reviewed.",
     "reviewer": "qa",
     "evidence": [
-      "Independent interaction run and diff review followed by reassessment of the focused logs and five Vulkan captures. No remaining blocking findings."
+      "Independent interaction run and diff review followed by reassessment of the focused logs and five Vulkan captures. No remaining blocking findings.",
+      "QA independently operated the sidebar and reassessed the diff, all ten focused tests and eight new captures. No blocking sidebar findings."
     ]
   },
   "findings": [
@@ -175,6 +182,25 @@
       "status": "resolved",
       "resolution": "Reflect the section, twist and winding, preserving orientation after unlinking.",
       "verification": "tube_symmetry_twisted_profile_keeps_reflected_shape_after_unlink passed."
+    },
+    {
+      "id": "7",
+      "impact": "Charts and branch navigation compete with point editing for limited space.",
+      "evidence": "The previous sidebar stacked chart controls below point tools. QA also found inconsistent Distance and Position labels.",
+      "action": "Split controls into tabs and place the section picker beside Add branch.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Keep the current view per section. Use Position for both charts and keep history actions above the tabs.",
+      "verification": "Independent QA steps 2 through 13 included chart edits, undo and branch switching."
+    },
+    {
+      "id": "8",
+      "impact": "Slow freehand strokes can leave crowded, overlapping control points.",
+      "evidence": "QA saw nine points on a short branch. A temporary input test drew a vertical line 416 screen units long in Free mode. Eight evenly spaced moves produced 9 controls. 104 moves produced 35. See /tmp/sidebar-render.log. Sampling accepts moves at least 12 units apart.",
+      "action": "Evaluate reducing redundant points on straight stretches while preserving endpoints, turns, deliberate taps and mirrored preview fidelity.",
+      "blocking": false,
+      "status": "deferred",
+      "resolution": "This investigation measured the existing behavior. Changing generated curves requires separate geometry and bend-recovery checks beyond the sidebar change."
     }
   ]
 }

@@ -204,7 +204,9 @@ fn profile(ui: &mut egui::Ui, thickness: &mut Thickness, closed: bool, tube: boo
         ui.weak("0% to 100% · drag keys to adjust the curve");
     } else {
         response.on_hover_text("Distance along the path: 0% on the left, 100% on the right. Click a point to select it; drag to change its position and thickness. The horizontal line marks 1×.");
-        ui.weak("0% to 100% · drag points to shape thickness");
+        if !tube {
+            ui.weak("0% to 100% · drag points to shape thickness");
+        }
     }
     if !tube {
         key_buttons(ui, thickness, closed, tube, &mut selected);

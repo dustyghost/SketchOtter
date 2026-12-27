@@ -169,6 +169,20 @@ fn show_paths(
                 {
                     commands.push(Command::Redo);
                 }
+                if sidebar
+                    && editor
+                        .draft
+                        .as_ref()
+                        .is_some_and(|p| document.tube_radius(p.id).is_some())
+                    && ui
+                        .add_enabled(
+                            history_ready && !editor.branch_pick,
+                            egui::Button::new("Exit Tube"),
+                        )
+                        .clicked()
+                {
+                    editor.exit_brush = true;
+                }
             });
             if branches::draft(ui, editor, &mut commands) {
                 return;
@@ -177,7 +191,7 @@ fn show_paths(
             if tube_context {
                 let active = editor.draft.as_ref().map(|path| path.id);
                 let active_group = path_groups.connected_to(active);
-                if let Some(group) = active_group {
+                if !sidebar && let Some(group) = active_group {
                     groups::section_switcher(ui, group, editor, document, &mut commands);
                 }
                 let ready = !busy
@@ -189,11 +203,29 @@ fn show_paths(
                     .as_ref()
                     .map(|path| path.id)
                     .filter(|id| document.tube_radius(*id).is_some());
+                let mut chart = None;
                 if sidebar {
                     if let Some(id) = live_id {
+                        ui.horizontal_wrapped(|ui| {
+                            if let Some(group) = active_group {
+                                ui.add_enabled_ui(ready, |ui| {
+                                    groups::tube_sections(ui, group, editor, &mut commands)
+                                });
+                            } else {
+                                ui.strong("Tube");
+                            }
+                            branches::add_branch(
+                                ui,
+                                ready
+                                    && document.path(id).is_some_and(|p| {
+                                        p.ring_orientation.is_none() && !p.is_stale(document.mesh())
+                                    }),
+                                &mut commands,
+                            );
+                        });
                         let links = document.tube_partners(id);
                         if links.is_empty() {
-                            ui.strong("Independent tube · edits do not mirror");
+                            ui.weak("Independent tube · edits do not mirror");
                         } else {
                             let mask = links.iter().fold(0, |mask, (_, link)| mask | link.mask);
                             let axes: String = ['X', 'Y', 'Z']
@@ -201,79 +233,101 @@ fn show_paths(
                                 .enumerate()
                                 .filter_map(|(i, a)| (mask & (1 << i) != 0).then_some(a))
                                 .collect();
-                            ui.strong(format!(
-                                "Linked mirrors ({axes}) · {} tubes",
-                                links.len() + 1
-                            ));
-                            ui.label("Edit either side to update all linked tubes.");
-                            if ui.add_enabled(ready, egui::Button::new("Unlink mirrors"))
-                                .on_hover_text("Separate the mirrored tubes and their branches. Undo restores the links.")
-                                .clicked() {
-                                commands.push(Command::Path(PathCommand::UnlinkMirrors(id)));
-                            }
+                            ui.horizontal_wrapped(|ui| {
+                                ui.strong(format!("Linked mirrors ({axes}) · {}", links.len() + 1))
+                                    .on_hover_text("Edits affect this section and its mirrors.");
+                                if ui.add_enabled(ready, egui::Button::new("Unlink mirrors"))
+                                    .on_hover_text("Separate the mirrored tubes and their branches. Undo restores the links.")
+                                    .clicked() {
+                                    commands.push(Command::Path(PathCommand::UnlinkMirrors(id)));
+                                }
+                            });
+                        }
+                        chart = tube_settings::tabs(ui, document, id, editor.placing_more);
+                        if chart.is_some()
+                            && (editor.placing_more
+                                || editor.point_tool_selected(PathTool::Insert)
+                                || editor.point_tool_selected(PathTool::Add))
+                        {
+                            editor.choose_point_tool(PathTool::Move);
                         }
                     } else {
                         ui.strong("Tube settings");
-                    }
-                    editor.brush_controls(ui, document);
-                }
-                branches::selected(ui, editor, document, &mut commands);
-                if sidebar {
-                    let symmetry = document.symmetry();
-                    let mut enabled = symmetry.enabled;
-                    if ui
-                        .add_enabled(
-                            !busy && !preview && !editor.tube_history_busy(),
-                            egui::Checkbox::new(
-                                &mut enabled,
-                                if live_id.is_some() {
-                                    "Enable symmetry for new strokes"
-                                } else {
-                                    "Enable symmetry"
-                                },
-                            ),
-                        )
-                        .on_hover_text("Use the planes and center set in the main Symmetry menu.")
-                        .changed()
-                    {
-                        let mut settings = symmetry.clone();
-                        settings.enabled = enabled;
-                        commands.push(Command::SetSymmetry(settings));
-                    }
-                    if symmetry.enabled
-                        && let Some(tube) = &mut editor.tube
-                    {
-                        let supported = !symmetry.radial
-                            && symmetry.mirror.iter().any(|&axis| axis)
-                            && editor.brush == Some(crate::viewport::paths::PathBrush::Free)
-                            && tube.profile
-                                == crate::sculpt::instances::tube::Profile::Round.into();
-                        let axes: String = ['X', 'Y', 'Z']
-                            .into_iter()
-                            .zip(symmetry.mirror)
-                            .filter_map(|(axis, enabled)| enabled.then_some(axis))
-                            .collect();
-                        if supported {
-                            design::checkbox(ui, &mut tube.mirror_new, format!("Mirror new tubes ({axes})"))
-                                .on_hover_text("Draw an open Round tube in Free space. Edits and branches stay linked across the original planes until you unlink. Crossing tubes can overlap.");
-                        } else {
-                            ui.weak("Tube mirror requires Free, Round and planar symmetry.");
+                        if let Some(path) = editor.draft.as_ref().filter(|p| p.id != 0) {
+                            branches::add_branch(
+                                ui,
+                                ready
+                                    && path.ring_orientation.is_none()
+                                    && !path.is_stale(document.mesh()),
+                                &mut commands,
+                            );
                         }
                     }
+                    if chart.is_none() {
+                        editor.brush_controls(ui, document);
+                    }
+                }
+                if chart.is_none() {
+                    branches::selected(ui, editor, document, &mut commands);
+                }
+                if sidebar && live_id.is_none() {
+                    new_stroke_settings(
+                        ui,
+                        document,
+                        editor,
+                        !busy && !preview && !editor.tube_history_busy(),
+                        false,
+                        &mut commands,
+                    );
                     ui.separator();
                 }
                 if let Some(id) = live_id {
-                    let name = document.path(id).map_or("Tube", |path| path.name.as_str());
-                    if let Some((index, path)) = active_group.and_then(|group| {
-                        group
-                            .members
-                            .iter()
-                            .enumerate()
-                            .find(|(_, path)| path.id == id)
-                    }) {
-                        ui.strong(groups::Group::section_label(index, path));
+                    if sidebar {
+                        ui.add_enabled_ui(ready, |ui| {
+                            editor.tube_dimensions_settings(
+                                ui,
+                                document,
+                                chart != Some(tube_settings::Chart::Rotation),
+                            )
+                        });
+                        if let Some(chart) = chart {
+                            tube_settings::show(
+                                ui,
+                                document,
+                                id,
+                                chart,
+                                ready,
+                                &mut commands,
+                                &mut state.tube_chart_notice,
+                            );
+                        } else {
+                            tube_ends::show(
+                                ui,
+                                document,
+                                id,
+                                ready,
+                                &mut commands,
+                                state.tube_end_error.as_ref(),
+                            );
+                        }
                     } else {
-                        ui.strong(format!("Editing tube: {name}"));
+                        if active_group.is_none()
+                            && let Some(path) = document.path(id)
+                        {
+                            ui.strong(format!("Editing tube: {}", path.name));
+                        }
+                        if ui
+                            .add_enabled(ready, egui::Button::new("Edit with Tube"))
+                            .clicked()
+                        {
+                            commands.push(Command::Path(PathCommand::ActivateTube));
+                        }
+                    }
+                    ui.separator();
+                    if sidebar {
+                        egui::CollapsingHeader::new("New stroke symmetry").show(ui, |ui| {
+                            new_stroke_settings(ui, document, editor, ready, true, &mut commands);
+                        });
                     }
                     if let Some(set) = document.tube_set_id(id)
                         && ui
@@ -282,32 +336,6 @@ fn show_paths(
                             .clicked()
                     {
                         state.make_tube_sculptable = Some(set);
-                    }
-                    if editor.tube.is_some() && editor.brush.is_some() {
-                        ui.add_enabled_ui(ready, |ui| {
-                            editor.tube_dimensions_settings(ui, document)
-                        });
-                        tube_ends::show(
-                            ui,
-                            document,
-                            id,
-                            ready,
-                            &mut commands,
-                            state.tube_end_error.as_ref(),
-                        );
-                        tube_settings::show(
-                            ui,
-                            document,
-                            id,
-                            ready,
-                            &mut commands,
-                            &mut state.tube_chart_notice,
-                        );
-                    } else if ui
-                        .add_enabled(ready, egui::Button::new("Edit with Tube"))
-                        .clicked()
-                    {
-                        commands.push(Command::Path(PathCommand::ActivateTube));
                     }
                 } else if let Some(path) = editor.draft.as_ref().filter(|path| path.id != 0) {
                     ui.strong(format!("Guide only: {}", path.name));
@@ -810,4 +838,54 @@ fn path_explorer(
         }
     }
     ui.separator();
+}
+
+fn new_stroke_settings(
+    ui: &mut egui::Ui,
+    document: &Document,
+    editor: &mut PathEditor,
+    ready: bool,
+    live: bool,
+    commands: &mut Vec<Command>,
+) {
+    let symmetry = document.symmetry();
+    let mut enabled = symmetry.enabled;
+    if ui
+        .add_enabled(
+            ready,
+            egui::Checkbox::new(
+                &mut enabled,
+                if live {
+                    "Enable symmetry for new strokes"
+                } else {
+                    "Enable symmetry"
+                },
+            ),
+        )
+        .on_hover_text("Use the planes and center set in the main Symmetry menu.")
+        .changed()
+    {
+        let mut settings = symmetry.clone();
+        settings.enabled = enabled;
+        commands.push(Command::SetSymmetry(settings));
+    }
+    if symmetry.enabled
+        && let Some(tube) = &mut editor.tube
+    {
+        let supported = !symmetry.radial
+            && symmetry.mirror.iter().any(|&axis| axis)
+            && editor.brush == Some(crate::viewport::paths::PathBrush::Free)
+            && tube.profile == crate::sculpt::instances::tube::Profile::Round.into();
+        let axes: String = ['X', 'Y', 'Z']
+            .into_iter()
+            .zip(symmetry.mirror)
+            .filter_map(|(axis, enabled)| enabled.then_some(axis))
+            .collect();
+        if supported {
+            design::checkbox(ui, &mut tube.mirror_new, format!("Mirror new tubes ({axes})"))
+                                .on_hover_text("Draw an open Round tube in Free space. Edits and branches stay linked across the original planes until you unlink. Crossing tubes can overlap.");
+        } else {
+            ui.weak("Tube mirror requires Free, Round and planar symmetry.");
+        }
+    }
 }

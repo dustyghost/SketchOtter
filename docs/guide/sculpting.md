@@ -216,23 +216,26 @@ the image file. Changing a live tube’s profile keeps its curve and thickness.
 
 ### Adjust thickness, twist and ends
 
-**Overall radius** resizes the tube without moving its curve. Use the selected
-point’s thickness field to swell or taper the tube locally. You can return to
-the curve through **Editable paths** or **Instances → Edit path assembly**.
+Select a live tube. The three tabs in **Brush settings** show one task at a time.
+Switching tabs leaves the tube unchanged.
 
-**Curve points** contains point editing and loop controls. Under **Along the tube**,
-switch between the **Thickness (×)** and **Rotation (°)** charts. Distance runs
-from 0% at the start to 100% at the end; on a closed path those endpoints meet
-at the seam. Keys change the tube's cross-section along the guide, not the
-guide's shape. Each finished edit updates the selected tube and can be undone
-with **Ctrl+Z**. **Reset thickness** restores a uniform 1× profile;
-**Reset rotation** removes the twist along the guide. Each reset affects only
-its own chart.
-If the requested thickness cannot fit a bend, the sidebar points to the bend;
-you can reduce the thickness or choose **Fit thickness** without moving the guide
-or changing rotation.
+- **Shape** lets you move points, edit corners and open or close a loop.
+  Change **Overall radius** to resize the whole tube, or select a point
+  and change its thickness to widen just that part.
+- **Thickness (×)** varies the radius along the curve. Choose **Add key**,
+  then drag the key up to widen the tube or down to narrow it. At **1×**
+  the tube keeps its original radius.
+- **Rotation (°)** twists the cross-section. Choose an oval profile so you
+  can see the effect, then drag a key or enter its **Angle**.
 
-Open **Tube ends** on an open tube to set **Start** and **End** independently.
+The left edge of each chart is the start. The right edge is the end.
+On a loop the two edges meet at the seam. Drag an interior key sideways
+to move it along the curve, or select it and choose **Remove key**.
+**Reset thickness** and **Reset rotation** each restore just that chart.
+Use **Ctrl+Z** to undo an edit. If the thickness cannot fit a bend,
+choose **Fit thickness** to reduce it without changing the guide or rotation.
+
+In **Shape**, open **Tube ends** to set **Start** and **End** independently.
 Flat ends stop at the guide endpoints. Rounded and Pointed ends have a **Length**
 relative to the local tube radius, so changing an end does not move the guide.
 Closed loops have no end shapes.
@@ -248,7 +251,8 @@ submodel. The original model, guide and other live tubes remain intact.
 
 1. Choose **Free** and **Round** in Tube settings. Turn on **Enable symmetry**
    and check **Mirror new tubes**. Choose the planes and centre in the
-   **Symmetry** menu.
+   **Symmetry** menu. With a tube selected, expand **New stroke symmetry**
+   to change mirroring for future strokes.
 2. Draw an open tube to one side of the mirror plane. Check the preview,
    then lift the pen. **Linked mirrors** shows the axes and number of tubes.
 3. Drag a point on either side. The other guides move with it. To add a
@@ -273,9 +277,9 @@ applying.
 
 ## Branch a path or Tube
 
-Select a saved path or tap a live tube. For a tube, **Insert point** and
-**Add branch** sit together in **Brush settings**. Insert adds a control to
-the selected section; it does not create another section.
+Select a saved path or tap a live tube. **Add branch** starts a connected
+section. To add a control point to the same section, choose **Shape**
+and use **Insert point**.
 
 Choose **Add branch**, start on the highlighted guide or an existing
 point, then drag away and lift to create a live Tube branch. You can also
@@ -285,8 +289,10 @@ branch. Further taps extend it. In Editable paths without Tube, place the
 remaining points and choose **Finish branch**. **Cancel branch** or **Esc**
 cancels an unfinished branch. Use **Undo** once it exists.
 
-A connected path is listed once, with selectable sections. Tap a
-section in the sidebar or tap its tube in the viewport. Profile, radius,
+To switch branches, tap a tube in the viewport or open the section picker
+beside **Add branch**. For example, **Section 2 of 3** means the second
+section is active. Select a name to edit that section. Use the checkboxes
+to show or hide guides while editing another section. Profile, radius,
 thickness, rotation and end shapes affect the chosen section and its linked mirrors.
 A ring marks a shared junction: moving it from either section moves the
 shared point. Choose **Detach this section here** to edit its point

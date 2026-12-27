@@ -11,7 +11,7 @@ use crate::{
 use eframe::egui;
 
 #[derive(Clone, Copy, Default, PartialEq)]
-enum Chart {
+pub(super) enum Chart {
     #[default]
     Thickness,
     Rotation,
@@ -112,10 +112,42 @@ impl Draft {
     }
 }
 
+/// Keep the chosen view local to this curve. Opening a chart must not
+/// convert a taper into keys or change the document history.
+pub(super) fn tabs(
+    ui: &mut egui::Ui,
+    document: &Document,
+    path: u64,
+    placing: bool,
+) -> Option<Chart> {
+    let key = ui.make_persistent_id((
+        "tube_view",
+        document.layer_snapshot_form_session(),
+        document.active_model_id(),
+        path,
+    ));
+    let mut view = ui
+        .data(|data| data.get_temp::<Option<Chart>>(key))
+        .flatten();
+    if placing {
+        view = None;
+    }
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().button_padding.x = 5.;
+        ui.spacing_mut().item_spacing.x = 3.;
+        ui.selectable_value(&mut view, None, "Shape");
+        ui.selectable_value(&mut view, Some(Chart::Thickness), "Thickness (×)");
+        ui.selectable_value(&mut view, Some(Chart::Rotation), "Rotation (°)");
+    });
+    ui.data_mut(|data| data.insert_temp(key, view));
+    view
+}
+
 pub(super) fn show(
     ui: &mut egui::Ui,
     document: &Document,
     path: u64,
+    chart: Chart,
     enabled: bool,
     commands: &mut Vec<Command>,
     notice: &mut Option<TubeChartNotice>,
@@ -154,66 +186,60 @@ pub(super) fn show(
     {
         draft.receive(result);
     }
-    egui::CollapsingHeader::new("Along the tube")
-        .id_salt(("tube_longitudinal_chart", path))
-        .default_open(true)
-        .show(ui, |ui| {
-            let reveal_rotation_keys = ui.horizontal_wrapped(|ui| {
-                ui.selectable_value(&mut draft.chart, Chart::Thickness, "Thickness (×)");
-                ui.selectable_value(&mut draft.chart, Chart::Rotation, "Rotation (°)")
-                    .clicked()
-            }).inner;
-            let label = match draft.chart {
-                Chart::Thickness => "Reset thickness",
-                Chart::Rotation => "Reset rotation",
-            };
-            let reset_clicked = ui.add_enabled(enabled, egui::Button::new(label)).clicked();
-            ui.weak(if closed {
-                "Distance along the loop · 0% and 100% meet at the seam"
-            } else {
-                "Distance along the curve · 0% start to 100% end"
-            });
-            ui.add_enabled_ui(enabled, |ui| match draft.chart {
-                Chart::Thickness => {
-                    // Showing a graph is not an edit. A taper is only converted
-                    // into keys if the user actually changes the graph.
-                    let mut graph = thickness_graph(&draft.thickness, closed);
-                    let before = graph.clone();
-                    crate::ui::instances::tube_profile_chart(ui, &mut graph, closed);
-                    if graph != before {
-                        draft.thickness = graph;
-                    }
+    draft.chart = chart;
+    ui.push_id(key, |ui| {
+        ui.weak(match (chart, closed) {
+            (_, true) => "The ends of the chart meet at the loop seam.",
+            (Chart::Thickness, false) => "Drag keys to vary thickness from start to end. 1× keeps the original radius.",
+            (Chart::Rotation, false) => "Drag keys to twist the profile from start to end.",
+        });
+        ui.add_enabled_ui(enabled, |ui| match draft.chart {
+            Chart::Thickness => {
+                // Showing a graph is not an edit. A taper is only converted
+                // into keys if the user actually changes the graph.
+                let mut graph = thickness_graph(&draft.thickness, closed);
+                let before = graph.clone();
+                crate::ui::instances::tube_profile_chart(ui, &mut graph, closed);
+                if graph != before {
+                    draft.thickness = graph;
                 }
-                Chart::Rotation => {
-                    ui.weak("Turns the cross-section around the curve. Try an oval or custom profile to see it.");
-                    rotation_graph(ui, &mut draft.twist, closed, reveal_rotation_keys);
+            }
+            Chart::Rotation => {
+                if document.tube_profile(path) == Some(crate::sculpt::instances::tube::Profile::Round) {
+                    ui.weak("Choose an oval or custom profile to see the twist.");
                 }
-            });
-            if reset_clicked {
-                draft.reset_chart();
-            }
-            let gesture_active = ui.input(|i| i.pointer.primary_down());
-            if enabled && !gesture_active
-                && let Some(command) = draft.take_command(path, false)
-            {
-                commands.push(command);
-            }
-            let feedback = match draft.chart {
-                Chart::Thickness => draft.thickness_notice.as_ref(),
-                Chart::Rotation => draft.twist_notice.as_ref(),
-            };
-            let mut fit = false;
-            if let Some((message, offer_fit)) = feedback {
-                ui.colored_label(ui.visuals().warn_fg_color, message);
-                fit = draft.chart == Chart::Thickness && *offer_fit &&
-                    ui.add_enabled(enabled, egui::Button::new("Fit thickness"))
-                        .on_hover_text("Scales this requested thickness down to fit the bends. Curve and rotation stay unchanged.")
-                        .clicked();
-            }
-            if fit && let Some(command) = draft.take_command(path, true) {
-                commands.push(command);
+                rotation_graph(ui, &mut draft.twist, closed);
             }
         });
+        let label = match chart {
+            Chart::Thickness => "Reset thickness",
+            Chart::Rotation => "Reset rotation",
+        };
+        if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+            draft.reset_chart();
+        }
+        let gesture_active = ui.input(|i| i.pointer.primary_down());
+        if enabled && !gesture_active
+            && let Some(command) = draft.take_command(path, false)
+        {
+            commands.push(command);
+        }
+        let feedback = match draft.chart {
+            Chart::Thickness => draft.thickness_notice.as_ref(),
+            Chart::Rotation => draft.twist_notice.as_ref(),
+        };
+        let mut fit = false;
+        if let Some((message, offer_fit)) = feedback {
+            ui.colored_label(ui.visuals().warn_fg_color, message);
+            fit = draft.chart == Chart::Thickness && *offer_fit &&
+                ui.add_enabled(enabled, egui::Button::new("Fit thickness"))
+                    .on_hover_text("Scales this requested thickness down to fit the bends. Curve and rotation stay unchanged.")
+                    .clicked();
+        }
+        if fit && let Some(command) = draft.take_command(path, true) {
+            commands.push(command);
+        }
+    });
     ui.ctx().data_mut(|data| data.insert_temp(key, draft));
 }
 
@@ -235,7 +261,7 @@ fn thickness_graph(thickness: &Thickness, closed: bool) -> Thickness {
     }
 }
 
-fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool, reveal_keys: bool) {
+fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool) {
     let selected_id = ui.make_persistent_id("rotation_key");
     let mut selected = ui
         .ctx()
@@ -248,12 +274,6 @@ fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool, rev
             twist.points.len() < MAX_TWIST_POINTS,
             egui::Button::new("Add key"),
         );
-        if reveal_keys {
-            // In a short sidebar, the tab can be visible while the newly
-            // selected chart's first action is just below the scroll clip.
-            // Scroll only on the user's tab click, never during editing.
-            add_key.scroll_to_me(None);
-        }
         if add_key.clicked()
             && let Some((index, pair)) =
                 twist
@@ -411,7 +431,7 @@ fn rotation_graph(ui: &mut egui::Ui, twist: &mut TwistProfile, closed: bool, rev
                 .add(
                     egui::DragValue::new(&mut percent)
                         .update_while_editing(false)
-                        .prefix("Distance ")
+                        .prefix("Position ")
                         .suffix("%")
                         .range(lo * 100. ..=hi * 100.)
                         .speed(0.1),

@@ -1175,7 +1175,9 @@ fn tube_settings_charts_apply_once_and_hide_generic_sculpt_path_controls() {
     assert!(output.shapes.iter().all(|s| {
         !matches!(&s.shape, egui::Shape::Text(text) if text.galley.text() == "Automatic whole-path stroke" || text.galley.text() == "Save & sculpt")
     }));
-    click(&mut app, &ctx, text_center(&output, "Rotation (°)"));
+    let rotation = text_center(&output, "Rotation (°)");
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(rotation)]);
+    click(&mut app, &ctx, rotation);
     let output = settle(&mut app, &ctx);
     assert_eq!(app.document.geometry_snapshot(), before);
     // The tab must reveal a clickable control in the sidebar, not just
@@ -1266,6 +1268,18 @@ fn tube_settings_profile_and_thickness_widgets_apply_to_the_selected_tube() {
     assert_eq!(app.document.history_counts(), (before.0 + 1, 0));
 
     let output = settle(&mut app, &ctx);
+    assert!(
+        !output
+            .shapes
+            .iter()
+            .any(|s| matches!(&s.shape, egui::Shape::Text(t) if t.galley.text()=="Add key"))
+    );
+    // Move before pressing so the trip from the popup isn't a scroll drag.
+    let tab = text_center(&output, "Thickness (×)");
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(tab)]);
+    click(&mut app, &ctx, tab);
+    let output = settle(&mut app, &ctx);
+    assert_eq!(app.document.history_counts(), (before.0 + 1, 0));
     click(&mut app, &ctx, text_center(&output, "Add key"));
     assert_eq!(app.document.history_counts(), (before.0 + 2, 0));
     settle(&mut app, &ctx);
@@ -1280,33 +1294,12 @@ fn tube_settings_profile_and_thickness_widgets_apply_to_the_selected_tube() {
             (plot, max, clip)
         })
     };
-    let (plot, _, clip) = plot_state();
-    // Inline point controls can push the chart below the visible sidebar.
-    // Scroll it into view before driving the real chart drag.
-    if plot.bottom() > clip.bottom() {
-        let cursor = egui::pos2(plot.center().x, clip.center().y);
-        frame(
-            &mut app,
-            &ctx,
-            vec![
-                egui::Event::PointerMoved(cursor),
-                egui::Event::MouseWheel {
-                    unit: egui::MouseWheelUnit::Point,
-                    delta: Vec2::new(0., clip.bottom() - plot.bottom() - 32.),
-                    modifiers: egui::Modifiers::NONE,
-                },
-            ],
-        );
-        for _ in 0..40 {
-            frame(&mut app, &ctx, vec![]);
-        }
-    }
     let (plot, max, clip) = plot_state();
     let start = egui::pos2(plot.center().x, plot.bottom() - plot.height() / max);
     let end = egui::pos2(start.x, plot.bottom() - 1.5 * plot.height() / max);
     assert!(
-        clip.contains(start) && clip.contains(end),
-        "thickness chart must scroll into reach: {plot:?}, {clip:?}"
+        clip.contains_rect(plot) && clip.contains(start) && clip.contains(end),
+        "thickness chart should be visible without scrolling: {plot:?}, {clip:?}"
     );
     frame(
         &mut app,
@@ -1359,7 +1352,9 @@ fn tube_settings_profile_and_thickness_widgets_apply_to_the_selected_tube() {
     seed(&mut app);
     let count = app.document.history_counts().0;
     let output = settle(&mut app, &ctx);
-    click(&mut app, &ctx, text_center(&output, "Rotation (°)"));
+    let rotation = text_center(&output, "Rotation (°)");
+    frame(&mut app, &ctx, vec![egui::Event::PointerMoved(rotation)]);
+    click(&mut app, &ctx, rotation);
     let output = settle(&mut app, &ctx);
     click(&mut app, &ctx, text_center(&output, "Reset rotation"));
     let (actual_thickness, actual_twist) = app.document.tube_curves(target).unwrap();
@@ -1491,7 +1486,7 @@ fn tube_symmetry_toggle_and_surface_guide_keep_the_current_draft() {
 }
 
 #[test]
-fn selected_tube_curve_controls_are_inline_once_before_the_charts() {
+fn selected_tube_curve_controls_are_inline_once_before_conversion() {
     use crate::{
         command::PathCommand,
         sculpt::{
@@ -1521,7 +1516,7 @@ fn selected_tube_curve_controls_are_inline_once_before_the_charts() {
     app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
 
     let output = settle(&mut app, &ctx);
-    let chart = text_center(&output, "Along the tube");
+    let footer = text_center(&output, "Make sculptable…");
     let canvas = app.ui.viewport_menu.viewport_rect.unwrap();
     for label in [
         "Curve points",
@@ -1540,7 +1535,7 @@ fn selected_tube_curve_controls_are_inline_once_before_the_charts() {
             .count();
         assert_eq!(count, 1, "{label}");
         let point = text_center(&output, label);
-        assert!(point.y < chart.y, "{label} should be above the charts");
+        assert!(point.y < footer.y, "{label} should be above conversion");
         assert!(!canvas.contains(point), "{label} should be in the sidebar");
     }
 }

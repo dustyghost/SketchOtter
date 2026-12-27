@@ -265,11 +265,15 @@ impl TubeDraft {
         radius: f32,
         document: &Document,
         selected_point: Option<usize>,
+        show_size: bool,
     ) {
         if let Some(label) = document.tube_profile_label(id)
             && let Some(choice) = profile_controls(ui, id, label, document.tube_profile(id))
         {
             self.choose_profile(id, choice);
+        }
+        if !show_size {
+            return;
         }
         let value = self.edit_radius.filter(|(path, _)| *path == id);
         let mut displayed = value.map_or(radius, |(_, value)| value);
@@ -295,7 +299,6 @@ impl TubeDraft {
             self.point_thickness_control(ui, document, id, index);
         } else {
             self.thickness_value = None;
-            ui.weak("Select a curve point to change its thickness.");
         }
         if let Some(error) = &self.error {
             ui.colored_label(ui.visuals().warn_fg_color, error);

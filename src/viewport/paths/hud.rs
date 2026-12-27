@@ -81,7 +81,12 @@ pub(super) fn paint_camera_status(
 }
 
 impl PathEditor {
-    pub(crate) fn tube_dimensions_settings(&mut self, ui: &mut egui::Ui, document: &Document) {
+    pub(crate) fn tube_dimensions_settings(
+        &mut self,
+        ui: &mut egui::Ui,
+        document: &Document,
+        show_size: bool,
+    ) {
         let Some(id) = self.draft.as_ref().map(|path| path.id) else {
             return;
         };
@@ -90,7 +95,7 @@ impl PathEditor {
         };
         let selected = self.selected;
         if let Some(tube) = &mut self.tube {
-            tube.saved_controls(ui, id, radius, document, selected);
+            tube.saved_controls(ui, id, radius, document, selected, show_size);
         }
     }
 
@@ -209,7 +214,9 @@ impl PathEditor {
                 if !tube_active && ui.button("Paths…").clicked() {
                     self.panel = !self.panel;
                 }
-                if ui
+                let exit_in_sidebar = tube_active
+                    && self.draft.as_ref().is_some_and(|p| document.tube_radius(p.id).is_some());
+                if !exit_in_sidebar && ui
                     .add_enabled(!editing, egui::Button::new("Exit"))
                     .clicked()
                 {
