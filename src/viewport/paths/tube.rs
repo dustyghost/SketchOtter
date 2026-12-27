@@ -20,6 +20,8 @@ pub(crate) struct TubeDraft {
     pub thickness: Thickness,
     pub apply: bool,
     pub place_points: bool,
+    pub detail: tube::FreehandDetail,
+    pub pending_freehand: Option<tube::FreehandDetail>,
     pub mirror_new: bool,
     pub resize: Option<(u64, f32)>,
     edit_radius: Option<(u64, f32)>,
@@ -42,6 +44,8 @@ struct PreviewKey {
     symmetry: Option<Symmetry>,
     branch_links: Vec<(u64, tube::Mirror)>,
     fit_freehand: bool,
+    detail: tube::FreehandDetail,
+    branch: bool,
 }
 
 impl Default for TubeDraft {
@@ -55,6 +59,8 @@ impl Default for TubeDraft {
             thickness: Thickness::default(),
             apply: false,
             place_points: false,
+            detail: Default::default(),
+            pending_freehand: None,
             mirror_new: true,
             resize: None,
             edit_radius: None,
@@ -71,6 +77,13 @@ impl Default for TubeDraft {
 }
 
 impl TubeDraft {
+    pub(crate) fn with_detail(detail: tube::FreehandDetail) -> Self {
+        Self {
+            detail,
+            ..Default::default()
+        }
+    }
+
     #[cfg(all(test, not(feature = "focused-retopology")))]
     pub(crate) fn has_preview(&self) -> bool {
         !self.preview.is_empty()
@@ -115,6 +128,8 @@ impl TubeDraft {
                     || key.thickness != self.thickness
                     || key.profile != self.profile
                     || key.fit_freehand != fit_freehand
+                    || key.detail != self.detail
+                    || key.branch != trunk.is_some()
                     || key.symmetry.as_ref()
                         != self.preview_symmetry(path, document, trunk.is_some())
             }
@@ -146,6 +161,8 @@ impl TubeDraft {
                     .preview_symmetry(path, document, trunk.is_some())
                     .cloned(),
                 fit_freehand,
+                detail: self.detail,
+                branch: trunk.is_some(),
             });
         self.preview.clear();
         self.rejected_mirrors.clear();
@@ -213,8 +230,15 @@ impl TubeDraft {
 
     fn build_preview(&self, key: &PreviewKey) -> Result<Vec<Mesh>, String> {
         let path = if key.fit_freehand {
-            tube::fit_freehand_bends(&key.path, key.radius, &key.thickness)
-                .unwrap_or_else(|| key.path.clone())
+            tube::prepare_freehand(
+                &key.path,
+                key.radius,
+                &key.thickness,
+                key.detail,
+                key.branch,
+                key.symmetry.as_ref(),
+            )
+            .unwrap_or_else(|| key.path.clone())
         } else {
             key.path.clone()
         };

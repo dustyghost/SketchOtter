@@ -187,7 +187,7 @@ impl SurfacePath {
         self.attached_route = None;
         Ok(())
     }
-    fn shape_signature(&self) -> u64 {
+    pub(super) fn shape_signature(&self) -> u64 {
         let mut hash = 0xcbf29ce484222325_u64;
         let mut add = |v: u64| {
             for byte in v.to_le_bytes() {

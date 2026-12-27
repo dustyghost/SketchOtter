@@ -187,7 +187,25 @@ Tube edits take effect as you finish each gesture. **Ctrl+Z** reverses the
 last edit. Use **Project → Save** or **Save as…** without leaving Tube.
 Open paths have solid caps. A closed loop has a welded seam.
 
-Turn on **Place points** to build a tube one tap at a time. The second tap
+Use **Simplify** in **Brush settings** to control how many points a new
+stroke keeps. With a tube selected, open **New strokes** to change this
+setting before drawing another tube or adding a branch.
+
+- **Balanced** is the default. Long straight strokes keep a middle point
+  so you can bend them. Curves keep extra points where needed.
+- **Fine** keeps smaller changes in direction.
+- **Fewer points** gives you fewer handles to move on gentle curves.
+- **Off** keeps every sampled point.
+
+The brush remembers your choice. For **Free** strokes, the maximum shift
+in the guide from point reduction is 2% of the brush radius for **Fine**,
+5% for **Balanced** and 12% for **Fewer points**. Two settings can keep
+the same points. Both endpoints stay in place, including a branch junction.
+Surface strokes keep their full projected route. Tight bends can keep all
+their points. Changing the setting leaves existing tubes alone.
+Use **Insert point** wherever you need another handle.
+
+Turn on **Place points** to build a tube one tap at a time. Every tap is kept. The second tap
 creates it. Each additional tap extends the same tube and adds one Undo step.
 Choose **Stop placing** or press **Esc** to switch to reshaping. Pressing **Esc**
 after only one tap cancels the starting point. Finish or clear an incomplete
@@ -251,7 +269,7 @@ submodel. The original model, guide and other live tubes remain intact.
 
 1. Choose **Free** and **Round** in Tube settings. Turn on **Enable symmetry**
    and check **Mirror new tubes**. Choose the planes and centre in the
-   **Symmetry** menu. With a tube selected, expand **New stroke symmetry**
+   **Symmetry** menu. With a tube selected, expand **New strokes**
    to change mirroring for future strokes.
 2. Draw an open tube to one side of the mirror plane. Check the preview,
    then lift the pen. **Linked mirrors** shows the axes and number of tubes.
@@ -282,7 +300,9 @@ section. To add a control point to the same section, choose **Shape**
 and use **Insert point**.
 
 Choose **Add branch**, start on the highlighted guide or an existing
-point, then drag away and lift to create a live Tube branch. You can also
+point, then drag away and lift to create a live Tube branch. On an attached
+surface guide, start at an existing point. For a different junction,
+use **Insert point** first. You can also
 tap the junction first and draw away from it with a second stroke. With
 **Place points**, tap the junction and then tap away from it to create the
 branch. Further taps extend it. In Editable paths without Tube, place the

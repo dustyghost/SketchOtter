@@ -325,7 +325,7 @@ fn show_paths(
                     }
                     ui.separator();
                     if sidebar {
-                        egui::CollapsingHeader::new("New stroke symmetry").show(ui, |ui| {
+                        egui::CollapsingHeader::new("New strokes").show(ui, |ui| {
                             new_stroke_settings(ui, document, editor, ready, true, &mut commands);
                         });
                     }
@@ -848,6 +848,20 @@ fn new_stroke_settings(
     live: bool,
     commands: &mut Vec<Command>,
 ) {
+    if let Some(tube) = &mut editor.tube {
+        use crate::sculpt::instances::tube::FreehandDetail;
+        ui.add_enabled_ui(ready && !tube.place_points, |ui| {
+            egui::ComboBox::from_id_salt("freehand_detail")
+                .selected_text(format!("Simplify · {}", tube.detail.label()))
+                .show_ui(ui, |ui| {
+                    for option in [FreehandDetail::Fine, FreehandDetail::Balanced, FreehandDetail::Fewer, FreehandDetail::Off] {
+                        ui.selectable_value(&mut tube.detail, option, option.label());
+                    }
+                }).response
+                .on_hover_text("Simplify new freehand tubes and branches. Fine keeps small bends. Off keeps every sampled point.")
+                .on_disabled_hover_text("Place points keeps every tap.");
+        });
+    }
     let symmetry = document.symmetry();
     let mut enabled = symmetry.enabled;
     if ui

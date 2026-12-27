@@ -3,6 +3,8 @@ use super::*;
 use crate::sculpt::Symmetry;
 use crate::sculpt::paths::{PathMode, PathPoint, PathSample};
 use crate::sculpt::{Alpha, Primitive, PrimitiveKind};
+mod freehand;
+pub(crate) use freehand::{FreehandDetail, prepare_freehand, simplify_surface};
 mod silhouette;
 pub(crate) use silhouette::ContourMode;
 

@@ -214,6 +214,17 @@ impl Document {
 
     pub(crate) fn apply_tube(
         &mut self,
+        path: SurfacePath,
+        radius: f32,
+        thickness: Thickness,
+        profile: impl Into<tube::ProfileSource>,
+    ) -> Result<(u64, u64), String> {
+        self.apply_tube_with_detail(tube::FreehandDetail::Off, path, radius, thickness, profile)
+    }
+
+    pub(crate) fn apply_tube_with_detail(
+        &mut self,
+        detail: tube::FreehandDetail,
         mut path: SurfacePath,
         radius: f32,
         thickness: Thickness,
@@ -230,7 +241,9 @@ impl Document {
         let mut next = self.geometry_snapshot();
         let path_id = if path.id == 0 {
             path.name = "Tube path".into();
-            self.append_path_draft(&mut next, path)?
+            let id = self.append_path_draft(&mut next, path)?;
+            tube::simplify_surface(&mut next.paths, id, radius, detail);
+            id
         } else {
             let saved = self.path(path.id).ok_or("Tube path is missing")?;
             if saved != &path {
@@ -315,8 +328,8 @@ impl Document {
 
     pub(crate) fn apply_tube_branch(
         &mut self,
-        trunk: u64,
-        anchor: PathBranchAnchor,
+        (trunk, anchor): (u64, PathBranchAnchor),
+        detail: tube::FreehandDetail,
         path: SurfacePath,
         radius: f32,
         thickness: Thickness,
@@ -333,6 +346,7 @@ impl Document {
         let mut next = self.geometry_snapshot();
         let partners = self.tube_partners(trunk);
         let (id, _) = self.append_path_branch(&mut next, trunk, anchor, path.clone())?;
+        tube::simplify_surface(&mut next.paths, id, radius, detail);
         if let Some((_, recipe, _)) = self.tube_set_for_path(trunk) {
             let saved = next
                 .paths
@@ -439,6 +453,71 @@ mod tests {
             offset: 0.,
             ring_orientation: None,
         }
+    }
+
+    #[test]
+    fn tube_freehand_surface_keeps_projected_route_and_branch_anchor() {
+        let mut d = Document::default();
+        let mesh = crate::sculpt::Mesh {
+            vertices: vec![
+                Vec3(-1., -1., 0.),
+                Vec3(1., -1., 0.),
+                Vec3(1., 1., 0.),
+                Vec3(-1., 1., 0.),
+            ],
+            triangles: vec![[0, 1, 2], [0, 2, 3]],
+            mask: vec![0.; 4],
+            ..Default::default()
+        };
+        d.replace_geometry(Geometry::new(mesh)).unwrap();
+        let surface = |branch: bool| {
+            let mut p = draft(
+                &(0..=16)
+                    .map(|i| {
+                        let t = i as f32 / 16.;
+                        if branch { (0., t * 0.7) } else { (t - 0.5, 0.) }
+                    })
+                    .collect::<Vec<_>>(),
+                false,
+            );
+            p.mode = PathMode::Surface;
+            p
+        };
+        let mut expected = surface(false);
+        expected.id = 1;
+        expected.target = 1;
+        expected.reproject(d.mesh(), 0.01).unwrap();
+        let detail = tube::FreehandDetail::Balanced;
+        let (root, _) = d
+            .apply_tube_with_detail(
+                detail,
+                surface(false),
+                0.02,
+                Thickness::default(),
+                tube::Profile::Round,
+            )
+            .unwrap();
+        let path = d.path(root).unwrap();
+        assert_eq!(path.points.len(), 3);
+        assert_eq!(path.dense_curve(), expected.dense_curve());
+        assert!(path.has_attached_route());
+        let before = d.geometry_snapshot();
+        let (child, _) = d
+            .apply_tube_branch(
+                (root, PathBranchAnchor::Point(1)),
+                detail,
+                surface(true),
+                0.02,
+                Thickness::default(),
+                tube::Profile::Round.into(),
+            )
+            .unwrap();
+        let branch = d.path(child).unwrap();
+        assert!(branch.has_attached_route());
+        assert_eq!(branch.points.len(), 3);
+        assert_eq!(branch.points[0], d.path(root).unwrap().points[1]);
+        d.undo();
+        assert_eq!(d.geometry_snapshot(), before);
     }
 
     #[test]
@@ -604,8 +683,8 @@ mod tests {
         }
         let (child, _) = d
             .apply_tube_branch(
-                id,
-                PathBranchAnchor::Point(1),
+                (id, PathBranchAnchor::Point(1)),
+                tube::FreehandDetail::Off,
                 draft(&[(1.5, 0.1), (1.5, 1.)], false),
                 0.02,
                 Thickness::default(),

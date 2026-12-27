@@ -662,7 +662,7 @@ impl App {
                 if !reuse {
                     editor.select(PathEditor::new_draft(&self.document, PathMode::Free));
                 }
-                editor.tube = Some(TubeDraft::default());
+                editor.tube = Some(TubeDraft::with_detail(self.ui.preferences.tube_detail));
                 editor.brush = Some(
                     if editor
                         .draft
@@ -790,12 +790,12 @@ impl App {
             }
             PathCommand::PreviewJunctionWeld(id) => self.preview_tube_junction_weld(id)?,
             PathCommand::ApplyTube => {
-                let path = self
-                    .viewport
-                    .paths
-                    .draft
-                    .clone()
-                    .ok_or("Draw or select a path first")?;
+                let editor = &mut self.viewport.paths;
+                let freehand = editor
+                    .tube
+                    .as_mut()
+                    .and_then(|tube| tube.pending_freehand.take());
+                let mut path = editor.draft.clone().ok_or("Draw or select a path first")?;
                 let tube = self
                     .viewport
                     .paths
@@ -810,11 +810,24 @@ impl App {
                         &tube.profile,
                         symmetry,
                     );
-                let (id, copies) = if let Some((trunk, anchor)) = self.viewport.paths.branch_origin
+                if let Some(detail) = freehand
+                    && let Some(prepared) = crate::sculpt::instances::tube::prepare_freehand(
+                        &path,
+                        tube.radius,
+                        &tube.thickness,
+                        detail,
+                        is_branch,
+                        (mirror && !is_branch).then_some(symmetry),
+                    )
                 {
+                    path = prepared;
+                }
+                let detail =
+                    freehand.unwrap_or(crate::sculpt::instances::tube::FreehandDetail::Off);
+                let (id, copies) = if let Some(origin) = self.viewport.paths.branch_origin {
                     let (id, _) = self.document.apply_tube_branch(
-                        trunk,
-                        anchor,
+                        origin,
+                        detail,
                         path,
                         tube.radius,
                         tube.thickness.clone(),
@@ -830,7 +843,8 @@ impl App {
                     )?;
                     (id, copies)
                 } else {
-                    let (id, _) = self.document.apply_tube(
+                    let (id, _) = self.document.apply_tube_with_detail(
+                        detail,
                         path,
                         tube.radius,
                         tube.thickness.clone(),

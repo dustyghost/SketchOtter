@@ -2405,7 +2405,16 @@ fn branch_tube_from_segment(drag_from_guide: bool) {
     assert_eq!(app.document.geometry_snapshot(), initial);
     let end = junction_pos - egui::vec2(0., 110.);
     if drag_from_guide {
-        navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(end)]);
+        for i in 1..=8 {
+            navigation_frame(
+                &mut app,
+                &ctx,
+                vec![egui::Event::PointerMoved(
+                    junction_pos.lerp(end, i as f32 / 8.),
+                )],
+            );
+        }
+        assert_eq!(app.viewport.paths.draft.as_ref().unwrap().points.len(), 9);
         navigation_frame(&mut app, &ctx, vec![primary_event(end, false)]);
     } else {
         click(&mut app, &ctx, end);
@@ -2419,6 +2428,12 @@ fn branch_tube_from_segment(drag_from_guide: bool) {
     let branch = app.document.paths()[1].id;
     assert_eq!(app.viewport.paths.draft.as_ref().unwrap().id, branch);
     if drag_from_guide {
+        let points = &app.document.path(branch).unwrap().points;
+        assert!(points.len() <= 3);
+        assert_eq!(
+            points[0].position,
+            app.document.path(trunk).unwrap().points[1].position
+        );
         let stem_name = format!("Section 1 · {}", app.document.path(trunk).unwrap().name);
         let picker = path_hud_button(&mut app, &ctx, "Section 2 of 2");
         navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(picker)]);
@@ -2547,4 +2562,108 @@ fn retopo_acceptance_pen_history_and_components() {
         .replace_project(changed, "edited.clay")
         .unwrap();
     assert!(app.document.topology_drawing().is_err());
+}
+
+#[test]
+fn tube_freehand_density_is_independent_of_event_rate() {
+    for steps in [8, 104] {
+        let (mut app, ctx, _) = ring_setup();
+        app.dispatch(Command::Path(PathCommand::Close), &ctx);
+        app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+        let rect = navigation_frame(&mut app, &ctx, vec![]);
+        let start = rect.center() - Vec2::new(180., 208.);
+        navigation_frame(
+            &mut app,
+            &ctx,
+            vec![egui::Event::PointerMoved(start), primary_event(start, true)],
+        );
+        for i in 1..=steps {
+            let point = start + Vec2::new(0., 416. * i as f32 / steps as f32);
+            navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(point)]);
+        }
+        navigation_frame(&mut app, &ctx, vec![]);
+        let raw = app.viewport.paths.draft.clone().unwrap();
+        assert_eq!(raw.points.len(), if steps == 8 { 9 } else { 35 });
+        let preview = app
+            .viewport
+            .paths
+            .tube
+            .as_ref()
+            .unwrap()
+            .preview_meshes()
+            .to_vec();
+        assert_eq!(preview.len(), 1);
+        navigation_frame(
+            &mut app,
+            &ctx,
+            vec![primary_event(start + Vec2::new(0., 416.), false)],
+        );
+        assert_eq!(app.document.paths().len(), 1, "{}", app.ui.status);
+        let saved = &app.document.paths()[0];
+        assert_eq!(saved.points.len(), 3);
+        assert_eq!(saved.points.first(), raw.points.first());
+        assert_eq!(saved.points.last(), raw.points.last());
+        let placements = app.document.instance_placements().unwrap();
+        let mesh = placements.meshes.values().next().unwrap();
+        assert_eq!(mesh.vertices, preview[0].vertices);
+        assert_eq!(mesh.triangles, preview[0].triangles);
+        let project = app.document.project();
+        app.dispatch(Command::Undo, &ctx);
+        assert!(app.document.paths().is_empty());
+        app.dispatch(Command::Redo, &ctx);
+        assert!(project == app.document.project());
+    }
+}
+
+#[test]
+fn tube_freehand_curved_detail_preserves_the_sampled_guide() {
+    use crate::sculpt::{
+        Vec3,
+        instances::tube::{FreehandDetail::*, prepare_freehand},
+        paths::PathMode,
+    };
+    let app = App::default();
+    let mut source = crate::viewport::paths::PathEditor::new_draft(&app.document, PathMode::Free);
+    source.smoothing = 1.;
+    source.target = 1;
+    source.points = (0..=64)
+        .map(|i| {
+            let x = i as f32 / 64.;
+            PathPoint {
+                position: Vec3(4. * x, 0.3 * (x * std::f32::consts::TAU).sin(), 0.),
+                normal: Vec3(0., 0., 1.),
+            }
+        })
+        .collect();
+    let reduce =
+        |path, detail| prepare_freehand(path, 0.08, &Default::default(), detail, false, None);
+    assert!(reduce(&source, Off).is_none());
+    let mut counts = Vec::new();
+    for (detail, error) in [(Fine, 0.0016), (Balanced, 0.004), (Fewer, 0.0096)] {
+        let mut result = reduce(&source, detail).unwrap();
+        assert_eq!(result.points.first(), source.points.first());
+        assert_eq!(result.points.last(), source.points.last());
+        counts.push(result.points.len());
+        let mut raw = source.clone();
+        raw.id = 1;
+        result.id = 1;
+        let samples = |path: &crate::sculpt::paths::SurfacePath| {
+            let length = path.sample(0.01).unwrap().last().unwrap().distance;
+            path.sample(length / 511.5).unwrap()
+        };
+        let a = samples(&raw);
+        let b = samples(&result);
+        assert_eq!(a.len(), b.len());
+        let deviation = a
+            .iter()
+            .zip(b)
+            .map(|(a, b)| (a.position - b.position).len())
+            .fold(0.0_f32, f32::max);
+        eprintln!(
+            "{detail:?}: {} controls, max deviation {deviation}",
+            result.points.len()
+        );
+        assert!(deviation <= error, "{detail:?} {deviation}");
+    }
+    assert!(counts[0] > counts[2] && counts[0] < 65, "{counts:?}");
 }

@@ -335,8 +335,11 @@ impl PathEditor {
 
     pub(super) fn drawing_new_tube_freehand(&self) -> bool {
         self.drawing
-            && self.branch_origin.is_none()
-            && self.tube.as_ref().is_some_and(|tube| !tube.place_points)
+            && self
+                .draw_before
+                .as_ref()
+                .is_some_and(|path| path.points.len() <= 1)
+            && self.tube_draws_on_lift()
     }
 
     pub(crate) fn tube_draft_undo_ready(&self, document: &Document) -> bool {
@@ -1627,16 +1630,8 @@ impl PathEditor {
                     .is_some_and(|p| p.points.len() >= 2 && !p.closed)
                 && let Some(tube) = &mut self.tube
             {
-                if fit_freehand
-                    && let Some(path) = &self.draft
-                    && let Some(fitted) = crate::sculpt::instances::tube::fit_freehand_bends(
-                        path,
-                        tube.radius,
-                        &tube.thickness,
-                    )
-                {
-                    self.draft = Some(fitted);
-                }
+                // Keep the raw draft available if the document rejects the stroke.
+                tube.pending_freehand = fit_freehand.then_some(tube.detail);
                 tube.apply = true;
             }
             self.commit_gesture |= self.brush.is_some()

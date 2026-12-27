@@ -6107,7 +6107,16 @@ fn tube_linked_offscreen_review() {
         }
         g.frame(vec![primary_event(b, false), egui::Event::PointerGone]);
     };
+    // Keep close handles for the deliberate bend rejection below.
+    click_guide_label(&mut g, "Simplify · Balanced");
+    g.save("simplify-options");
+    click_guide_label(&mut g, "Off");
+    assert_eq!(
+        g.app.ui.preferences.tube_detail,
+        crate::sculpt::instances::tube::FreehandDetail::Off
+    );
     drag(&mut g, egui::pos2(445., 337.), egui::pos2(475., 640.));
+    assert_eq!(g.app.document.paths()[0].points.len(), 9);
     assert_eq!(g.app.document.paths().len(), 2);
     let before = g.app.document.project();
     drag(&mut g, egui::pos2(460., 488.), egui::pos2(444., 485.));
@@ -6118,9 +6127,23 @@ fn tube_linked_offscreen_review() {
         g.app.ui.status
     );
     g.save("bend-warning");
+    click_guide_label(&mut g, "New strokes");
+    click_guide_label(&mut g, "Simplify · Off");
+    click_guide_label(&mut g, "Balanced");
+    assert_eq!(
+        g.app.ui.preferences.tube_detail,
+        crate::sculpt::instances::tube::FreehandDetail::Balanced
+    );
+    click_guide_label(&mut g, "New strokes");
+    assert!(g.app.document.project() == before);
     click_guide_label(&mut g, "Add branch");
     drag(&mut g, egui::pos2(467., 564.), egui::pos2(368., 600.));
     assert_eq!(g.app.document.paths().len(), 4, "{}", g.app.ui.status);
+    assert!(
+        g.app.document.paths()[2..]
+            .iter()
+            .all(|p| p.points.len() <= 3)
+    );
     g.save("linked-branch");
     let branch = g.app.viewport.paths.draft.as_ref().unwrap().id;
     let before = g.app.document.project();
