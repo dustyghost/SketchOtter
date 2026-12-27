@@ -180,7 +180,6 @@ fn show_paths(
                 if let Some(group) = active_group {
                     groups::section_switcher(ui, group, editor, document, &mut commands);
                 }
-                branches::selected(ui, editor, document, &mut commands);
                 let ready = !busy
                     && !preview
                     && !editor.has_unfinished(document)
@@ -191,14 +190,48 @@ fn show_paths(
                     .map(|path| path.id)
                     .filter(|id| document.tube_radius(*id).is_some());
                 if sidebar {
-                    ui.strong("Tube settings");
+                    if let Some(id) = live_id {
+                        let links = document.tube_partners(id);
+                        if links.is_empty() {
+                            ui.strong("Independent tube · edits do not mirror");
+                        } else {
+                            let mask = links.iter().fold(0, |mask, (_, link)| mask | link.mask);
+                            let axes: String = ['X', 'Y', 'Z']
+                                .into_iter()
+                                .enumerate()
+                                .filter_map(|(i, a)| (mask & (1 << i) != 0).then_some(a))
+                                .collect();
+                            ui.strong(format!(
+                                "Linked mirrors ({axes}) · {} tubes",
+                                links.len() + 1
+                            ));
+                            ui.label("Edit either side to update all linked tubes.");
+                            if ui.add_enabled(ready, egui::Button::new("Unlink mirrors"))
+                                .on_hover_text("Separate the mirrored tubes and their branches. Undo restores the links.")
+                                .clicked() {
+                                commands.push(Command::Path(PathCommand::UnlinkMirrors(id)));
+                            }
+                        }
+                    } else {
+                        ui.strong("Tube settings");
+                    }
                     editor.brush_controls(ui, document);
+                }
+                branches::selected(ui, editor, document, &mut commands);
+                if sidebar {
                     let symmetry = document.symmetry();
                     let mut enabled = symmetry.enabled;
                     if ui
                         .add_enabled(
                             !busy && !preview && !editor.tube_history_busy(),
-                            egui::Checkbox::new(&mut enabled, "Enable symmetry"),
+                            egui::Checkbox::new(
+                                &mut enabled,
+                                if live_id.is_some() {
+                                    "Enable symmetry for new strokes"
+                                } else {
+                                    "Enable symmetry"
+                                },
+                            ),
                         )
                         .on_hover_text("Use the planes and center set in the main Symmetry menu.")
                         .changed()
@@ -222,7 +255,7 @@ fn show_paths(
                             .collect();
                         if supported {
                             design::checkbox(ui, &mut tube.mirror_new, format!("Mirror new tubes ({axes})"))
-                                .on_hover_text("New open Round tubes in Free space mirror across the active planes. Copies remain independently editable and can overlap where they cross; they are not welded. Edits, branches and closed loops are not mirrored.");
+                                .on_hover_text("Draw an open Round tube in Free space. Edits and branches stay linked across the original planes until you unlink. Crossing tubes can overlap.");
                         } else {
                             ui.weak("Tube mirror requires Free, Round and planar symmetry.");
                         }

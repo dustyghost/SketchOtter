@@ -119,8 +119,14 @@ pub(super) fn section_switcher(
     commands: &mut Vec<Command>,
 ) {
     let header = ui.strong(group.title());
-    ui.weak("Settings apply only to the selected section.");
     let active = editor.draft.as_ref().map(|path| path.id);
+    ui.weak(
+        if active.is_some_and(|id| !document.tube_partners(id).is_empty()) {
+            "Settings affect this section and its mirrors."
+        } else {
+            "Settings apply only to the selected section."
+        },
+    );
     let can_switch = !editor.dirty(document) || editor.brush.is_some();
     let active_key = egui::Id::new((
         "current_connected_section",

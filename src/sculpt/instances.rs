@@ -246,6 +246,11 @@ pub struct PathAssembly {
     pub twist_profile: TwistProfile,
     #[serde(default, skip_serializing_if = "TubeEnds::is_default")]
     pub tube_ends: TubeEnds,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) tube_mirror: Option<tube::Mirror>,
+    // Preserve a reflected section's handedness even after unlinking.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) reflected_section: bool,
     pub scale: f32,
     #[serde(default)]
     pub bend: bool,
@@ -348,6 +353,11 @@ impl PathAssembly {
             let tangent = (a.tangent * (1. - f) + b.tangent * f).norm();
             let n = a.normal * (1. - f) + b.normal * f;
             let degrees = self.twist + self.twist_profile.at(d / length, path.closed);
+            let degrees = if self.reflected_section {
+                -degrees
+            } else {
+                degrees
+            };
             let up = (n - tangent * n.dot(tangent))
                 .norm()
                 .rotated(tangent, degrees.to_radians());
@@ -597,6 +607,7 @@ impl Library {
         let mut ids = HashSet::new();
         let mut count = 0;
         let mut owners = HashSet::new();
+        let mut mirrors = HashSet::new();
         let mut resolver = ArrayResolver::new(self).with_sources(|s| match s {
             Source::Model(id) => models.iter().find(|(i, _)| *i == id).map(|(_, m)| *m),
             Source::Asset(id) => self
@@ -615,6 +626,17 @@ impl Library {
                     || !models.iter().any(|(id, _)| *id == owner))
             {
                 return Err("Invalid or duplicate submodel array ownership".into());
+            }
+            if let Layout::Path(recipe) = &set.layout
+                && let Some(link) = recipe.tube_mirror
+                && (link.mask > 7
+                    || !link.center.len().is_finite()
+                    || !mirrors.insert((link.group, link.mask))
+                    || !paths.iter().any(|p| {
+                        p.id == recipe.path && p.mode == crate::sculpt::paths::PathMode::Free
+                    }))
+            {
+                return Err("Invalid tube mirror group".into());
             }
             if !ids.insert(set.id) {
                 return Err("Duplicate instance set identity".into());
@@ -769,6 +791,8 @@ mod tests {
             fit_count: true,
             twist: 25.,
             twist_profile: Default::default(),
+            reflected_section: false,
+            tube_mirror: None,
             tube_ends: Default::default(),
             scale: 0.1,
             bend: false,

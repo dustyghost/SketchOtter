@@ -1264,6 +1264,8 @@ mod tests {
                 fit_count: true,
                 twist: 0.,
                 twist_profile: Default::default(),
+                reflected_section: false,
+                tube_mirror: None,
                 tube_ends: Default::default(),
                 scale: 1.,
                 bend: true,

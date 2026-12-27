@@ -171,7 +171,7 @@ pub(super) fn show(
             ui.weak(if closed {
                 "Distance along the loop · 0% and 100% meet at the seam"
             } else {
-                "Distance along the curve · 0% start → 100% end"
+                "Distance along the curve · 0% start to 100% end"
             });
             ui.add_enabled_ui(enabled, |ui| match draft.chart {
                 Chart::Thickness => {

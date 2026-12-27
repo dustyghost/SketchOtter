@@ -528,7 +528,7 @@ impl Viewport {
             tube.refresh(
                 paths::TubeDraft::preview_path(self.paths.draft.as_ref(), document),
                 document,
-                self.paths.branch_origin.is_some(),
+                self.paths.branch_origin.map(|(id, _)| id),
                 fit_freehand,
             );
             tube.display(document)
@@ -776,7 +776,7 @@ impl Viewport {
                     && tube.preview_changed(
                         self.paths.draft.as_ref(),
                         document,
-                        self.paths.branch_origin.is_some(),
+                        self.paths.branch_origin.map(|(id, _)| id),
                         self.paths.drawing_new_tube_freehand(),
                     )
             }) {

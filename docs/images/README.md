@@ -32,7 +32,7 @@ CLAY_GPU_SOFTWARE=1 LP_NUM_THREADS=1 CLAY_GUIDE_PREVIEW="$frames" \
 ls "$frames"
 ```
 
-Compare `01-tube-live-preview.png` and `02-tube-applied.png` with the steps before copying them to `tube-preview.png` and `tube-applied.png` respectively. A saved frame only shows that step. Check the test result separately and confirm the filter ran the intended test.
+Compare `01-tube-point-placement.png` and `02-tube-applied.png` with the steps before copying them to `tube-preview.png` and `tube-applied.png` respectively. A saved frame only shows that step. Check the test result separately and confirm the filter ran the intended test.
 
 For material examples, use `material_examples_manual_capture` with the same environment. Check the preset names in `materials.json` before replacing the images. The numbered files use zero-based positions in `Material::examples()`, even when the panel shows Default clay first.
 

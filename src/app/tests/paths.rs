@@ -1503,7 +1503,7 @@ fn path_brush_closes_drafts_and_smooths_every_corner_from_the_tool_strip() {
 }
 
 #[test]
-fn tube_brush_viewport_draw_cancel_and_apply() {
+fn tube_point_placement_commits_each_valid_step() {
     let (mut app, ctx, _) = ring_setup();
     app.dispatch(Command::Path(PathCommand::Close), &ctx);
     app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
@@ -1516,32 +1516,27 @@ fn tube_brush_viewport_draw_cancel_and_apply() {
     let history = app.document.history_counts();
     let a = guide_screen(rect, -0.5, 0.05);
     let b = guide_screen(rect, -0.1, 0.05);
-    let draw = |app: &mut App| {
-        click(app, &ctx, a);
-        click(app, &ctx, b);
-        navigation_frame(app, &ctx, vec![]);
-    };
-    draw(&mut app);
+    click(&mut app, &ctx, a);
     assert!(app.document.project() == before);
-    let tool = &app.viewport.paths;
-    assert!(
-        tool.tube.as_ref().unwrap().has_preview(),
-        "points={:?}, preview error={:?}, status={}",
-        tool.draft.as_ref().map(|p| p.points.len()),
-        tool.tube.as_ref().unwrap().error,
-        app.ui.status
-    );
     navigation_frame(&mut app, &ctx, vec![slice_key(egui::Key::Escape, true)]);
     navigation_frame(&mut app, &ctx, vec![slice_key(egui::Key::Escape, false)]);
     assert!(app.document.project() == before);
-    assert!(!app.viewport.paths.tube.as_ref().unwrap().has_preview());
-
-    draw(&mut app);
-    navigation_frame(&mut app, &ctx, vec![slice_key(egui::Key::Enter, true)]);
+    click(&mut app, &ctx, a);
+    click(&mut app, &ctx, b);
     assert_eq!(app.document.paths().len(), 1, "{}", app.ui.status);
-    assert_eq!(app.document.instances().sets.len(), 1);
-    assert_eq!(app.document.mesh(), &before.mesh);
     assert_eq!(app.document.history_counts(), (history.0 + 1, 0));
+    let first = app.document.project();
+    click(&mut app, &ctx, guide_screen(rect, 0.45, 0.05));
+    assert_eq!(app.document.paths()[0].points.len(), 3, "{}", app.ui.status);
+    assert_eq!(app.document.history_counts(), (history.0 + 2, 0));
+    navigation_frame(&mut app, &ctx, vec![slice_key(egui::Key::Escape, true)]);
+    assert!(!app.viewport.paths.placing_more);
+    app.dispatch(Command::Undo, &ctx);
+    assert!(app.document.project() == first);
+    app.dispatch(Command::Undo, &ctx);
+    assert!(app.document.project() == before);
+    app.dispatch(Command::Redo, &ctx);
+    assert!(app.document.project() == first);
 }
 
 #[test]
@@ -1947,6 +1942,63 @@ fn tube_brush_curve_tools_insert_extend_and_remove_saved_points() {
     assert_eq!(extended.points.len(), 4, "{}", app.ui.status);
     assert_eq!(&extended.points[..3], &inserted.points);
     assert_eq!(app.document.instances().sets.len(), 1);
+}
+
+#[test]
+fn tube_symmetry_sidebar_insert_drag_other_side_and_unlink() {
+    let (mut app, ctx, _) = ring_setup();
+    ctx.style_mut(|style| style.animation_time = 0.);
+    for panel in &mut app.ui.preferences.panels {
+        if panel.tool != crate::preferences::Tool::Brush {
+            panel.dock = crate::preferences::Dock::Hidden;
+        }
+    }
+    app.dispatch(Command::Path(PathCommand::Close), &ctx);
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let symmetry = path_hud_button(&mut app, &ctx, "Enable symmetry");
+    click(&mut app, &ctx, symmetry);
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let start = guide_screen(rect, 0.2, -0.45);
+    let end = guide_screen(rect, 0.85, -0.45);
+    click(&mut app, &ctx, start);
+    click(&mut app, &ctx, end);
+    assert_eq!(app.document.paths().len(), 2, "{}", app.ui.status);
+    let insert = path_hud_button(&mut app, &ctx, "Insert point");
+    click(&mut app, &ctx, insert);
+    let partner = &app.document.paths()[1];
+    let midpoint = (partner.points[0].position + partner.points[1].position) * 0.5;
+    let insertion = project_guide_world(&app, rect, midpoint);
+    click(&mut app, &ctx, insertion);
+    for p in app.document.paths() {
+        assert_eq!(p.points.len(), 3, "{}", app.ui.status);
+    }
+    let before = app.document.project();
+    let point = project_guide_world(&app, rect, app.document.paths()[0].points[1].position);
+    let target = point + egui::vec2(0., 24.);
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(point), primary_event(point, true)],
+    );
+    navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(target)]);
+    assert!(app.document.project() == before);
+    navigation_frame(&mut app, &ctx, vec![primary_event(target, false)]);
+    let paths = app.document.paths();
+    assert_eq!(paths.len(), 2);
+    assert_ne!(
+        paths[0].points[1], before.paths[0].points[1],
+        "{}",
+        app.ui.status
+    );
+    let a = paths[0].points[1].position;
+    let b = paths[1].points[1].position;
+    assert!((a.0 + b.0).abs() < 1e-5 && (a.1 - b.1).abs() < 1e-5);
+    let id = paths[1].id;
+    let unlink = path_hud_button(&mut app, &ctx, "Unlink mirrors");
+    click(&mut app, &ctx, unlink);
+    assert!(app.document.tube_partners(id).is_empty());
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.tube_partners(id).len(), 1);
 }
 
 #[test]

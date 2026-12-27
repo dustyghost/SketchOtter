@@ -6005,15 +6005,9 @@ fn tube_brush_offscreen_review() {
         ]);
         g.frame(vec![primary_event(point, false)]);
     }
-    assert_eq!(g.app.document.paths().len(), 0);
-    assert!(
-        g.app.viewport.paths.tube.as_ref().unwrap().has_preview(),
-        "{}",
-        g.app.ui.status
-    );
-    assert!(g.app.viewport.paths.tube.as_ref().unwrap().error.is_none());
-    g.save("01-tube-live-preview");
-    click_guide_label(&mut g, "Apply tube");
+    assert_eq!(g.app.document.paths()[0].points.len(), 4);
+    g.save("01-tube-point-placement");
+    click_guide_label(&mut g, "Stop placing");
     assert_eq!(g.app.document.paths().len(), 1, "{}", g.app.ui.status);
     assert_eq!(g.app.document.instance_placements().unwrap().len(), 1);
     g.save("02-tube-applied");
@@ -6084,4 +6078,48 @@ fn manual_projection_capture() {
     g.app.ui.modeling.projection.inspect = true;
     g.frame(vec![]);
     g.save("manual-projection");
+}
+
+#[test]
+#[ignore = "Vulkan review of mirrored Tube editing and recovery"]
+fn tube_linked_offscreen_review() {
+    let directory = std::env::temp_dir().join("otter-linked-review");
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut g = Guide::new(&directory, [1280, 850]);
+    g.interactive = true;
+    g.panel(Tool::Library, Dock::Left);
+    g.app.ui.preferences.left_width = 310.;
+    click_guide_label(&mut g, "Tube");
+    click_guide_label(&mut g, "Enable symmetry");
+    let drag = |g: &mut Guide, a: Pos2, b: Pos2| {
+        g.frame(vec![egui::Event::PointerMoved(a), primary_event(a, true)]);
+        for i in 1..=8 {
+            g.frame(vec![egui::Event::PointerMoved(a.lerp(b, i as f32 / 8.))]);
+        }
+        g.frame(vec![primary_event(b, false), egui::Event::PointerGone]);
+    };
+    drag(&mut g, egui::pos2(445., 337.), egui::pos2(475., 640.));
+    assert_eq!(g.app.document.paths().len(), 2);
+    let before = g.app.document.project();
+    drag(&mut g, egui::pos2(460., 488.), egui::pos2(444., 485.));
+    assert!(g.app.document.project() == before);
+    assert!(
+        g.app.viewport.paths.tube_edit_error.is_some(),
+        "{}",
+        g.app.ui.status
+    );
+    g.save("bend-warning");
+    click_guide_label(&mut g, "Add branch");
+    drag(&mut g, egui::pos2(467., 564.), egui::pos2(368., 600.));
+    assert_eq!(g.app.document.paths().len(), 4, "{}", g.app.ui.status);
+    g.save("linked-branch");
+    click_guide_label(&mut g, "Unlink mirrors");
+    assert!(
+        g.app
+            .document
+            .paths()
+            .iter()
+            .all(|p| g.app.document.tube_partners(p.id).is_empty())
+    );
+    g.save("independent");
 }

@@ -25,6 +25,7 @@ impl PathEditor {
         if trunk.ring_orientation.is_some() {
             return Err("A fitted ring cannot be branched. Use an editable curve instead.".into());
         }
+        self.placing_more = false;
         self.branch_pick = true;
         self.insert_on_path = false;
         self.extend_on_path = false;

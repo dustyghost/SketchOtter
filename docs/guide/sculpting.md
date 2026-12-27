@@ -183,18 +183,22 @@ Choose **Capture model icon** under **Brush settings → Brush preset settings**
    **Extend end** to lengthen an open tube or **Remove point** to delete the
    selected point. Draw in a clear area to start another tube.
 
-**Ctrl+Z** clears an unfinished Tube edit first, then undoes committed changes.
+Tube edits take effect as you finish each gesture. **Ctrl+Z** reverses the
+last edit. Use **Project → Save** or **Save as…** without leaving Tube.
 Open paths have solid caps. A closed loop has a welded seam.
 
-To place points individually, turn on **Place points**, tap along your route,
-then choose **Apply tube** or press **Enter**. **Cancel** leaves the scene
-untouched. To reuse a saved guide, select it and choose **Tube from this path**.
+Turn on **Place points** to build a tube one tap at a time. The second tap
+creates it. Each additional tap extends the same tube and adds one Undo step.
+Choose **Stop placing** or press **Esc** to switch to reshaping. Pressing **Esc**
+after only one tap cancels the starting point. Finish or clear an incomplete
+guide before saving.
 
-![Tube preview with Apply tube and Cancel available](../images/tube-preview.png)
+![Live tube with Stop placing available](../images/tube-preview.png)
 
-After applying, drag the points along the curve to adjust the live tube.
+Drag the points along the curve to adjust the live tube. To reuse a saved
+guide, select it and choose **Tube from this path**.
 
-![Applied tube with editable points along the curve](../images/tube-applied.png)
+![Live tube with editable points along the curve](../images/tube-applied.png)
 
 ### Choose a cross-section
 
@@ -242,14 +246,23 @@ submodel. The original model, guide and other live tubes remain intact.
 
 ### Mirror a new tube
 
-Turn on **Symmetry** using the mirror icon beside the viewport navigation controls (or **Enable symmetry** in Tube settings),
-and check **Mirror new tubes**. Use the Symmetry menu to choose the planes and centre. The model shows the
-same guide as other brushes when **Show symmetry lines** is on.
+1. Choose **Free** and **Round** in Tube settings. Turn on **Enable symmetry**
+   and check **Mirror new tubes**. Choose the planes and centre in the
+   **Symmetry** menu.
+2. Draw an open tube to one side of the mirror plane. Check the preview,
+   then lift the pen. **Linked mirrors** shows the axes and number of tubes.
+3. Drag a point on either side. The other guides move with it. To add a
+   point, choose **Insert point** and tap between points on any linked guide. **Extend end**,
+   **Remove point**, **Add branch**, radius, profile, thickness, rotation and
+   end settings also update the linked tubes. **Ctrl+Z** undoes the whole edit.
+4. To work on one side alone, choose **Unlink mirrors**. This separates the
+   mirrored tubes and their connected branches. **Undo** restores the links. Unlinking preserves the current shape and rotation.
 
-Start with an open **Free** stroke and the **Round** profile. Both sides appear
-while drawing, and one **Ctrl+Z** removes both. The tubes stay independently
-editable; crossing the mirror plane does not join them. Surface tubes, radial
-symmetry, other profiles, closed loops, branches and later edits do not mirror.
+Links keep the original planes and centre through saving and reopening.
+Changing symmetry affects future strokes. Older independent copies stay
+independent. Surface tubes, radial symmetry, other starting profiles and
+closed loops cannot start a linked group. Crossing a plane does not weld
+tubes together. A coincident reflection produces no extra tube.
 
 Small freehand wobbles that would make a bend too tight can be smoothed on
 creation without changing radius or endpoints. If a bend still cannot fit,
@@ -266,14 +279,15 @@ the selected section; it does not create another section.
 
 Choose **Add branch**, start on the highlighted guide or an existing
 point, then drag away and lift to create a live Tube branch. You can also
-tap the junction first and draw away from it with a second stroke. If
-placing points, or using Editable paths without Tube, tap the junction,
-place the remaining points, and choose **Finish branch**. **Cancel branch**
-or Escape leaves the original path unchanged.
+tap the junction first and draw away from it with a second stroke. With
+**Place points**, tap the junction and then tap away from it to create the
+branch. Further taps extend it. In Editable paths without Tube, place the
+remaining points and choose **Finish branch**. **Cancel branch** or **Esc**
+cancels an unfinished branch. Use **Undo** once it exists.
 
 A connected path is listed once, with selectable sections. Tap a
 section in the sidebar or tap its tube in the viewport. Profile, radius,
-thickness, rotation and end shapes apply only to the chosen section.
+thickness, rotation and end shapes affect the chosen section and its linked mirrors.
 A ring marks a shared junction: moving it from either section moves the
 shared point. Choose **Detach this section here** to edit its point
 independently. Sections share the same model, path mode and offset.

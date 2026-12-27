@@ -11,6 +11,7 @@ enum Intent {
     SwitchBrush,
     PathGuides,
     TubeSymmetry,
+    TubeSave,
     Path,
     Projection,
     Fusion,
@@ -115,6 +116,7 @@ impl<'a> EditorPolicy<'a> {
                 Intent::Path
                     | Intent::PathGuides
                     | Intent::TubeSymmetry
+                    | Intent::TubeSave
                     | Intent::History
                     | Intent::Brush
                     | Intent::SwitchBrush
@@ -122,6 +124,11 @@ impl<'a> EditorPolicy<'a> {
                     | Intent::Request
             ) {
                 return Err("Finish editing paths before using another tool");
+            }
+            if intent == Intent::TubeSave && (!ui.paths_history_ready || ui.paths_preview_active) {
+                return Err(
+                    "Finish the current tube gesture or clear its unfinished guide before saving",
+                );
             }
             if intent == Intent::TubeSymmetry && ui.paths_preview_active {
                 return Err("Apply or cancel the path preview before changing symmetry");
@@ -167,6 +174,7 @@ impl<'a> EditorPolicy<'a> {
         };
         let intent = match action {
             Action::Search | Action::ToggleZen => Intent::Request,
+            Action::Save | Action::SaveAs if self.ui.tube_brush_active => Intent::TubeSave,
             Action::CreateInstanceArray
             | Action::CreateSurfaceArray
             | Action::CreatePathAssembly
@@ -943,6 +951,11 @@ impl<'a> EditorPolicy<'a> {
             Command::NavigateProjectFiles(_)
             | Command::AcceptProjectFile(_)
             | Command::CancelProjectFile => Intent::FilePicker,
+            Command::Save | Command::BrowseProject(crate::command::ProjectOperation::SaveAs)
+                if self.ui.tube_brush_active =>
+            {
+                Intent::TubeSave
+            }
             Command::SaveAndContinue
             | Command::DiscardAndContinue
             | Command::CancelPending

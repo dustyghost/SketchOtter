@@ -40,6 +40,7 @@ struct PreviewKey {
     thickness: Thickness,
     profile: tube::ProfileSource,
     symmetry: Option<Symmetry>,
+    branch_links: Vec<(u64, tube::Mirror)>,
     fit_freehand: bool,
 }
 
@@ -97,7 +98,7 @@ impl TubeDraft {
         &self,
         path: Option<&SurfacePath>,
         document: &Document,
-        is_branch: bool,
+        trunk: Option<u64>,
         fit_freehand: bool,
     ) -> bool {
         let shape = Self::preview_path(path, document)
@@ -106,11 +107,16 @@ impl TubeDraft {
             (None, None) => false,
             (Some(key), Some(path)) => {
                 &key.path != path
+                    || key.branch_links
+                        != trunk
+                            .map(|id| document.tube_partners(id))
+                            .unwrap_or_default()
                     || key.radius != self.radius
                     || key.thickness != self.thickness
                     || key.profile != self.profile
                     || key.fit_freehand != fit_freehand
-                    || key.symmetry.as_ref() != self.preview_symmetry(path, document, is_branch)
+                    || key.symmetry.as_ref()
+                        != self.preview_symmetry(path, document, trunk.is_some())
             }
             _ => true,
         }
@@ -120,10 +126,10 @@ impl TubeDraft {
         &mut self,
         path: Option<&SurfacePath>,
         document: &Document,
-        is_branch: bool,
+        trunk: Option<u64>,
         fit_freehand: bool,
     ) {
-        if !self.preview_changed(path, document, is_branch, fit_freehand) {
+        if !self.preview_changed(path, document, trunk, fit_freehand) {
             return;
         }
         let key = path
@@ -133,7 +139,12 @@ impl TubeDraft {
                 radius: self.radius,
                 thickness: self.thickness.clone(),
                 profile: self.profile.clone(),
-                symmetry: self.preview_symmetry(path, document, is_branch).cloned(),
+                branch_links: trunk
+                    .map(|id| document.tube_partners(id))
+                    .unwrap_or_default(),
+                symmetry: self
+                    .preview_symmetry(path, document, trunk.is_some())
+                    .cloned(),
                 fit_freehand,
             });
         self.preview.clear();
@@ -208,18 +219,25 @@ impl TubeDraft {
             key.path.clone()
         };
         let mut paths = if let Some(symmetry) = &key.symmetry {
-            tube::mirrored_drafts(path, symmetry, &key.thickness)
+            tube::mirror_members(path, symmetry, &key.thickness)
         } else {
-            vec![path]
+            std::iter::once((path.clone(), 0))
+                .chain(
+                    key.branch_links
+                        .iter()
+                        .map(|(_, link)| (link.reflected(&path), link.mask)),
+                )
+                .collect()
         };
         let source = key.profile.asset()?;
         paths
             .iter_mut()
-            .map(|path| {
+            .map(|(path, mask)| {
                 // Draft free paths don't yet have a project identity or target.
                 path.id = path.id.max(1);
                 path.target = path.target.max(1);
-                let recipe = tube::recipe(path.id, 1, key.radius, key.thickness.clone());
+                let mut recipe = tube::recipe(path.id, 1, key.radius, key.thickness.clone());
+                recipe.reflected_section = mask.count_ones() % 2 == 1;
                 tube::check_bends(path, &recipe)?;
                 let set = Set {
                     id: 1,

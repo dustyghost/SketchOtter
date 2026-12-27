@@ -79,7 +79,7 @@ impl Document {
         let library = &mut next.scene.instances;
         library.sets[index].layout = Layout::Path(recipe);
         validate_tube(&library.sets[index], &next.paths, library)?;
-        self.replace_geometry_named(next, "Edit tube thickness and rotation")?;
+        self.commit_tube_settings(next, index, "Edit tube thickness and rotation")?;
         Ok(outcome)
     }
 }

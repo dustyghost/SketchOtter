@@ -12,6 +12,7 @@ pub(crate) enum PathCommand {
     ActivateTube,
     LeaveTubeForPaths,
     ApplyTube,
+    UnlinkMirrors(u64),
     AddBranch,
     CancelBranch,
     DetachJunction(u64, usize),

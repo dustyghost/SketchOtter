@@ -111,8 +111,10 @@ pub(crate) struct PathEditor {
     pub active: bool,
     pub panel: bool,
     pub exit_brush: bool,
+    pub tube_edit_error: Option<String>,
     insert_on_path: bool,
     extend_on_path: bool,
+    pub(crate) placing_more: bool,
     suspended: Option<SurfacePath>,
     ring_move: bool,
     camera_drag: Option<PathNavigation>,
@@ -175,6 +177,8 @@ impl PathEditor {
     }
 
     fn reset_selection(&mut self) {
+        self.tube_edit_error = None;
+        self.placing_more = false;
         self.branch_pick = false;
         self.branch_origin = None;
         self.transform.reset();
@@ -194,7 +198,9 @@ impl PathEditor {
     }
     pub(crate) fn accept_saved(&mut self, path: SurfacePath) {
         let selected = self.selected;
+        let placing = self.placing_more && !path.closed;
         self.select(path);
+        self.placing_more = placing;
         self.selected = selected;
     }
 
@@ -292,6 +298,7 @@ impl PathEditor {
     }
 
     pub(crate) fn choose_point_tool(&mut self, tool: PathTool) {
+        self.placing_more = false;
         self.insert_on_path = false;
         self.extend_on_path = false;
         if self.tube.is_some() && self.brush.is_some() {
@@ -361,6 +368,9 @@ impl PathEditor {
             return true;
         }
         let active = self.draft.as_ref().map(|path| path.id);
+        let partners = active
+            .map(|id| document.tube_partners(id))
+            .unwrap_or_default();
         let mut hit = None;
         for path in self.draft.iter().chain(document.paths().iter().filter(|p| {
             p.target == document.active_model_id()
@@ -369,6 +379,8 @@ impl PathEditor {
         })) {
             for (index, point) in path.points.iter().enumerate().filter(|(i, _)| {
                 *i == path.seam
+                    || (self.tool == PathTool::Move
+                        && partners.iter().any(|(id, _)| *id == path.id))
                     || (!path.closed && *i + 1 == path.points.len())
                     || (active == Some(path.id)
                         && (self.tool == PathTool::Move || self.selected == Some(*i)))
@@ -605,8 +617,42 @@ impl PathEditor {
         }
         let ghosts = self.ghosts.as_ref().unwrap();
         let active = self.draft.as_ref().map(|p| p.id);
+        let partners = active
+            .map(|id| document.tube_partners(id))
+            .unwrap_or_default();
         for (id, mode, closed, points) in &ghosts.routes {
             if active == Some(*id) || self.hidden_ghosts.contains(id) || points.len() < 2 {
+                continue;
+            }
+            if let Some((_, reflection)) = partners.iter().find(|(other, _)| other == id)
+                && let Some(guide) = &self.guide
+                && let Some(draft) = &self.draft
+            {
+                let project = |mut p| {
+                    reflection.reflect(&mut p);
+                    draft.display_position(p)
+                };
+                for pair in guide.points.windows(2) {
+                    if let Some(segment) = scene.clip_segment([project(pair[0]), project(pair[1])])
+                    {
+                        painter.line_segment(
+                            segment,
+                            Stroke::new(2_f32, controls::SHAPE.gamma_multiply(0.8)),
+                        );
+                    }
+                }
+                for (i, point) in draft.points.iter().enumerate() {
+                    let position = project(*point);
+                    if scene.visible_depth(position) {
+                        controls::marker(
+                            painter,
+                            scene.project(position),
+                            controls::Marker::Circle,
+                            controls::SHAPE.gamma_multiply(0.75),
+                            self.selected == Some(i),
+                        );
+                    }
+                }
                 continue;
             }
             if self.brush.is_some()
@@ -818,7 +864,39 @@ impl PathEditor {
     }
 
     fn tube_insertion(&self, scene: &Scene, pos: Pos2) -> Option<(usize, PathPoint)> {
-        let path = self.draft.as_ref()?;
+        self.insertion_on(self.draft.as_ref()?, scene, pos)
+    }
+
+    fn linked_insertion(
+        &self,
+        document: &Document,
+        scene: &Scene,
+        pos: Pos2,
+    ) -> Option<(u64, usize, PathPoint)> {
+        let draft = self.draft.as_ref()?;
+        std::iter::once(draft)
+            .chain(
+                document
+                    .tube_partners(draft.id)
+                    .into_iter()
+                    .filter(|(id, _)| !self.hidden_ghosts.contains(id))
+                    .filter_map(|(id, _)| document.path(id)),
+            )
+            .filter_map(|path| {
+                let (index, point) = self.insertion_on(path, scene, pos)?;
+                let distance = scene.project(path.display_position(point)).distance_sq(pos);
+                Some((path.id, index, point, distance))
+            })
+            .min_by(|a, b| a.3.total_cmp(&b.3))
+            .map(|(id, index, point, _)| (id, index, point))
+    }
+
+    fn insertion_on(
+        &self,
+        path: &SurfacePath,
+        scene: &Scene,
+        pos: Pos2,
+    ) -> Option<(usize, PathPoint)> {
         let n = path.points.len();
         let edge_count = if path.closed { n } else { n.checked_sub(1)? };
         if edge_count == 0 {
@@ -1129,6 +1207,7 @@ impl PathEditor {
                 self.clear_selection();
             }
             if escape {
+                self.placing_more = false;
                 self.ring_move = false;
                 self.insert_on_path = false;
                 self.extend_on_path = false;
@@ -1163,6 +1242,23 @@ impl PathEditor {
                 _ => None,
             })
         });
+        if escape || press.is_some() {
+            self.tube_edit_error = None;
+        }
+        if let Some(error) = &self.tube_edit_error {
+            let text = painter.layout(
+                error.clone(),
+                egui::FontId::proportional(14.),
+                Color32::WHITE,
+                (response.rect.width() - 40.).clamp(100., 440.),
+            );
+            let rect = egui::Align2::CENTER_TOP.anchor_size(
+                response.rect.center_top() + egui::vec2(0., 18.),
+                text.size(),
+            );
+            painter.rect_filled(rect.expand(7.), 5., Color32::from_rgb(113, 52, 23));
+            painter.galley(rect.min, text, Color32::WHITE);
+        }
         if options.enabled
             && !escape
             && let Some((pos, press_modifiers)) = press
@@ -1207,7 +1303,7 @@ impl PathEditor {
                     {
                         self.camera_drag = Some(PathNavigation::Orbit);
                     }
-                } else if self.extend_on_path {
+                } else if self.extend_on_path || self.placing_more {
                     if let Some(point) = self.append_anchor(scene, pos) {
                         if self.add(point, None) {
                             self.extend_on_path = false;
@@ -1218,7 +1314,12 @@ impl PathEditor {
                         self.notice = Some("Pick a new position beyond the last point".into());
                     }
                 } else if self.insert_on_path && self.tube.is_some() {
-                    if let Some((index, point)) = self.tube_insertion(scene, pos) {
+                    if let Some((id, index, point)) = self.linked_insertion(document, scene, pos) {
+                        if self.draft.as_ref().is_some_and(|p| p.id != id)
+                            && let Some(partner) = document.path(id)
+                        {
+                            self.select(partner.clone());
+                        }
                         if self.add(point, Some(index)) {
                             self.insert_on_path = false;
                             self.commit_gesture =
@@ -1495,6 +1596,7 @@ impl PathEditor {
                         path.points[drag.index] = point;
                     }
                 } else if self.drawing
+                    && !self.tube.as_ref().is_some_and(|t| t.place_points)
                     && response.rect.contains(pos)
                     && ui.ctx().layer_id_at(pos) == Some(response.layer_id)
                     && self.last_draw.is_none_or(|last| last.distance(pos) >= 12.)
@@ -1515,9 +1617,8 @@ impl PathEditor {
         }
         if !primary {
             let fit_freehand = self.drawing_new_tube_freehand();
-            // A freehand Tube stroke creates a live object on lift. Point
-            // placement remains available when an artist wants to lay out the
-            // curve a point at a time before creating the object.
+            // The second tap forms a real tube. Later taps extend it as
+            // independent undoable edits, with no confirmation step.
             if self.drawing
                 && self.editable_draft()
                 && self
@@ -1525,7 +1626,6 @@ impl PathEditor {
                     .as_ref()
                     .is_some_and(|p| p.points.len() >= 2 && !p.closed)
                 && let Some(tube) = &mut self.tube
-                && !tube.place_points
             {
                 if fit_freehand
                     && let Some(path) = &self.draft
@@ -1697,15 +1797,17 @@ impl PathEditor {
             })
             && let Some(path) = &self.draft
         {
-            let anchor = if self.branch_pick {
-                self.branch_anchor(scene, pos)
-            } else if self.insert_on_path && self.tube.is_some() {
-                self.tube_insertion(scene, pos).map(|(insert_at, point)| {
-                    crate::sculpt::paths::PathBranchAnchor::Segment { insert_at, point }
-                })
-            } else {
-                None
-            };
+            let anchor =
+                if self.branch_pick {
+                    self.branch_anchor(scene, pos)
+                } else if self.insert_on_path && self.tube.is_some() {
+                    self.linked_insertion(document, scene, pos)
+                        .map(|(_, insert_at, point)| {
+                            crate::sculpt::paths::PathBranchAnchor::Segment { insert_at, point }
+                        })
+                } else {
+                    None
+                };
             let marker = match anchor {
                 Some(crate::sculpt::paths::PathBranchAnchor::Point(index)) => {
                     path.points.get(index).copied()

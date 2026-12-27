@@ -18,7 +18,11 @@ pub(super) fn draft(
         if editor.tube_draws_on_lift() {
             ui.label("Draw away from the marked junction and lift to add the branch.");
         } else {
-            ui.label("Place points away from the marked junction, then finish.");
+            ui.label(if editor.tube.is_some() {
+                "Tap away from the junction to create the branch."
+            } else {
+                "Place points away from the marked junction, then finish."
+            });
         }
         if let Some(tube) = &mut editor.tube {
             egui::CollapsingHeader::new("New section profile and radius")
@@ -106,7 +110,11 @@ pub(super) fn selected(
     });
     if live_tube {
         if editor.point_tool_selected(PathTool::Insert) {
-            ui.weak("Tap the highlighted guide to insert a point. Esc cancels.");
+            if document.tube_partners(path_id).is_empty() {
+                ui.label("Tap between points on the guide. Esc cancels.");
+            } else {
+                ui.label("Tap between points on any linked guide. Esc cancels.");
+            }
         } else if editor.point_tool_selected(PathTool::Add) {
             ui.weak("Tap beyond the end to extend this section. Esc cancels.");
         }
