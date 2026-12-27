@@ -10,10 +10,11 @@
     "Dragging ordinary label text scrolls an overflowing panel.",
     "Keep explicit copyable labels and editable text selectable.",
     "Separate shape, thickness and rotation controls. Keep the current branch identifiable and easy to switch. Changing views or sections must not create an edit.",
-    "Reduce redundant freehand controls on new tubes and branches within a configurable curve tolerance. Preserve endpoints, junctions, manual points, mirrored previews, history and rejection recovery."
+    "Reduce redundant freehand controls on new tubes and branches within a configurable curve tolerance. Preserve endpoints, junctions, manual points, mirrored previews, history and rejection recovery.",
+    "Keep the Blender viewport lights checkbox regression passing without changing export behavior or weakening any assertions."
   ],
   "base_commit": "6ef98f15eb653214cc66d2d310e54313caa8ac71",
-  "fingerprint": "1bf4b06ba65f197b6dcdda84c65618c230c2387958db7d6b5df0bb48d6c972ae",
+  "fingerprint": "c30419f76bfd75dbc5a718cbcb0e5bd66c41056513fccc7bc8b819d93da493ee",
   "files": [
     "docs/guide/sculpting.md",
     "docs/images/README.md",
@@ -65,7 +66,8 @@
         "Alpha 9 at 6ef98f1 showed both symmetry boxes checked on a saved mirror. Its existing offset-plane test explicitly preserved the original on copy edits. No changes were made to the original artwork.",
         "Replayed insertion and movement on disposable mirrored strokes in the real sidebar. The regression now checks independence after unlinking.",
         "Menu scrolling (Codex self-review). Ran bash /tmp/menu_drag_check.sh under the build lock on c5c1b3b and the working diff. The temporary egui harness extracts theme() and drags upward 45 points from the fifth of 30 labels in a 160-point scroll area. Before, label dragged=true and offset=0. After, dragged=false and offset=45.",
-        "On 27d0326 a 416-unit straight stroke with 8 or 104 moves left 9 or 35 controls. tube_freehand_density_is_independent_of_event_rate reproduces those raw counts before lift."
+        "On 27d0326 a 416-unit straight stroke with 8 or 104 moves left 9 or 35 controls. tube_freehand_density_is_independent_of_event_rate reproduces those raw counts before lift.",
+        "GPU interactions-b passed at 48bfbe6. Runs 52172939834 and 52177772358 covered 27d0326 and 246a3e3 respectively. Both failed the Blender include_lights assertion after the shared helper gained a hover frame."
       ]
     },
     "ux": {
@@ -103,7 +105,8 @@
         "python3 scripts/check-docs.py checked 212 pages and 1802 local references. git diff --check passed. Full suite and platform checks left to CI.",
         "Menu scrolling (Codex self-review). Reviewed git diff and git diff --check passed. Both theme styles use the default. Explicit selection remains in app/diagnostics.rs and ui/detail_bake.rs. No documented copying steps, control names or layout changed, so no guide edits needed. Added an assertion to the theme preset test for CI.",
         "Reviewed changes since 48bfbe6. /tmp/sidebar-next.log passed ten focused tests including both previously failing sidebar transitions after separating pointer travel from button press. The complete thickness plot is now required to fit without scrolling. Updated docs/guide/sculpting.md and its images. scripts/check-docs.py checked 212 pages, 1802 references and 10 filters. git diff --check passed.",
-        "Updated Draw a tube, Mirror a new tube and Branch a path or Tube in docs/guide/sculpting.md and refreshed the placement and editing screenshots. scripts/check-docs.py checked 212 pages, 1802 references and 10 filters."
+        "Updated Draw a tube, Mirror a new tube and Branch a path or Tube in docs/guide/sculpting.md and refreshed the placement and editing screenshots. scripts/check-docs.py checked 212 pages, 1802 references and 10 filters.",
+        "Test-only CI correction. Inlined the extracted label lookup for comparison. Shared click exactly matches 48bfbe6, Tube click matches 246a3e3. Compared all three test bodies ignoring the Tube helper rename. Steps and assertions unchanged. git diff --check passed. No guide or production changes required. Final GPU verification left to CI while the shared build slot was occupied."
       ]
     },
     "mesh": {
@@ -131,7 +134,8 @@
     "evidence": [
       "Independent interaction run and diff review followed by reassessment of the focused logs and five Vulkan captures. No remaining blocking findings.",
       "QA independently operated the sidebar and reassessed the diff, all ten focused tests and eight new captures. No blocking sidebar findings.",
-      "QA independently reviewed freehand geometry and UI against 27d0326, flagged Surface projection order, then reassessed the corrected diff, focused logs, four guide frames, option picker and linked branch. No remaining blockers."
+      "QA independently reviewed freehand geometry and UI against 27d0326, flagged Surface projection order, then reassessed the corrected diff, focused logs, four guide frames, option picker and linked branch. No remaining blockers.",
+      "QA independently compared both helper sequences and the lighting and Tube tests with their prior versions. No blockers."
     ]
   },
   "findings": [
@@ -224,6 +228,16 @@
       "status": "resolved",
       "resolution": "Reduce controls only after projection inside the same transaction, retaining the exact attached samples and junction.",
       "verification": "tube_freehand_surface_keeps_projected_route_and_branch_anchor compares the full projected route, attachment, branch anchor and exact Undo."
+    },
+    {
+      "id": "10",
+      "impact": "Adding a pointer hover frame to all rendered guide clicks broke the Blender lighting checkbox regression in CI.",
+      "evidence": "GPU interactions-b failed at guide_captures.rs:5229 in runs 52172939834 and 52177772358.",
+      "action": "Isolate the scrolling sidebar event sequence to Tube walkthroughs.",
+      "blocking": true,
+      "status": "resolved",
+      "resolution": "Restore shared click timing and keep separate pointer movement in the two Tube tests.",
+      "verification": "Source equivalence check against 48bfbe6 and 246a3e3 and independent QA review. Confirm with the GPU interactions-b job on this commit."
     }
   ]
 }

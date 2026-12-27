@@ -2383,16 +2383,21 @@ fn click_sidebar_label(g: &mut Guide, label: &str) {
     g.frame(vec![primary_event(point, false), egui::Event::PointerGone]);
 }
 
-fn click_guide_label(g: &mut Guide, label: &str) {
+fn guide_label_position(g: &mut Guide, label: &str) -> Pos2 {
     g.frame(vec![]);
-    let point = g
-        .text_positions
+    g.text_positions
         .iter()
         .find(|(text, _)| text == label)
         .unwrap_or_else(|| panic!("{label} is visible"))
-        .1;
-    g.frame(vec![egui::Event::PointerMoved(point)]);
-    g.frame(vec![primary_event(point, true)]);
+        .1
+}
+
+fn click_guide_label(g: &mut Guide, label: &str) {
+    let point = guide_label_position(g, label);
+    g.frame(vec![
+        egui::Event::PointerMoved(point),
+        primary_event(point, true),
+    ]);
     g.frame(vec![primary_event(point, false), egui::Event::PointerGone]);
 }
 
@@ -5977,6 +5982,15 @@ fn surface_adjustments_offscreen_review() {
     }
 }
 
+// Move across the scrolling Tube sidebar before pressing so travel
+// from a popup to the next control cannot become a scroll drag.
+fn click_tube_label(g: &mut Guide, label: &str) {
+    let point = guide_label_position(g, label);
+    g.frame(vec![egui::Event::PointerMoved(point)]);
+    g.frame(vec![primary_event(point, true)]);
+    g.frame(vec![primary_event(point, false), egui::Event::PointerGone]);
+}
+
 #[test]
 #[ignore = "visual Tube brush review; requires Vulkan"]
 fn tube_brush_offscreen_review() {
@@ -5988,9 +6002,9 @@ fn tube_brush_offscreen_review() {
     g.interactive = true;
     g.panel(Tool::Library, Dock::Left);
     g.app.ui.preferences.left_width = 345.;
-    click_guide_label(&mut g, "Tube");
+    click_tube_label(&mut g, "Tube");
     assert!(g.app.ui.tube_brush_active, "{}", g.app.ui.status);
-    click_guide_label(&mut g, "Place points");
+    click_tube_label(&mut g, "Place points");
     let (rect, _) = g.frame(vec![]);
     for (x, y) in [(0.24, 0.92), (0.43, 0.83), (0.62, 0.91), (0.81, 0.82)] {
         let point = Pos2::new(
@@ -6005,20 +6019,20 @@ fn tube_brush_offscreen_review() {
     }
     assert_eq!(g.app.document.paths()[0].points.len(), 4);
     g.save("01-tube-point-placement");
-    click_guide_label(&mut g, "Stop placing");
+    click_tube_label(&mut g, "Stop placing");
     assert_eq!(g.app.document.paths().len(), 1, "{}", g.app.ui.status);
     assert_eq!(g.app.document.instance_placements().unwrap().len(), 1);
     g.save("02-tube-applied");
     let before = g.app.document.project();
-    click_guide_label(&mut g, "Thickness (×)");
+    click_tube_label(&mut g, "Thickness (×)");
     g.save("03-tube-thickness");
-    click_guide_label(&mut g, "Rotation (°)");
+    click_tube_label(&mut g, "Rotation (°)");
     g.save("04-tube-rotation");
     assert!(g.app.document.project() == before);
-    click_guide_label(&mut g, "Add key");
+    click_tube_label(&mut g, "Add key");
     let id = g.app.document.paths()[0].id;
     assert_eq!(g.app.document.tube_curves(id).unwrap().1.points.len(), 3);
-    click_guide_label(&mut g, "Undo");
+    click_tube_label(&mut g, "Undo");
     assert!(g.app.document.project() == before);
 }
 
@@ -6098,8 +6112,8 @@ fn tube_linked_offscreen_review() {
     g.interactive = true;
     g.panel(Tool::Library, Dock::Left);
     g.app.ui.preferences.left_width = 310.;
-    click_guide_label(&mut g, "Tube");
-    click_guide_label(&mut g, "Enable symmetry");
+    click_tube_label(&mut g, "Tube");
+    click_tube_label(&mut g, "Enable symmetry");
     let drag = |g: &mut Guide, a: Pos2, b: Pos2| {
         g.frame(vec![egui::Event::PointerMoved(a), primary_event(a, true)]);
         for i in 1..=8 {
@@ -6108,9 +6122,9 @@ fn tube_linked_offscreen_review() {
         g.frame(vec![primary_event(b, false), egui::Event::PointerGone]);
     };
     // Keep close handles for the deliberate bend rejection below.
-    click_guide_label(&mut g, "Simplify · Balanced");
+    click_tube_label(&mut g, "Simplify · Balanced");
     g.save("simplify-options");
-    click_guide_label(&mut g, "Off");
+    click_tube_label(&mut g, "Off");
     assert_eq!(
         g.app.ui.preferences.tube_detail,
         crate::sculpt::instances::tube::FreehandDetail::Off
@@ -6127,16 +6141,16 @@ fn tube_linked_offscreen_review() {
         g.app.ui.status
     );
     g.save("bend-warning");
-    click_guide_label(&mut g, "New strokes");
-    click_guide_label(&mut g, "Simplify · Off");
-    click_guide_label(&mut g, "Balanced");
+    click_tube_label(&mut g, "New strokes");
+    click_tube_label(&mut g, "Simplify · Off");
+    click_tube_label(&mut g, "Balanced");
     assert_eq!(
         g.app.ui.preferences.tube_detail,
         crate::sculpt::instances::tube::FreehandDetail::Balanced
     );
-    click_guide_label(&mut g, "New strokes");
+    click_tube_label(&mut g, "New strokes");
     assert!(g.app.document.project() == before);
-    click_guide_label(&mut g, "Add branch");
+    click_tube_label(&mut g, "Add branch");
     drag(&mut g, egui::pos2(467., 564.), egui::pos2(368., 600.));
     assert_eq!(g.app.document.paths().len(), 4, "{}", g.app.ui.status);
     assert!(
@@ -6147,12 +6161,12 @@ fn tube_linked_offscreen_review() {
     g.save("linked-branch");
     let branch = g.app.viewport.paths.draft.as_ref().unwrap().id;
     let before = g.app.document.project();
-    click_guide_label(&mut g, "Section 2 of 2");
+    click_tube_label(&mut g, "Section 2 of 2");
     g.save("branch-picker");
-    click_guide_label(&mut g, "Section 1 · Tube path");
+    click_tube_label(&mut g, "Section 1 · Tube path");
     assert_ne!(g.app.viewport.paths.draft.as_ref().unwrap().id, branch);
     assert!(g.app.document.project() == before);
-    click_guide_label(&mut g, "Unlink mirrors");
+    click_tube_label(&mut g, "Unlink mirrors");
     assert!(
         g.app
             .document
