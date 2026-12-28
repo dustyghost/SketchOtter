@@ -81,6 +81,7 @@ fn show_paths(
     }
     if !sidebar
         && editor.spiral.is_none()
+        && !editor.smoothing_active()
         && !state.busy()
         && !state.has_preview()
         && !editor.gesture_active()
@@ -114,6 +115,14 @@ fn show_paths(
     if editor.panel && active_tube == sidebar {
         let mut panel = |ui: &mut egui::Ui| {
             search::mark_destination(ui, "setting:Path editing options");
+            if editor.smoothing_active() {
+                if editor.brush.is_none() {
+                    editor.smoothing_controls(ui, document);
+                } else {
+                    ui.weak("Finish smoothing in the Path Brush controls.");
+                }
+                return;
+            }
             let busy = state.busy();
             let preview = state.has_preview();
             ui.spacing_mut().interact_size.y = 28.;
@@ -424,6 +433,10 @@ fn show_paths(
             ui.add_enabled_ui(!busy && !preview,|ui| {
             let can_start = !editor.has_unfinished(document) && !editor.gesture_active();
             ui.horizontal_wrapped(|ui| {
+                if editor.tube.is_none() && ui.add_enabled(can_start, egui::Button::new("Draw circle"))
+                    .on_hover_text("Drag from the centre of a local opening to its rim").clicked() {
+                    editor.start_circle();
+                }
                 for (label, command) in [
                     ("New ring", PathCommand::NewRing),
                     ("New spiral…", PathCommand::NewSpiral),
@@ -466,6 +479,9 @@ fn show_paths(
             }
             if editor.draft.as_ref().is_some_and(|path|path.points.len()>=2) {
                 ui.horizontal_wrapped(|ui| {
+                    if !tube_context && editor.draft.as_ref().is_some_and(|p| p.points.len() >= 3) && ui.button("Smooth path").clicked() {
+                        editor.start_smoothing(document);
+                    }
                     if ui.selectable_value(&mut editor.tool,PathTool::Whole,"Transform whole path").clicked() {
                         editor.brush = None;
                     }
@@ -474,7 +490,14 @@ fn show_paths(
             }
             if editor.tool == PathTool::Whole && let Some(path) = &mut editor.draft {
                 if path.mode==PathMode::Surface {
-                    ui.weak("Detach the path to move it freely away from the surface. Its current route is preserved.");
+                    use crate::viewport::paths::transform::Operation;
+                    ui.horizontal_wrapped(|ui| {
+                        ui.selectable_value(&mut editor.transform.operation, Operation::Move, "Move");
+                        ui.selectable_value(&mut editor.transform.operation, Operation::Scale, "Resize");
+                        ui.selectable_value(&mut editor.transform.operation, Operation::Rotate, "Rotate");
+                    });
+                    ui.weak("Resize with Width or Height to squash, or the square to scale both. Save path keeps the edit.");
+                    ui.weak("Detach only for free space. Detached paths cannot guide retopology.");
                     if ui.button("Detach from surface").clicked() { commands.push(Command::Path(PathCommand::Detach)); }
                 } else {
                     transform::controls(ui,path,&mut editor.transform,&mut editor.notice);
@@ -532,6 +555,7 @@ fn show_paths(
             ui.weak("Save edits first. Uses the active brush, masks, symmetry and adaptive sculpt settings; disable the stencil.");
             }
             ui.separator();
+            let mut clear_section = false;
             if let Some(path)=editor.draft.as_mut() {
                 ui.weak(if editor.tool==PathTool::Whole {
                     "Transform the whole draft with its gizmo or numeric controls. Save path commits one undo step; Esc cancels a drag."
@@ -549,7 +573,10 @@ fn show_paths(
                 ui.horizontal_wrapped(|ui| {
                     if ui.button(if path.closed { "Open loop" } else { "Close loop" }).clicked() {
                         match path.set_closed(!path.closed) {
-                            Ok(())=>editor.selected=None,
+                            Ok(())=>{
+                                editor.selected=None;
+                                if !path.closed { clear_section = true; }
+                            },
                             Err(e)=>editor.notice=Some(e),
                         }
                     }
@@ -606,6 +633,7 @@ fn show_paths(
                     });
                 }
             }
+            if clear_section { editor.clear_section(); }
         });
             if preview {
                 ui.horizontal_wrapped(|ui| {
@@ -789,6 +817,19 @@ fn path_explorer(
             ui.label("Name");
             ui.text_edit_singleline(&mut path.name);
         });
+        if editor.tube.is_none()
+            && path.mode == PathMode::Surface
+            && path.points.len() >= 2
+            && ui
+                .button(if dirty {
+                    "Save & guide"
+                } else {
+                    "Use as guide"
+                })
+                .clicked()
+        {
+            commands.push(Command::Path(PathCommand::UseAsGuide));
+        }
         let can_save = path.points.len() >= if path.closed { 3 } else { 2 };
         ui.horizontal_wrapped(|ui| {
             if ui

@@ -859,9 +859,10 @@ impl App {
             self.dispatch(Command::Action(action), ui.ctx());
         }
         self.capture_diagnostic_context(ui.ctx());
-        let density_paint = (self.ui.projection.open
+        let density_enabled = self.ui.projection.open
             && self.ui.projection.mode == crate::ui::SurfaceMode::Retopology
-            && !self.ui.projection.busy)
+            && !self.ui.projection.busy;
+        let density_paint = density_enabled
             .then_some(self.ui.projection.density_paint)
             .flatten();
         self.viewport.session.density_paint = density_paint.map(|mode| {
@@ -871,7 +872,11 @@ impl App {
                 self.ui.projection.density_brush_strength,
             )
         });
-        if density_paint.is_some() {
+        let show_density = density_paint.is_some()
+            || (density_enabled
+                && self.ui.projection.show_weights
+                && self.projection.draft.is_none());
+        if show_density {
             let revision = self.document.display_revision();
             if self
                 .projection
@@ -940,6 +945,13 @@ impl App {
                 self.ui.projection.layout.guide_plane(),
             )
         });
+        if layout_preview
+            && !self.ui.projection.hide_flow_guide
+            && self.ui.projection.report.is_none()
+            && self.ui.projection.group_loops().next().is_some()
+        {
+            self.viewport.session.retopology_guides = Some(self.ui.projection.group_overlay());
+        }
         self.viewport
             .set_join_preview(self.fusion.display.clone().or_else(|| {
                 self.projection
@@ -1217,10 +1229,10 @@ impl App {
                 temporary_mask: self.ui.mask_active,
                 mask_erase: self.ui.preferences.mask_preset.erase ^ ui.input(|i| i.modifiers.alt),
                 pressure: self.pressure,
-                wire: self.ui.wire || (layout_preview && density_paint.is_none()),
+                wire: self.ui.wire || (layout_preview && !show_density),
                 wire_mode: self.ui.wire_mode,
                 wire_triangles: self.ui.wire_triangles && !layout_preview,
-                show_polygroups: self.ui.show_polygroups && density_paint.is_none(),
+                show_polygroups: self.ui.show_polygroups && !show_density,
                 backface_opacity: if self.ui.show_backfaces {
                     self.ui.backface_opacity
                 } else {

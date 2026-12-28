@@ -99,6 +99,57 @@ impl PathEditor {
         }
     }
 
+    pub(crate) fn smoothing_active(&self) -> bool {
+        self.smoothing.is_some()
+    }
+
+    pub(crate) fn start_smoothing(&mut self, document: &Document) {
+        if let Some(path) = &self.draft {
+            let amount = 0.65;
+            self.smoothing = Some(Smoothing {
+                amount,
+                preview: path.smoothed(document.mesh(), amount),
+            });
+        }
+    }
+
+    pub(crate) fn smoothing_controls(&mut self, ui: &mut egui::Ui, document: &Document) {
+        let (Some(preview), Some(path)) = (&mut self.smoothing, &self.draft) else {
+            return;
+        };
+        ui.strong("Smooth path");
+        if ui
+            .add(egui::Slider::new(&mut preview.amount, 0.0..=1.0).text("Strength"))
+            .changed()
+        {
+            preview.preview = path.smoothed(document.mesh(), preview.amount);
+        }
+        if let Err(reason) = &preview.preview {
+            ui.weak(reason);
+        }
+        let mut keep = false;
+        let mut cancel = false;
+        ui.horizontal_wrapped(|ui| {
+            keep = ui
+                .add_enabled(preview.preview.is_ok(), egui::Button::new("Keep smoothing"))
+                .clicked();
+            cancel = ui.button("Cancel").clicked();
+        });
+        if keep
+            && let Some(Smoothing {
+                preview: Ok(next), ..
+            }) = self.smoothing.take()
+        {
+            self.commit_gesture = self.brush.is_some() && next.id != 0;
+            if next.ring_orientation.is_none() {
+                self.clear_section();
+            }
+            self.draft = Some(next);
+        } else if cancel {
+            self.smoothing = None;
+        }
+    }
+
     fn brush_controls_enabled(&self) -> bool {
         !self.gesture_active()
             && !self.frozen
@@ -107,7 +158,8 @@ impl PathEditor {
     }
 
     pub(super) fn brush_hud(&mut self, ctx: &egui::Context, viewport: Rect, document: &Document) {
-        let can_complete = self.editable_draft()
+        let can_complete = !self.smoothing_active()
+            && self.editable_draft()
             && self
                 .draft
                 .as_ref()
@@ -151,6 +203,22 @@ impl PathEditor {
         let enabled = self.brush_controls_enabled();
         let editing = drawing || self.suspended.is_some() || self.dirty(document);
         let tube_active = self.tube.is_some();
+        if self.smoothing_active() {
+            self.smoothing_controls(ui, document);
+            return;
+        }
+        if self.circle {
+            ui.horizontal_wrapped(|ui| {
+                ui.label("Drag from the centre of the opening to its rim.");
+                if ui
+                    .add_enabled(enabled, egui::Button::new("Cancel"))
+                    .clicked()
+                {
+                    self.circle = false;
+                }
+            });
+            return;
+        }
         if !tube_active && brush == PathBrush::Surface {
             ui.horizontal_wrapped(|ui| {
                 ui.checkbox(&mut self.show_cells, "Preview path intersections")
@@ -192,6 +260,12 @@ impl PathEditor {
                             }
                         });
                     });
+                if !tube_active && !editing && ui.button("Draw circle")
+                    .on_hover_text("Drag over a local opening. Ring cuts through the whole model.")
+                    .clicked() {
+                    self.start_circle();
+                    brush = PathBrush::Surface;
+                }
                 if let Some(tube) = &mut self.tube
                     && ui.add_enabled(!editing, egui::Checkbox::new(&mut tube.place_points, "Place points"))
                         .on_hover_text("The second tap creates the tube. Each additional tap extends it.")
@@ -259,6 +333,53 @@ impl PathEditor {
                         }
                     });
             }
+            if !tube_active && let Some(path) = &self.draft && path.points.len() >= 2 {
+                let surface = path.mode == PathMode::Surface;
+                let can_smooth = path.points.len() >= 3 && document.tube_radius(path.id).is_none();
+                let mut smooth_path = false;
+                ui.horizontal_wrapped(|ui| {
+                    if drawing { ui.strong("Draft"); }
+                    if surface && self.suspended.is_none() {
+                        if ui.button(if editing { "Save & guide" } else { "Use as guide" })
+                            .on_hover_text("Select this path in Guided retopology. Closed paths request an edge loop.")
+                            .clicked() {
+                            self.use_as_guide = true;
+                        }
+                    } else if !surface {
+                        ui.weak("Free path · Attach to surface in Paths… to guide edges.");
+                    }
+                    for (op, label) in [
+                        (transform::Operation::Move, "Move whole"),
+                        (transform::Operation::Scale, "Resize"),
+                        (transform::Operation::Rotate, "Rotate"),
+                    ] {
+                        if ui.selectable_label(self.tool == PathTool::Whole && self.transform.operation == op, label).clicked() {
+                            self.transform.operation = op;
+                            self.transform.pivot = transform::Pivot::Centre;
+                            self.tool = PathTool::Whole;
+                            self.ring_move = false;
+                            self.insert_on_path = false;
+                            self.extend_on_path = false;
+                            self.selected = None;
+                        }
+                    }
+                    if can_smooth {
+                        smooth_path = ui.button("Smooth path").on_hover_text("Reduce bumps by moving the points. Preview before keeping.").clicked();
+                    }
+                    if self.tool == PathTool::Whole && ui.button("Edit points").clicked() {
+                        self.tool = PathTool::Move;
+                    }
+                });
+                if smooth_path {self.start_smoothing(document); return;}
+                if self.tool == PathTool::Whole {
+                    ui.weak(match self.transform.operation {
+                        transform::Operation::Move => "Drag the centre to move, or a coloured handle for one axis.",
+                        transform::Operation::Scale => "Drag Width or Height to squash. The diagonal square scales both.",
+                        transform::Operation::Rotate => "Drag the outer ring to turn in view, or a coloured ring to tilt.",
+                    });
+                    return;
+                }
+            }
             if !(drawing || saved) || self.draft.is_none() {
                 return;
             }
@@ -275,11 +396,11 @@ impl PathEditor {
                 if let Some(plane) = self.ring_plane {
                     ui.horizontal_wrapped(|ui| {
                         if self.ring_move {
-                            ui.label("Tap surface to move ring");
+                            ui.label("Tap to replace the ring with a new section");
                             if ui.button("Cancel").clicked() {
                                 self.ring_move = false;
                             }
-                        } else if ui.button("Move ring").clicked() {
+                        } else if ui.button("Refit ring").on_hover_text("Replace this loop with a new section through the model").clicked() {
                             self.ring_move = true;
                         }
                         egui::ComboBox::from_id_salt("ring_orientation")
@@ -319,7 +440,7 @@ impl PathEditor {
                     }
                     if path.ring_orientation.is_none() {
                         let smooth = path.smoothing == 1. && path.corner_rounding.is_empty();
-                        if ui.selectable_label(smooth, "Smooth")
+                        if ui.selectable_label(smooth, if tube_active {"Smooth"} else {"Curve"})
                             .on_hover_text("Curve the whole path. Replaces individual corner rounding; Undo restores it.")
                             .clicked()
                         {
@@ -431,7 +552,7 @@ impl PathEditor {
                         if saved
                             && path.closed
                             && path.mode == PathMode::Surface
-                            && ui.button("Fit as ring").clicked()
+                            && ui.button("Fit as ring").on_hover_text("Replace the drawn points with a section through the seam. Undo restores them.").clicked()
                         {
                             new_axis = Some((path.points[path.seam], self.ring_axis));
                         }

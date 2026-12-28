@@ -1408,7 +1408,7 @@ fn path_brush_auto_ring_move_refits_on_a_different_axis() {
     click(&mut app, &ctx, guide_screen(rect, 0.08, -0.64));
     let original = app.document.paths()[0].clone();
     assert_eq!(original.ring_orientation, Some(RingOrientation::Auto));
-    let move_button = path_hud_button(&mut app, &ctx, "Move ring");
+    let move_button = path_hud_button(&mut app, &ctx, "Refit ring");
     click(&mut app, &ctx, move_button);
     click(&mut app, &ctx, guide_screen(rect, 0.08, 0.64));
     assert_eq!(app.document.paths().len(), 1, "{}", app.ui.status);
@@ -1459,6 +1459,138 @@ fn path_brush_free_point_axis_drag_changes_only_that_coordinate() {
 }
 
 #[test]
+fn hand_drawn_loop_goes_straight_from_draft_to_guided() {
+    let (mut app, ctx, rect) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::ActivateBrush), &ctx);
+    app.viewport.paths.panel = false;
+    navigation_frame(&mut app, &ctx, vec![]);
+    for (x, y) in [(-0.4, 0.3), (0.4, 0.3), (0.4, -0.3), (-0.4, -0.3)] {
+        click(&mut app, &ctx, guide_screen(rect, x, y));
+    }
+    for label in ["Close loop", "Save & guide"] {
+        let button = path_hud_button(&mut app, &ctx, label);
+        click(&mut app, &ctx, button);
+    }
+    assert!(app.ui.projection.open, "{}", app.ui.status);
+    let path = &app.document.paths()[0];
+    assert!(path.closed && path.mode == PathMode::Surface);
+    assert_eq!(app.ui.projection.flow_paths, [path.id]);
+    assert!(app.ui.projection.layout.requires_loop(path));
+}
+
+#[test]
+fn section_ring_can_turn_as_a_whole_with_undo() {
+    let (mut app, ctx, rect) = ring_setup();
+    app.viewport.paths.brush = Some(crate::viewport::paths::PathBrush::Ring);
+    app.viewport.paths.panel = false;
+    click(&mut app, &ctx, guide_screen(rect, 0.25, 0.));
+    let before = app.document.paths()[0].clone();
+    assert!(before.ring_orientation.is_some());
+    let button = path_hud_button(&mut app, &ctx, "Rotate");
+    click(&mut app, &ctx, button);
+    navigation_frame(&mut app, &ctx, vec![]);
+    let center = ctx
+        .data(|d| {
+            d.get_temp::<(Pos2, Vec<(String, Pos2)>)>(egui::Id::new(
+                "whole_path_transform_controls",
+            ))
+        })
+        .unwrap()
+        .0;
+    let from = center + Vec2::X * 100.;
+    let to = center + Vec2::angled(0.15) * 100.;
+    navigation_frame(
+        &mut app,
+        &ctx,
+        vec![egui::Event::PointerMoved(from), primary_event(from, true)],
+    );
+    navigation_frame(&mut app, &ctx, vec![egui::Event::PointerMoved(to)]);
+    navigation_frame(&mut app, &ctx, vec![primary_event(to, false)]);
+    let after = &app.document.paths()[0];
+    assert!(
+        after.closed && after.ring_orientation.is_none() && !after.is_stale(app.document.mesh()),
+        "{} {:?}",
+        app.ui.status,
+        app.viewport.paths.notice
+    );
+    assert_eq!(before.points.len(), after.points.len());
+    assert!(after.points.iter().any(|p| p.position.1.abs() > 0.05));
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.paths()[0], before);
+}
+
+#[test]
+fn local_circle_moves_as_a_surface_guide_in_one_history_step() {
+    let (mut app, ctx, rect) = ring_setup();
+    app.dispatch(Command::Path(PathCommand::ActivateBrush), &ctx);
+    app.viewport.paths.panel = false;
+    let drag = |app: &mut App, from: Pos2, to: Pos2| {
+        navigation_frame(
+            app,
+            &ctx,
+            vec![egui::Event::PointerMoved(from), primary_event(from, true)],
+        );
+        navigation_frame(app, &ctx, vec![egui::Event::PointerMoved(to)]);
+        navigation_frame(
+            app,
+            &ctx,
+            vec![primary_event(to, false), egui::Event::PointerGone],
+        );
+    };
+    let draw = path_hud_button(&mut app, &ctx, "Draw circle");
+    click(&mut app, &ctx, draw);
+    navigation_frame(&mut app, &ctx, vec![]);
+    drag(&mut app, rect.center(), guide_screen(rect, 0.3, 0.));
+    assert!(
+        app.viewport.paths.draft.as_ref().is_some_and(|p| p.closed),
+        "{} {:?}",
+        app.ui.status,
+        app.viewport.paths.notice
+    );
+    assert!(app.document.paths().is_empty());
+    let original = app.viewport.paths.draft.clone();
+    let history = app.document.history_counts();
+    for label in ["Smooth path", "Cancel"] {
+        let button = path_hud_button(&mut app, &ctx, label);
+        click(&mut app, &ctx, button);
+    }
+    assert_eq!(app.viewport.paths.draft, original);
+    assert_eq!(app.document.history_counts(), history);
+    for label in ["Complete path", "Move whole"] {
+        let button = path_hud_button(&mut app, &ctx, label);
+        click(&mut app, &ctx, button);
+    }
+    let before = app.document.paths()[0].clone();
+    let history = app.document.history_counts().0;
+    navigation_frame(&mut app, &ctx, vec![]);
+    let center = ctx
+        .data(|d| {
+            d.get_temp::<(Pos2, Vec<(String, Pos2)>)>(egui::Id::new(
+                "whole_path_transform_controls",
+            ))
+        })
+        .unwrap()
+        .0;
+    drag(&mut app, center, center + Vec2::new(0., 15.));
+    let after = &app.document.paths()[0];
+    assert_eq!(
+        app.document.history_counts().0,
+        history + 1,
+        "{:?}",
+        app.viewport.paths.notice
+    );
+    assert!(
+        after.closed && after.mode == PathMode::Surface && !after.is_stale(app.document.mesh())
+    );
+    assert_eq!(before.points.len(), after.points.len());
+    for (p, q) in before.points.iter().zip(&after.points) {
+        assert!(q.position.1 < p.position.1);
+    }
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(app.document.paths()[0], before);
+}
+
+#[test]
 fn path_brush_closes_drafts_and_smooths_every_corner_from_the_tool_strip() {
     let (mut app, ctx, rect) = ring_setup();
     app.dispatch(Command::Path(PathCommand::ActivateBrush), &ctx);
@@ -1484,7 +1616,7 @@ fn path_brush_closes_drafts_and_smooths_every_corner_from_the_tool_strip() {
     assert!(before.closed);
     assert!(before.corner_rounding(1) > 0.);
 
-    let smooth = path_hud_button(&mut app, &ctx, "Smooth");
+    let smooth = path_hud_button(&mut app, &ctx, "Curve");
     click(&mut app, &ctx, smooth);
     let smoothed = &app.document.paths()[0];
     assert_eq!(smoothed.smoothing, 1.);

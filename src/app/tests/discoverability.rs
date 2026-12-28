@@ -168,6 +168,10 @@ fn guided_retopology_selection_draws_paths_before_preview_and_can_hide_them() {
         assert!(next > count + 100, "selected guide appears before solving");
         count = next;
     }
+    {
+        let output = settle(&mut app, &ctx);
+        click(&mut app, &ctx, text_center(&output, "Advanced"));
+    }
     let output = settle(&mut app, &ctx);
     click(
         &mut app,
