@@ -1,14 +1,14 @@
 //! Purpose-built documentation scenes, rendered with the real app controls.
 #[path = "array_layers.rs"]
 mod array_layers;
-#[path = "closed_loop_capture.rs"]
-mod closed_loop_capture;
 #[path = "attached_array_capture.rs"]
 mod attached_array_capture;
 #[path = "bevel_capture.rs"]
 mod bevel_capture;
 #[path = "cameras_capture.rs"]
 mod cameras_capture;
+#[path = "closed_loop_capture.rs"]
+mod closed_loop_capture;
 #[path = "guide_deformation_stack.rs"]
 mod deformation_stack_review;
 #[path = "detached_capture.rs"]

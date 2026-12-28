@@ -17,10 +17,9 @@
     "Combine the saved local dimple loop and the Cut 2 group with 45 degree bend protection at target 586. Preserve both guides, preview isolation and closed output or provide actionable guidance for genuine conflicts.",
     "Improve flow between the two confirmed 18-edge loops on the 586 target without losing the group labels, crease, guide fit, topology checks or other layouts. Compare the same recovered input and retain the previous layout where no safe improvement is demonstrated."
   ],
-  "base_commit": "5a86f0363bef178d6d6bb2e83a6948cb74f5b766",
-  "fingerprint": "951dc0ef3822160a2bbd2c889688bb893c34bd6583abf6fc2e601eac7038c958",
+  "base_commit": "699743160b0bbf001541aeb9e47206769deac6d9",
+  "fingerprint": "4dfba9ac31adc30b84a1ac23eda4093095fc33abe3e88a7ff3c036234be23b31",
   "files": [
-    "Cargo.toml",
     "README.md",
     "crates/clay-retopology/README.md",
     "crates/clay-retopology/src/integer.rs",
@@ -38,9 +37,9 @@
     "docs/guide/paths.md",
     "docs/guide/retopology.md",
     "docs/testing.md",
+    "examples/closed-guide-study.rs",
     "experiments/eyelid-strip/README.md",
     "experiments/eyelid-strip/band.py",
-    "experiments/eyelid-strip/check_native.rs",
     "experiments/eyelid-strip/compare.py",
     "experiments/eyelid-strip/examples.py",
     "experiments/eyelid-strip/flex.py",
@@ -130,6 +129,7 @@
       "reason": "Standard build promotion, guide smoothing, group boundaries, previous head and hard-surface work.",
       "reviewer": "Codex, strip_review and portrait_ux",
       "evidence": [
+        "CI jobs 161764289479 and 161764289760. Reviewed module ordering and unchanged example source moved to Cargo discovery. Focused rustfmt and scripts/check-notices.py passed (303 notices). Offline cargo metadata confirms the same closed-guide-study example. No guide command or runtime behavior changes. Full CI pending.",
         "Reviewed standalone scripts and README against HEAD. Ruff check passed. Lint cleanup yielded identical OBJ hashes. No app imports, dependency changes or user-doc impact. Bundle contains local inputs. No CI, release, GPU or generalization claims.",
         "V2 diff scoped to experiments/eyelid-strip and QA. README documents API and study. No app or user docs impact. Ruff checked offline scripts. No full CI, integration or release validation.",
         "Experimental Rust phase. docs/testing.md covers the manual app test and experiments/eyelid-strip/README.md covers controls, reproduction and scope. No normal build UI or project format change. No release build or full CI run.",

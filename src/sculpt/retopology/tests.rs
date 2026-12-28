@@ -315,7 +315,7 @@ fn guided_mirror_grid_preserves_pairs_and_density() {
             assert_eq!(result.guides.len(), 2);
             assert!(m.vertices.iter().any(|p| p.0 == 0.));
             assert_eq!(m.quads.len() % 2, 0);
-            for pair in m.quads.chunks_exact(2) {
+            for pair in m.quads.as_chunks::<2>().0 {
                 for (a, b) in pair[0].into_iter().zip(pair[1].into_iter().rev()) {
                     let Vec3(x, y, z) = m.vertices[a];
                     assert_eq!(m.vertices[b], Vec3(-x, y, z));
