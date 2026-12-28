@@ -111,7 +111,7 @@ fn reusable_path_bend_join_offscreen_review() {
     click_guide_label(&mut g, "Along-curve profile");
     // The profile graph follows the scene and instance controls in the sidebar.
     // Reveal its footer before measuring points so the drag reaches the graph.
-    reach_sidebar_control(&mut g, "0% → 100% · drag points to shape thickness");
+    reach_sidebar_control(&mut g, "0% to 100% · drag points to shape thickness");
     for _ in 0..3 {
         g.frame(vec![]);
     }

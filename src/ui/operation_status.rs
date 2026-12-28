@@ -52,7 +52,7 @@ impl UiState {
         if self.tube_brush_active {
             summary.mode = "Tube".into();
             summary.hint =
-                "Draw a stroke or place points. Edit the live tube before baking.".into();
+                "Lift to create a tube. Edits apply immediately. Undo reverses each change.".into();
             return summary;
         }
         if self.paths_active {
@@ -324,6 +324,8 @@ impl UiState {
                     "Cancel preview",
                     Command::Path(crate::command::PathCommand::CancelPreview),
                 ))
+            } else if self.tube_brush_active {
+                Some(("Exit Tube", Command::Action(Action::Sculpt)))
             } else if self.paths_active {
                 Some(("Finish paths", Command::Action(Action::Sculpt)))
             } else {

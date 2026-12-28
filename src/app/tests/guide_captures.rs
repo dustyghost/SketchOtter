@@ -2383,14 +2383,17 @@ fn click_sidebar_label(g: &mut Guide, label: &str) {
     g.frame(vec![primary_event(point, false), egui::Event::PointerGone]);
 }
 
-fn click_guide_label(g: &mut Guide, label: &str) {
+fn guide_label_position(g: &mut Guide, label: &str) -> Pos2 {
     g.frame(vec![]);
-    let point = g
-        .text_positions
+    g.text_positions
         .iter()
         .find(|(text, _)| text == label)
         .unwrap_or_else(|| panic!("{label} is visible"))
-        .1;
+        .1
+}
+
+fn click_guide_label(g: &mut Guide, label: &str) {
+    let point = guide_label_position(g, label);
     g.frame(vec![
         egui::Event::PointerMoved(point),
         primary_event(point, true),
@@ -5979,6 +5982,15 @@ fn surface_adjustments_offscreen_review() {
     }
 }
 
+// Move across the scrolling Tube sidebar before pressing so travel
+// from a popup to the next control cannot become a scroll drag.
+fn click_tube_label(g: &mut Guide, label: &str) {
+    let point = guide_label_position(g, label);
+    g.frame(vec![egui::Event::PointerMoved(point)]);
+    g.frame(vec![primary_event(point, true)]);
+    g.frame(vec![primary_event(point, false), egui::Event::PointerGone]);
+}
+
 #[test]
 #[ignore = "visual Tube brush review; requires Vulkan"]
 fn tube_brush_offscreen_review() {
@@ -5990,9 +6002,9 @@ fn tube_brush_offscreen_review() {
     g.interactive = true;
     g.panel(Tool::Library, Dock::Left);
     g.app.ui.preferences.left_width = 345.;
-    click_guide_label(&mut g, "Tube");
+    click_tube_label(&mut g, "Tube");
     assert!(g.app.ui.tube_brush_active, "{}", g.app.ui.status);
-    click_guide_label(&mut g, "Place points");
+    click_tube_label(&mut g, "Place points");
     let (rect, _) = g.frame(vec![]);
     for (x, y) in [(0.24, 0.92), (0.43, 0.83), (0.62, 0.91), (0.81, 0.82)] {
         let point = Pos2::new(
@@ -6005,18 +6017,23 @@ fn tube_brush_offscreen_review() {
         ]);
         g.frame(vec![primary_event(point, false)]);
     }
-    assert_eq!(g.app.document.paths().len(), 0);
-    assert!(
-        g.app.viewport.paths.tube.as_ref().unwrap().has_preview(),
-        "{}",
-        g.app.ui.status
-    );
-    assert!(g.app.viewport.paths.tube.as_ref().unwrap().error.is_none());
-    g.save("01-tube-live-preview");
-    click_guide_label(&mut g, "Apply tube");
+    assert_eq!(g.app.document.paths()[0].points.len(), 4);
+    g.save("01-tube-point-placement");
+    click_tube_label(&mut g, "Stop placing");
     assert_eq!(g.app.document.paths().len(), 1, "{}", g.app.ui.status);
     assert_eq!(g.app.document.instance_placements().unwrap().len(), 1);
     g.save("02-tube-applied");
+    let before = g.app.document.project();
+    click_tube_label(&mut g, "Thickness (×)");
+    g.save("03-tube-thickness");
+    click_tube_label(&mut g, "Rotation (°)");
+    g.save("04-tube-rotation");
+    assert!(g.app.document.project() == before);
+    click_tube_label(&mut g, "Add key");
+    let id = g.app.document.paths()[0].id;
+    assert_eq!(g.app.document.tube_curves(id).unwrap().1.points.len(), 3);
+    click_tube_label(&mut g, "Undo");
+    assert!(g.app.document.project() == before);
 }
 
 #[test]
@@ -6084,4 +6101,78 @@ fn manual_projection_capture() {
     g.app.ui.modeling.projection.inspect = true;
     g.frame(vec![]);
     g.save("manual-projection");
+}
+
+#[test]
+#[ignore = "Vulkan review of mirrored Tube editing and recovery"]
+fn tube_linked_offscreen_review() {
+    let directory = std::env::temp_dir().join("otter-linked-review");
+    std::fs::create_dir_all(&directory).unwrap();
+    let mut g = Guide::new(&directory, [1280, 850]);
+    g.interactive = true;
+    g.panel(Tool::Library, Dock::Left);
+    g.app.ui.preferences.left_width = 310.;
+    click_tube_label(&mut g, "Tube");
+    click_tube_label(&mut g, "Enable symmetry");
+    let drag = |g: &mut Guide, a: Pos2, b: Pos2| {
+        g.frame(vec![egui::Event::PointerMoved(a), primary_event(a, true)]);
+        for i in 1..=8 {
+            g.frame(vec![egui::Event::PointerMoved(a.lerp(b, i as f32 / 8.))]);
+        }
+        g.frame(vec![primary_event(b, false), egui::Event::PointerGone]);
+    };
+    // Keep close handles for the deliberate bend rejection below.
+    click_tube_label(&mut g, "Simplify · Balanced");
+    g.save("simplify-options");
+    click_tube_label(&mut g, "Off");
+    assert_eq!(
+        g.app.ui.preferences.tube_detail,
+        crate::sculpt::instances::tube::FreehandDetail::Off
+    );
+    drag(&mut g, egui::pos2(445., 337.), egui::pos2(475., 640.));
+    assert_eq!(g.app.document.paths()[0].points.len(), 9);
+    assert_eq!(g.app.document.paths().len(), 2);
+    let before = g.app.document.project();
+    drag(&mut g, egui::pos2(460., 488.), egui::pos2(444., 485.));
+    assert!(g.app.document.project() == before);
+    assert!(
+        g.app.viewport.paths.tube_edit_error.is_some(),
+        "{}",
+        g.app.ui.status
+    );
+    g.save("bend-warning");
+    click_tube_label(&mut g, "New strokes");
+    click_tube_label(&mut g, "Simplify · Off");
+    click_tube_label(&mut g, "Balanced");
+    assert_eq!(
+        g.app.ui.preferences.tube_detail,
+        crate::sculpt::instances::tube::FreehandDetail::Balanced
+    );
+    click_tube_label(&mut g, "New strokes");
+    assert!(g.app.document.project() == before);
+    click_tube_label(&mut g, "Add branch");
+    drag(&mut g, egui::pos2(467., 564.), egui::pos2(368., 600.));
+    assert_eq!(g.app.document.paths().len(), 4, "{}", g.app.ui.status);
+    assert!(
+        g.app.document.paths()[2..]
+            .iter()
+            .all(|p| p.points.len() <= 3)
+    );
+    g.save("linked-branch");
+    let branch = g.app.viewport.paths.draft.as_ref().unwrap().id;
+    let before = g.app.document.project();
+    click_tube_label(&mut g, "Section 2 of 2");
+    g.save("branch-picker");
+    click_tube_label(&mut g, "Section 1 · Tube path");
+    assert_ne!(g.app.viewport.paths.draft.as_ref().unwrap().id, branch);
+    assert!(g.app.document.project() == before);
+    click_tube_label(&mut g, "Unlink mirrors");
+    assert!(
+        g.app
+            .document
+            .paths()
+            .iter()
+            .all(|p| g.app.document.tube_partners(p.id).is_empty())
+    );
+    g.save("independent");
 }

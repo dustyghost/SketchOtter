@@ -44,6 +44,7 @@ struct Frames<'a> {
     length: f32,
     closed: bool,
     twist: f32,
+    reflected: bool,
     twist_profile: &'a TwistProfile,
 }
 impl<'a> Frames<'a> {
@@ -72,6 +73,7 @@ impl<'a> Frames<'a> {
             length,
             closed: path.closed,
             twist: recipe.twist,
+            reflected: recipe.reflected_section,
             twist_profile: &recipe.twist_profile,
         })
     }
@@ -97,6 +99,7 @@ impl<'a> Frames<'a> {
             up = a.binormal.cross(forward).norm();
         }
         let degrees = self.twist + self.twist_profile.at(d / self.length, self.closed);
+        let degrees = if self.reflected { -degrees } else { degrees };
         up = up.rotated(forward, degrees.to_radians());
         let mut origin = a.position * (1. - t) + b.position * t;
         if !self.closed {
@@ -215,8 +218,14 @@ impl Set {
                     };
                     let frame = frames.at(d);
                     let thickness = recipe.thickness.at(d / frames.length, path.closed);
+                    // A right-handed transported frame reverses its side vector under an odd reflection.
+                    let side = if recipe.reflected_section {
+                        -local.1
+                    } else {
+                        local.1
+                    };
                     let world = frame.origin
-                        + frame.vector(Vec3(0., local.1, local.2)) * (recipe.scale * thickness);
+                        + frame.vector(Vec3(0., side, local.2)) * (recipe.scale * thickness);
                     *p = remap(world);
                 }
                 if shape_ends {
@@ -236,6 +245,18 @@ impl Set {
                         cap_frames,
                         cancel,
                     )?;
+                }
+                if recipe.reflected_section {
+                    for triangle in &mut mesh.triangles {
+                        triangle.swap(1, 2);
+                    }
+                    for quad in &mut mesh.quads {
+                        quad.swap(1, 3);
+                    }
+                    for uv in &mut mesh.uv.corners {
+                        uv.swap(1, 2);
+                    }
+                    mesh.shading_seams = None;
                 }
                 mesh.validate()?;
                 mesh

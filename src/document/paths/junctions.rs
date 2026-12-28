@@ -107,8 +107,10 @@ impl Document {
             return Err("This control point is not attached to a path junction".into());
         }
         let mut next = self.geometry_snapshot();
+        let partners = self.tube_partners(path);
         remove_members(&mut next, |member| {
-            member.path == path && member.point == point
+            member.point == point
+                && (member.path == path || partners.iter().any(|(id, _)| *id == member.path))
         });
         self.replace_geometry_named(next, "Detach path junction")
     }

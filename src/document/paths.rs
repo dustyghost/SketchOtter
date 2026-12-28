@@ -129,12 +129,26 @@ impl Document {
             path.reproject(self.mesh(), 0.01)?;
         }
         let id = path.id;
+        let mut edited = vec![id];
+        if shape_changed || path.offset != old.offset || section_scale != 1. {
+            for (other, reflection) in self.tube_partners(id) {
+                let saved = self.path(other).ok_or("Missing mirrored path")?;
+                let mut partner = reflection.reflected(&path);
+                partner.id = other;
+                partner.name.clone_from(&saved.name);
+                partner.surface_signature = saved.surface_signature;
+                junctions::remap_junction_points(&mut next, saved, &partner)?;
+                *next.paths.iter_mut().find(|p| p.id == other).unwrap() = partner;
+                self.sync_junction_points(&mut next, other, 0.01)?;
+                edited.push(other);
+            }
+        }
         *next.paths.iter_mut().find(|p| p.id == id).unwrap() = path;
         self.sync_junction_points(&mut next, id, 0.01)?;
         if section_scale != 1. {
             for set in &mut next.scene.instances.sets {
                 if let crate::sculpt::instances::Layout::Path(recipe) = &mut set.layout
-                    && recipe.path == id
+                    && edited.contains(&recipe.path)
                 {
                     recipe.scale *= section_scale;
                     recipe.join_distance *= section_scale;
@@ -238,6 +252,9 @@ impl Document {
     pub fn reproject_path(&mut self, id: u64, max_distance: f32) -> Result<(), String> {
         let mut path = self.path(id).ok_or("Path no longer exists")?.clone();
         self.require_path_target(&path)?;
+        if !self.tube_partners(id).is_empty() {
+            return Err("Unlink mirrors before projecting a tube onto a surface".into());
+        }
         if path.mode != PathMode::Surface
             && self
                 .path_junctions()

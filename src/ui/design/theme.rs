@@ -185,6 +185,8 @@ pub(in crate::ui) fn theme(ctx: &egui::Context) {
         return;
     }
     ctx.all_styles_mut(|style| {
+        // Let drags over labels scroll the panel. Copyable text opts in with selectable(true).
+        style.interaction.selectable_labels = false;
         style.spacing.button_padding = egui::vec2(8., 5.);
         style.spacing.item_spacing = egui::vec2(6., 6.);
         style.spacing.interact_size.y = CONTROL_HEIGHT;
@@ -268,6 +270,7 @@ mod tests {
                 );
                 assert_eq!(style.spacing.item_spacing.x, f32::from(stored.spacing));
                 assert_eq!(style.spacing.interact_size.y, CONTROL_HEIGHT);
+                assert!(!style.interaction.selectable_labels);
                 assert_eq!(style.text_styles[&egui::TextStyle::Small].size, TEXT_SMALL);
                 for state in [
                     v.widgets.noninteractive,

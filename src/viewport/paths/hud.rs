@@ -81,7 +81,12 @@ pub(super) fn paint_camera_status(
 }
 
 impl PathEditor {
-    pub(crate) fn tube_dimensions_settings(&mut self, ui: &mut egui::Ui, document: &Document) {
+    pub(crate) fn tube_dimensions_settings(
+        &mut self,
+        ui: &mut egui::Ui,
+        document: &Document,
+        show_size: bool,
+    ) {
         let Some(id) = self.draft.as_ref().map(|path| path.id) else {
             return;
         };
@@ -90,7 +95,7 @@ impl PathEditor {
         };
         let selected = self.selected;
         if let Some(tube) = &mut self.tube {
-            tube.saved_controls(ui, id, radius, document, selected);
+            tube.saved_controls(ui, id, radius, document, selected, show_size);
         }
     }
 
@@ -187,11 +192,13 @@ impl PathEditor {
                             }
                         });
                     });
-                if let Some(tube) = &mut self.tube {
-                    ui.add_enabled(!editing, egui::Checkbox::new(&mut tube.place_points, "Place points"))
-                        .on_hover_text("Place a tube point by point instead of creating it when you lift the pen");
+                if let Some(tube) = &mut self.tube
+                    && ui.add_enabled(!editing, egui::Checkbox::new(&mut tube.place_points, "Place points"))
+                        .on_hover_text("The second tap creates the tube. Each additional tap extends it.")
+                        .changed() {
+                    self.placing_more = false;
                 }
-                if drawing
+                if drawing && (!tube_active || can_complete)
                     && ui
                         .add_enabled(can_complete, egui::Button::new(if tube_active { "Apply tube" } else { "Complete path" }))
                         .clicked()
@@ -207,7 +214,9 @@ impl PathEditor {
                 if !tube_active && ui.button("Paths…").clicked() {
                     self.panel = !self.panel;
                 }
-                if ui
+                let exit_in_sidebar = tube_active
+                    && self.draft.as_ref().is_some_and(|p| document.tube_radius(p.id).is_some());
+                if !exit_in_sidebar && ui
                     .add_enabled(!editing, egui::Button::new("Exit"))
                     .clicked()
                 {
@@ -216,12 +225,19 @@ impl PathEditor {
             });
             if let Some(tube) = &mut self.tube {
                 if self.draft.as_ref().is_some_and(|path| document.tube_radius(path.id).is_some()) {
-                    ui.label("Tap a tube to select it · drag its points to reshape");
+                    if self.placing_more {
+                        ui.label("Tap to extend. Undo removes the last point.");
+                        if ui.button("Stop placing").clicked() || ui.input(|i| i.key_pressed(egui::Key::Enter) && !ui.ctx().wants_keyboard_input()) {
+                            self.placing_more = false;
+                        }
+                    } else if !self.insert_on_path && !self.extend_on_path {
+                        ui.label("Drag a point or tap a tube to switch.");
+                    }
                 } else {
                     tube.drawing_controls(ui, self.draft.as_ref());
                     if self.draft.as_ref().is_none_or(|path| path.points.is_empty()) {
                         ui.weak(if tube.place_points {
-                            "Tap to place points, then choose Apply tube."
+                            "Tap twice to create a tube. Keep tapping to extend it."
                         } else {
                             "Draw one stroke, then lift to create the tube."
                         });

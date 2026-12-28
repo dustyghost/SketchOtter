@@ -20,6 +20,8 @@ pub(crate) struct TubeDraft {
     pub thickness: Thickness,
     pub apply: bool,
     pub place_points: bool,
+    pub detail: tube::FreehandDetail,
+    pub pending_freehand: Option<tube::FreehandDetail>,
     pub mirror_new: bool,
     pub resize: Option<(u64, f32)>,
     edit_radius: Option<(u64, f32)>,
@@ -40,7 +42,10 @@ struct PreviewKey {
     thickness: Thickness,
     profile: tube::ProfileSource,
     symmetry: Option<Symmetry>,
+    branch_links: Vec<(u64, tube::Mirror)>,
     fit_freehand: bool,
+    detail: tube::FreehandDetail,
+    branch: bool,
 }
 
 impl Default for TubeDraft {
@@ -54,6 +59,8 @@ impl Default for TubeDraft {
             thickness: Thickness::default(),
             apply: false,
             place_points: false,
+            detail: Default::default(),
+            pending_freehand: None,
             mirror_new: true,
             resize: None,
             edit_radius: None,
@@ -70,6 +77,13 @@ impl Default for TubeDraft {
 }
 
 impl TubeDraft {
+    pub(crate) fn with_detail(detail: tube::FreehandDetail) -> Self {
+        Self {
+            detail,
+            ..Default::default()
+        }
+    }
+
     #[cfg(all(test, not(feature = "focused-retopology")))]
     pub(crate) fn has_preview(&self) -> bool {
         !self.preview.is_empty()
@@ -97,7 +111,7 @@ impl TubeDraft {
         &self,
         path: Option<&SurfacePath>,
         document: &Document,
-        is_branch: bool,
+        trunk: Option<u64>,
         fit_freehand: bool,
     ) -> bool {
         let shape = Self::preview_path(path, document)
@@ -106,11 +120,18 @@ impl TubeDraft {
             (None, None) => false,
             (Some(key), Some(path)) => {
                 &key.path != path
+                    || key.branch_links
+                        != trunk
+                            .map(|id| document.tube_partners(id))
+                            .unwrap_or_default()
                     || key.radius != self.radius
                     || key.thickness != self.thickness
                     || key.profile != self.profile
                     || key.fit_freehand != fit_freehand
-                    || key.symmetry.as_ref() != self.preview_symmetry(path, document, is_branch)
+                    || key.detail != self.detail
+                    || key.branch != trunk.is_some()
+                    || key.symmetry.as_ref()
+                        != self.preview_symmetry(path, document, trunk.is_some())
             }
             _ => true,
         }
@@ -120,10 +141,10 @@ impl TubeDraft {
         &mut self,
         path: Option<&SurfacePath>,
         document: &Document,
-        is_branch: bool,
+        trunk: Option<u64>,
         fit_freehand: bool,
     ) {
-        if !self.preview_changed(path, document, is_branch, fit_freehand) {
+        if !self.preview_changed(path, document, trunk, fit_freehand) {
             return;
         }
         let key = path
@@ -133,8 +154,15 @@ impl TubeDraft {
                 radius: self.radius,
                 thickness: self.thickness.clone(),
                 profile: self.profile.clone(),
-                symmetry: self.preview_symmetry(path, document, is_branch).cloned(),
+                branch_links: trunk
+                    .map(|id| document.tube_partners(id))
+                    .unwrap_or_default(),
+                symmetry: self
+                    .preview_symmetry(path, document, trunk.is_some())
+                    .cloned(),
                 fit_freehand,
+                detail: self.detail,
+                branch: trunk.is_some(),
             });
         self.preview.clear();
         self.rejected_mirrors.clear();
@@ -202,24 +230,38 @@ impl TubeDraft {
 
     fn build_preview(&self, key: &PreviewKey) -> Result<Vec<Mesh>, String> {
         let path = if key.fit_freehand {
-            tube::fit_freehand_bends(&key.path, key.radius, &key.thickness)
-                .unwrap_or_else(|| key.path.clone())
+            tube::prepare_freehand(
+                &key.path,
+                key.radius,
+                &key.thickness,
+                key.detail,
+                key.branch,
+                key.symmetry.as_ref(),
+            )
+            .unwrap_or_else(|| key.path.clone())
         } else {
             key.path.clone()
         };
         let mut paths = if let Some(symmetry) = &key.symmetry {
-            tube::mirrored_drafts(path, symmetry, &key.thickness)
+            tube::mirror_members(path, symmetry, &key.thickness)
         } else {
-            vec![path]
+            std::iter::once((path.clone(), 0))
+                .chain(
+                    key.branch_links
+                        .iter()
+                        .map(|(_, link)| (link.reflected(&path), link.mask)),
+                )
+                .collect()
         };
         let source = key.profile.asset()?;
         paths
             .iter_mut()
-            .map(|path| {
+            .map(|(path, mask)| {
                 // Draft free paths don't yet have a project identity or target.
                 path.id = path.id.max(1);
                 path.target = path.target.max(1);
-                let recipe = tube::recipe(path.id, 1, key.radius, key.thickness.clone());
+                let mut recipe = tube::recipe(path.id, 1, key.radius, key.thickness.clone());
+                recipe.reflected_section = mask.count_ones() % 2 == 1;
                 tube::check_bends(path, &recipe)?;
                 let set = Set {
                     id: 1,
@@ -247,11 +289,15 @@ impl TubeDraft {
         radius: f32,
         document: &Document,
         selected_point: Option<usize>,
+        show_size: bool,
     ) {
         if let Some(label) = document.tube_profile_label(id)
             && let Some(choice) = profile_controls(ui, id, label, document.tube_profile(id))
         {
             self.choose_profile(id, choice);
+        }
+        if !show_size {
+            return;
         }
         let value = self.edit_radius.filter(|(path, _)| *path == id);
         let mut displayed = value.map_or(radius, |(_, value)| value);
@@ -277,7 +323,6 @@ impl TubeDraft {
             self.point_thickness_control(ui, document, id, index);
         } else {
             self.thickness_value = None;
-            ui.weak("Select a curve point to change its thickness.");
         }
         if let Some(error) = &self.error {
             ui.colored_label(ui.visuals().warn_fg_color, error);

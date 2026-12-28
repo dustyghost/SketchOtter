@@ -111,6 +111,45 @@ pub(super) fn ghost_toggle(ui: &mut egui::Ui, editor: &mut PathEditor, id: u64) 
     }
 }
 
+/// Keep long branch networks out of the scrolling inspector.
+pub(super) fn tube_sections(
+    ui: &mut egui::Ui,
+    group: &Group<'_>,
+    editor: &mut PathEditor,
+    commands: &mut Vec<Command>,
+) {
+    let Some(active) = editor.draft.as_ref().map(|p| p.id) else {
+        return;
+    };
+    let Some(index) = group.members.iter().position(|p| p.id == active) else {
+        return;
+    };
+    egui::ComboBox::from_id_salt(("tube_sections", group.id()))
+        .selected_text(format!("Section {} of {}", index + 1, group.members.len()))
+        .width(132.)
+        .height(230.)
+        .show_ui(ui, |ui| {
+            ui.weak("Select a section · check to show its guide");
+            for (i, path) in group.members.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    ghost_toggle(ui, editor, path.id);
+                    let selected = path.id == active;
+                    if ui
+                        .selectable_label(selected, Group::section_label(i, path))
+                        .clicked()
+                    {
+                        if !selected {
+                            commands.push(Command::Path(PathCommand::Select(path.id)));
+                        }
+                        ui.close();
+                    }
+                });
+            }
+        })
+        .response
+        .on_hover_text("Switch sections or show and hide their guides");
+}
+
 pub(super) fn section_switcher(
     ui: &mut egui::Ui,
     group: &Group<'_>,
@@ -119,8 +158,14 @@ pub(super) fn section_switcher(
     commands: &mut Vec<Command>,
 ) {
     let header = ui.strong(group.title());
-    ui.weak("Settings apply only to the selected section.");
     let active = editor.draft.as_ref().map(|path| path.id);
+    ui.weak(
+        if active.is_some_and(|id| !document.tube_partners(id).is_empty()) {
+            "Settings affect this section and its mirrors."
+        } else {
+            "Settings apply only to the selected section."
+        },
+    );
     let can_switch = !editor.dirty(document) || editor.brush.is_some();
     let active_key = egui::Id::new((
         "current_connected_section",

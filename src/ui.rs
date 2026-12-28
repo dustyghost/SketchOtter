@@ -851,6 +851,9 @@ impl UiState {
                                                         &mut self.selected,
                                                     ));
                                                 });
+                                            if let Some(options) = &tube.editor.tube {
+                                                self.preferences.tube_detail = options.detail;
+                                            }
                                             if header.header_response.clicked() {
                                                 tube.editor.panel = !tube.editor.panel;
                                             }

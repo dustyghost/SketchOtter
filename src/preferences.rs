@@ -465,6 +465,7 @@ pub(crate) struct Preferences {
     pub interaction_shortcuts_version: u32,
     #[serde(default)]
     pub brush_controls_version: u32,
+    pub tube_detail: crate::sculpt::instances::tube::FreehandDetail,
     pub selection_mode: SelectionMode,
     pub component_region_shape: crate::viewport::RegionShape,
     pub component_vertex_group: bool,
@@ -534,6 +535,7 @@ impl Default for Preferences {
             search_shortcuts_version: 1,
             interaction_shortcuts_version: 1,
             brush_controls_version: 3,
+            tube_detail: Default::default(),
             visibility_selection: VisibilitySettings::default(),
             modeling_presets: Vec::new(),
             next_modeling_preset_id: 1,

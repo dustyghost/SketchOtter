@@ -3,6 +3,8 @@ use super::*;
 use crate::sculpt::Symmetry;
 use crate::sculpt::paths::{PathMode, PathPoint, PathSample};
 use crate::sculpt::{Alpha, Primitive, PrimitiveKind};
+mod freehand;
+pub(crate) use freehand::{FreehandDetail, prepare_freehand, simplify_surface};
 mod silhouette;
 pub(crate) use silhouette::ContourMode;
 
@@ -224,6 +226,8 @@ pub(crate) fn recipe(path: u64, asset: u64, radius: f32, thickness: Thickness) -
         fit_count: true,
         twist: 0.,
         twist_profile: Default::default(),
+        reflected_section: false,
+        tube_mirror: None,
         tube_ends: Default::default(),
         scale: radius,
         bend: true,
@@ -249,12 +253,53 @@ pub(crate) fn mirror_eligible(
         && *profile == Profile::Round.into()
 }
 
+/// Group identity is independent of names and survives deletion of the first member.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) struct Mirror {
+    pub group: u64,
+    pub mask: u8,
+    pub center: Vec3,
+}
+
+impl Mirror {
+    pub fn reflect(self, point: &mut PathPoint) {
+        for (i, axis) in crate::sculpt::Axis::ALL.into_iter().enumerate() {
+            if self.mask & (1 << i) != 0 {
+                let axis = axis.vector();
+                point.position =
+                    point.position - axis * (2. * (point.position - self.center).dot(axis));
+                point.normal = point.normal - axis * (2. * point.normal.dot(axis));
+            }
+        }
+    }
+
+    pub fn reflected(self, path: &SurfacePath) -> SurfacePath {
+        let mut copy = path.clone();
+        for point in &mut copy.points {
+            self.reflect(point);
+        }
+        copy
+    }
+}
+
 /// Shared reflection and coincidence rules for the preview and saved tubes.
 pub(crate) fn mirrored_drafts(
     original: SurfacePath,
     symmetry: &Symmetry,
     thickness: &Thickness,
 ) -> Vec<SurfacePath> {
+    mirror_members(original, symmetry, thickness)
+        .into_iter()
+        .map(|(p, _)| p)
+        .collect()
+}
+
+pub(crate) fn mirror_members(
+    original: SurfacePath,
+    symmetry: &Symmetry,
+    thickness: &Thickness,
+) -> Vec<(SurfacePath, u8)> {
+    let mut masks = vec![0];
     let curve = original.dense_curve();
     let mut paths = vec![original];
     let mut curves = vec![curve];
@@ -289,11 +334,12 @@ pub(crate) fn mirrored_drafts(
                 point.position = reflect(point.position);
                 point.normal = point.normal - axis * (2. * point.normal.dot(axis));
             }
+            masks.push(masks[j] | (1 << i));
             paths.push(reflected);
             curves.push(centreline);
         }
     }
-    paths
+    paths.into_iter().zip(masks).collect()
 }
 
 pub(crate) fn check_bends(path: &SurfacePath, recipe: &PathAssembly) -> Result<(), String> {

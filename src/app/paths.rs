@@ -662,7 +662,7 @@ impl App {
                 if !reuse {
                     editor.select(PathEditor::new_draft(&self.document, PathMode::Free));
                 }
-                editor.tube = Some(TubeDraft::default());
+                editor.tube = Some(TubeDraft::with_detail(self.ui.preferences.tube_detail));
                 editor.brush = Some(
                     if editor
                         .draft
@@ -695,6 +695,17 @@ impl App {
                 editor.panel = true;
                 self.paths.selected_path = None;
                 self.ui.status = "General path tools active".into();
+            }
+            PathCommand::UnlinkMirrors(id) => {
+                if self.viewport.paths.has_unfinished(&self.document)
+                    || self.viewport.paths.tube_history_busy()
+                {
+                    return Err("Finish the current edit before unlinking mirrors".into());
+                }
+                self.document.unlink_tubes(id)?;
+                self.ui.status =
+                    "Mirrors unlinked. Edit either side independently. Undo restores the link."
+                        .into();
             }
             PathCommand::SetTubeEnds(path, ends) => {
                 self.paths.tube_end_error = None;
@@ -779,12 +790,12 @@ impl App {
             }
             PathCommand::PreviewJunctionWeld(id) => self.preview_tube_junction_weld(id)?,
             PathCommand::ApplyTube => {
-                let path = self
-                    .viewport
-                    .paths
-                    .draft
-                    .clone()
-                    .ok_or("Draw or select a path first")?;
+                let editor = &mut self.viewport.paths;
+                let freehand = editor
+                    .tube
+                    .as_mut()
+                    .and_then(|tube| tube.pending_freehand.take());
+                let mut path = editor.draft.clone().ok_or("Draw or select a path first")?;
                 let tube = self
                     .viewport
                     .paths
@@ -799,11 +810,24 @@ impl App {
                         &tube.profile,
                         symmetry,
                     );
-                let (id, copies) = if let Some((trunk, anchor)) = self.viewport.paths.branch_origin
+                if let Some(detail) = freehand
+                    && let Some(prepared) = crate::sculpt::instances::tube::prepare_freehand(
+                        &path,
+                        tube.radius,
+                        &tube.thickness,
+                        detail,
+                        is_branch,
+                        (mirror && !is_branch).then_some(symmetry),
+                    )
                 {
+                    path = prepared;
+                }
+                let detail =
+                    freehand.unwrap_or(crate::sculpt::instances::tube::FreehandDetail::Off);
+                let (id, copies) = if let Some(origin) = self.viewport.paths.branch_origin {
                     let (id, _) = self.document.apply_tube_branch(
-                        trunk,
-                        anchor,
+                        origin,
+                        detail,
                         path,
                         tube.radius,
                         tube.thickness.clone(),
@@ -819,7 +843,8 @@ impl App {
                     )?;
                     (id, copies)
                 } else {
-                    let (id, _) = self.document.apply_tube(
+                    let (id, _) = self.document.apply_tube_with_detail(
+                        detail,
                         path,
                         tube.radius,
                         tube.thickness.clone(),
@@ -831,14 +856,23 @@ impl App {
                     .paths
                     .select(self.document.path(id).unwrap().clone());
                 self.viewport.paths.tool = crate::viewport::paths::PathTool::Move;
+                self.viewport.paths.placing_more = self
+                    .viewport
+                    .paths
+                    .tube
+                    .as_ref()
+                    .is_some_and(|t| t.place_points)
+                    && !self.document.path(id).unwrap().closed;
                 self.paths.selected_path = Some(id);
                 // Creation already consumed this stroke's release. Do not
                 // block the next pen contact when it starts on a curve point.
-                self.ui.status = if is_branch {
+                self.ui.status = if self.viewport.paths.placing_more {
+                    "Tube created. Tap to extend it. Esc stops placing points. Undo reverses each edit.".into()
+                } else if is_branch {
                     "Branch added. Select a section to edit its Tube settings.".into()
                 } else if copies > 0 {
                     format!(
-                        "Tube created with {copies} mirrored {}. Undo removes them together.",
+                        "Tube created with {copies} mirrored {}. Edit any linked tube to update them together.",
                         if copies == 1 { "copy" } else { "copies" }
                     )
                 } else {
@@ -1020,7 +1054,9 @@ impl App {
                             self.viewport.paths.select(saved.clone());
                             self.viewport.paths.selected =
                                 selected.filter(|&index| index < saved.points.len());
-                            return Err(format!("Edit not applied. {error}"));
+                            let message = format!("Edit not applied. {error}");
+                            self.viewport.paths.tube_edit_error = Some(message.clone());
+                            return Err(message);
                         }
                         return Err(error);
                     }
@@ -1032,6 +1068,8 @@ impl App {
                 self.paths.selected_path = Some(id);
                 self.ui.status = if limited_corner {
                     "Corner sharpened to fit this thickness. Reduce the radius for a tighter bend."
+                } else if !self.document.tube_partners(id).is_empty() {
+                    "Linked tubes updated together. Undo restores the whole edit."
                 } else {
                     "Path saved; Undo restores the previous path"
                 }

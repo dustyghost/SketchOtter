@@ -79,6 +79,59 @@ fn project_file_dialog_first_save_save_as_and_overwrite_are_explicit() {
 }
 
 #[test]
+fn tube_save_and_save_as_keep_the_brush_and_history() {
+    use crate::{
+        command::{FileAcceptance, PathCommand},
+        sculpt::{
+            Vec3,
+            paths::{PathMode, PathPoint},
+        },
+    };
+    let folder = Folder::new();
+    let mut app = App::default();
+    let ctx = egui::Context::default();
+    app.ui.path = folder.0.join("tube").to_string_lossy().into();
+    app.dispatch(Command::Path(PathCommand::ActivateTube), &ctx);
+    let mut draft = crate::viewport::paths::PathEditor::new_draft(&app.document, PathMode::Free);
+    draft.points = [0.2, 0.7]
+        .map(|x| PathPoint {
+            position: Vec3(x, 0., 0.),
+            normal: Vec3(0., 0., 1.),
+        })
+        .to_vec();
+    app.viewport.paths.select(draft);
+    app.dispatch(Command::Action(Action::Save), &ctx);
+    assert!(app.ui.file_picker.is_none());
+    app.dispatch(Command::Path(PathCommand::ApplyTube), &ctx);
+    let id = app.document.paths()[0].id;
+    app.dispatch(Command::Action(Action::Save), &ctx);
+    assert!(app.ui.file_picker.is_some(), "{}", app.ui.status);
+    app.dispatch(Command::AcceptProjectFile(FileAcceptance::Choose), &ctx);
+    let file = folder.0.join("tube.clay");
+    let before = std::fs::read(&file).unwrap();
+    app.document.resize_tube(id, 0.05).unwrap();
+    app.dispatch(Command::Action(Action::Save), &ctx);
+    assert_ne!(std::fs::read(&file).unwrap(), before);
+    app.dispatch(Command::Action(Action::SaveAs), &ctx);
+    assert!(app.ui.file_picker.is_some(), "{}", app.ui.status);
+    app.dispatch(Command::CancelProjectFile, &ctx);
+    let saved = std::fs::read(&file).unwrap();
+    app.dispatch(Command::Action(Action::SaveAs), &ctx);
+    app.ui.file_picker.as_mut().unwrap().filename = "second.clay".into();
+    app.dispatch(Command::AcceptProjectFile(FileAcceptance::Choose), &ctx);
+    let second = folder.0.join("second.clay");
+    assert!(second.is_file(), "{}", app.ui.status);
+    assert_eq!(app.ui.path, second.to_string_lossy());
+    assert_eq!(std::fs::read(&file).unwrap(), saved);
+    assert!(app.ui.tube_brush_active);
+    app.dispatch(Command::Undo, &ctx);
+    assert_eq!(
+        app.document.tube_radius(id),
+        Some(crate::sculpt::instances::tube::DEFAULT_RADIUS)
+    );
+}
+
+#[test]
 fn project_file_dialog_open_preserves_unsaved_work_until_a_decision() {
     let folder = Folder::new();
     let target = folder.0.join("target.clay");

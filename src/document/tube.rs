@@ -59,6 +59,8 @@ fn validate_tube(
     Ok(())
 }
 
+mod mirrors;
+
 impl Document {
     pub(super) fn tube_set_for_path(
         &self,
@@ -120,7 +122,7 @@ impl Document {
         let library = &mut next.scene.instances;
         library.sets[index].layout = Layout::Path(recipe);
         validate_tube(&library.sets[index], &next.paths, library)?;
-        self.replace_geometry_named(next, "Change tube ends")
+        self.commit_tube_settings(next, index, "Change tube ends")
     }
 
     pub(crate) fn tube_profile(&self, id: u64) -> Option<tube::Profile> {
@@ -156,7 +158,7 @@ impl Document {
         recipe.middle.source = Source::Asset(profile_asset(library, source)?);
         library.sets[index].layout = Layout::Path(recipe);
         validate_tube(&library.sets[index], &next.paths, library)?;
-        self.replace_geometry_named(next, "Change tube profile")
+        self.commit_tube_settings(next, index, "Change tube profile")
     }
 
     pub(crate) fn tube_thickness_at(&self, id: u64, fraction: f32) -> Option<f32> {
@@ -190,7 +192,7 @@ impl Document {
         tube::check_bends(path, &recipe)?;
         let mut next = self.geometry_snapshot();
         next.scene.instances.sets[index].layout = Layout::Path(recipe);
-        self.replace_geometry_named(next, "Edit tube thickness")
+        self.commit_tube_settings(next, index, "Edit tube thickness")
     }
 
     pub(crate) fn resize_tube(&mut self, id: u64, radius: f32) -> Result<(), String> {
@@ -207,11 +209,22 @@ impl Document {
         tube::check_bends(path, &recipe)?;
         let mut next = self.geometry_snapshot();
         next.scene.instances.sets[index].layout = Layout::Path(recipe);
-        self.replace_geometry_named(next, "Resize tube")
+        self.commit_tube_settings(next, index, "Resize tube")
     }
 
     pub(crate) fn apply_tube(
         &mut self,
+        path: SurfacePath,
+        radius: f32,
+        thickness: Thickness,
+        profile: impl Into<tube::ProfileSource>,
+    ) -> Result<(u64, u64), String> {
+        self.apply_tube_with_detail(tube::FreehandDetail::Off, path, radius, thickness, profile)
+    }
+
+    pub(crate) fn apply_tube_with_detail(
+        &mut self,
+        detail: tube::FreehandDetail,
         mut path: SurfacePath,
         radius: f32,
         thickness: Thickness,
@@ -228,7 +241,9 @@ impl Document {
         let mut next = self.geometry_snapshot();
         let path_id = if path.id == 0 {
             path.name = "Tube path".into();
-            self.append_path_draft(&mut next, path)?
+            let id = self.append_path_draft(&mut next, path)?;
+            tube::simplify_surface(&mut next.paths, id, radius, detail);
+            id
         } else {
             let saved = self.path(path.id).ok_or("Tube path is missing")?;
             if saved != &path {
@@ -241,8 +256,7 @@ impl Document {
         Ok((path_id, set))
     }
 
-    /// Create independent live tubes reflected across the document's active
-    /// Cartesian symmetry planes. This does not weld or link their later edits.
+    /// Create separate live tubes linked across the original mirror planes.
     pub(crate) fn apply_tube_with_symmetry(
         &mut self,
         path: SurfacePath,
@@ -283,13 +297,15 @@ impl Document {
         original.name = "Tube path".into();
         original.attached_route = None;
         let id = self.append_path_draft(&mut next, original.clone())?;
-        let paths = tube::mirrored_drafts(original, symmetry, &thickness);
+        let paths = tube::mirror_members(original, symmetry, &thickness);
         let copies = paths.len() - 1;
         let set =
             self.append_tube_set(&mut next, id, radius, thickness.clone(), profile.clone())?;
-        for (i, mut copy) in paths.into_iter().skip(1).enumerate() {
+        let mut members = vec![(id, 0)];
+        for (i, (mut copy, mask)) in paths.into_iter().skip(1).enumerate() {
             copy.name = format!("Tube path · Mirror {}", i + 1);
             let copy_id = self.append_path_draft(&mut next, copy)?;
+            members.push((copy_id, mask));
             self.append_tube_set(
                 &mut next,
                 copy_id,
@@ -298,6 +314,7 @@ impl Document {
                 profile.clone(),
             )?;
         }
+        Self::link_tubes(&mut next, &members, symmetry.center)?;
         self.replace_geometry_named(
             next,
             if copies == 0 {
@@ -311,8 +328,8 @@ impl Document {
 
     pub(crate) fn apply_tube_branch(
         &mut self,
-        trunk: u64,
-        anchor: PathBranchAnchor,
+        (trunk, anchor): (u64, PathBranchAnchor),
+        detail: tube::FreehandDetail,
         path: SurfacePath,
         radius: f32,
         thickness: Thickness,
@@ -327,7 +344,9 @@ impl Document {
             return Err("Tube radius is out of range".into());
         }
         let mut next = self.geometry_snapshot();
-        let (id, _) = self.append_path_branch(&mut next, trunk, anchor, path)?;
+        let partners = self.tube_partners(trunk);
+        let (id, _) = self.append_path_branch(&mut next, trunk, anchor, path.clone())?;
+        tube::simplify_surface(&mut next.paths, id, radius, detail);
         if let Some((_, recipe, _)) = self.tube_set_for_path(trunk) {
             let saved = next
                 .paths
@@ -337,7 +356,26 @@ impl Document {
             tube::check_bends(saved, recipe)
                 .map_err(|error| format!("The trunk cannot accept the branch here: {error}"))?;
         }
-        let set = self.append_tube_set(&mut next, id, radius, thickness, profile)?;
+        let set =
+            self.append_tube_set(&mut next, id, radius, thickness.clone(), profile.clone())?;
+        if let Some((_, first)) = partners.first() {
+            let mut members = vec![(id, 0)];
+            for &(other, reflection) in &partners {
+                let mut mirrored_anchor = anchor;
+                if let PathBranchAnchor::Segment { point, .. } = &mut mirrored_anchor {
+                    reflection.reflect(point);
+                }
+                let (child, _) = self.append_path_branch(
+                    &mut next,
+                    other,
+                    mirrored_anchor,
+                    reflection.reflected(&path),
+                )?;
+                self.append_tube_set(&mut next, child, radius, thickness.clone(), profile.clone())?;
+                members.push((child, reflection.mask));
+            }
+            Self::link_tubes(&mut next, &members, first.center)?;
+        }
         tube::check_edited_bends(&self.geometry, &next)?;
         self.replace_geometry_named(next, "Create Tube branch")?;
         Ok((id, set))
@@ -418,6 +456,71 @@ mod tests {
     }
 
     #[test]
+    fn tube_freehand_surface_keeps_projected_route_and_branch_anchor() {
+        let mut d = Document::default();
+        let mesh = crate::sculpt::Mesh {
+            vertices: vec![
+                Vec3(-1., -1., 0.),
+                Vec3(1., -1., 0.),
+                Vec3(1., 1., 0.),
+                Vec3(-1., 1., 0.),
+            ],
+            triangles: vec![[0, 1, 2], [0, 2, 3]],
+            mask: vec![0.; 4],
+            ..Default::default()
+        };
+        d.replace_geometry(Geometry::new(mesh)).unwrap();
+        let surface = |branch: bool| {
+            let mut p = draft(
+                &(0..=16)
+                    .map(|i| {
+                        let t = i as f32 / 16.;
+                        if branch { (0., t * 0.7) } else { (t - 0.5, 0.) }
+                    })
+                    .collect::<Vec<_>>(),
+                false,
+            );
+            p.mode = PathMode::Surface;
+            p
+        };
+        let mut expected = surface(false);
+        expected.id = 1;
+        expected.target = 1;
+        expected.reproject(d.mesh(), 0.01).unwrap();
+        let detail = tube::FreehandDetail::Balanced;
+        let (root, _) = d
+            .apply_tube_with_detail(
+                detail,
+                surface(false),
+                0.02,
+                Thickness::default(),
+                tube::Profile::Round,
+            )
+            .unwrap();
+        let path = d.path(root).unwrap();
+        assert_eq!(path.points.len(), 3);
+        assert_eq!(path.dense_curve(), expected.dense_curve());
+        assert!(path.has_attached_route());
+        let before = d.geometry_snapshot();
+        let (child, _) = d
+            .apply_tube_branch(
+                (root, PathBranchAnchor::Point(1)),
+                detail,
+                surface(true),
+                0.02,
+                Thickness::default(),
+                tube::Profile::Round.into(),
+            )
+            .unwrap();
+        let branch = d.path(child).unwrap();
+        assert!(branch.has_attached_route());
+        assert_eq!(branch.points.len(), 3);
+        assert_eq!(branch.points[0], d.path(root).unwrap().points[1]);
+        d.undo();
+        assert_eq!(d.geometry_snapshot(), before);
+    }
+
+    #[test]
     fn tube_symmetry_respects_offset_planes_and_is_one_undo() {
         let mut document = Document::default();
         document
@@ -467,12 +570,146 @@ mod tests {
         assert!(document.project() == before);
         document.redo();
         assert!(document.project() == saved);
+        document.unlink_tubes(original).unwrap();
         let original_path = document.path(original).unwrap().clone();
         let mut copy = document.path(original + 1).unwrap().clone();
         copy.points[1].position.1 += 0.1;
         document.update_path(copy.clone()).unwrap();
         assert_eq!(document.path(original + 1), Some(&copy));
         assert_eq!(document.path(original), Some(&original_path));
+    }
+
+    #[test]
+    fn tube_symmetry_twisted_profile_keeps_reflected_shape_after_unlink() {
+        let mut d = Document::default();
+        d.set_symmetry(Symmetry {
+            enabled: true,
+            ..Default::default()
+        })
+        .unwrap();
+        let (id, set, _) = d
+            .apply_tube_with_symmetry(
+                draft(&[(1., 0.), (1., 1.)], false),
+                0.04,
+                Thickness::default(),
+                tube::Profile::Round.into(),
+            )
+            .unwrap();
+        d.change_tube_profile(id, tube::Profile::Oval).unwrap();
+        let mut twist = instances::TwistProfile::default();
+        for p in &mut twist.points {
+            p.degrees = 30.;
+        }
+        d.set_tube_curves(id, Thickness::default(), twist, false)
+            .unwrap();
+        let meshes = d.instance_placements().unwrap().meshes.clone();
+        let original = &meshes[&(set, 0)];
+        let mirror = &meshes[&(set + 1, 0)];
+        closed_shell(mirror);
+        assert_eq!(original.vertices.len(), mirror.vertices.len());
+        for p in &original.vertices {
+            assert!(
+                mirror
+                    .vertices
+                    .iter()
+                    .any(|q| (*q - Vec3(-p.0, p.1, p.2)).len() < 1e-5)
+            );
+        }
+        d.unlink_tubes(id).unwrap();
+        assert_eq!(d.instance_placements().unwrap().meshes, meshes);
+    }
+
+    #[test]
+    fn tube_symmetry_linked_edits_reopen_branch_and_unlink() {
+        let mut d = Document::default();
+        d.set_symmetry(Symmetry {
+            enabled: true,
+            mirror: [true, true, false],
+            center: Vec3(0.25, -0.5, 0.),
+            ..Default::default()
+        })
+        .unwrap();
+        let (id, _, _) = d
+            .apply_tube_with_symmetry(
+                draft(&[(1., 0.), (2., 0.)], false),
+                0.03,
+                Thickness::default(),
+                tube::Profile::Round.into(),
+            )
+            .unwrap();
+        let before = d.project();
+        let mut copy = d.path(id + 3).unwrap().clone();
+        copy.points[1].position.2 = 0.25;
+        copy.insert_point(
+            1,
+            PathPoint {
+                position: Vec3(-1., -1.1, 0.1),
+                normal: Vec3(0., 0., 1.),
+            },
+        )
+        .unwrap();
+        d.update_path(copy).unwrap();
+        for (n, x, y) in [(0, 1.5, 0.1), (1, -1., 0.1), (2, 1.5, -1.1), (3, -1., -1.1)] {
+            let points = &d.path(id + n).unwrap().points;
+            assert_eq!(points.len(), 3);
+            assert!((points[1].position - Vec3(x, y, 0.1)).len() < 1e-5);
+            assert_eq!(points[2].position.2, 0.25);
+        }
+        let edited = d.project();
+        d.undo();
+        assert!(d.project() == before);
+        d.redo();
+        assert!(d.project() == edited);
+        let mut reopened = Document::default();
+        reopened
+            .replace_project(
+                serde_json::from_slice(&serde_json::to_vec(&edited).unwrap()).unwrap(),
+                "linked.clay",
+            )
+            .unwrap();
+        let mut d = reopened;
+        d.set_symmetry(Symmetry::default()).unwrap();
+        d.resize_tube(id + 2, 0.04).unwrap();
+        let mut ends = TubeEnds::default();
+        ends.end.style = instances::TubeEndStyle::Rounded;
+        d.set_tube_ends(id + 1, ends).unwrap();
+        d.change_tube_profile(id + 3, tube::Profile::Oval).unwrap();
+        d.edit_tube_thickness(id, 0.5, 1.2).unwrap();
+        for n in 0..4 {
+            assert_eq!(d.tube_radius(id + n), Some(0.04));
+            assert_eq!(d.tube_ends(id + n), Some(ends));
+            assert_eq!(d.tube_profile(id + n), Some(tube::Profile::Oval));
+            assert_eq!(d.tube_thickness_at(id + n, 0.5), Some(1.2));
+        }
+        let (child, _) = d
+            .apply_tube_branch(
+                (id, PathBranchAnchor::Point(1)),
+                tube::FreehandDetail::Off,
+                draft(&[(1.5, 0.1), (1.5, 1.)], false),
+                0.02,
+                Thickness::default(),
+                tube::Profile::Round.into(),
+            )
+            .unwrap();
+        assert_eq!(d.path_junctions().len(), 4);
+        assert_eq!(d.tube_partners(child).len(), 3);
+        let mut branch = d.path(child).unwrap().clone();
+        branch.points[0].position.2 = 0.2;
+        d.update_path(branch).unwrap();
+        for n in 0..4 {
+            assert_eq!(d.path(id + n).unwrap().points[1].position.2, 0.2);
+        }
+        let linked = d.project();
+        d.detach_path_junction(child, 0).unwrap();
+        assert!(d.path_junctions().is_empty());
+        d.undo();
+        assert!(d.project() == linked);
+        d.unlink_tubes(child).unwrap();
+        assert!(d.tube_partners(id).is_empty());
+        d.undo();
+        assert!(d.project() == linked);
+        d.redo();
+        assert!(d.tube_partners(child).is_empty());
     }
 
     #[test]

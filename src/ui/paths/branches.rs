@@ -18,7 +18,11 @@ pub(super) fn draft(
         if editor.tube_draws_on_lift() {
             ui.label("Draw away from the marked junction and lift to add the branch.");
         } else {
-            ui.label("Place points away from the marked junction, then finish.");
+            ui.label(if editor.tube.is_some() {
+                "Tap away from the junction to create the branch."
+            } else {
+                "Place points away from the marked junction, then finish."
+            });
         }
         if let Some(tube) = &mut editor.tube {
             egui::CollapsingHeader::new("New section profile and radius")
@@ -72,20 +76,37 @@ pub(super) fn selected(
     ui.horizontal_wrapped(|ui| {
         if live_tube {
             let inserting = editor.point_tool_selected(PathTool::Insert);
-            if ui.add_enabled(ready && can_insert, egui::Button::selectable(inserting, "Insert point"))
+            if ui
+                .add_enabled(
+                    ready && can_insert,
+                    egui::Button::selectable(inserting, "Insert point"),
+                )
                 .on_hover_text("Add a control point to this section without making a branch.")
                 .clicked()
             {
-                editor.choose_point_tool(if inserting { PathTool::Move } else { PathTool::Insert });
+                editor.choose_point_tool(if inserting {
+                    PathTool::Move
+                } else {
+                    PathTool::Insert
+                });
             }
             let extending = editor.point_tool_selected(PathTool::Add);
-            if ui.add_enabled(ready && can_extend, egui::Button::selectable(extending, "Extend end"))
+            if ui
+                .add_enabled(
+                    ready && can_extend,
+                    egui::Button::selectable(extending, "Extend end"),
+                )
                 .on_hover_text("Add a point after the last point of this section.")
                 .clicked()
             {
-                editor.choose_point_tool(if extending { PathTool::Move } else { PathTool::Add });
+                editor.choose_point_tool(if extending {
+                    PathTool::Move
+                } else {
+                    PathTool::Add
+                });
             }
-            if ui.add_enabled(ready && can_remove, egui::Button::new("Remove point"))
+            if ui
+                .add_enabled(ready && can_remove, egui::Button::new("Remove point"))
                 .on_disabled_hover_text(if junction.is_some() {
                     "Detach the section at this junction before removing its point."
                 } else {
@@ -95,18 +116,17 @@ pub(super) fn selected(
             {
                 editor.remove_selected_curve_point();
             }
-        }
-        if ui.add_enabled(ready && branch_supported, egui::Button::new("Add branch"))
-            .on_hover_text("Start a connected section with its own settings.")
-            .on_disabled_hover_text("Finish the edit or reproject a surface path first. Computed rings cannot be branched.")
-            .clicked()
-        {
-            commands.push(Command::Path(PathCommand::AddBranch));
+        } else {
+            add_branch(ui, ready && branch_supported, commands);
         }
     });
     if live_tube {
         if editor.point_tool_selected(PathTool::Insert) {
-            ui.weak("Tap the highlighted guide to insert a point. Esc cancels.");
+            if document.tube_partners(path_id).is_empty() {
+                ui.label("Tap between points on the guide. Esc cancels.");
+            } else {
+                ui.label("Tap between points on any linked guide. Esc cancels.");
+            }
         } else if editor.point_tool_selected(PathTool::Add) {
             ui.weak("Tap beyond the end to extend this section. Esc cancels.");
         }
@@ -139,4 +159,17 @@ pub(super) fn selected(
             commands.push(Command::Path(PathCommand::PreviewJunctionWeld(junction.id)));
         }
     });
+}
+
+pub(super) fn add_branch(ui: &mut egui::Ui, enabled: bool, commands: &mut Vec<Command>) {
+    if ui
+        .add_enabled(enabled, egui::Button::new("Add branch"))
+        .on_hover_text("Start a connected section with its own settings.")
+        .on_disabled_hover_text(
+            "Finish the edit or reproject a surface path first. Computed rings cannot be branched.",
+        )
+        .clicked()
+    {
+        commands.push(Command::Path(PathCommand::AddBranch));
+    }
 }
