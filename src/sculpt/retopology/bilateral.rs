@@ -37,7 +37,7 @@ pub(super) fn mirrored_reference(
     input.mirror_half(options, &cancel)
 }
 
-fn snap_to_plane(
+pub(super) fn snap_to_plane(
     mesh: &mut Mesh,
     axis: Vec3,
     offset: f32,

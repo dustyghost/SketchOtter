@@ -136,9 +136,33 @@ impl Features {
 pub(super) fn prepare(
     source: &Surface,
     options: &Options,
+    plane: Option<(usize, f64)>,
     cancel: &dyn Fn() -> bool,
 ) -> Result<(Surface, Options, BTreeSet<[usize; 2]>)> {
-    let features = Features::detect(source, options.sharp_threshold(), cancel)?;
+    let mut features = Features::detect(source, options.sharp_threshold(), cancel)?;
+    if let Some((axis, h)) = plane {
+        let mut found = false;
+        for (i, t) in source.triangles.iter().enumerate() {
+            if i % 512 == 0 {
+                check(cancel)?;
+            }
+            let d = t.map(|v| source.positions[v][axis] - h);
+            if d.iter().all(|x| *x == 0.)
+                || (d.iter().any(|x| *x > 0.) && d.iter().any(|x| *x < 0.))
+            {
+                return Err("The mirror plane must cut cleanly through the sculpt".into());
+            }
+            for k in 0..3 {
+                if d[k] == 0. && d[(k + 1) % 3] == 0. {
+                    found = true;
+                    features.edges.insert(edge(t[k], t[(k + 1) % 3]));
+                }
+            }
+        }
+        if !found {
+            return Err("The mirror plane misses the sculpt".into());
+        }
+    }
     let vertices: BTreeSet<_> = features.edges.iter().flatten().copied().collect();
     let mut mid = BTreeMap::new();
     let mut centers = BTreeSet::new();
@@ -238,7 +262,7 @@ pub(super) mod tests {
             (g.edges.len(), g.chains.len(), g.corners.len()),
             (12, 12, 8)
         );
-        let (p, op, _) = prepare(&s, &o, &|| false).unwrap();
+        let (p, op, _) = prepare(&s, &o, None, &|| false).unwrap();
         assert_eq!(p.positions.len(), 14);
         assert_eq!(p.triangles.len(), 24);
         assert_eq!(&p.positions[..8], s.positions.as_slice());
@@ -276,12 +300,17 @@ pub(super) mod tests {
                     max_vertices: 8,
                     ..o.clone()
                 },
+                None,
                 &|| false
             )
             .unwrap_err()
             .contains("vertex budget")
         );
-        assert!(prepare(&s, &o, &|| true).unwrap_err().contains("cancelled"));
+        assert!(
+            prepare(&s, &o, None, &|| true)
+                .unwrap_err()
+                .contains("cancelled")
+        );
     }
 
     #[test]
@@ -384,7 +413,7 @@ pub(super) mod tests {
         assert!(graph.edges.contains(&edge(a, b)) && graph.edges.contains(&edge(b, c)));
         assert_eq!(graph.chains.len(), 2);
         assert!(graph.corners.is_empty());
-        let (field, graph) = crate::miq::solve_field(&s, &o, &|| false, &|_| {}).unwrap();
+        let (field, graph) = crate::miq::solve_field(&s, &o, None, &|| false, &|_| {}).unwrap();
         assert!(field.surface.positions.len() > s.positions.len());
         assert_eq!(graph.chains.len(), 2);
         assert!(graph.corners.is_empty());

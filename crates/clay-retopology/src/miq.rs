@@ -23,13 +23,28 @@ pub fn reconstruct(
     cancel: &dyn Fn() -> bool,
     progress: &dyn Fn(Stage),
 ) -> Result<Layout> {
+    reconstruct_with_plane(source, options, None, cancel, progress)
+}
+
+/// Constrain the intersection of an already split closed surface with a mirror
+/// plane. The axis indexes XYZ. The positive half supplies both sides' quads.
+pub fn reconstruct_with_plane(
+    source: &Surface,
+    options: &Options,
+    plane: Option<(usize, f64)>,
+    cancel: &dyn Fn() -> bool,
+    progress: &dyn Fn(Stage),
+) -> Result<Layout> {
+    if plane.is_some_and(|(i, h)| i >= 3 || !h.is_finite()) {
+        return Err("Invalid mirror plane".into());
+    }
     crate::validate_request(source, options, cancel)?;
     let flag = Arc::new(AtomicBool::new(false));
     let result = std::thread::scope(|scope| {
         let (tx, rx) = std::sync::mpsc::channel();
         let worker_flag = flag.clone();
         let worker = scope.spawn(move || {
-            run(source, options, worker_flag, &|s| {
+            run(source, options, plane, worker_flag, &|s| {
                 let _ = tx.send(s);
             })
         });
@@ -67,6 +82,7 @@ pub fn reconstruct(
 fn run(
     source: &Surface,
     options: &Options,
+    plane: Option<(usize, f64)>,
     flag: Arc<AtomicBool>,
     progress: &dyn Fn(Stage),
 ) -> Result<Layout> {
@@ -74,7 +90,7 @@ fn run(
     let mut budget = Budget::new(flag.clone());
     // Parameterize the source domain directly, as in MIQ. The shared field
     // sampler may refine long triangles but does not redistribute the sculpt.
-    let (field, features) = solve_field(source, options, &cancel, progress)?;
+    let (field, features) = solve_field(source, options, plane, &cancel, progress)?;
     let (atlas, x) = parameterize(&field, features, options, &mut budget, progress)?;
     progress(Stage::Extraction);
     let extract::Extracted {
@@ -118,6 +134,9 @@ fn run(
             ..Default::default()
         },
     };
+    if let Some((axis, offset)) = plane {
+        reflect_half(&mut layout, axis, offset, options.max_vertices, &cancel)?;
+    }
     progress(Stage::OriginalSurfaceValidation);
     crate::validate_layout(source, options, &mut layout, &cancel)?;
     if crate::topology::validate(&Surface {
@@ -134,11 +153,12 @@ fn run(
 fn solve_field(
     source: &Surface,
     options: &Options,
+    plane: Option<(usize, f64)>,
     cancel: &dyn Fn() -> bool,
     progress: &dyn Fn(Stage),
 ) -> Result<(field::Field, features::Features)> {
-    if options.preserve_sharp {
-        let (source, options, mut edges) = features::prepare(source, options, cancel)?;
+    if options.preserve_sharp || plane.is_some() {
+        let (source, options, mut edges) = features::prepare(source, options, plane, cancel)?;
         let field =
             field::solve_feature_directions(&source, &options, &mut edges, cancel, progress)?;
         let graph = features::Features::from_edges(&field.surface, edges, cancel)?;
@@ -433,9 +453,72 @@ fn update(
     relax(atlas, fixed, active, budget)
 }
 
+// A constrained seam consists of entire edges. Never clip an extracted quad
+// or join vertices by proximity across unrelated sheets.
+fn reflect_half(
+    layout: &mut Layout,
+    axis: usize,
+    offset: f64,
+    limit: usize,
+    cancel: &dyn Fn() -> bool,
+) -> Result<()> {
+    let extent = layout
+        .positions
+        .iter()
+        .map(|p| (p[axis] - offset).abs())
+        .fold(0., f64::max);
+    let eps = extent * 1e-9;
+    let mut pairs = vec![None; layout.positions.len()];
+    let mut positions = Vec::new();
+    let mut quads = Vec::new();
+    let mut seam = false;
+    for (i, q) in layout.quads.iter().enumerate() {
+        if i % 512 == 0 {
+            crate::check(cancel)?;
+        }
+        let d = q.map(|v| layout.positions[v][axis] - offset);
+        if !d.iter().any(|&x| x > eps) {
+            continue;
+        }
+        if d.iter().any(|&x| x < -eps) {
+            return Err("Quad crosses the mirror seam. Try another target.".into());
+        }
+        let pair = q.map(|v| {
+            *pairs[v].get_or_insert_with(|| {
+                let mut p = layout.positions[v];
+                let a = positions.len();
+                if (p[axis] - offset).abs() <= eps {
+                    seam = true;
+                    p[axis] = offset;
+                    positions.push(p);
+                    [a, a]
+                } else {
+                    positions.push(p);
+                    p[axis] = 2. * offset - p[axis];
+                    positions.push(p);
+                    [a, a + 1]
+                }
+            })
+        });
+        if positions.len() > limit {
+            return Err("Mirrored layout exceeds the vertex limit".into());
+        }
+        quads.push(pair.map(|p| p[0]));
+        let mut mirrored = pair.map(|p| p[1]);
+        mirrored.reverse();
+        quads.push(mirrored);
+    }
+    if !seam {
+        return Err("The mirror plane must cut through the sculpt".into());
+    }
+    layout.positions = positions;
+    layout.quads = quads;
+    Ok(())
+}
+
 #[cfg(test)]
 pub(crate) fn test_map(source: &Surface, options: &Options) -> Result<usize> {
-    let (field, features) = solve_field(source, options, &|| false, &|_| {})?;
+    let (field, features) = solve_field(source, options, None, &|| false, &|_| {})?;
     let mut budget = Budget::new(Arc::new(AtomicBool::new(false)));
     let (atlas, x) = parameterize(&field, features, options, &mut budget, &|_| {})?;
     for f in 0..atlas.corners.len() {

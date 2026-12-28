@@ -23,7 +23,7 @@ mod symmetry;
 mod topology;
 
 pub use glam::DVec3 as Vec3;
-pub use miq::reconstruct as reconstruct_integer_grid_with_progress;
+pub use miq::{reconstruct as reconstruct_integer_grid_with_progress, reconstruct_with_plane};
 
 #[cfg_attr(feature = "audit", derive(serde::Serialize, serde::Deserialize))]
 #[derive(Clone, Debug)]

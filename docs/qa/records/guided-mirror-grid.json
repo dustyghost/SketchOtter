@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "summary": "Mirror guided integer grid on the model plane",
+  "acceptance": [
+    "One active mirror plane produces shared seam and reflected quad connectivity",
+    "Retain guides, density, validation and private preview with usable recovery"
+  ],
+  "base_commit": "b5d06269284643770d52137ac51958018e6f22aa",
+  "fingerprint": "1fc2902613c29bdc0f3a690469351648663d405d973fcdf021047d9c8c40abd7",
+  "files": [
+    "crates/clay-retopology/README.md",
+    "crates/clay-retopology/src/lib.rs",
+    "crates/clay-retopology/src/miq.rs",
+    "crates/clay-retopology/src/miq/features.rs",
+    "docs/guide/retopology.md",
+    "docs/testing.md",
+    "src/app.rs",
+    "src/app/projection.rs",
+    "src/app/retopology_tests.rs",
+    "src/app/tests/discoverability.rs",
+    "src/app/tests/guide_captures.rs",
+    "src/sculpt/retopology.rs",
+    "src/sculpt/retopology/bilateral.rs",
+    "src/sculpt/retopology/tests.rs",
+    "src/ui/retopology.rs",
+    "src/viewport/guided.rs",
+    "src/viewport/interaction.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "New capability, prior unsupported setting covered by existing test",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "passed",
+      "reason": "Inherited model setting and recovery",
+      "reviewer": "Codex and independent qa agent",
+      "evidence": [
+        "Offscreen guided_retopology_offscreen_review clicked Mirror layout off and on, Preview layout and Apply as new model. Undo restored both fixture projects. CPU controls also exercised reopening, guide overlay and invalid settings. No physical device test."
+      ]
+    },
+    "visual": {
+      "status": "passed",
+      "reason": "Inspect rendered preview",
+      "reviewer": "Codex and independent qa agent",
+      "evidence": [
+        "Inspected /tmp/grid-view/cylinder-{baseline,guided}.png and bulb-guided.png at 1200\u00d7800, software Vulkan, same cylinder camera and target 460. Continuous centre and matching left/right rows with 446 and 428 quads respectively. Two reflected orange curves visible, strongest flow remains axial. Preview, Apply and Cancel visible. Bulb shows a single guide and no mirror toggle."
+      ]
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Audit diff and artist guide",
+      "reviewer": "Codex and independent qa agent",
+      "evidence": [
+        "git diff --check and review against 48bfbe6. Artist workflow, unsupported settings and recovery updated in docs/guide/retopology.md. Solver API and limitations updated in crates/clay-retopology/README.md. Test inventory and optional starter check documented in docs/testing.md. No file format change. Full CI pending.",
+        "cargo build --release --locked -j 1 --bin sketchotter passed, /tmp/grid-release.log. Binary --help returned usage."
+      ]
+    },
+    "mesh": {
+      "status": "passed",
+      "reason": "Connectivity and history",
+      "reviewer": "Codex and independent qa agent",
+      "evidence": [
+        "/tmp/grid-app.log: 11 focused passes, including shared seam IDs, exact reflected positions and face winding, closed output, retained density, original isolation, offset Z crossing triangles checked with ModelingSymmetry, plus existing history, failure and persistence coverage.",
+        "/tmp/grid-sphere.log: guided_mirror_starter_smoke --ignored on starting sphere, X, target 940 produced 966 quads. Verified private preview, modelling correspondence before and after Apply and exact project Undo."
+      ]
+    },
+    "solver": {
+      "status": "passed",
+      "reason": "Compare same source with mirror off and on",
+      "reviewer": "Codex and independent qa agent",
+      "evidence": [
+        "Rust 1.99 Linux test profile with solver opt-level 3, one build job and test thread. cargo test --locked -j 1 --lib --config profile.test.package.sketchotter.debug=0 -- guided_mirror_grid guided_retopology_ diagnostics_keep_rejected_retopology --test-threads=1 --nocapture. /tmp/grid-app.log, /tmp/grid-gpu.log. Same cylinder, diagonal guide, upper density ramp and target 300. Off 256 quads in 0.817 s, X 268 in 1.003 s. Single adapter calls including validation and transfer, no rendering. No speedup claim.",
+        "Both sides still parameterized. Soft guides can have weak influence, especially crossing the centre. No forced loops, quantitative paint response, radial or multi-plane layout, or production sculpt benchmark."
+      ]
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reason": "Substantial mesh change",
+    "reviewer": "qa (independent Codex agent)",
+    "evidence": [
+      "Reviewed raw test logs, six captures and diff from 48bfbe6 including the sphere follow-up a5af3d509caa. No blockers. Limited diagonal response documented. Implementer strengthened Apply assertions and reran sphere after review."
+    ]
+  },
+  "findings": [
+    {
+      "id": "sphere-apply",
+      "impact": "The already symmetric original could mask an Apply no-op.",
+      "action": "Check the model count and applied mesh.",
+      "evidence": "Independent review of guided_mirror_starter_smoke",
+      "status": "resolved",
+      "blocking": false,
+      "resolution": "Added model count and preview equality assertions.",
+      "verification": "Re-ran guided_mirror_starter_smoke, passed at 966 quads in /tmp/grid-sphere.log."
+    }
+  ]
+}

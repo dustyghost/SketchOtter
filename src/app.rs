@@ -937,7 +937,7 @@ impl App {
         .then(|| {
             (
                 self.ui.projection.flow_paths.clone(),
-                self.ui.projection.layout.mirror_path_x,
+                self.ui.projection.layout.guide_plane(),
             )
         });
         self.viewport

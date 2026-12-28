@@ -406,7 +406,7 @@ fn guided_retopology_rejects_failed_and_stale_previews_without_adding_models() {
 }
 
 #[test]
-fn guided_retopology_does_not_inherit_unsupported_layout_symmetry() {
+fn guided_retopology_inherits_one_offset_mirror_plane() {
     use crate::sculpt::{Mesh, Symmetry, Vec3, retopology::Method};
     let mut app = App::default();
     app.document
@@ -423,7 +423,11 @@ fn guided_retopology_does_not_inherit_unsupported_layout_symmetry() {
         })
         .unwrap();
     app.dispatch(Command::OpenRetopology, &ctx);
-    assert_eq!(app.ui.projection.layout.symmetry_axis, None);
+    assert_eq!(
+        app.ui.projection.layout.symmetry_axis,
+        Some(crate::sculpt::Axis::Z)
+    );
+    assert_eq!(app.ui.projection.layout.symmetry_center, center);
     assert_eq!(app.ui.projection.layout.method, Method::IntegerGrid);
     assert_eq!(app.document.symmetry().center, center);
     app.dispatch(Command::CancelProjection, &ctx);
@@ -454,4 +458,47 @@ fn guided_retopology_opens_after_path_brush_work_is_complete() {
     app.dispatch(Command::OpenRetopology, &ctx);
     assert!(app.ui.projection.open, "{}", app.ui.status);
     assert!(!app.viewport.paths.active);
+}
+
+#[test]
+#[ignore = "Manual starter sphere mirror smoke check"]
+fn guided_mirror_starter_smoke() {
+    let mut app = App::default();
+    app.document
+        .replace_geometry(Geometry::new(crate::sculpt::Mesh::starting_sphere()))
+        .unwrap();
+    app.document
+        .set_symmetry(crate::sculpt::Symmetry {
+            enabled: true,
+            ..Default::default()
+        })
+        .unwrap();
+    let ctx = egui::Context::default();
+    let before = app.document.project();
+    app.dispatch(Command::OpenRetopology, &ctx);
+    eprintln!("settings {:?}", app.ui.projection.layout);
+    app.dispatch(Command::PreviewProjection, &ctx);
+    let start = std::time::Instant::now();
+    while app.ui.projection.busy {
+        app.poll_projection();
+        assert!(start.elapsed().as_secs() < 90);
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let m = &app
+        .projection
+        .draft
+        .as_ref()
+        .unwrap_or_else(|| panic!("{} {:?}", app.ui.status, app.ui.projection.error))
+        .mesh;
+    eprintln!("{} quads {:?}", m.quads.len(), start.elapsed());
+    assert!(app.document.project() == before);
+    crate::sculpt::ModelingSymmetry::new(m, app.document.symmetry()).unwrap();
+    let preview = m.clone();
+    let models = app.document.model_count();
+    app.dispatch(Command::ApplyProjection, &ctx);
+    assert_eq!(app.document.model_count(), models + 1);
+    assert_eq!(app.document.mesh(), preview.as_ref());
+    crate::sculpt::ModelingSymmetry::new(app.document.mesh(), app.document.symmetry()).unwrap();
+    app.dispatch(Command::Undo, &ctx);
+    assert!(app.document.project() == before);
 }

@@ -281,3 +281,81 @@ fn native_retopology_whole_sculpt_adapter() {
         }
     }
 }
+
+#[test]
+fn guided_mirror_grid_preserves_pairs_and_density() {
+    let (mut mesh, path) = fixture(false);
+    mesh.ensure_density_channels().unwrap();
+    mesh.vertex_groups[0].weights = mesh.vertices.iter().map(|p| p.1.max(0.) * 0.5).collect();
+    let before = mesh.clone();
+    for symmetry_axis in [None, Some(Axis::X)] {
+        let start = std::time::Instant::now();
+        let result = mesh
+            .guided_retopology(
+                Options {
+                    target: 300,
+                    symmetry_axis,
+                    symmetry_centreline: true,
+                    ..Default::default()
+                },
+                Some(&path),
+                &|| false,
+            )
+            .unwrap();
+        let m = result.mesh;
+        eprintln!(
+            "{symmetry_axis:?}: {} quads, {:?}",
+            m.quads.len(),
+            start.elapsed()
+        );
+        m.validate_closed().unwrap();
+        assert_eq!(mesh, before);
+        assert!(m.retopology_detail().iter().any(|&w| w > 0.25));
+        if symmetry_axis.is_some() {
+            assert_eq!(result.guides.len(), 2);
+            assert!(m.vertices.iter().any(|p| p.0 == 0.));
+            assert_eq!(m.quads.len() % 2, 0);
+            for pair in m.quads.chunks_exact(2) {
+                for (a, b) in pair[0].into_iter().zip(pair[1].into_iter().rev()) {
+                    let Vec3(x, y, z) = m.vertices[a];
+                    assert_eq!(m.vertices[b], Vec3(-x, y, z));
+                    assert_eq!(a == b, x == 0.);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn guided_mirror_grid_splits_offset_z_without_crease_detection() {
+    let (mut mesh, _) = fixture(false);
+    let center = Vec3(0., 0., 0.37);
+    for p in &mut mesh.vertices {
+        *p = p.rotated(Axis::Y.vector(), std::f32::consts::PI / 32.) + center;
+    }
+    let result = mesh
+        .guided_retopology(
+            Options {
+                target: 300,
+                symmetry_axis: Some(Axis::Z),
+                symmetry_center: center,
+                symmetry_centreline: true,
+                preserve_sharp: false,
+                ..Default::default()
+            },
+            None,
+            &|| false,
+        )
+        .unwrap();
+    result.mesh.validate_closed().unwrap();
+    crate::sculpt::ModelingSymmetry::new(
+        &result.mesh,
+        &crate::sculpt::Symmetry {
+            enabled: true,
+            mirror: [false, false, true],
+            center,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+}

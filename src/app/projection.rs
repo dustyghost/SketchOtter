@@ -329,7 +329,11 @@ impl App {
         // Start large sculpts at a bounded, reviewable budget. The explicit
         // control still permits up to 50,000 quads.
         state.layout.method = crate::sculpt::retopology::Method::IntegerGrid;
-        state.layout.symmetry_axis = None;
+        let symmetry = self.document.symmetry();
+        state.layout.symmetry_axis = crate::sculpt::retopology::model_axis(symmetry);
+        state.layout.symmetry_center = symmetry.center;
+        state.layout.symmetry_centreline = state.layout.symmetry_axis.is_some();
+        state.layout.symmetry_source = crate::sculpt::retopology::SymmetrySource::Original;
         state.layout.target = (self.document.mesh().triangles.len() / 10).clamp(4, 10_000);
         state.flow_paths.retain(|&id| {
             self.document.path(id).is_some_and(|p| {
@@ -410,22 +414,11 @@ impl App {
                     if path.closed {
                         samples.push(*samples.first().ok_or("Guide has no samples")?);
                     }
-                    if options.mirror_path_x {
+                    if let Some(plane) = options.guide_plane() {
                         guides.push(
                             samples
                                 .iter()
-                                .map(|s| {
-                                    let mirror = |v: crate::sculpt::Vec3| {
-                                        crate::sculpt::Vec3(-v.0, v.1, v.2)
-                                    };
-                                    crate::sculpt::paths::PathSample {
-                                        position: mirror(s.position),
-                                        normal: mirror(s.normal),
-                                        tangent: mirror(s.tangent),
-                                        binormal: mirror(s.binormal) * -1.,
-                                        ..*s
-                                    }
-                                })
+                                .map(|s| crate::sculpt::retopology::mirror_sample(*s, plane))
                                 .collect(),
                         );
                     }

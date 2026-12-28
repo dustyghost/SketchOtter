@@ -141,23 +141,22 @@ impl GuidedPaths {
         scene: &Scene,
         painter: &egui::Painter,
         selected: &[u64],
-        mirror: bool,
+        mirror: Option<crate::sculpt::retopology::GuidePlane>,
     ) {
         if selected.is_empty() {
             return;
         }
         self.refresh(document);
         for guide in self.guides.iter().filter(|g| selected.contains(&g.id)) {
-            for reflected in [false, true].into_iter().filter(|r| !r || mirror) {
+            for reflected in std::iter::once(None).chain(mirror.map(Some)) {
                 for i in 0..512 {
                     let mut a = guide.route.sample(guide.route.length() * i as f32 / 512.);
                     let mut b = guide
                         .route
                         .sample(guide.route.length() * (i + 1) as f32 / 512.);
-                    if reflected {
-                        a.position.0 = -a.position.0;
-                        b.position.0 = -b.position.0;
-                        a.normal.0 = -a.normal.0;
+                    if let Some(plane) = reflected {
+                        a = crate::sculpt::retopology::mirror_sample(a, plane);
+                        b = crate::sculpt::retopology::mirror_sample(b, plane);
                     }
                     if front(scene, &a)
                         && let Some(segment) = scene.clip_segment([a.position, b.position])
