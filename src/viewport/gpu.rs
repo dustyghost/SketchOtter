@@ -113,7 +113,7 @@ impl Renderer {
     pub(super) fn clear_scene_preview(&mut self) {
         self.preview_scene_cache.clear();
     }
-    #[cfg(test)]
+    #[cfg(all(test, target_os = "linux"))]
     pub(super) fn level_cache_hits(&self) -> usize {
         self.level_cache_hits
     }
@@ -437,8 +437,7 @@ mod transparency;
 const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 struct Target {
-    #[cfg_attr(not(test), allow(dead_code))]
-    color: wgpu::Texture,
+    _color: wgpu::Texture,
     color_view: wgpu::TextureView,
     _depth: wgpu::Texture,
     depth_view: wgpu::TextureView,
@@ -1533,7 +1532,7 @@ impl Gpu {
             ],
         });
         self.target = Some(Target {
-            color,
+            _color: color,
             color_view,
             _depth: depth,
             depth_view,
@@ -1751,7 +1750,7 @@ impl Gpu {
             }
         }
     }
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
     #[allow(clippy::too_many_arguments)]
     fn paint(
         &mut self,

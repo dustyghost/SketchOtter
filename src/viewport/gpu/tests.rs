@@ -1,10 +1,9 @@
 #[cfg(target_os = "linux")]
 use super::ui_capture::{Headless, UiCapture};
 use super::*;
-use crate::{
-    camera::Camera,
-    sculpt::{Geometry, Primitive, PrimitiveKind, Transform},
-};
+use crate::sculpt::{Geometry, Primitive, PrimitiveKind};
+#[cfg(target_os = "linux")]
+use crate::{camera::Camera, sculpt::Transform};
 
 #[cfg(target_os = "linux")]
 #[test]

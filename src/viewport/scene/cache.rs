@@ -41,7 +41,7 @@ pub(in crate::viewport) struct Cache {
     face_geometry: Vec<super::FaceGeometry>,
 }
 impl Cache {
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
     pub(in crate::viewport) fn for_picking_comparison(reference_picking: bool) -> Self {
         Self {
             reference_picking,

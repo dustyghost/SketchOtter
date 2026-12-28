@@ -49,7 +49,11 @@ pub(crate) use native_layers::LayerCommand;
 pub(crate) use shape_snapshots::ShapeCommand;
 mod baked_images;
 mod stroke;
-#[cfg(all(test, not(feature = "focused-retopology")))]
+#[cfg(all(
+    test,
+    any(target_os = "linux", target_os = "macos"),
+    not(feature = "focused-retopology")
+))]
 pub(crate) mod stroke_capture;
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod tests;

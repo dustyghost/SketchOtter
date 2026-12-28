@@ -139,5 +139,5 @@ pub(crate) use modeling::{CapOptions, CapStrategy};
 
 pub(crate) mod repair;
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 pub(crate) use shading::detail_review::MODE as DETAIL_REVIEW_MODE;

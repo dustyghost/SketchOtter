@@ -94,7 +94,7 @@ impl super::Document {
         }
         self.mesh().vertices.len() >= 20_000
     }
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
     pub(crate) fn disable_display_regions(&mut self) {
         self.regions.clear();
         self.regions.disabled = true;

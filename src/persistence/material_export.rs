@@ -257,13 +257,14 @@ impl Temporary {
             std::process::id(),
             crate::sculpt::texture::Texture::new_id()
         ));
-        let mut builder = std::fs::DirBuilder::new();
         #[cfg(unix)]
-        {
+        let created = {
             use std::os::unix::fs::DirBuilderExt;
-            builder.mode(0o700);
-        }
-        builder.create(&directory).map_err(|e| e.to_string())?;
+            std::fs::DirBuilder::new().mode(0o700).create(&directory)
+        };
+        #[cfg(not(unix))]
+        let created = std::fs::create_dir(&directory);
+        created.map_err(|e| e.to_string())?;
         Ok(Self(directory))
     }
 }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::sculpt::detail_bake::{normals::NormalBakeOptions, tests::plane};
+#[cfg(target_os = "linux")]
 fn slope_scene(mirrored: bool, orientation: NormalOrientation) -> Arc<Scene> {
     let mut target = plane(0.);
     let mut source = plane(0.);

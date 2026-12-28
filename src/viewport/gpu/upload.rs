@@ -542,6 +542,7 @@ pub(super) struct Trace {
 }
 #[cfg(test)]
 impl Trace {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub(super) fn start(&mut self) {
         self.samples.clear();
         self.samples.reserve(12);
@@ -555,6 +556,7 @@ impl Trace {
             *last = now;
         }
     }
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub(super) fn stop(&mut self) -> Vec<(&'static str, f64)> {
         self.last = None;
         std::mem::take(&mut self.samples)
