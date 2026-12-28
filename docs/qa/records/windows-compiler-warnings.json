@@ -6,7 +6,7 @@
     "Keep Linux and macOS profiling support, pen coverage and Unix export permissions"
   ],
   "base_commit": "f151962abfe98011f5aa8a8ce9a963b69f2e1ac1",
-  "fingerprint": "d58519ea0fb68c9bf7ed014c412ca2450fd13dd34d36d3207ae6af723fbf1be8",
+  "fingerprint": "511c60c067beff71fda257487eaf9931ec2af705bdf95effbe6eeca52042df27",
   "files": [
     "src/app/tests/workspace.rs",
     "src/app/workflow_tests/shape_layers.rs",
@@ -58,6 +58,7 @@
       "reason": "Compare compiler diagnostics and audit platform guards",
       "reviewer": "Codex",
       "evidence": [
+        "Windows job 161814073850 caught E0599 after guarding the full shading impl. Moved the platform guard to profile_shade alone and checked angle_cache_stats remains available to all test builds. Linux compilation is unchanged. Native rerun requested.",
         "Reviewed all warnings against callers. Linux-only helpers follow capture tests, Linux and macOS share capacity profiling. No test selection changes. Unix still uses mode 0700 and Windows still creates a single temporary directory. No workflow, documented usage, commands or platform requirements changed.",
         "Linux cargo test --locked -j 1 --lib with filters workspace_interface_restored_quick_panel_docks_at_desktop_scales and workflow_shape_layers_short_window_reaches_restore_recovery passed 2/2. Changed-file rustfmt, git diff --check and scripts/check-docs.py passed. Verify both native Windows log outputs in CI."
       ]

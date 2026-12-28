@@ -339,8 +339,9 @@ fn emit_shading(
     shading
 }
 
-#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+#[cfg(test)]
 impl SurfaceShadingTopology {
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     pub(crate) fn profile_shade(
         &self,
         mesh: &Mesh,
