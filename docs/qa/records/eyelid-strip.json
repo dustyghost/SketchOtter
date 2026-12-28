@@ -18,7 +18,7 @@
     "Improve flow between the two confirmed 18-edge loops on the 586 target without losing the group labels, crease, guide fit, topology checks or other layouts. Compare the same recovered input and retain the previous layout where no safe improvement is demonstrated."
   ],
   "base_commit": "699743160b0bbf001541aeb9e47206769deac6d9",
-  "fingerprint": "49aee1adecd90fdc0b2a2290466cf29e7ebd9017db1806aeb2c12de6dca2253f",
+  "fingerprint": "7c6c403c2aef81d55684ff3e0226e8dbf3c7339815d1d2e7be75a5f9bf160aed",
   "files": [
     "README.md",
     "crates/clay-retopology/README.md",
@@ -129,6 +129,7 @@
       "reason": "Standard build promotion, guide smoothing, group boundaries, previous head and hard-surface work.",
       "reviewer": "Codex, strip_review and portrait_ux",
       "evidence": [
+        "Job 161786357196 passed tests then flagged collapsible_if. Reviewed short-circuit order for the guide button. Same eligibility, labels, click and command, so prior UX evidence and docs still apply. Focused rustfmt passed. Full CI rerun requested.",
         "Separate solver manifest rustfmt and all-feature all-target Clippy with warnings denied passed after sorting modules, iterating the n scores in index order and using fixed-size quad pairs. Reviewed equivalence of graph weights, ordering and reflection. Existing geometry evidence remains applicable. No user or contributor instructions changed.",
         "CI jobs 161764289479 and 161764289760. Reviewed module ordering and unchanged example source moved to Cargo discovery. Focused rustfmt and scripts/check-notices.py passed (303 notices). Offline cargo metadata confirms the same closed-guide-study example. No guide command or runtime behavior changes. Full CI pending.",
         "Reviewed standalone scripts and README against HEAD. Ruff check passed. Lint cleanup yielded identical OBJ hashes. No app imports, dependency changes or user-doc impact. Bundle contains local inputs. No CI, release, GPU or generalization claims.",

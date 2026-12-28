@@ -817,17 +817,18 @@ fn path_explorer(
             ui.label("Name");
             ui.text_edit_singleline(&mut path.name);
         });
-        if editor.tube.is_none() && path.mode == PathMode::Surface && path.points.len() >= 2 {
-            if ui
+        if editor.tube.is_none()
+            && path.mode == PathMode::Surface
+            && path.points.len() >= 2
+            && ui
                 .button(if dirty {
                     "Save & guide"
                 } else {
                     "Use as guide"
                 })
                 .clicked()
-            {
-                commands.push(Command::Path(PathCommand::UseAsGuide));
-            }
+        {
+            commands.push(Command::Path(PathCommand::UseAsGuide));
         }
         let can_save = path.points.len() >= if path.closed { 3 } else { 2 };
         ui.horizontal_wrapped(|ui| {
