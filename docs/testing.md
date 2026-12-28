@@ -132,13 +132,15 @@ Use these modules to find a relevant retopology test:
 
 | Owning module | Cases | Contract |
 | --- | ---: | --- |
-| `app::retopology_tests` | 7 | Private preview, Apply, source and attribute preservation, cancellation, failure/staleness, input limits, default Integer grid, open-surface rejection, selected/unselected path reprojection, unsupported symmetry rejection, history and project round trip |
+| `app::retopology_tests` | 8 | Private preview, Apply, source and attribute preservation, cancellation, failure/staleness, input limits, default Integer grid, open-surface rejection, selected/unselected path reprojection, single-axis symmetry inheritance and unsupported setting rejection, history and project round trip |
 | `document::retopology::tests` | 4 | Density Undo/save/subdivision, mask/group independence across levels, group-all replacement, atomic replacement at the group limit |
-| `sculpt::retopology::tests` | 6 | Exact solver coordinates, real quads, sculpt-mask independence, multiple/mirrored/stale guides, cancellation/limits, signed density, opt-in whole-sculpt adapter |
+| `sculpt::retopology::tests` | 8 | Mirrored quad pairs and shared seam, exact solver coordinates, real quads, sculpt-mask independence, multiple/mirrored/stale guides, cancellation/limits, signed density, opt-in whole-sculpt adapter |
 | `app::tests::guide_captures` (default harness) | 3 | `native_retopology_controls_offscreen_review`, `native_retopology_whole_sculpt_offscreen_review`, `guided_retopology_offscreen_review` |
 
 CI runs the Integer grid controls test in the full graphics harness. The other
-two captures and the whole-sculpt adapter are opt-in. CI also runs the focused
+two captures, the whole-sculpt adapter and the starter sphere mirror check are opt-in.
+For a smooth model with no guides, run `guided_mirror_starter_smoke` with
+`-- --ignored --test-threads=1` and verify Preview, Apply and Undo. CI also runs the focused
 CPU tests. [The inventory check](../scripts/check-test-partitions.py) verifies
 that they are a subset of the full test list, contain no offscreen tests and
 include all tests from the first three modules above, `app::mixed_invariant_tests`

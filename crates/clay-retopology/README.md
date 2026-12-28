@@ -12,8 +12,13 @@ and IGM (2013) orientation conditions.
 It reuses the native orientation/sizing field, then solves seamless charts with
 integer singularities and translations and extracts unit grid cells directly.
 It does not use the lattice repair below. Closed surfaces, signed density and
-soft direction guides are supported; boundaries, sharp-bend protection and the
-app's symmetry modes are currently rejected. Clarabel supplies continuous Rust
+soft direction guides are supported along with sharp-bend protection.
+Open surfaces are rejected. For one model mirror plane, the app splits
+intersecting triangles and interpolates density on a private closed mesh.
+`reconstruct_with_plane` constrains the resulting seam as feature edges even
+when sharp detection is off. It solves both halves, reflects complete positive
+quads with reversed winding and shares centre vertices before validation.
+The app checks the result again against the unsplit source. Clarabel supplies continuous Rust
 quadratic solves, with bounded rounding, cancellation and independent residual,
 map, topology and original-surface checks. Rounding reuses a bounded sparse
 factorization as a preconditioner, and updates new orientation conditions before

@@ -27,13 +27,21 @@ Prepare the source before opening **Mesh → Guided retopology…**.
 A difficult layout can fail or reach the solve limit. A failed preview leaves the original intact.
 **Cancel** discards the draft and restores the original paths. Undo density strokes separately.
 
+### Mirror the quad layout
+
+1. Open [Symmetry](sculpting.md#symmetry), check **Enable symmetry**, choose one mirror axis and turn **Radial symmetry** off. Place the plane through the sculpt, then open **Guided retopology**.
+2. Check **Mirror layout** and the displayed axis and centre. The tool uses the positive side for both halves. A path drawn on either side steers both. Density strokes still follow the sculpt symmetry settings.
+3. Choose **Preview layout**. Look for a shared row of edges on the plane and matching quads on both sides.
+
+If the sides have different shapes, a mirrored result can lose detail or fail the surface check. Turn off **Mirror layout** and preview again to let the sides differ. Reopening the tool reads the model settings again. Multiple axes and radial symmetry leave layout mirroring off.
+
 ### Steer the edges
 
 Change one setting at a time and choose **Preview layout** again.
 
 - **Sharp bends.** Protection starts on at 45° and remembers changes. Set a threshold from 1° to 180° or turn protection off to let edges cross bends. Sharp corners stay fixed under protection. Creases can form loops, but junctions and poles can interrupt them. Protection adds no support loops.
 - **Surface paths.** To add a guide, cancel the preview, save a path in **Editable paths** and reopen Guided retopology. Under **Edge direction**, choose individual guides or **Select all**. Use the thumbnails to locate them. Orange highlights follow the preview. **Hide path overlay** reveals the edges underneath.
-- **Path strength.** Adjust how strongly open or closed guides steer nearby edges. A closed guide cannot guarantee a loop. **Mirror paths** reflects guides across world X = 0. Layout symmetry is unavailable even with sculpt mirroring enabled.
+- **Path strength.** Adjust how strongly open or closed guides steer nearby edges. A closed guide cannot guarantee a loop. With **Mirror layout** off, **Mirror paths across X = 0** reflects only the guides.
 
 ### Paint the density
 

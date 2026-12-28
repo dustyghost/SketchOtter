@@ -22,6 +22,21 @@ impl ProjectionControls {
                 "Target quads",
             );
         });
+        let symmetry = document.symmetry();
+        if let Some(axis) = crate::sculpt::retopology::model_axis(symmetry) {
+            let mut on = self.layout.symmetry_axis.is_some();
+            let h = symmetry.center.dot(axis.vector());
+            if design::checkbox(ui, &mut on, "Mirror layout").changed() {
+                self.layout.symmetry_axis = on.then_some(axis);
+                self.layout.symmetry_centreline = on;
+                self.layout.symmetry_center = symmetry.center;
+            }
+            if on {
+                ui.weak(format!("Model plane {axis:?} = {h}. Guides reflect automatically. The positive side sets the quad layout on both sides."));
+            }
+        } else if symmetry.enabled {
+            ui.weak("Layout mirroring is off. Enable one mirror axis without radial symmetry and reopen to mirror quads.");
+        }
         ui.weak("A fresh quad layout follows the surface. Face-group borders may move.");
         ui.horizontal_wrapped(|ui| {
             search::setting_response(
@@ -111,11 +126,13 @@ impl ProjectionControls {
                 ui.add(egui::Slider::new(&mut self.layout.flow, 0. ..=1.).text("Path strength")),
                 "Retopology path strength",
             );
-            crate::ui::design::checkbox(
-                ui,
-                &mut self.layout.mirror_path_x,
-                "Mirror paths across X = 0",
-            );
+            if self.layout.symmetry_axis.is_none() {
+                design::checkbox(
+                    ui,
+                    &mut self.layout.mirror_path_x,
+                    "Mirror paths across X = 0",
+                );
+            }
         });
 
         ui.separator();

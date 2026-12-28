@@ -65,10 +65,44 @@ impl Default for Options {
         }
     }
 }
+pub(crate) type GuidePlane = (Vec3, f32);
+pub(crate) fn mirror_sample(s: PathSample, (axis, h): GuidePlane) -> PathSample {
+    PathSample {
+        position: bilateral::reflect_point(s.position, axis, h),
+        normal: bilateral::reflect(s.normal, axis),
+        tangent: bilateral::reflect(s.tangent, axis),
+        binormal: bilateral::reflect(s.binormal, axis) * -1.,
+        ..s
+    }
+}
+pub(crate) fn model_axis(symmetry: &super::Symmetry) -> Option<Axis> {
+    if !symmetry.enabled || symmetry.radial || symmetry.mirror.iter().filter(|&&on| on).count() != 1
+    {
+        return None;
+    }
+    symmetry
+        .mirror
+        .iter()
+        .position(|&on| on)
+        .map(|i| Axis::ALL[i])
+}
 impl Options {
+    pub(crate) fn guide_plane(&self) -> Option<GuidePlane> {
+        if self.method == Method::IntegerGrid
+            && let Some(a) = self.symmetry_axis
+        {
+            let axis = a.vector();
+            return Some((axis, self.symmetry_center.dot(axis)));
+        }
+        self.mirror_path_x.then_some((Axis::X.vector(), 0.))
+    }
+
     pub(crate) fn require_method_settings(&self) -> Result<(), String> {
-        if self.method == Method::IntegerGrid && self.symmetry_axis.is_some() {
-            return Err("Layout symmetry is not supported by Guided retopology".into());
+        if self.method == Method::IntegerGrid
+            && self.symmetry_axis.is_some()
+            && (!self.symmetry_centreline || self.symmetry_source != SymmetrySource::Original)
+        {
+            return Err("Layout symmetry requires a shared centreline".into());
         }
         Ok(())
     }
@@ -182,20 +216,8 @@ impl Mesh {
             if path.closed {
                 samples.push(*samples.first().ok_or("Guide has no samples")?);
             }
-            if options.mirror_path_x && options.symmetry_axis.is_none() {
-                let mirror = |v: Vec3| Vec3(-v.0, v.1, v.2);
-                guides.push(
-                    samples
-                        .iter()
-                        .map(|s| PathSample {
-                            position: mirror(s.position),
-                            normal: mirror(s.normal),
-                            tangent: mirror(s.tangent),
-                            binormal: mirror(s.binormal) * (-1.),
-                            ..*s
-                        })
-                        .collect::<Vec<_>>(),
-                );
+            if let Some(plane) = options.guide_plane() {
+                guides.push(samples.iter().map(|s| mirror_sample(*s, plane)).collect());
             }
             if let Some(axis) = options.symmetry_axis
                 && options.symmetry_source != SymmetrySource::Original
@@ -249,7 +271,57 @@ impl Mesh {
             max_vertices: 150_000,
         };
         let mirrored_reference;
-        let (mut result, reference) = if let Some(symmetry_axis) = options.symmetry_axis {
+        let (mut result, reference) = if let (Method::IntegerGrid, Some(axis)) =
+            (options.method, options.symmetry_axis)
+        {
+            let normal = axis.vector();
+            let h = normal.dot(options.symmetry_center);
+            let mut input = self.clone();
+            let extent = self
+                .vertices
+                .iter()
+                .map(|p| (p.dot(normal) - h).abs())
+                .fold(0., f32::max);
+            bilateral::snap_to_plane(&mut input, normal, h, (extent * 1e-6).max(1e-10), cancel)?;
+            let (split, _) = input.split_plane(
+                super::SlicePlane {
+                    origin: normal * h,
+                    normal,
+                },
+                &cancel,
+            )?;
+            let mut positions = solver_positions(&split.vertices)?;
+            let dim = match axis {
+                Axis::X => 0,
+                Axis::Y => 1,
+                Axis::Z => 2,
+            };
+            for (v, p) in positions.iter_mut().enumerate() {
+                if v >= self.vertices.len() || split.vertices[v].dot(normal) == h {
+                    p[dim] = f64::from(h);
+                }
+            }
+            let mut constrained = settings.clone();
+            constrained.detail = split
+                .retopology_detail()
+                .into_iter()
+                .map(|w| f64::from(w * options.density))
+                .collect();
+            let source = clay_retopology::Surface {
+                positions,
+                triangles: split.triangles,
+            };
+            (
+                clay_retopology::reconstruct_with_plane(
+                    &source,
+                    &constrained,
+                    Some((dim, h.into())),
+                    cancel,
+                    progress,
+                )?,
+                self,
+            )
+        } else if let Some(symmetry_axis) = options.symmetry_axis {
             let axis = symmetry_axis.vector();
             let offset = options.symmetry_center.dot(axis);
             mirrored_reference = match options.symmetry_source {

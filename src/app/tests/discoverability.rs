@@ -105,7 +105,7 @@ fn guided_retopology_defaults_to_integer_grid_and_retires_old_controls() {
     }
     assert_eq!(app.ui.projection.layout.method, Method::IntegerGrid);
     assert!(app.ui.projection.layout.preserve_sharp);
-    assert_eq!(app.ui.projection.layout.symmetry_axis, None);
+    assert_eq!(app.ui.projection.layout.symmetry_axis, Some(Axis::X));
     for expected in [false, true] {
         let output = settle(&mut app, &ctx);
         click(&mut app, &ctx, text_center(&output, "Protect sharp bends"));
@@ -115,7 +115,7 @@ fn guided_retopology_defaults_to_integer_grid_and_retires_old_controls() {
         app.dispatch(Command::OpenRetopology, &ctx);
         assert_eq!(app.ui.projection.layout.method, Method::IntegerGrid);
         assert_eq!(app.ui.projection.layout.preserve_sharp, expected);
-        assert_eq!(app.ui.projection.layout.symmetry_axis, None);
+        assert_eq!(app.ui.projection.layout.symmetry_axis, Some(Axis::X));
         app.ui.projection.layout.require_method_settings().unwrap();
     }
     assert!(app.document.project() == before);

@@ -5643,6 +5643,15 @@ fn guided_retopology_offscreen_review() {
             .document
             .create_path("Diagonal".into(), PathMode::Surface, path.points, false, 0.)
             .unwrap();
+        if !bulb {
+            g.app
+                .document
+                .set_symmetry(crate::sculpt::Symmetry {
+                    enabled: true,
+                    ..Default::default()
+                })
+                .unwrap();
+        }
         let before = g.app.document.project();
         g.app.camera.pan = Vec2::new(175., 0.);
         g.app.camera.pitch = 0.22;
@@ -5651,6 +5660,15 @@ fn guided_retopology_offscreen_review() {
         g.app.ui.projection.layout.target = 460;
         assert!(g.app.ui.projection.open, "{}", g.app.ui.status);
         g.save(&format!("{shape}-controls"));
+        if !bulb {
+            click_guide_label(&mut g, "Mirror layout");
+            assert_eq!(g.app.ui.projection.layout.symmetry_axis, None);
+            click_guide_label(&mut g, "Mirror layout");
+            assert_eq!(
+                g.app.ui.projection.layout.symmetry_axis,
+                Some(crate::sculpt::Axis::X)
+            );
+        }
         for guided in [false, true] {
             // Real settings widgets invalidate the previous draft.
             g.app.dispatch(Command::ClearProjectionPreview, &g.ctx);
