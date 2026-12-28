@@ -75,8 +75,8 @@ pub struct ModelRef<'a> {
     pub settings: &'a MeshSettings,
 }
 impl<'a> ModelRef<'a> {
-    pub fn display_mesh(&self, active: bool) -> &'a Mesh {
-        if active || !self.mesh.materials.is_empty() || !self.mesh.uv.textures.is_empty() {
+    pub fn display_mesh(&self, current: bool) -> &'a Mesh {
+        if current || !self.mesh.materials.is_empty() || !self.mesh.uv.textures.is_empty() {
             self.mesh
         } else {
             self.settings.lower.first().unwrap_or(self.mesh)
@@ -95,6 +95,7 @@ pub struct Document {
     saved_cameras: Vec<crate::saved_camera::SavedCamera>,
     layer_snapshots: Vec<crate::sculpt::layer_snapshots::LayerSnapshot>,
     layer_identity_high_water: u64,
+    keep_inactive_levels: bool,
     pub(crate) xray_all: bool,
     xray_parts: Vec<std::sync::Weak<()>>,
     project_session: u64,
@@ -154,6 +155,7 @@ impl Default for Document {
             saved_cameras: Vec::new(),
             layer_snapshots: Vec::new(),
             layer_identity_high_water: 0,
+            keep_inactive_levels: false,
             xray_all: false,
             xray_parts: Vec::new(),
             project_session: 0,
@@ -231,6 +233,15 @@ impl Document {
         self.masked_face_count.take();
         self.display_revision = self.display_revision.wrapping_add(1);
         self.level_content_revision = self.display_revision;
+    }
+    pub(crate) fn set_keep_inactive_levels(&mut self, keep: bool) {
+        if self.keep_inactive_levels != keep {
+            self.keep_inactive_levels = keep;
+            self.display_changed();
+        }
+    }
+    pub(crate) fn show_current_level(&self, index: usize) -> bool {
+        self.keep_inactive_levels || index == self.active_model_index()
     }
     fn display_changed(&mut self) {
         self.restore_shape_noop = false;

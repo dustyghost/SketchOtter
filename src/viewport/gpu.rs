@@ -358,6 +358,8 @@ impl Renderer {
 }
 
 mod atlas;
+mod readback;
+pub(crate) mod render;
 mod state;
 use state::{BrushPreview, Params, Preview};
 
@@ -1750,7 +1752,6 @@ impl Gpu {
             }
         }
     }
-    #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
     #[allow(clippy::too_many_arguments)]
     fn paint(
         &mut self,

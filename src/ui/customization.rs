@@ -358,17 +358,41 @@ impl UiState {
             Action::ModelJoin => self.modeling.active && self.modeling.join,
 
             Action::SelectEdges => self.edges.selecting,
-            Action::Wireframe => self.wire,
+            Action::Wireframe => {
+                if self.render_scene.enabled {
+                    self.render_scene.options.wire
+                } else {
+                    self.wire
+                }
+            }
             Action::Symmetry => document.symmetry().enabled,
             Action::Guides => self.show_symmetry_guides,
             Action::TogglePathGuides => self.guide_paths,
             Action::TogglePathOnlyStrokes => self.path_starts_only,
-            Action::PolygroupColors => self.show_polygroups,
+            Action::PolygroupColors => {
+                if self.render_scene.enabled {
+                    self.render_scene.options.faces
+                } else {
+                    self.show_polygroups
+                }
+            }
             Action::Backfaces => self.show_backfaces,
-            Action::FlatShading => self.flat_shading,
+            Action::FlatShading => {
+                if self.render_scene.enabled {
+                    self.render_scene.options.flat
+                } else {
+                    self.flat_shading
+                }
+            }
             Action::ArrangeReferences => self.arrange_references,
             Action::ShowReferences => self.references_visible,
-            Action::WireTriangles => self.wire_triangles,
+            Action::WireTriangles => {
+                if self.render_scene.enabled {
+                    self.render_scene.options.triangles
+                } else {
+                    self.wire_triangles
+                }
+            }
             Action::SelectVisibilityLine => matches!(
                 self.selection_tool,
                 Some(crate::viewport::SelectionTool::Visibility(

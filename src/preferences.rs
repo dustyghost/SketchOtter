@@ -446,6 +446,7 @@ pub(crate) enum SelectionMode {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct Preferences {
+    pub keep_inactive_levels: bool,
     pub dismissed_startup_version: String,
     #[serde(default)]
     pub gimp_path: String,
@@ -596,6 +597,7 @@ impl Default for Preferences {
             active_workspace: None,
             paint_workspace_backup: None,
             appearance: Appearance::default(),
+            keep_inactive_levels: false,
             compact_toolbar: false,
             shelf_sizes: default_shelf_sizes(),
         };

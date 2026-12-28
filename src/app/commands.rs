@@ -23,7 +23,7 @@ impl App {
             if !model.metadata.visible || !self.document.source_is_displayed(index) {
                 continue;
             }
-            let mesh = model.display_mesh(index == self.document.active_model_index());
+            let mesh = model.display_mesh(self.document.show_current_level(index));
             let mut include = |point: crate::sculpt::Vec3| {
                 bounds.extend_with(egui::pos2(point.0, -point.1));
             };
@@ -76,7 +76,7 @@ impl App {
             let model = self.document.model(index).unwrap();
             if model.metadata.visible && self.document.source_is_displayed(index) {
                 for point in &model
-                    .display_mesh(index == self.document.active_model_index())
+                    .display_mesh(self.document.show_current_level(index))
                     .vertices
                 {
                     radius = radius.max(point.len());
@@ -93,7 +93,7 @@ impl App {
                 continue;
             }
             let points = model
-                .display_mesh(index == self.document.active_model_index())
+                .display_mesh(self.document.show_current_level(index))
                 .vertices
                 .iter()
                 .copied();

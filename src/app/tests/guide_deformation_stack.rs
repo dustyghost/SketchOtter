@@ -462,6 +462,14 @@ fn cage_editor_offscreen() {
     );
     let count = g.app.document.history_counts();
     g.app.viewport.start_pen_contact(&mut g.app.document);
+    g.app.ui.preferences.keep_inactive_levels = true;
+    g.frame(vec![]);
+    assert!(g.app.viewport.editing_modifiers());
+    click_guide_label(&mut g, "Rendered view");
+    assert!(g.app.ui.render_scene.enabled);
+    click_guide_label(&mut g, "Rendered view");
+    g.frame(vec![]);
+    assert!(g.text_positions.iter().any(|(s, _)| s == "Taper · 50.0%"));
     for _ in 0..2 {
         g.app.dispatch(Command::ToggleXray(None), &g.ctx);
         g.frame(vec![]);
@@ -621,4 +629,136 @@ fn cage_editor_short_window() {
     }
     click_guide_label(&mut g, "Cancel");
     assert!(!g.app.viewport.editing_modifiers());
+}
+
+#[test]
+#[ignore = "requires Vulkan for the View panel"]
+fn inactive_subdivision_preference() {
+    use crate::sculpt::{Primitive, PrimitiveKind, Transform};
+    let dir = std::env::temp_dir().join("inactive-subdivision");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut g = Guide::new(&dir, [1280, 900]);
+    g.interactive = true;
+    g.app
+        .ui
+        .preferences
+        .dock_menu(BuiltinMenu::View, Dock::Right);
+    let mut geometry = Geometry::new(Primitive::for_kind(PrimitiveKind::Cube).mesh().unwrap());
+    let low = geometry.mesh.triangles.len();
+    geometry.subdivide().unwrap();
+    let high = geometry.mesh.triangles.len();
+    let doc = &mut g.app.document;
+    doc.replace_geometry(geometry).unwrap();
+    doc.duplicate_model(false).unwrap();
+    doc.apply_transform(
+        Transform {
+            translation: Vec3(2.5, 0., 0.),
+            ..Default::default()
+        },
+        false,
+    )
+    .unwrap();
+    doc.end_stroke();
+    doc.select_submodel(0).unwrap();
+    let history = doc.history_counts();
+    g.app.camera.zoom = 0.5;
+    g.app.camera.pan = egui::vec2(-150., 0.);
+    g.app.ui.wire = true;
+    g.frame(vec![]);
+    let count = |g: &Guide| {
+        let doc = &g.app.document;
+        doc.model(1)
+            .unwrap()
+            .display_mesh(doc.show_current_level(1))
+            .triangles
+            .len()
+    };
+    assert_eq!(count(&g), low);
+    click_guide_label(&mut g, "Keep inactive subdivision levels");
+    g.save("current");
+    assert_eq!(count(&g), high);
+    let saved = serde_json::to_string(&g.app.ui.preferences).unwrap();
+    assert!(
+        serde_json::from_str::<crate::preferences::Preferences>(&saved)
+            .unwrap()
+            .keep_inactive_levels
+    );
+    click_guide_label(&mut g, "Keep inactive subdivision levels");
+    g.frame(vec![]);
+    assert_eq!(count(&g), low);
+    assert_eq!(g.app.document.history_counts(), history);
+    assert_eq!(g.app.document.model(1).unwrap().settings.level(), 2);
+}
+
+#[test]
+#[ignore = "requires Vulkan for the submodel selector"]
+fn inline_submodel_rename() {
+    let dir = std::env::temp_dir().join("submodel-rename");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut g = Guide::new(&dir, [1320, 960]);
+    g.interactive = true;
+    g.panel(Tool::Submodels, Dock::Right);
+    let before = g.app.document.geometry_snapshot();
+    click_sidebar_label(&mut g, "Rename");
+    g.frame(vec![]);
+    g.frame(vec![egui::Event::Text("Left ear".into())]);
+    g.save("editing");
+    click_sidebar_label(&mut g, "Cancel");
+    assert_eq!(g.app.document.geometry_snapshot(), before);
+    click_sidebar_label(&mut g, "Rename");
+    g.frame(vec![]);
+    g.frame(vec![egui::Event::Text("Right ear".into())]);
+    click_sidebar_label(&mut g, "Apply");
+    assert_eq!(g.app.document.model(0).unwrap().name, "Right ear");
+    g.app.dispatch(Command::Undo, &g.ctx);
+    assert_eq!(g.app.document.geometry_snapshot(), before);
+}
+
+#[test]
+#[ignore = "requires Vulkan to inspect the rendered viewport"]
+fn rendered_viewport_toggle() {
+    use crate::sculpt::{Primitive, PrimitiveKind};
+    let dir = std::env::temp_dir().join("rendered-viewport");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut g = Guide::new(&dir, [1280, 900]);
+    g.interactive = true;
+    g.app
+        .document
+        .replace_geometry(Geometry::new(
+            Primitive::for_kind(PrimitiveKind::Cube).mesh().unwrap(),
+        ))
+        .unwrap();
+    g.app.ui.wire = true;
+    g.app.camera.zoom = 0.72;
+    let before = g.app.document.geometry_snapshot();
+    let history = g.app.document.history_counts();
+    g.frame(vec![]);
+    click_guide_label(&mut g, "Rendered view");
+    assert!(g.app.ui.render_scene.enabled);
+    let camera = g.app.camera;
+    let (area, _) = g.frame(vec![]);
+    let start = area.center();
+    let end = start + egui::vec2(94., 53.);
+    g.frame(vec![
+        egui::Event::PointerMoved(start),
+        primary_event(start, true),
+    ]);
+    g.frame(vec![egui::Event::PointerMoved(end)]);
+    g.frame(vec![primary_event(end, false)]);
+    assert_ne!(camera.basis(), g.app.camera.basis());
+    let rotated = g.app.camera;
+    g.save("rendered");
+    assert!(!g.app.ui.render_scene.options.wire);
+    click_guide_label(&mut g, "Show wireframe");
+    assert!(g.app.ui.render_scene.options.wire);
+    g.app.dispatch(Command::Action(Action::Wireframe), &g.ctx);
+    assert!(!g.app.ui.render_scene.options.wire);
+    click_guide_label(&mut g, "Rendered view");
+    g.frame(vec![]);
+    assert!(!g.app.ui.render_scene.enabled);
+    assert!(g.app.ui.wire);
+    assert_eq!(g.app.camera, rotated);
+    assert_eq!(g.app.document.geometry_snapshot(), before);
+    assert_eq!(g.app.document.history_counts(), history);
+    g.save("editing");
 }

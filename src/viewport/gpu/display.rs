@@ -252,7 +252,11 @@ impl DisplayMesh {
         for i in std::iter::once(active).chain((0..document.model_count()).filter(|i| *i != active))
         {
             let model = document.model(i)?;
-            for texture in &model.display_mesh(i == active).uv.textures {
+            for texture in &model
+                .display_mesh(document.show_current_level(i))
+                .uv
+                .textures
+            {
                 sources.entry(texture.id).or_insert(texture);
             }
         }
@@ -520,15 +524,46 @@ impl DisplayMesh {
     pub(in crate::viewport) fn with_tube_preview(document: &Document, mesh: &[Mesh]) -> Self {
         Self::build(document, true, None, None, Some(mesh), None)
     }
+    pub(super) fn render_scene(
+        document: &Document,
+        options: &super::render::Options,
+    ) -> Result<Self, String> {
+        Self::assemble(document, true, None, None, None, None, Some(options))
+    }
     fn build(
         document: &Document,
         preview: bool,
         active_mesh: Option<&Mesh>,
         boolean_result: Option<&Mesh>,
         tube_preview: Option<&[Mesh]>,
-        mut source_cache: Option<&mut ShadingCache>,
+        source_cache: Option<&mut ShadingCache>,
     ) -> Self {
-        let active = document.active_model_index();
+        Self::assemble(
+            document,
+            preview,
+            active_mesh,
+            boolean_result,
+            tube_preview,
+            source_cache,
+            None,
+        )
+        .expect("viewport uses current geometry")
+    }
+    fn assemble(
+        document: &Document,
+        preview: bool,
+        active_mesh: Option<&Mesh>,
+        boolean_result: Option<&Mesh>,
+        tube_preview: Option<&[Mesh]>,
+        mut source_cache: Option<&mut ShadingCache>,
+        render: Option<&super::render::Options>,
+    ) -> Result<Self, String> {
+        // Stable order also determines which copy of a shared texture is used.
+        let active = if render.is_some() {
+            0
+        } else {
+            document.active_model_index()
+        };
         let group = &document.model(active).unwrap().metadata.group;
         let operand = |meta: &crate::sculpt::ModelMetadata| {
             &meta.group == group && meta.boolean_role != crate::sculpt::BooleanRole::Regular
@@ -570,7 +605,11 @@ impl DisplayMesh {
         let mut stroke_topology = None;
         let mut shared_shading: HashMap<crate::sculpt::instances::Source, Arc<SurfaceShading>> =
             HashMap::new();
-        let instances = document.instance_placements().unwrap_or_default();
+        let instances = if render.is_some() {
+            document.instance_placements()?
+        } else {
+            document.instance_placements().unwrap_or_default()
+        };
         let instance_metadata = crate::sculpt::ModelMetadata::default();
         let instance_settings = crate::sculpt::MeshSettings::default();
         let tube_slot = document.model_count() + instances.len();
@@ -595,6 +634,7 @@ impl DisplayMesh {
             }
             let result_mesh = boolean_result.filter(|_| result_slot == Some(index));
             let mut derived_metadata = instance_metadata.clone();
+            let mut placement_settings = &instance_settings;
             if result_mesh.is_some() {
                 let source = document.model(active).unwrap();
                 derived_metadata.view_key = source.metadata.view_key.clone();
@@ -607,6 +647,9 @@ impl DisplayMesh {
             {
                 derived_metadata.view_key = source.metadata.view_key.clone();
                 derived_metadata.opacity_mode = source.metadata.opacity_mode;
+                if render.is_some() {
+                    placement_settings = source.settings;
+                }
             }
             let model = if let Some(mesh) = result_mesh {
                 crate::document::ModelRef {
@@ -638,7 +681,7 @@ impl DisplayMesh {
                     mesh: document
                         .instance_source(p.piece.source)
                         .expect("validated instance source"),
-                    settings: &instance_settings,
+                    settings: placement_settings,
                 }
             } else {
                 document.model(index).unwrap()
@@ -647,7 +690,7 @@ impl DisplayMesh {
                 continue;
             }
             let face_flags = match (
-                document.xray_all || document.xray_part(model.metadata),
+                render.is_none() && (document.xray_all || document.xray_part(model.metadata)),
                 model.metadata.opacity_mode.is_cutout(),
             ) {
                 (false, true) => [0, 255],
@@ -662,12 +705,23 @@ impl DisplayMesh {
                         .get(&document.instance_model_id(index))
                 })
                 .flatten();
+            let snapshot;
             let original = if let Some(guide) = guide {
                 guide.as_ref()
+            } else if let Some(options) = render {
+                let level = options
+                    .level
+                    .resolve(model.settings.level(), model.settings.levels());
+                if level == model.settings.level() {
+                    model.mesh
+                } else {
+                    snapshot = model.settings.snapshot_level(model.mesh, level)?;
+                    &snapshot
+                }
             } else if index == active {
                 active_mesh.unwrap_or_else(|| model.display_mesh(true))
             } else {
-                model.display_mesh(false)
+                model.display_mesh(document.show_current_level(index))
             };
             let shell = if preview && model.metadata.temporary_thickness > 0. {
                 original.solidify_with_metadata(model.metadata).ok()
@@ -744,7 +798,8 @@ impl DisplayMesh {
             );
             mesh.mask.extend_from_slice(&surface.mask);
             muted_vertices.extend(std::iter::repeat_n(
-                index != active
+                render.is_none()
+                    && index != active
                     && result_mesh.is_none()
                     && !resolved.is_some_and(|&(id, _, _)| {
                         document.array_owner(id) == Some(active) && !document.editing_array_source()
@@ -752,13 +807,20 @@ impl DisplayMesh {
                     && surface.materials.is_empty(),
                 surface.vertices.len(),
             ));
-            if !mesh.materials.is_empty() || !surface.materials.is_empty() {
+            if render.is_some_and(|o| o.groups) {
+                mesh.materials.extend(
+                    (0..surface.vertices.len()).map(|i| super::render::group_material(surface, i)),
+                );
+            } else if !render.is_some_and(|o| o.clay)
+                && (!mesh.materials.is_empty() || !surface.materials.is_empty())
+            {
                 mesh.materials
                     .resize(offset, crate::sculpt::Material::default());
                 mesh.materials
                     .extend((0..surface.vertices.len()).map(|i| surface.material(i)));
             }
-            let uv_current = surface.uv.current(surface);
+            let uv_current = render.is_none_or(|o| o.textures && !o.clay && !o.groups)
+                && surface.uv.current(surface);
             let mut texture_channels = [0.; 5];
             if uv_current {
                 for texture in &surface.uv.textures {
@@ -876,7 +938,8 @@ impl DisplayMesh {
                 shading
                     .triangles
                     .push(surface_shading.triangles[face].map(|i| i + shading_offset));
-                if index == active
+                if render.is_none()
+                    && index == active
                     && let Some(primitive) = &model.settings.primitive
                 {
                     let [a, b, c] = triangle;
@@ -939,7 +1002,7 @@ impl DisplayMesh {
                     },
                 }));
             }
-            if index == active {
+            if render.is_none() && index == active {
                 active_vertices = surface.vertices.len();
             }
         }
@@ -962,7 +1025,7 @@ impl DisplayMesh {
                 Arc::get_mut(cached).unwrap().fans = shading.triangles.clone();
             }
         }
-        Self {
+        Ok(Self {
             region_stamp: (!preview && active_mesh.is_none() && boolean_result.is_none())
                 .then(|| document.region_stamp()),
             dirty_fans: None,
@@ -989,7 +1052,7 @@ impl DisplayMesh {
                 stroke_topology,
                 temporary_normals: false,
             }),
-        }
+        })
     }
     /// Bilinear, coverage-aware linear sample matching the fragment shader.
     pub(crate) fn sample_texture(&self, id: usize, uv: [f32; 2]) -> [f32; 4] {
