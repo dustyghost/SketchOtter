@@ -1,9 +1,14 @@
 # Native retopology
 
 SketchOtter’s [guided retopology preview](../../docs/guide/retopology.md#guide-a-retopology-preview)
-uses **Integer grid**. The crate also provides **Surface field** for developer
-comparisons. Both are experimental. Use the commands under
+uses **Standard** (Integer grid) and **Rounded** layouts. **Surface field** remains available for developer comparisons. Use the commands under
 [Run a comparison](#run-a-comparison) to choose the solver explicitly.
+
+## Closed guides
+
+The regular app includes both layouts. Standard can fit closed guides to a validated integer grid and reuse sharp feature edges for group rims. Rounded uses a spherical chart for suitable closed meshes and accepts a mirrored loop crossing the plane twice. It fits sharp bends approximately. See [guide construction and limits](../../experiments/eyelid-strip/README.md).
+
+When two separate guide strips meet, Standard can straighten the short rows between them. Only retained grid vertices around the shared boundary may move. Guide rows, support rows and anchored creases stay fixed. The solver projects adjustments onto the source and keeps the validated layout unless aggregate bending and the weakest local quad improve without increasing peak bending. This step skips painted and mirrored layouts.
 
 ## Integer grid
 
@@ -26,8 +31,7 @@ restarting a full relaxation. Thin-cap constraints use normalized half-spaces
 and stable elimination pivots. A bounded small dual solve handles inconsistent
 tentative active sets; near-converged full solves require independent primal/dual
 validation before integer rounding. The 60-second solve budget can reject
-a difficult input. This is a greedy experiment, not the 2013 paper's global
-optimizer; see [scope, measurements and limitations](../../docs/validation/guided-retopology/experimental-integer-grid.md).
+a difficult input. The solver uses greedy rounding. See [scope, measurements and limitations](../../docs/validation/guided-retopology/experimental-integer-grid.md).
 
 <a id="native-surface-field-retopology"></a>
 

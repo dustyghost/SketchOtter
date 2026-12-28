@@ -14,6 +14,14 @@ use std::{
     sync::{Arc, atomic::AtomicBool},
 };
 
+pub(crate) fn bend_edges(
+    s: &Surface,
+    o: &Options,
+    cancel: &dyn Fn() -> bool,
+) -> Result<BTreeSet<[usize; 2]>> {
+    Ok(features::Features::detect(s, o.sharp_threshold(), cancel)?.edges)
+}
+
 /// Experimental MIQ parameterization with independently checked IGM conditions.
 /// Keeps callback ownership with the caller; only the sparse numerical solve
 /// uses a scoped worker, whose cancellation flag is checked every QP iteration.
@@ -35,6 +43,17 @@ pub fn reconstruct_with_plane(
     cancel: &dyn Fn() -> bool,
     progress: &dyn Fn(Stage),
 ) -> Result<Layout> {
+    solve(source, options, plane, false, cancel, progress).map(|pair| pair.0)
+}
+
+pub(crate) fn solve(
+    source: &Surface,
+    options: &Options,
+    plane: Option<(usize, f64)>,
+    combined: bool,
+    cancel: &dyn Fn() -> bool,
+    progress: &dyn Fn(Stage),
+) -> Result<(Layout, Vec<[usize; 2]>)> {
     if plane.is_some_and(|(i, h)| i >= 3 || !h.is_finite()) {
         return Err("Invalid mirror plane".into());
     }
@@ -44,7 +63,7 @@ pub fn reconstruct_with_plane(
         let (tx, rx) = std::sync::mpsc::channel();
         let worker_flag = flag.clone();
         let worker = scope.spawn(move || {
-            run(source, options, plane, worker_flag, &|s| {
+            run(source, options, plane, combined, worker_flag, &|s| {
                 let _ = tx.send(s);
             })
         });
@@ -83,14 +102,15 @@ fn run(
     source: &Surface,
     options: &Options,
     plane: Option<(usize, f64)>,
+    combined: bool,
     flag: Arc<AtomicBool>,
     progress: &dyn Fn(Stage),
-) -> Result<Layout> {
+) -> Result<(Layout, Vec<[usize; 2]>)> {
     let cancel = || flag.load(std::sync::atomic::Ordering::Relaxed);
     let mut budget = Budget::new(flag.clone());
     // Parameterize the source domain directly, as in MIQ. The shared field
     // sampler may refine long triangles but does not redistribute the sculpt.
-    let (field, features) = solve_field(source, options, plane, &cancel, progress)?;
+    let (field, features) = solve_field(source, options, plane, combined, &cancel, progress)?;
     let (atlas, x) = parameterize(&field, features, options, &mut budget, progress)?;
     progress(Stage::Extraction);
     let extract::Extracted {
@@ -134,8 +154,20 @@ fn run(
             ..Default::default()
         },
     };
+    let mut protected = if combined && options.preserve_sharp {
+        feature_edges
+    } else {
+        vec![]
+    };
     if let Some((axis, offset)) = plane {
-        reflect_half(&mut layout, axis, offset, options.max_vertices, &cancel)?;
+        reflect_half(
+            &mut layout,
+            axis,
+            offset,
+            options.max_vertices,
+            &cancel,
+            &mut protected,
+        )?;
     }
     progress(Stage::OriginalSurfaceValidation);
     crate::validate_layout(source, options, &mut layout, &cancel)?;
@@ -147,18 +179,20 @@ fn run(
         return Err("Integer-grid result changed surface topology".into());
     }
     budget.check()?;
-    Ok(layout)
+    Ok((layout, protected))
 }
 
 fn solve_field(
     source: &Surface,
     options: &Options,
     plane: Option<(usize, f64)>,
+    combined: bool,
     cancel: &dyn Fn() -> bool,
     progress: &dyn Fn(Stage),
 ) -> Result<(field::Field, features::Features)> {
     if options.preserve_sharp || plane.is_some() {
-        let (source, options, mut edges) = features::prepare(source, options, plane, cancel)?;
+        let (source, options, mut edges) =
+            features::prepare(source, options, plane, combined, cancel)?;
         let field =
             field::solve_feature_directions(&source, &options, &mut edges, cancel, progress)?;
         let graph = features::Features::from_edges(&field.surface, edges, cancel)?;
@@ -461,6 +495,7 @@ fn reflect_half(
     offset: f64,
     limit: usize,
     cancel: &dyn Fn() -> bool,
+    protected: &mut Vec<[usize; 2]>,
 ) -> Result<()> {
     let extent = layout
         .positions
@@ -511,6 +546,17 @@ fn reflect_half(
     if !seam {
         return Err("The mirror plane must cut through the sculpt".into());
     }
+    // Transfer extraction provenance, excluding the artificial plane constraint.
+    for [a, b] in std::mem::take(protected) {
+        if let (Some(u), Some(v)) = (pairs[a], pairs[b]) {
+            if u[0] == u[1] && v[0] == v[1] {
+                continue;
+            }
+            for side in 0..2 {
+                protected.push([u[side], v[side]]);
+            }
+        }
+    }
     layout.positions = positions;
     layout.quads = quads;
     Ok(())
@@ -518,7 +564,7 @@ fn reflect_half(
 
 #[cfg(test)]
 pub(crate) fn test_map(source: &Surface, options: &Options) -> Result<usize> {
-    let (field, features) = solve_field(source, options, None, &|| false, &|_| {})?;
+    let (field, features) = solve_field(source, options, None, false, &|| false, &|_| {})?;
     let mut budget = Budget::new(Arc::new(AtomicBool::new(false)));
     let (atlas, x) = parameterize(&field, features, options, &mut budget, &|_| {})?;
     for f in 0..atlas.corners.len() {

@@ -16,6 +16,7 @@ mod geometry;
 mod integer;
 mod miq;
 mod quad;
+pub mod rings;
 pub mod resample;
 mod sat;
 mod surface;

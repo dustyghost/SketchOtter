@@ -72,3 +72,7 @@ opt-level = 3
 # incremental compilation is disabled for a repeatable memory measurement.
 [profile.test.package.sketchotter]
 codegen-units = 256
+
+[[example]]
+name = "closed-guide-study"
+path = "experiments/eyelid-strip/check_native.rs"

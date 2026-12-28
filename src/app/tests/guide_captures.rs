@@ -1,6 +1,8 @@
 //! Purpose-built documentation scenes, rendered with the real app controls.
 #[path = "array_layers.rs"]
 mod array_layers;
+#[path = "closed_loop_capture.rs"]
+mod closed_loop_capture;
 #[path = "attached_array_capture.rs"]
 mod attached_array_capture;
 #[path = "bevel_capture.rs"]
@@ -380,7 +382,7 @@ fn native_retopology_controls_offscreen_review() {
         .iter()
         .map(|v| v.abs())
         .sum::<f32>();
-    click_guide_label(&mut g, "Automatic / erase");
+    click_guide_label(&mut g, "Erase");
     g.stroke(point, point + Vec2::new(0., 20.));
     assert!(
         g.app
@@ -5661,9 +5663,10 @@ fn guided_retopology_offscreen_review() {
         assert!(g.app.ui.projection.open, "{}", g.app.ui.status);
         g.save(&format!("{shape}-controls"));
         if !bulb {
-            click_guide_label(&mut g, "Mirror layout");
+            let mirror = "Follow model symmetry (X)";
+            click_guide_label(&mut g, mirror);
             assert_eq!(g.app.ui.projection.layout.symmetry_axis, None);
-            click_guide_label(&mut g, "Mirror layout");
+            click_guide_label(&mut g, mirror);
             assert_eq!(
                 g.app.ui.projection.layout.symmetry_axis,
                 Some(crate::sculpt::Axis::X)

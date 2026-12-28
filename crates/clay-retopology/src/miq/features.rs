@@ -137,9 +137,13 @@ pub(super) fn prepare(
     source: &Surface,
     options: &Options,
     plane: Option<(usize, f64)>,
+    combined: bool,
     cancel: &dyn Fn() -> bool,
 ) -> Result<(Surface, Options, BTreeSet<[usize; 2]>)> {
     let mut features = Features::detect(source, options.sharp_threshold(), cancel)?;
+    if combined && options.preserve_sharp {
+        features.edges = coherent(source, &features, options.target_quads, plane, cancel)?;
+    }
     if let Some((axis, h)) = plane {
         let mut found = false;
         for (i, t) in source.triangles.iter().enumerate() {
@@ -212,6 +216,61 @@ pub(super) fn prepare(
     Ok((mesh, options, features.edges))
 }
 
+// Keep the entire crease graph core (including corners and links between
+// cycles). An open tail needs room for two ends and an interior interval.
+// Shorter fragments still participate in the loop pass as local fold samples.
+fn coherent(
+    s: &Surface,
+    features: &Features,
+    target: usize,
+    plane: Option<(usize, f64)>,
+    cancel: &dyn Fn() -> bool,
+) -> Result<BTreeSet<[usize; 2]>> {
+    use std::collections::VecDeque;
+    let mut graph = vec![Vec::new(); s.positions.len()];
+    for &[a, b] in &features.edges {
+        graph[a].push(b);
+        graph[b].push(a);
+    }
+    let mut degree: Vec<_> = graph.iter().map(Vec::len).collect();
+    let mut leaves: VecDeque<_> = (0..degree.len()).filter(|&i| degree[i] == 1).collect();
+    let mut keep = features.edges.clone();
+    while let Some(i) = leaves.pop_front() {
+        check(cancel)?;
+        for &j in &graph[i] {
+            if keep.remove(&edge(i, j)) {
+                degree[j] -= 1;
+                if degree[j] == 1 {
+                    leaves.push_back(j);
+                }
+            }
+        }
+    }
+    let area: f64 = s
+        .triangles
+        .iter()
+        .map(|t| {
+            let [a, b, c] = t.map(|i| s.positions[i]);
+            (b - a).cross(c - a).length() * 0.5
+        })
+        .sum();
+    let h = (area / target as f64).sqrt();
+    for path in &features.chains {
+        check(cancel)?;
+        if plane.is_some_and(|(axis, x)| path.iter().all(|&i| s.positions[i][axis] < x)) {
+            continue;
+        }
+        let length: f64 = path
+            .windows(2)
+            .map(|e| s.positions[e[0]].distance(s.positions[e[1]]))
+            .sum();
+        if length >= 3. * h {
+            keep.extend(path.windows(2).map(|e| edge(e[0], e[1])));
+        }
+    }
+    Ok(keep)
+}
+
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
@@ -262,7 +321,7 @@ pub(super) mod tests {
             (g.edges.len(), g.chains.len(), g.corners.len()),
             (12, 12, 8)
         );
-        let (p, op, _) = prepare(&s, &o, None, &|| false).unwrap();
+        let (p, op, _) = prepare(&s, &o, None, false, &|| false).unwrap();
         assert_eq!(p.positions.len(), 14);
         assert_eq!(p.triangles.len(), 24);
         assert_eq!(&p.positions[..8], s.positions.as_slice());
@@ -301,13 +360,14 @@ pub(super) mod tests {
                     ..o.clone()
                 },
                 None,
+                false,
                 &|| false
             )
             .unwrap_err()
             .contains("vertex budget")
         );
         assert!(
-            prepare(&s, &o, None, &|| true)
+            prepare(&s, &o, None, false, &|| true)
                 .unwrap_err()
                 .contains("cancelled")
         );
@@ -413,7 +473,8 @@ pub(super) mod tests {
         assert!(graph.edges.contains(&edge(a, b)) && graph.edges.contains(&edge(b, c)));
         assert_eq!(graph.chains.len(), 2);
         assert!(graph.corners.is_empty());
-        let (field, graph) = crate::miq::solve_field(&s, &o, None, &|| false, &|_| {}).unwrap();
+        let (field, graph) =
+            crate::miq::solve_field(&s, &o, None, false, &|| false, &|_| {}).unwrap();
         assert!(field.surface.positions.len() > s.positions.len());
         assert_eq!(graph.chains.len(), 2);
         assert!(graph.corners.is_empty());

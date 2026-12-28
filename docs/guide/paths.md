@@ -22,7 +22,7 @@ For a cable in open space, try a [spiral](sculpting.md#make-a-spiral-or-helix) a
 
 ## Draw and edit a path
 
-1. In **Mode**, choose **Surface** to guide a brush over the active model or **Free** to draw in space. Tap to place points or drag to sketch. Lift the pen between strokes to continue the same path. **Smooth** curves the entire path and replaces individual corner rounding. Use **Close loop** after placing at least three points, or **Open loop** to reopen it.
+1. In **Mode**, choose **Surface** to guide a brush over the active model or **Free** to draw in space. Tap to place points or drag to sketch. Lift the pen between strokes to continue the same path. **Curve** curves the entire path and replaces individual corner rounding. Use **Close loop** after placing at least three points, or **Open loop** to reopen it.
 2. Drag **Orbit**, **Pan**, or **Zoom** beside the viewport gizmo. During the drag the viewport shows which camera action is active. Release to resume the same draft. Right-drag, middle-drag, and the wheel also navigate.
 3. Tap **Complete path** in the top-left tool strip or press **Enter**. This saves the path as one undo step. Tap **Cancel** to discard the draft. Press **Escape** during a drag to cancel that gesture.
 4. Tap an existing guide or a visible handle to edit it. Grab a point to move it. **Insert point** lets you tap the selected guide to add a point. If a draft is already underway, use **Resume draft** after editing the saved guide. Press **Delete** or tap **Delete…** to open the confirmation for the selected path.
@@ -33,15 +33,31 @@ For a cable in open space, try a [spiral](sculpting.md#make-a-spiral-or-helix) a
 
 Open **Paths…** or **Mesh → Editable paths** to rename, hide or manage saved guides and access advanced settings. Each saved path has a thumbnail showing its route on the model. Other saved guides appear faintly in the viewport. Use the checkbox beside a path to hide its guide.
 
+## Smooth a shaky stroke
+
+Choose **Smooth path** on a draft or saved path with at least three points. Adjust **Strength** to preview the whole route in gold. **Keep smoothing** accepts the result. **Cancel** or **Escape** leaves the points alone. An open path keeps both endpoints. A loop smooths across its start point. Surface paths project back onto the active model.
+
+Use **Curve** when you want the line to bend through the existing points. **Smooth path** moves the points themselves. Finish a linked Tube in its own editing controls.
+
+## Guide a local opening
+
+Face the opening and choose **Draw circle** in Path Brush or Editable paths. Drag from the centre to the rim. Keep the outline on visible surface. Release to inspect the smooth closed draft. Use **Move whole** to centre it. Choose **Resize** and drag **Width** or **Height** to make an oval. Choose **Rotate** and drag the outer ring to line it up. For an irregular rim, choose **Edit points** and drag individual points.
+
+For a hand-drawn outline, use **Surface** and **Close loop**. **Draft** means the path is still unsaved. **Save & guide** saves it and opens Guided retopology with the path selected. For an existing surface path, choose **Use as guide**. **Complete path** saves without changing tools.
+
 ## Move, rotate and scale the whole path
 
-Choose **Transform whole path** in Editable paths. **Move path** provides a centre handle for movement in the view plane and coloured world-axis handles. **Rotate path** uses the same projected rotation rings as mesh transforms, including an outer ring for rotation around the view. **Scale path** has a square handle for uniform scaling. Choose **Centre**, **Start** or **Origin** as the pivot. Numeric values and **Apply transform to draft** provide precise offsets, rotation angles and scale factors.
+Select an open path, loop or ring in Path Brush. Choose **Move whole**, **Resize** or **Rotate**. **Width** and **Height** squash or stretch along the current view axes. Drag the centre to move in the view plane, a coloured handle to move along one axis, the square to resize or a ring to rotate. **Escape** cancels the drag. A saved path updates on release in one undo step. A new path stays a draft.
+
+Surface guides project back onto the active model. Transforming a section ring this way turns it into an editable surface loop. Use **Refit ring** when you want a fresh cross-section instead.
+
+In Editable paths choose **Transform whole path**, drag a handle and choose **Save path**. Free paths also offer numeric controls and pivot settings. **Move path** provides a centre handle for movement in the view plane and coloured world-axis handles. **Rotate path** uses the same projected rotation rings as mesh transforms, including an outer ring for rotation around the view. **Scale path** has a square handle for uniform scaling. Choose **Centre**, **Start** or **Origin** as the pivot. Numeric values and **Apply transform to draft** provide precise offsets, rotation angles and scale factors.
 
 The route remains a private draft: **Save path** commits it and updates its linked assemblies in one undo step. **Escape** during a drag restores the previous draft; **Discard edits** restores the saved path. Camera navigation remains available. **Edit points** returns to the ordinary point editor.
 
-**Scale linked sections** is enabled by default. Saving a scaled path also scales the linked assemblies' cross-sections, active fixed spacing, join distance and individual offsets, preserving the assembly's overall proportions and nearby joins. Disable it to resize only the route while keeping section sizes and spacing unchanged. Source meshes stay unchanged. Thickness profiles retain their relative positions along the route.
+**Scale linked sections** is enabled by default for uniform scaling of free paths. Width and height leave section sizes alone. Saving a scaled path also scales the linked assemblies' cross-sections, active fixed spacing, join distance and individual offsets, preserving the assembly's overall proportions and nearby joins. Disable it to resize only the route while keeping section sizes and spacing unchanged. Source meshes stay unchanged. Thickness profiles retain their relative positions along the route.
 
-Surface paths must first use **Detach from surface** for free transforms. Detaching a saved path preserves its current world-space route and is independently undoable. After transforming, **Attach saved path to surface** can reproject it explicitly. Free paths can be edited and transformed while their original target model is hidden.
+Only use **Detach from surface** to move away from the model. Detached paths cannot guide retopology. Detaching a saved path preserves its current world-space route and is independently undoable. After transforming, **Attach saved path to surface** can reproject it explicitly. Free paths can be edited and transformed while their original target model is hidden.
 
 ## Round individual corners
 
@@ -63,10 +79,10 @@ You can also create and edit rings with Path Brush.
 
 1. Choose **Ring** in the Path Brush **Mode** menu. **New ring · Auto** fits a planar section to the local shape. Choose **X**, **Y** or **Z** for a fixed axis.
 2. Touch the side of the model. Drag to position the loop and release to keep it. Tap elsewhere on the model to place another ring.
-3. Tap an existing ring to select it. Drag its start handle, or choose **Move ring** and tap a new location. An Auto ring refits to its new location. A fixed-axis ring keeps its chosen axis.
+3. Tap an existing ring to select it. Drag its start handle, or choose **Refit ring** and tap a new location. An Auto ring refits to its new location. A fixed-axis ring keeps its chosen axis.
 4. Drag **Tilt** to set a manual angle. Select **Auto** again to refit it. If a section cannot produce a closed loop, the last valid ring is kept.
 
-Ring orientation settings save with the project. To give an older closed surface guide these controls, select it and choose **Fit as ring**.
+Ring orientation settings save with the project. To give an older closed surface guide these controls, select it and choose **Fit as ring**. This replaces its points with a new section through the seam. Undo restores the previous shape.
 
 ## Sculpt along a saved guide
 

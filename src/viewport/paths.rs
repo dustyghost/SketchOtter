@@ -101,6 +101,11 @@ struct CornerDrag {
     amount: f32,
 }
 
+struct Smoothing {
+    amount: f32,
+    preview: Result<SurfacePath, String>,
+}
+
 #[derive(Default)]
 pub(crate) struct PathEditor {
     pub topology: Option<topology::Draft>,
@@ -111,6 +116,10 @@ pub(crate) struct PathEditor {
     pub active: bool,
     pub panel: bool,
     pub exit_brush: bool,
+    pub use_as_guide: bool,
+    smoothing: Option<Smoothing>,
+    circle: bool,
+    circle_start: Option<Pos2>,
     pub tube_edit_error: Option<String>,
     insert_on_path: bool,
     extend_on_path: bool,
@@ -176,7 +185,25 @@ impl PathEditor {
         self.ring_plane = None;
     }
 
+    pub(crate) fn start_circle(&mut self) {
+        self.clear_selection();
+        self.brush = Some(PathBrush::Surface);
+        self.tool = PathTool::Move;
+        self.circle = true;
+    }
+
+    pub(crate) fn clear_section(&mut self) {
+        self.ring_plane = None;
+        self.ring_move = false;
+        if self.tool == PathTool::Ring {
+            self.tool = PathTool::Move;
+        }
+    }
+
     fn reset_selection(&mut self) {
+        self.smoothing = None;
+        self.circle = false;
+        self.circle_start = None;
         self.tube_edit_error = None;
         self.placing_more = false;
         self.branch_pick = false;
@@ -206,6 +233,8 @@ impl PathEditor {
 
     pub(crate) fn gesture_active(&self) -> bool {
         self.topology.as_ref().is_some_and(|t| t.dragging())
+            || self.circle_start.is_some()
+            || self.transform.dragging()
             || self.drawing
             || self.drag.is_some()
             || self.corner_drag.is_some()
@@ -396,6 +425,7 @@ impl PathEditor {
                 }
                 let distance = scene.project(position).distance(pos);
                 if distance <= controls::HIT_RADIUS
+                    && (path.mode == PathMode::Free || scene.point_unoccluded(point.position))
                     && hit.is_none_or(|(_, _, previous)| distance < previous)
                 {
                     hit = Some((path, index, distance));
@@ -520,11 +550,17 @@ impl PathEditor {
                 let distance = route
                     .windows(2)
                     .filter(|pair| *mode == PathMode::Free || faces_camera(scene, &pair[0]))
-                    .filter_map(|pair| scene.clip_segment([pair[0].position, pair[1].position]))
-                    .map(|[a, b]| {
+                    .filter_map(|pair| {
+                        let [a, b] = scene.clip_segment([pair[0].position, pair[1].position])?;
                         let edge = b - a;
                         let t = ((pos - a).dot(edge) / edge.length_sq().max(1e-6)).clamp(0., 1.);
-                        (a + edge * t).distance(pos)
+                        let distance = (a + edge * t).distance(pos);
+                        (distance <= 7.
+                            && (*mode == PathMode::Free
+                                || scene.point_unoccluded(
+                                    pair[0].position * (1. - t) + pair[1].position * t,
+                                )))
+                        .then_some(distance)
                     })
                     .min_by(f32::total_cmp)?;
                 (distance <= 7.).then_some((*id, distance))
@@ -728,6 +764,9 @@ impl PathEditor {
                 );
             } else if path.id != 0 && path.is_stale(document.mesh()) {
                 warning=Some("Surface changed. Reproject the saved path; the orange guide shows its old world-space route".into());
+            } else if path.has_attached_route() && self.transform.dragging() {
+                // A successful surface transform already projected the dense route.
+                // The release frame reuses exactly the same route and revision.
             } else {
                 let mut draft = path.clone();
                 // New drafts are not persistent objects yet. Supply only the
@@ -839,7 +878,9 @@ impl PathEditor {
             .filter(|(_, p)| scene.visible_depth(path.display_position(**p)))
             .filter(|(_, p)| !surface || faces_camera(scene, p))
             .map(|(i, p)| (i, scene.project(path.display_position(*p)).distance(pos)))
-            .filter(|(_, d)| *d <= 12.)
+            .filter(|(i, d)| {
+                *d <= 12. && (!surface || scene.point_unoccluded(path.points[*i].position))
+            })
             .min_by(|a, b| a.1.total_cmp(&b.1))
             .map(|(i, _)| i)
     }
@@ -1194,6 +1235,12 @@ impl PathEditor {
             self.notice = Some("Branch cancelled. The saved path is unchanged.".into());
         }
         if (escape || !options.enabled) && self.spiral.is_none() {
+            let cancelling_drag = self.gesture_active() || self.smoothing.is_some();
+            if escape {
+                self.smoothing = None;
+            }
+            self.circle_start = None;
+            self.circle = false;
             if let Some(path) = &mut self.draft {
                 self.transform.cancel(path);
             }
@@ -1206,7 +1253,7 @@ impl PathEditor {
             if let Some(before) = self.draw_before.take() {
                 self.draft = Some(before);
                 self.selected = None;
-            } else if escape && !self.gesture_active() && self.editable_draft() {
+            } else if escape && !cancelling_drag && self.editable_draft() {
                 self.clear_selection();
             }
             if escape {
@@ -1291,11 +1338,17 @@ impl PathEditor {
                     }
                     _ => None,
                 });
-            if self.camera_drag.is_none() && !self.frozen && self.confirm_delete.is_none() {
+            if self.camera_drag.is_none()
+                && !self.frozen
+                && self.confirm_delete.is_none()
+                && self.smoothing.is_none()
+            {
                 if let Some(t) = &mut self.topology {
                     if !t.press(scene, pos, press_modifiers) {
                         self.camera_drag = Some(PathNavigation::Orbit);
                     }
+                } else if self.circle {
+                    self.circle_start = Some(pos);
                 } else if self.branch_pick {
                     self.pick_branch(document, scene, pos);
                 } else if self.branch_origin.is_some() && self.tool == PathTool::Add {
@@ -1494,7 +1547,7 @@ impl PathEditor {
                     // Topology handles release and cancellation below.
                 } else if self.tool == PathTool::Whole {
                     if let Some(path) = &mut self.draft
-                        && let Err(error) = self.transform.update(path, scene, pos)
+                        && let Err(error) = self.transform.update(path, document.mesh(), scene, pos)
                     {
                         self.notice = Some(error);
                     }
@@ -1618,7 +1671,33 @@ impl PathEditor {
             }
             return;
         }
+        if let Some(center) = self.circle_start
+            && let Some(end) = pos
+        {
+            let radius = center.distance(end);
+            painter.circle_stroke(center, radius, Stroke::new(2.0_f32, Color32::GOLD));
+            if !primary {
+                self.circle_start = None;
+                match circle_path(document, scene, center, radius) {
+                    Ok(path) => {
+                        self.select(path);
+                        self.tool = PathTool::Move;
+                        self.notice = None;
+                    }
+                    Err(reason) => self.notice = Some(reason),
+                }
+            }
+        }
         if !primary {
+            self.circle_start = None;
+            if self.transform.dragging()
+                && self
+                    .draft
+                    .as_ref()
+                    .is_some_and(|p| p.ring_orientation.is_none())
+            {
+                self.ring_plane = None;
+            }
             let fit_freehand = self.drawing_new_tube_freehand();
             // The second tap forms a real tube. Later taps extend it as
             // independent undoable edits, with no confirmation step.
@@ -1653,6 +1732,18 @@ impl PathEditor {
         }
         if let Some(spiral) = &self.spiral {
             spiral.paint(scene, painter);
+            return;
+        }
+        if let Some(Smoothing {
+            preview: Ok(preview),
+            ..
+        }) = &self.smoothing
+        {
+            for pair in preview.dense_curve().windows(2) {
+                if let Some(edge) = scene.clip_segment([pair[0].position, pair[1].position]) {
+                    painter.line_segment(edge, Stroke::new(2_f32, Color32::GOLD));
+                }
+            }
             return;
         }
         self.refresh_guide(document);
@@ -1901,6 +1992,29 @@ impl PathEditor {
             );
         }
     }
+}
+
+fn circle_path(
+    document: &Document,
+    scene: &Scene,
+    center: Pos2,
+    radius: f32,
+) -> Result<SurfacePath, String> {
+    if radius < 6. {
+        return Err("Drag from the centre of the opening out to its rim".into());
+    }
+    let mut path = PathEditor::new_draft(document, PathMode::Surface);
+    // Only the outline has to hit the model. The centre can be an actual hole.
+    for index in 0..16 {
+        let pixel = center + Vec2::angled(index as f32 * std::f32::consts::TAU / 16.) * radius;
+        let (position, normal) = scene
+            .pick(pixel)
+            .ok_or("Keep the entire circle on visible surface")?;
+        path.points.push(PathPoint { position, normal });
+    }
+    path.smoothing = 1.;
+    path.set_closed(true)?;
+    path.reshape(document.mesh(), path.points.clone(), 1.)
 }
 
 fn faces_camera(scene: &Scene, point: &PathPoint) -> bool {

@@ -60,6 +60,49 @@ flock -n "$HOME/.cache/codex-build.lock" cargo build --release --locked -j 1
 
 After a successful build, run `"${CARGO_TARGET_DIR:-target}/release/sketchotter"` from the repository root. Leave release builds to CI unless you need one for testing.
 
+## Test closed guide loops
+
+The [closed guide study](../experiments/eyelid-strip/README.md) uses the normal preview worker. Choose **Guided retopology**, choose **Guided → Select all** and check the closed paths show **Loop**. Try **Preview layout** before applying. **Follow model symmetry** inherits one enabled model axis and its offset. Disable radial symmetry to use it. Check matching pairs share one row. A rejected patch leaves the document unchanged. Choose **Direction** for individual paths to steer nearby edges.
+
+With **Standard** selected, keep **Protect sharp bends** enabled for a combined preview. It fixes closed crease networks and long chains. Short open fragments can pull nearby free vertices toward the crease. A required loop needs room to pass clear of a protected crease.
+
+To exercise the manual capture test, use a saved project from the study bundle. Keep the focused retopology partition off for this GPU test. Use a fresh capture folder because the test writes images and an applied project.
+
+```sh
+flock -n "$HOME/.cache/codex-build.lock" env CLAY_GPU_SOFTWARE=1 LP_NUM_THREADS=1 \
+  CLAY_REVIEW_PROJECT=target/network/input/elbow.clay CLAY_LOOP_TARGET=1000 \
+  CLAY_GUIDE_PREVIEW=target/network/app-arm \
+  cargo test --locked -j 1 --lib closed_loop_project_review \
+  -- --ignored --test-threads=1 --nocapture
+```
+
+To test both constraints on the head, use the following profile. It removes app test debug symbols and optimizes the numeric dependencies. An earlier ordinary debug run hit the 60-second solve deadline on this fixture. The deadline and acceptance checks are identical.
+
+```sh
+flock -n "$HOME/.cache/codex-build.lock" env CLAY_GPU_SOFTWARE=1 LP_NUM_THREADS=1 \
+  CLAY_REVIEW_PROJECT=target/network/input/soft/open.clay CLAY_LOOP_TARGET=1850 \
+  CLAY_LOOP_SHARP=1 CLAY_GUIDE_PREVIEW=target/network/sharp-head \
+  cargo --config 'profile.test.package.sketchotter.debug=0' \
+    --config 'profile.test.package.clarabel.opt-level=3' \
+    --config 'profile.test.package.amd.opt-level=3' \
+    test --locked -j 1 --lib closed_loop_project_review \
+    -- --ignored --test-threads=1 --nocapture
+```
+
+The harness leaves the default 45° threshold and full path strength on. Use `target/network/input/soft/open.clay` for the 1,850-quad head. Generate the mechanical and offset projects from the study bundle with `python3 -B experiments/eyelid-strip/mechanical.py target/network`. This writes box.clay, cylinder.clay, head-y.clay and head-z.clay in that directory. Use a different capture folder for each project. The test runs Preview, Apply, save/reopen and Undo/Redo. Check the saved quad edges separately using the [study instructions](../experiments/eyelid-strip/README.md).
+
+### Check the optional rounded layout
+
+Use the same capture command with a mirrored painted head, closed paths around both eyes and one across the mouth. Set the target to 3600. Add `CLAY_ROUNDED=1 CLAY_LOOP_SHARP=1 CLAY_DUPLICATE="Opposite rim"` using the name of the redundant eye guide. The test checks the suggested layout, grouped eye row, blocked Direction conflict and reversible Automatic switch before Preview, Apply, reload and history. Use a separate output folder with `CLAY_AUTOMATIC=1` for the 1050 × 735 automatic comparison. Leave the rounded and duplicate variables unset for standard layout tests.
+
+For the lower-density lip regression, repeat Guided at 1,700 on the same painted head. Check the two lower lip corners, all three closed loops and the shared seam. Count the sides of each face separately from the number of edges meeting at a vertex. Three or five edges can meet at a pole in an all-quad mesh.
+
+For the group boundary check, use a closed mesh with no saved paths and two triangulated cut caps, one above and one below 45°. Add `CLAY_LOOP_SHARP=1 CLAY_GROUP_RIMS=1` and leave the rounded variables unset. The capture checks that one group loop is active, toggles the checkbox and applies the result. Compare with `CLAY_GROUP_OFF=1` in another output folder. Inspect both rims and verify the group labels survive.
+
+For the combined case, use a copy with a saved closed surface path around a separate recess near the shallower cut. Use the same flags with a target of 586 and leave `CLAY_GROUP_OFF` unset. The capture selects the saved path and turns on group guidance. Check for two required loops, a protected sharp cut and two separate cycles with the overlay hidden. Verify Apply, save and reload, Undo and Redo.
+
+For a flow comparison, keep the input, target and camera fixed. Compare the two saved quad index lists and guide positions, then inspect the wireframes with the overlay off. Measure turns between opposite edges at four-edge vertices in and immediately beside the changed region. Compare the worst turn and the mean, since a straighter row can move a kink to its neighbour.
+
 ## Focused retopology partition
 
 A name filter still compiles the full harness. This feature skips unrelated test modules to reduce memory use.

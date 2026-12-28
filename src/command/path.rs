@@ -31,6 +31,7 @@ pub(crate) enum PathCommand {
     CancelSpiral,
     Select(u64),
     Save,
+    UseAsGuide,
     SaveAndNext,
     SaveAndSculpt,
     Discard,

@@ -82,7 +82,7 @@ When a feature changes, update its user guide alongside the code.
 
 ## Scope
 
-SketchOtter supports sculpting, subdivision, voxel remeshing and local adaptive mesh refinement. You can edit faces, edges and vertices, combine submodels with Boolean stacks, generate panels from masks or polygon groups, and reuse models through live arrays and object brushes. You can also paint colour, metallic and roughness values on vertices or textures, unwrap UVs and exchange images with GIMP. Guided quad retopology is experimental.
+SketchOtter supports sculpting, subdivision, voxel remeshing and local adaptive mesh refinement. You can edit faces, edges and vertices, combine submodels with Boolean stacks, generate panels from masks or polygon groups, and reuse models through live arrays and object brushes. You can also paint colour, metallic and roughness values on vertices or textures, unwrap UVs and exchange images with GIMP. Use [guided retopology](docs/guide/retopology.md) to rebuild quad flow with symmetry, closed paths, group boundaries and density paint.
 
 Meshes default to **1,500,000 vertices** and **3,000,000 triangles** each. Raise these limits in **Settings → Mesh capacity**, then restart SketchOtter. Settings allow up to **16 million vertices** and **32 million triangles** per mesh; usable capacity depends on your hardware and scene. Mesh and alpha file sizes remain bounded when loading. See [Change mesh capacity](docs/guide/workspace.md#change-mesh-capacity).
 

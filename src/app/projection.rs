@@ -335,6 +335,7 @@ impl App {
         state.layout.symmetry_centreline = state.layout.symmetry_axis.is_some();
         state.layout.symmetry_source = crate::sculpt::retopology::SymmetrySource::Original;
         state.layout.target = (self.document.mesh().triangles.len() / 10).clamp(4, 10_000);
+        state.prepare_guides(&self.document);
         state.flow_paths.retain(|&id| {
             self.document.path(id).is_some_and(|p| {
                 p.target == self.document.active_model_id()
@@ -342,6 +343,8 @@ impl App {
             })
         });
         state.density_paint = None;
+        state.show_weights = false;
+        state.density_status = None;
         if state.density_radius == 0. {
             state.density_radius = 50.;
             state.density_brush_strength = 0.5;
@@ -349,7 +352,22 @@ impl App {
         Ok(())
     }
     fn start_retopology(&mut self) -> Result<(), String> {
+        let directions = self.ui.projection.direction_ids();
+        let boundaries: Vec<_> = self
+            .ui
+            .projection
+            .group_loops()
+            .map(|rim| rim.samples.clone())
+            .collect();
+        let overlay = self.ui.projection.group_overlay();
         let mut diagnostic_settings = self.retopology_diagnostic_settings();
+        {
+            diagnostic_settings["group_loops"] = boundaries.len().into();
+            diagnostic_settings["direction_paths"] = serde_json::json!(directions);
+            diagnostic_settings["automatic"] = self.ui.projection.is_automatic().into();
+            diagnostic_settings["rounded"] = self.ui.projection.layout.rounded.into();
+            diagnostic_settings["closed_loops"] = self.ui.projection.layout.closed_loops.into();
+        }
         diagnostic_settings["source_surface_signature"] =
             crate::sculpt::paths::mesh_signature(self.document.mesh()).into();
         self.projection.last_retopology_settings = Some(diagnostic_settings.clone());
@@ -360,6 +378,7 @@ impl App {
         options.require_method_settings()?;
         options.require_input_budget(self.document.mesh())?;
         self.ui.projection.density_paint = None;
+        self.ui.projection.show_weights = false;
         let paths = self
             .ui
             .projection
@@ -385,16 +404,22 @@ impl App {
         let progress = Arc::new(std::sync::Mutex::new(String::from("Preparing surface…")));
         let worker_progress = progress.clone();
         let job = BackgroundJob::start("clay-guided-retopology", move |cancel| {
-            let layout =
-                mesh.guided_retopology_with_progress(options, &paths, cancel, &|stage| {
+            let layout = mesh.layout_with_roles(
+                options,
+                &paths,
+                &directions,
+                &boundaries,
+                cancel,
+                &|stage| {
                     if let Ok(mut label) = worker_progress.lock() {
                         *label = crate::sculpt::retopology::progress_label(stage);
                     }
-                })?;
+                },
+            )?;
             if let Ok(mut label) = worker_progress.lock() {
                 *label = "Reprojecting saved paths…".into();
             }
-            let mut guides = Vec::new();
+            let mut guides = overlay.to_vec();
             for path in &mut retopology_paths {
                 path.reproject_cancelled(&layout.mesh, reproject_distance, &cancel)
                     .map_err(|e| {

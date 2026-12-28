@@ -28,17 +28,20 @@ pub(crate) enum Pivot {
 enum Handle {
     Move(Option<Vec3>),
     Scale,
+    Stretch(Vec2, Vec3),
 }
 enum Gesture {
     Move(Option<Vec3>),
     Rotate(RotationDrag),
     Scale,
+    Stretch(Vec2, Vec3),
 }
 struct Drag {
     before: SurfacePath,
     pending: f32,
     pivot: Vec3,
     pointer: Pos2,
+    last_pointer: Pos2,
     gesture: Gesture,
     scale_sections: bool,
 }
@@ -142,7 +145,7 @@ impl State {
             axis: scene.view,
             pivot,
             color: controls::NEUTRAL,
-            label: "Rotate view",
+            label: "Turn path",
             radius: 100.,
         });
         rings
@@ -170,17 +173,31 @@ impl State {
                 }
                 handles
             }
-            Operation::Scale => vec![(
-                Handle::Scale,
-                center + Vec2::new(72., -72.),
-                "Scale path",
-                controls::ACTION,
-            )],
+            Operation::Scale => vec![
+                (
+                    Handle::Scale,
+                    center + Vec2::new(72., -72.),
+                    "Scale path",
+                    controls::ACTION,
+                ),
+                (
+                    Handle::Stretch(Vec2::X, scene.right),
+                    center + Vec2::X * 100.,
+                    "Width",
+                    controls::AXES[0],
+                ),
+                (
+                    Handle::Stretch(-Vec2::Y, scene.up),
+                    center - Vec2::Y * 100.,
+                    "Height",
+                    controls::AXES[1],
+                ),
+            ],
             Operation::Rotate => Vec::new(),
         }
     }
     pub(super) fn press(&mut self, path: &SurfacePath, scene: &Scene, pointer: Pos2) -> bool {
-        if path.mode != PathMode::Free || path.points.len() < 2 {
+        if path.points.len() < 2 {
             return false;
         }
         let pivot = self.origin(path);
@@ -207,6 +224,7 @@ impl State {
                 .map(|(handle, _, _, _)| match handle {
                     Handle::Move(axis) => Gesture::Move(axis),
                     Handle::Scale => Gesture::Scale,
+                    Handle::Stretch(dir, axis) => Gesture::Stretch(dir, axis),
                 })
         };
         if let Some(gesture) = gesture {
@@ -215,6 +233,7 @@ impl State {
                 pending: self.pending_section_scale,
                 pivot,
                 pointer,
+                last_pointer: pointer,
                 gesture,
                 scale_sections: self.scale_sections,
             });
@@ -226,12 +245,17 @@ impl State {
     pub(super) fn update(
         &mut self,
         path: &mut SurfacePath,
+        mesh: &crate::sculpt::Mesh,
         scene: &Scene,
         pointer: Pos2,
     ) -> Result<(), String> {
         let Some(drag) = &mut self.drag else {
             return Ok(());
         };
+        if pointer == drag.last_pointer {
+            return Ok(());
+        }
+        drag.last_pointer = pointer;
         let (mut translation, mut rotation_axis, mut angle, mut scale) =
             (Vec3::default(), axis(2), 0., 1.);
         match &mut drag.gesture {
@@ -258,15 +282,34 @@ impl State {
                 rotation_axis = rotation.axis;
                 angle = rotation.angle;
             }
+            Gesture::Stretch(dir, axis) => {
+                let factor = (1. + (pointer - drag.pointer).dot(*dir) / 100.).clamp(0.01, 100.);
+                *path = drag.before.stretched(mesh, drag.pivot, *axis, factor)?;
+                return Ok(());
+            }
             Gesture::Scale => {
                 scale = (1. + (pointer - drag.pointer).dot(Vec2::new(1., -1.).normalized()) / 100.)
                     .clamp(0.001, 1000.)
             }
         }
-        let next = drag
+        if drag.before.mode == PathMode::Surface {
+            // Measure from the original knots on every frame to avoid projection drift.
+            if translation == Vec3::default() && angle == 0. && scale == 1. {
+                *path = drag.before.clone();
+                return Ok(());
+            }
+            let mut points = drag.before.points.clone();
+            for point in &mut points {
+                let delta = point.position - drag.pivot;
+                point.position =
+                    drag.pivot + delta.rotated(rotation_axis, angle) * scale + translation;
+            }
+            *path = drag.before.reshape(mesh, points, scale)?;
+            return Ok(());
+        }
+        *path = drag
             .before
             .transformed(drag.pivot, translation, rotation_axis, angle, scale)?;
-        *path = next;
         self.pending_section_scale = if drag.scale_sections {
             drag.pending * scale
         } else {
@@ -290,7 +333,7 @@ impl State {
         painter: &egui::Painter,
         pointer: Option<Pos2>,
     ) {
-        if path.mode != PathMode::Free || path.points.len() < 2 {
+        if path.points.len() < 2 {
             return;
         }
         let pivot = self

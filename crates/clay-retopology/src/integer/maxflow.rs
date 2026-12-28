@@ -14,11 +14,26 @@ struct Arc {
     residual: i32,
 }
 #[derive(Clone)]
-pub(super) struct Network {
+pub(crate) struct Network {
     rows: Vec<Vec<usize>>,
     arcs: Vec<Arc>,
 }
 impl Network {
+    pub(crate) fn source_side(&self) -> Vec<bool> {
+        let mut seen = vec![false; self.rows.len()];
+        let mut stack = vec![0];
+        seen[0] = true;
+        while let Some(v) = stack.pop() {
+            for &e in &self.rows[v] {
+                let a = &self.arcs[e];
+                if a.residual > 0 && !seen[a.to] {
+                    seen[a.to] = true;
+                    stack.push(a.to);
+                }
+            }
+        }
+        seen
+    }
     pub fn new(nodes: usize) -> Self {
         Self {
             rows: vec![vec![]; nodes],

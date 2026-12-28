@@ -1,5 +1,5 @@
 use crate::sat::Rule;
-mod maxflow;
+pub(crate) mod maxflow;
 mod reference;
 mod reference_rng;
 use crate::symmetry::{Extrinsic, Frame, RoSy4, Sample};

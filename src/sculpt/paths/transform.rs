@@ -1,6 +1,116 @@
 use super::*;
 
 impl SurfacePath {
+    /// Rebuild from the same original each time, including during slider previews.
+    pub(crate) fn reshape(
+        &self,
+        mesh: &Mesh,
+        points: Vec<PathPoint>,
+        scale: f32,
+    ) -> Result<Self, String> {
+        let mut next = self.clone();
+        next.attached_route = None;
+        next.ring_orientation = None;
+        for radius in &mut next.corner_rounding {
+            *radius *= scale;
+        }
+        // New drafts and plain meshes have no persistent IDs until their first save.
+        next.id = self.id.max(1);
+        next.target = self.target.max(1);
+        if self.mode == PathMode::Surface {
+            if self.id != 0 && self.is_stale(mesh) {
+                return Err("Reproject this guide before reshaping it".into());
+            }
+            let reach = self
+                .points
+                .iter()
+                .zip(&points)
+                .map(|(p, q)| (p.position - q.position).len())
+                .fold(0f32, f32::max);
+            next.points = points;
+            next.reproject(mesh, reach + 1e-5)?;
+        } else {
+            next.points = points;
+            next.validate()?;
+        }
+        next.id = self.id;
+        next.target = self.target;
+        Ok(next)
+    }
+
+    pub(crate) fn stretched(
+        &self,
+        mesh: &Mesh,
+        origin: Vec3,
+        axis: Vec3,
+        factor: f32,
+    ) -> Result<Self, String> {
+        if factor == 1. {
+            return Ok(self.clone());
+        }
+        let stretch = |p: &mut PathPoint| {
+            p.position = p.position + axis * ((p.position - origin).dot(axis) * (factor - 1.));
+            if self.mode == PathMode::Free {
+                p.normal = (p.normal + axis * (p.normal.dot(axis) * (factor.recip() - 1.))).norm();
+            }
+        };
+        let mut points = self.points.clone();
+        points.iter_mut().for_each(stretch);
+        let mut next = self.reshape(mesh, points, 1.)?;
+        if self.mode == PathMode::Free
+            && let Some(route) = self.attached_points()
+        {
+            let mut points = route.to_vec();
+            points.iter_mut().for_each(stretch);
+            next.attached_route = Some(AttachedRoute {
+                points,
+                shape_signature: next.shape_signature(),
+            });
+        }
+        Ok(next)
+    }
+
+    pub(crate) fn smoothed(&self, mesh: &Mesh, strength: f32) -> Result<Self, String> {
+        let n = self.points.len();
+        if n < 3 {
+            return Err("Place at least three points first".into());
+        }
+        if strength == 0. {
+            return Ok(self.clone());
+        }
+        let mut points = self.points.clone();
+        let range = if self.closed { 0..n } else { 1..n - 1 };
+        // Two opposite Laplacian steps cancel first-order shrinkage. A full
+        // pair damps the shortest zigzag most, leaving broad arcs nearly intact.
+        for _ in 0..3 {
+            for weight in [0.5, -0.5] {
+                let before = points.clone();
+                for i in range.clone() {
+                    let midpoint =
+                        (before[(i + n - 1) % n].position + before[(i + 1) % n].position) * 0.5;
+                    points[i].position =
+                        before[i].position + (midpoint - before[i].position) * weight;
+                }
+            }
+        }
+        for (p, original) in points.iter_mut().zip(&self.points) {
+            p.position = original.position + (p.position - original.position) * strength;
+        }
+        let mut next = self.reshape(mesh, points, 1.)?;
+        if !self.closed {
+            for i in [0, n - 1] {
+                next.points[i] = self.points[i];
+            }
+            if let Some(mut route) = next.attached_route.take() {
+                route.points[0] = next.points[0];
+                *route.points.last_mut().unwrap() = next.points[n - 1];
+                route.shape_signature = next.shape_signature();
+                next.attached_route = Some(route);
+            }
+        }
+        Ok(next)
+    }
+
     /// Release surface attachment without changing the displayed route.
     pub fn detached(&self) -> Self {
         let route = if self.offset != 0. {
@@ -109,6 +219,43 @@ mod tests {
             attached_route: None,
         }
     }
+    #[test]
+    fn whole_path_smoothing_and_stretch_preserve_anchors() {
+        let mesh = Mesh::default();
+        let mut p = path();
+        let smooth = p.smoothed(&mesh, 1.).unwrap();
+        assert_eq!(smooth.points[0], p.points[0]);
+        assert_eq!(smooth.points[2], p.points[2]);
+        assert!(smooth.points[1].position.1 < 0.5);
+        assert_eq!(smooth.corner_rounding, p.corner_rounding);
+        let narrow = p
+            .stretched(&mesh, Vec3::default(), Vec3(1., 0., 0.), 0.5)
+            .unwrap();
+        assert_eq!(narrow.points[0].position, Vec3(-0.5, 0., 0.));
+        assert_eq!(narrow.points[1], p.points[1]);
+        p.closed = true;
+        p.corner_rounding.clear();
+        p.seam = 5;
+        p.points = (0..16)
+            .map(|i| {
+                let angle = i as f32 * std::f32::consts::TAU / 16.;
+                PathPoint {
+                    position: Vec3(angle.cos(), angle.sin(), 0.)
+                        * if i % 2 == 0 { 1.1 } else { 0.9 },
+                    normal: Vec3(0., 0., 1.),
+                }
+            })
+            .collect();
+        let smooth = p.smoothed(&mesh, 1.).unwrap();
+        assert_eq!(smooth.seam, 5);
+        assert!(
+            smooth
+                .points
+                .iter()
+                .all(|p| (p.position.len() - 1.).abs() < 0.01)
+        );
+    }
+
     #[test]
     fn whole_path_transform_preserves_shape_rounding_and_normals() {
         let path = path();

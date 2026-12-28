@@ -291,6 +291,10 @@ impl App {
             ctx.request_repaint();
             return;
         }
+        if std::mem::take(&mut self.viewport.paths.use_as_guide) {
+            self.dispatch(Command::Path(PathCommand::UseAsGuide), ctx);
+            return;
+        }
         if std::mem::take(&mut self.viewport.paths.exit_brush) {
             self.dispatch(Command::Path(PathCommand::Close), ctx);
             return;
@@ -961,6 +965,29 @@ impl App {
                 }
                 self.viewport.paths.select_for_edit(path, &self.document)?;
                 self.paths.selected_path = Some(id);
+            }
+            PathCommand::UseAsGuide => {
+                self.document.require_retopology_target()?;
+                let editor = &self.viewport.paths;
+                let draft = editor.draft.as_ref().ok_or("Draw a surface path first")?;
+                if editor.has_suspended_draft() || editor.tube.is_some() || editor.gesture_active()
+                {
+                    return Err("Finish the other draft or gesture first".into());
+                }
+                if draft.mode != PathMode::Surface
+                    || draft.target != self.document.active_model_id()
+                    || (draft.id != 0 && draft.is_stale(self.document.mesh()))
+                {
+                    return Err("Reproject this path onto the active model first".into());
+                }
+                if editor.dirty(&self.document) {
+                    self.dispatch_path(PathCommand::Save)?;
+                }
+                let id = self.viewport.paths.draft.as_ref().unwrap().id;
+                self.dispatch_path(PathCommand::Close)?;
+                self.open_retopology()?;
+                self.ui.projection.select_guide(&self.document, id);
+                self.ui.status = "Surface path selected in Guided retopology".into();
             }
             PathCommand::SaveAndNext => {
                 let mode = self

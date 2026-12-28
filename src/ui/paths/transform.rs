@@ -64,7 +64,7 @@ pub(super) fn controls(
             );
             crate::ui::design::checkbox(ui,&mut state.scale_sections, "Scale linked sections")
                 .on_hover_text("Also scales section size, fixed repeat spacing, join distance and per-copy offsets when the path is saved. Reusable source meshes stay unchanged.");
-            ui.weak("Drag the square handle to scale the entire path uniformly around the pivot.");
+            ui.weak("Drag Width or Height to squash the path. The diagonal square scales both dimensions and can scale linked sections.");
         }
     }
     if ui.button("Apply transform to draft").clicked()

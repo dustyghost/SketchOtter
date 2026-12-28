@@ -4,6 +4,8 @@ use super::{
     paths::{PathSample, SurfacePath},
 };
 mod bilateral;
+mod boundaries;
+pub(crate) use boundaries::{GroupRim, RimRole};
 mod density;
 pub(crate) use bilateral::SymmetrySource;
 pub(crate) use density::DensityPaint;
@@ -39,6 +41,8 @@ pub(crate) struct Options {
     pub density: f32,
     pub adaptive: f32,
     pub mirror_path_x: bool,
+    pub closed_loops: bool,
+    pub rounded: bool,
     pub preserve_sharp: bool,
     pub sharp_angle_degrees: f64,
     pub symmetry_axis: Option<Axis>,
@@ -56,6 +60,8 @@ impl Default for Options {
             density: 1.,
             adaptive: 0.,
             mirror_path_x: false,
+            closed_loops: false,
+            rounded: false,
             preserve_sharp: true,
             sharp_angle_degrees: 45.,
             symmetry_axis: None,
@@ -87,6 +93,63 @@ pub(crate) fn model_axis(symmetry: &super::Symmetry) -> Option<Axis> {
         .map(|i| Axis::ALL[i])
 }
 impl Options {
+    pub(crate) fn requires_loop(&self, path: &SurfacePath) -> bool {
+        self.closed_loops && path.closed
+    }
+
+    pub(crate) fn check_loop_plane(
+        &self,
+        name: &str,
+        positions: impl Iterator<Item = Vec3>,
+    ) -> Result<(), String> {
+        let Some(axis) = self.symmetry_axis else {
+            return if self.mirror_path_x {
+                Err(format!(
+                    "‘{name}’ needs a closed loop. Turn off Mirror paths across X = 0 in Advanced or choose Direction."
+                ))
+            } else {
+                Ok(())
+            };
+        };
+        if self.rounded {
+            let mut first = None;
+            let mut prev = None;
+            let mut changes = 0;
+            let mut touches = false;
+            for p in positions {
+                let d = (p - self.symmetry_center).dot(axis.vector());
+                if d == 0. {
+                    touches = true;
+                    continue;
+                }
+                let positive = d > 0.;
+                first.get_or_insert(positive);
+                if prev.replace(positive).is_some_and(|side| side != positive) {
+                    changes += 1;
+                }
+            }
+            changes += usize::from(first != prev);
+            return if changes == 2 || (changes == 0 && !touches) {
+                Ok(())
+            } else {
+                Err(format!(
+                    "Keep ‘{name}’ on one side of the {axis:?} plane or cross it exactly twice."
+                ))
+            };
+        }
+        let mut side = None;
+        for p in positions {
+            let d = (p - self.symmetry_center).dot(axis.vector());
+            if d == 0. || side.is_some_and(|positive| positive != (d > 0.)) {
+                return Err(format!(
+                    "‘{name}’ touches or crosses the {axis:?} mirror plane. Choose Direction for this path or deselect it."
+                ));
+            }
+            side = Some(d > 0.);
+        }
+        Ok(())
+    }
+
     pub(crate) fn guide_plane(&self) -> Option<GuidePlane> {
         if self.method == Method::IntegerGrid
             && let Some(a) = self.symmetry_axis
@@ -172,10 +235,22 @@ impl Mesh {
             &|_| {},
         )
     }
+    #[cfg(test)]
     pub(crate) fn guided_retopology_with_progress(
         &self,
         options: Options,
         paths: &[SurfacePath],
+        cancel: &dyn Fn() -> bool,
+        progress: &dyn Fn(clay_retopology::Stage),
+    ) -> Result<Layout, String> {
+        self.layout_with_roles(options, paths, &[], &[], cancel, progress)
+    }
+    pub(crate) fn layout_with_roles(
+        &self,
+        options: Options,
+        paths: &[SurfacePath],
+        directions: &[u64],
+        boundaries: &[Vec<PathSample>],
         cancel: &dyn Fn() -> bool,
         progress: &dyn Fn(clay_retopology::Stage),
     ) -> Result<Layout, String> {
@@ -204,8 +279,21 @@ impl Mesh {
         // Limit each guide to a local strip so nearby paths and thin limbs do
         // not compete across broad sections of the model.
         let radius = (hi - lo).len() * 0.025;
+        let mut loops: Vec<Vec<_>> = boundaries
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .take(row.len().saturating_sub(1))
+                    .map(|p| native(p.position))
+                    .collect()
+            })
+            .collect();
         let mut guides = Vec::new();
-        for path in paths.iter().filter(|_| options.flow > 0.) {
+        for path in paths {
+            let required = options.requires_loop(path) && !directions.contains(&path.id);
+            if options.flow == 0. && !required {
+                continue;
+            }
             check(cancel)?;
             if path.mode != super::paths::PathMode::Surface {
                 return Err("Select saved surface paths".into());
@@ -213,6 +301,16 @@ impl Mesh {
             let mut samples = path
                 .samples_on_mesh_cancelled(self, radius / 4., &cancel)
                 .map_err(|error| format!("Guide ‘{}’: {error}", path.name))?;
+            if required {
+                if options.method != Method::IntegerGrid
+                    || (options.symmetry_axis.is_none() && options.mirror_path_x)
+                {
+                    return Err("Use model symmetry for closed loops. Turn off Mirror paths across X = 0 in Advanced.".into());
+                }
+                options.check_loop_plane(&path.name, samples.iter().map(|s| s.position))?;
+                loops.push(samples.iter().map(|s| native(s.position)).collect());
+                continue;
+            }
             if path.closed {
                 samples.push(*samples.first().ok_or("Guide has no samples")?);
             }
@@ -271,9 +369,29 @@ impl Mesh {
             max_vertices: 150_000,
         };
         let mirrored_reference;
-        let (mut result, reference) = if let (Method::IntegerGrid, Some(axis)) =
-            (options.method, options.symmetry_axis)
-        {
+        let rounded = options.rounded;
+        let (mut result, reference) = if rounded {
+            {
+                let source = clay_retopology::Surface {
+                    positions: self.vertices.iter().copied().map(native).collect(),
+                    triangles: self.triangles.clone(),
+                };
+                let plane = options.symmetry_axis.map(|axis| {
+                    let dim = match axis {
+                        Axis::X => 0,
+                        Axis::Y => 1,
+                        Axis::Z => 2,
+                    };
+                    (dim, f64::from(axis.vector().dot(options.symmetry_center)))
+                });
+                (
+                    clay_retopology::rings::rounded_layout(
+                        &source, &settings, plane, loops, cancel, progress,
+                    )?,
+                    self,
+                )
+            }
+        } else if let (Method::IntegerGrid, Some(axis)) = (options.method, options.symmetry_axis) {
             let normal = axis.vector();
             let h = normal.dot(options.symmetry_center);
             let mut input = self.clone();
@@ -311,16 +429,34 @@ impl Mesh {
                 positions,
                 triangles: split.triangles,
             };
-            (
+            let plane = Some((dim, h.into()));
+            let regular = || {
                 clay_retopology::reconstruct_with_plane(
                     &source,
                     &constrained,
-                    Some((dim, h.into())),
+                    plane,
                     cancel,
                     progress,
-                )?,
-                self,
-            )
+                )
+            };
+            let layout = if !loops.is_empty() {
+                let base = clay_retopology::rings::solve_base(
+                    &source,
+                    &constrained,
+                    plane,
+                    cancel,
+                    progress,
+                )?;
+                progress(clay_retopology::Stage::QuadOptimization);
+                let original = clay_retopology::Surface {
+                    positions: self.vertices.iter().copied().map(native).collect(),
+                    triangles: self.triangles.clone(),
+                };
+                base.finish(&original, &settings, loops, cancel)?
+            } else {
+                regular()?
+            };
+            (layout, self)
         } else if let Some(symmetry_axis) = options.symmetry_axis {
             let axis = symmetry_axis.vector();
             let offset = options.symmetry_center.dot(axis);
@@ -371,6 +507,13 @@ impl Mesh {
             };
             (
                 match options.method {
+                    Method::IntegerGrid if !loops.is_empty() => {
+                        let base = clay_retopology::rings::solve_base(
+                            &source, &settings, None, cancel, progress,
+                        )?;
+                        progress(clay_retopology::Stage::QuadOptimization);
+                        base.finish(&source, &settings, loops, cancel)?
+                    }
                     Method::SurfaceField => clay_retopology::reconstruct_regularized_with_progress(
                         &source, &settings, cancel, progress,
                     )?,
