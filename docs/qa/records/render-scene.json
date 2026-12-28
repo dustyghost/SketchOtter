@@ -6,10 +6,11 @@
     "Preview and PNG respect camera, wireframe, groups, textures and subdivision without edits",
     "Persist a View preference for keeping inactive submodels at their editing subdivision without changing geometry or history",
     "Rename inline from Submodels with cancel and undo, preserving the existing Name control",
-    "Toggle the main viewport between editing and rendered mode, navigate without sculpting, and export the framed image."
+    "Toggle the main viewport between editing and rendered mode, navigate without sculpting, and export the framed image.",
+    "Keep the compact toolbar within two rows and target the visible smoothed Tube curve after sidebar layout."
   ],
   "base_commit": "9d85e54290ea448d6ecfa2beb5074f9efbbbd12d",
-  "fingerprint": "f3e97ca8efff0bb311079feb5f655abd231239511600c6c1e5e156e98070435b",
+  "fingerprint": "06e25cfef20be80982d29beb27605d5c54322949d7387496a89c048ae3a816e8",
   "files": [
     "README.md",
     "docs/guide/materials.md",
@@ -25,6 +26,8 @@
     "src/app/actions.rs",
     "src/app/commands.rs",
     "src/app/tests/guide_deformation_stack.rs",
+    "src/app/tests/paths.rs",
+    "src/app/tests/workspace.rs",
     "src/document.rs",
     "src/preferences.rs",
     "src/ui.rs",
@@ -39,10 +42,12 @@
   ],
   "reviews": {
     "reproduction": {
-      "status": "not_applicable",
-      "reason": "Read-only render feature, no defect, solver or mesh edits",
-      "reviewer": "",
-      "evidence": []
+      "status": "passed",
+      "reason": "Observed both failures at c67911f on GitHub Actions.",
+      "reviewer": "Codex CI log review",
+      "evidence": [
+        "Run 52381296789 job 162022248211: viewport top 132 at 640x480 and insertion error >= 0.008. Run 52379047546 also failed the Tube test."
+      ]
     },
     "ux": {
       "status": "passed",
@@ -51,7 +56,8 @@
       "evidence": [
         "CLAY_GPU_SOFTWARE=1 cargo test --locked -j 1 --lib -- --include-ignored inactive_subdivision_preference inline_submodel_rename scene_png --test-threads=1 (application debug symbols disabled, 4 passed)",
         "Clicked Highest, Wireframe, Save PNG, Keep inactive subdivision levels on and off, Rename, Cancel and Apply. Undo restored original metadata.",
-        "Clicked Rendered view, dragged on the model, toggled wire with the button and action, then returned to editing with the rotated camera, original wire state and unchanged geometry and history."
+        "Clicked Rendered view, dragged on the model, toggled wire with the button and action, then returned to editing with the rotated camera, original wire state and unchanged geometry and history.",
+        "Compact layout follow-up: moved Rendered view into More tools and added a clipped-label check. CI replay pending. The app remained open for user testing."
       ]
     },
     "visual": {
@@ -71,7 +77,8 @@
       "evidence": [
         "CLAY_GPU_SOFTWARE=1 cargo test --locked -j 1 --lib -- --include-ignored inactive_subdivision_preference inline_submodel_rename scene_png --test-threads=1 (application debug symbols disabled, 4 passed)",
         "Reviewed changes against origin/main and README, materials and submodels guides. Four focused tests passed on Linux with software Vulkan. CI, physical restart, heavy scenes and 4K remain unverified.",
-        "Updated materials and navigation guides. Software Vulkan tests rendered_viewport_toggle, cage_editor_offscreen and inactive_subdivision_preference passed after fixes. scene_png_selection_and_controls passed with the shared camera projection. Final face label checked in source only."
+        "Updated materials and navigation guides. Software Vulkan tests rendered_viewport_toggle, cage_editor_offscreen and inactive_subdivision_preference passed after fixes. scene_png_selection_and_controls passed with the shared camera projection. Final face label checked in source only.",
+        "Reviewed CI failures from run 52381296789. Retained toolbar limits and original Tube accuracy and point-count assertions. Reproject the independently computed sample after sidebar interaction. Updated navigation and materials guides. Changed-file rustfmt and scripts/check-docs.py passed."
       ]
     },
     "mesh": {
@@ -96,7 +103,8 @@
     "reason": "Separate read-only review including follow-up scope and captures",
     "evidence": [
       "Independent review of origin/main diff, focused test logs and four images in docs/qa/evidence/render-scene",
-      "QA agent reassessed main viewport, wire and cage fixes against raw captures and test logs. No blockers."
+      "QA agent reassessed main viewport, wire and cage fixes against raw captures and test logs. No blockers.",
+      "QA agent reviewed compact layout and Tube follow-up, unchanged thresholds and guide routes. Runtime confirmation delegated to CI."
     ]
   },
   "findings": [

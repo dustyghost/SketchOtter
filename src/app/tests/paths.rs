@@ -2159,13 +2159,21 @@ fn tube_brush_insert_follows_visible_smoothed_curve() {
         )
         .unwrap();
     app.dispatch(Command::Path(PathCommand::Select(id)), &ctx);
-    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    navigation_frame(&mut app, &ctx, vec![]);
     let insert = path_hud_button(&mut app, &ctx, "Insert point");
     click(&mut app, &ctx, insert);
-    click(&mut app, &ctx, guide_screen(rect, visible.0, visible.1));
+    // Selecting a tube and revealing its sidebar actions can resize the canvas.
+    // Aim at the visible sample using the layout and camera at insertion time.
+    let rect = navigation_frame(&mut app, &ctx, vec![]);
+    let target = project_guide_world(&app, rect, visible);
+    click(&mut app, &ctx, target);
     let points = &app.document.path(id).unwrap().points;
     assert_eq!(points.len(), 5, "{}", app.ui.status);
-    assert!((points[2].position - visible).len() < 0.008);
+    assert!(
+        (points[2].position - visible).len() < 0.008,
+        "target {target:?} in {rect:?}, expected {visible:?}, inserted {:?}",
+        points[2].position
+    );
 }
 
 #[test]

@@ -164,7 +164,7 @@ Assign **Toggle perspective view** in Key settings or add it to a custom menu; i
 
 ## Surface display
 
-Choose **Rendered view** in the toolbar to inspect the scene in the main viewport. Drag anywhere on the picture to orbit, including directly over a surface. Use the wheel to zoom and middle-drag to pan. Click **Render settings…** for shading, subdivision and [PNG export](materials.md#render-the-scene-to-png). Closing the settings keeps the rendered view active. **Show wireframe** changes the current view only. Apply any pending deformation you want included in the image before rendering. Click **Rendered view** again to resume editing from the same angle.
+Choose **Rendered view** in the toolbar (under **More tools** in compact layouts) to inspect the scene in the main viewport. Drag anywhere on the picture to orbit, including directly over a surface. Use the wheel to zoom and middle-drag to pan. Click **Render settings…** for shading, subdivision and [PNG export](materials.md#render-the-scene-to-png). Closing the settings keeps the rendered view active. **Show wireframe** changes the current view only. Apply any pending deformation you want included in the image before rendering. Click **Rendered view** again to resume editing from the same angle.
 
 ### Choose a wireframe mode
 

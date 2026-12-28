@@ -166,7 +166,7 @@ Open **Subsurface scattering** for weight, RGB scattering radius and scale. Bees
 ## Render the scene to PNG
 
 1. Show the models you want in the picture. Frame them in the viewport and adjust the lighting and background.
-2. Click **Rendered view** and then **Render settings…** in the toolbar, or open **Project → Export → Render scene…**. Drag in the main viewport to orbit. The black margins outside the frame stay out of the PNG.
+2. Click **Rendered view** and then **Render settings…** in the toolbar (under **More tools** in compact layouts), or open **Project → Export → Render scene…**. Drag in the main viewport to orbit. The black margins outside the frame stay out of the PNG.
 3. Leave **Current** selected for each model’s editing level. **Highest** uses each model’s finest available level. **Level** requests a number across models, capped at each model’s highest level. None of these choices creates new subdivisions or changes the editing level.
 4. Keep **Textures** on for painted images. Turn it off to see the underlying materials, or use **Clay override** for a uniform surface. **Vertex groups** replaces those colours with the strongest visible group at each vertex, shaded by weight. **Face groups** adds face colours independently. Use **Wireframe** for topology and **Triangles** to include quad diagonals.
 5. Choose **HD**, **4K** or **Square**, or enter pixel dimensions up to 4096 per side and 8,388,608 pixels total. Check the framing. You can close the settings while adjusting the camera and reopen them with **Render settings…**.

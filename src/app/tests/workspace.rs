@@ -202,7 +202,13 @@ fn short_workspace_keeps_two_toolbar_rows_and_one_help_strip() {
             frame(&mut app, &ctx, size, pointer(more, pressed));
         }
         let output = frame(&mut app, &ctx, size, vec![]);
-        for label in ["Symmetry", "Edit", "Settings", "Tool controls"] {
+        for label in [
+            "Symmetry",
+            "Edit",
+            "Settings",
+            "Tool controls",
+            "Rendered view",
+        ] {
             text_point(&output, label);
         }
         escape(&mut app, &ctx, size);

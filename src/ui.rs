@@ -485,7 +485,6 @@ impl UiState {
                     .customize(Action::ToggleZen).clicked() {
                     commands.push(Command::Action(Action::ToggleZen));
                 }
-                if compact { self.render_scene.toggle(ui); }
                 if self.export_busy {
                     ui.spinner();
                     if ui.button("Cancel export").clicked() {
@@ -513,6 +512,7 @@ impl UiState {
                     self.builtin_menu(ui, BuiltinMenu::View, document, camera, &mut commands);
                     ui.menu_button("More tools", |ui| {
                         menus::menu_body(ui, "compact_tools", 130., false, |ui| {
+                            self.render_scene.toggle(ui);
                             if short {
                                 ui.weak("Workspace tools");
                                 for menu in [BuiltinMenu::Symmetry, BuiltinMenu::Edit, BuiltinMenu::Settings] {
