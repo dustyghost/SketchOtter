@@ -23,6 +23,7 @@ pub(crate) use modeling::{
 mod gizmo;
 mod gpu;
 pub(crate) use gpu::InspectionMode;
+pub(crate) use gpu::render::RenderWindow;
 pub(crate) mod paths;
 mod projection;
 #[cfg(all(test, target_os = "linux"))]

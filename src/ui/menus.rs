@@ -226,6 +226,10 @@ impl UiState {
             }
         });
         ui.menu_button("Export", |ui| {
+            if ui.button("Render scene…").clicked() {
+                self.render_scene.open = true;
+                ui.close_kind(egui::UiKind::Menu);
+            }
             if self.toolbar_action(ui, Glyph::Export, "OBJ", Action::Export, document, commands) {
                 ui.close_kind(egui::UiKind::Menu);
             }
@@ -1065,6 +1069,8 @@ impl UiState {
                     .open(search::requested_section(ui.ctx(), "viewport_lighting"))
                     .show(ui, |ui| self.preferences.lighting.controls(ui, *camera));
                 ui.separator();
+                design::checkbox(ui, &mut self.preferences.keep_inactive_levels, "Keep inactive subdivision levels")
+                    .on_hover_text("Show each submodel at its current level after switching. Turn off to use a lighter preview for unpainted models.");
                 design::checkbox(ui, &mut self.flat_shading, "Flat shading")
                     .customize(Action::FlatShading)
                     .on_hover_text(

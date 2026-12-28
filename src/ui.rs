@@ -64,6 +64,7 @@ pub(crate) struct PendingToolChange {
 
 pub(crate) struct UiState {
     pub(crate) search: search::SearchState,
+    pub(crate) render_scene: crate::viewport::RenderWindow,
     pub(crate) zen_mode: bool,
     pub(crate) narrow_panel: Option<Dock>,
     pub(crate) reveal_tube_settings: bool,
@@ -178,6 +179,7 @@ impl Default for UiState {
     fn default() -> Self {
         Self {
             search: Default::default(),
+            render_scene: Default::default(),
             zen_mode: false,
             narrow_panel: None,
             reveal_tube_settings: false,
@@ -1584,15 +1586,73 @@ impl UiState {
                     }
                     model_thumbnail(ui, model.display_mesh(false), active);
                     ui.vertical(|ui| {
+                        let draft_id = ui.make_persistent_id((
+                            "inline-name",
+                            document.layer_snapshot_form_session(),
+                            model.metadata.model_id,
+                            model.name,
+                        ));
+                        let draft = ui.data_mut(|d| d.get_temp::<(String, bool)>(draft_id));
+                        if let Some((mut text, first)) = draft {
+                            let mut edit = egui::TextEdit::singleline(&mut text)
+                                .desired_width(ui.available_width().min(145.))
+                                .show(ui);
+                            if first {
+                                edit.response.request_focus();
+                                edit.state.cursor.set_char_range(Some(
+                                    egui::text::CCursorRange::two(
+                                        egui::text::CCursor::new(0),
+                                        egui::text::CCursor::new(text.chars().count()),
+                                    ),
+                                ));
+                                edit.state.store(ui.ctx(), edit.response.id);
+                            }
+                            let key = |key| {
+                                edit.response.lost_focus() && ui.input(|i| i.key_pressed(key))
+                            };
+                            let valid = !text.trim().is_empty() && text.len() <= 128;
+                            let mut apply = valid && key(egui::Key::Enter);
+                            let mut cancel = key(egui::Key::Escape);
+                            ui.horizontal_wrapped(|ui| {
+                                apply |= ui
+                                    .add_enabled(valid, egui::Button::new("Apply").small())
+                                    .clicked();
+                                cancel |= ui.small_button("Cancel").clicked();
+                            });
+                            if !valid {
+                                ui.small("Enter a name up to 128 bytes.");
+                            }
+                            if apply && text != model.name {
+                                commands.push(Command::EditSubmodel(
+                                    index,
+                                    text.clone(),
+                                    model.metadata.clone(),
+                                ));
+                            }
+                            ui.data_mut(|d| {
+                                if apply || cancel {
+                                    d.remove::<(String, bool)>(draft_id);
+                                } else {
+                                    d.insert_temp(draft_id, (text, false));
+                                }
+                            });
+                            return;
+                        }
                         let label = ui
                             .selectable_label(active, model.name)
-                            .on_hover_text("Select this submodel for sculpting or transforms");
+                            .on_hover_text("Select this submodel or double-click to rename");
                         search::highlight_response(
                             &label,
                             &format!("model:{}", model.metadata.model_id),
                         );
-                        select_clicked |= label.clicked();
-                        ui.horizontal(|ui| {
+                        select_clicked |= label.clicked() && !label.double_clicked();
+                        ui.horizontal_wrapped(|ui| {
+                            if ui.small_button("Rename").clicked() || label.double_clicked() {
+                                ui.data_mut(|d| {
+                                    d.insert_temp(draft_id, (model.name.to_owned(), true))
+                                });
+                                ui.ctx().request_repaint();
+                            }
                             let up = reorder_button(ui, true, position > 0)
                                 .on_hover_text("Move model up in group");
                             let down = reorder_button(ui, false, position + 1 < siblings.len())

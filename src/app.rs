@@ -570,6 +570,8 @@ impl App {
         }
         self.ui.preferences.lighting.install(ui.ctx());
         crate::viewport::set_wire_active_only(ui.ctx(), self.ui.wire_active_only);
+        self.document
+            .set_keep_inactive_levels(self.ui.preferences.keep_inactive_levels);
         crate::viewport::set_flat_shading(ui.ctx(), self.ui.flat_shading);
         self.repair_window(ui.ctx());
         self.boolean_preview(ui.ctx());
@@ -1534,6 +1536,15 @@ impl App {
         self.show_recovery(ctx);
         self.show_diagnostics(ctx);
         self.ui.about(ctx);
+        if let Some(rect) = self.ui.viewport_menu.viewport_rect {
+            self.ui.render_scene.show(
+                ctx,
+                &self.document,
+                &self.viewport,
+                &self.camera,
+                rect.size(),
+            );
+        }
     }
 
     /// Consume repeats too, but only trigger Search and Zen on the initial press.

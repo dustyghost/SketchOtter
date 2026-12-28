@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "summary": "Render visible models to PNG, keep inactive subdivision levels by preference and rename submodels inline.",
+  "acceptance": [
+    "Selection-independent visible models and materials",
+    "Preview and PNG respect camera, wireframe, groups, textures and subdivision without edits",
+    "Persist a View preference for keeping inactive submodels at their editing subdivision without changing geometry or history",
+    "Rename inline from Submodels with cancel and undo, preserving the existing Name control"
+  ],
+  "base_commit": "9d85e54290ea448d6ecfa2beb5074f9efbbbd12d",
+  "fingerprint": "a0652424c8ee97e493c94b0aa485904b01b0054a28b7d940ae9ef98139aa8a5b",
+  "files": [
+    "README.md",
+    "docs/guide/materials.md",
+    "docs/guide/submodels.md",
+    "docs/qa/evidence/render-scene/current.png",
+    "docs/qa/evidence/render-scene/editing.png",
+    "docs/qa/evidence/render-scene/scene-final.png",
+    "docs/qa/evidence/render-scene/scene-window.png",
+    "src/app.rs",
+    "src/app/commands.rs",
+    "src/app/tests/guide_deformation_stack.rs",
+    "src/document.rs",
+    "src/preferences.rs",
+    "src/ui.rs",
+    "src/ui/menus.rs",
+    "src/viewport/gpu.rs",
+    "src/viewport/gpu/display.rs",
+    "src/viewport/gpu/readback.rs",
+    "src/viewport/gpu/render.rs",
+    "src/viewport/gpu/ui_capture.rs",
+    "src/viewport/mod.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "Read-only render feature, no defect, solver or mesh edits",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "passed",
+      "reason": "Clicked Highest, Wireframe, Save PNG, Keep inactive subdivision levels on and off, Rename, Cancel and Apply. Undo restored original metadata.",
+      "reviewer": "Codex independent QA agent /root/qa and implementation checks",
+      "evidence": [
+        "CLAY_GPU_SOFTWARE=1 cargo test --locked -j 1 --lib -- --include-ignored inactive_subdivision_preference inline_submodel_rename scene_png --test-threads=1 (application debug symbols disabled, 4 passed)",
+        "Clicked Highest, Wireframe, Save PNG, Keep inactive subdivision levels on and off, Rename, Cancel and Apply. Undo restored original metadata."
+      ]
+    },
+    "visual": {
+      "status": "passed",
+      "reason": "Inspected docs/qa/evidence/render-scene/ scene-window.png and scene-final.png for matching framing and grids, current.png for equal subdivisions, editing.png for readable controls.",
+      "reviewer": "Codex independent QA agent /root/qa and implementation checks",
+      "evidence": [
+        "CLAY_GPU_SOFTWARE=1 cargo test --locked -j 1 --lib -- --include-ignored inactive_subdivision_preference inline_submodel_rename scene_png --test-threads=1 (application debug symbols disabled, 4 passed)",
+        "Inspected docs/qa/evidence/render-scene/ scene-window.png and scene-final.png for matching framing and grids, current.png for equal subdivisions, editing.png for readable controls."
+      ]
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Reviewed changes against origin/main and README, materials and submodels guides. Four focused tests passed on Linux with software Vulkan. CI, physical restart, heavy scenes and 4K remain unverified.",
+      "reviewer": "Codex independent QA agent /root/qa and implementation checks",
+      "evidence": [
+        "CLAY_GPU_SOFTWARE=1 cargo test --locked -j 1 --lib -- --include-ignored inactive_subdivision_preference inline_submodel_rename scene_png --test-threads=1 (application debug symbols disabled, 4 passed)",
+        "Reviewed changes against origin/main and README, materials and submodels guides. Four focused tests passed on Linux with software Vulkan. CI, physical restart, heavy scenes and 4K remain unverified."
+      ]
+    },
+    "mesh": {
+      "status": "passed",
+      "reason": "No new mesh mutation. The existing EditSubmodel command handles rename. Undo and Cancel restore the original geometry snapshot. View setting round-trips via serde and leaves history and editing level unchanged.",
+      "reviewer": "Codex independent QA agent /root/qa and implementation checks",
+      "evidence": [
+        "CLAY_GPU_SOFTWARE=1 cargo test --locked -j 1 --lib -- --include-ignored inactive_subdivision_preference inline_submodel_rename scene_png --test-threads=1 (application debug symbols disabled, 4 passed)",
+        "No new mesh mutation. The existing EditSubmodel command handles rename. Undo and Cancel restore the original geometry snapshot. View setting round-trips via serde and leaves history and editing level unchanged."
+      ]
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "Read-only render feature, no defect, solver or mesh edits",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "passed",
+    "reviewer": "Codex /root/qa",
+    "reason": "Separate read-only review including follow-up scope and captures",
+    "evidence": [
+      "Independent review of origin/main diff, focused test logs and four images in docs/qa/evidence/render-scene"
+    ]
+  },
+  "findings": [
+    {
+      "id": "status",
+      "blocking": false,
+      "status": "resolved",
+      "impact": "Confirmation clipped",
+      "evidence": "Initial 760x680 capture",
+      "action": "Increase height",
+      "resolution": "Default height 540 points",
+      "verification": "scene-window.png shows complete confirmation"
+    },
+    {
+      "id": "guide",
+      "blocking": false,
+      "status": "resolved",
+      "impact": "Extra menu step",
+      "evidence": "current.png shows View directly",
+      "action": "Remove Display step",
+      "resolution": "Updated submodels guide",
+      "verification": "Compared View label with capture"
+    }
+  ]
+}

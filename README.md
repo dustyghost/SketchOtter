@@ -55,7 +55,7 @@ The first build downloads dependencies and takes longer than later builds. When 
 | [Manage images and edit in GIMP](docs/guide/image-library.md) | Assign or share images, reload external edits and keep baked maps |
 | [Export textures and models](docs/guide/texture-export.md) | Prepare renderer maps, OpenUSD and FBX |
 | [Detail baking](docs/guide/detail-baking.md) | Transfer surface detail to maps, inspect the preview and export the result |
-| [Paint colours and materials](docs/guide/materials.md) | Vertex painting, material swatches, colour palette/sampler, fill and saving |
+| [Paint colours and materials](docs/guide/materials.md) | Vertex painting, material swatches, colour palette/sampler, fill and [scene PNG rendering](docs/guide/materials.md#render-the-scene-to-png) |
 | [Edge loops and creases](docs/guide/edges.md) | Hole borders, support loops, edge selection, creasing, smooth subdivision, thickness rims |
 | [Masks and selection](docs/guide/selection.md) | Mask editing, vertex groups, rectangle/lasso selection, visibility, splitting and deleting faces |
 | [Files and recovery](docs/guide/files.md) | Projects, brush files, OBJ import/export, diagnostic bundles, automatic recovery |

@@ -8,6 +8,7 @@ Paint colours, roughness and metallic effects onto the model, then adjust shared
 - [Understand paint detail and saving](#detail-topology-and-saving)
 - [Adjust the lighting](#shading)
 - [Combine shared surfaces and layers](#shared-surfaces-and-layers)
+- [Render the scene to PNG](#render-the-scene-to-png)
 - [Export painted models](#exporting-paint)
 
 To begin:
@@ -161,6 +162,16 @@ Use **Surface options** to adjust IOR (index of refraction), specular level, emi
 Empty slots stay hidden. A layer with zero weight remains available for editing. Transmission is not available; manage image paint through the Paint target and UV / image view.
 
 Open **Subsurface scattering** for weight, RGB scattering radius and scale. Beeswax, Ivory wax, Warm skin and Deep skin include starting settings and a subtle specular layer; all colours and controls remain editable. The viewport uses a fast soft-diffuse approximation, while Blender export uses full Principled scattering. The approximation does not account for actual model thickness, so check final translucency in Blender.
+
+## Render the scene to PNG
+
+1. Show the models you want in the picture. Frame them in the viewport and adjust the lighting and background.
+2. Open **Project → Export → Render scene…**. Check the preview for cropping, especially after changing the image proportions.
+3. Leave **Current** selected for each model’s editing level. **Highest** uses each model’s finest available level. **Level** requests a number across models, capped at each model’s highest level. None of these choices creates new subdivisions or changes the editing level.
+4. Keep **Textures** on for painted images. Turn it off to see the underlying materials, or use **Clay override** for a uniform surface. **Vertex groups** replaces those colours with the strongest visible group at each vertex, shaded by weight. **Face groups** adds face colours independently. Use **Wireframe** for topology and **Triangles** to include quad diagonals.
+5. Choose **HD**, **4K** or **Square**, or enter pixel dimensions up to 4096 per side and 8,388,608 pixels total. Enter a new writable path ending in `.png` and click **Save PNG**. If the file already exists, choose another name.
+
+The image uses the viewport camera and solid background. Selection, mask shading, tools and panels stay out of the picture. These render options last for the session. Save your project separately to keep editing.
 
 ## Exporting paint
 

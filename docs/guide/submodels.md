@@ -14,6 +14,7 @@ Open **Submodels**. Click a row or click an inactive surface with X-ray off in S
 
 | Control | Result |
 | --- | --- |
+| Rename | Edit the name in its row, then press Enter or click Apply. Cancel discards the draft. You can also double-click the name. |
 | Eye | Hide/show a model |
 | X-ray | See through this part while keeping its outline visible |
 | Up / down | Reorder models |
@@ -27,7 +28,9 @@ To sculpt an eye inside a head, select the eye’s row. Check **X-ray** below th
 
 Choose **X-ray all visible submodels** to see through the whole assembly. The selected part stays editable even when translucent. Choose another row to change the sculpt target. Hidden parts stay hidden. Turn it off to return to the individual row settings. Click **X-ray** again on the head to restore its shading. These settings last only for the current session and leave saved materials and exports unchanged.
 
-The active model is clay-colored and inactive models blue-gray unless vertex-group colors override them. Hidden models cannot be sculpted or transformed. Inactive models display their lowest stored level without losing higher detail.
+The active model is clay-colored and inactive models blue-gray unless vertex-group colors override them. Hidden models cannot be sculpted or transformed.
+
+Enable **View → Keep inactive subdivision levels** to keep each part at its current level when you select another one. SketchOtter remembers this preference across restarts. Leave it off for a faster preview on dense scenes. By default, inactive parts without vertex materials or textures use their lowest stored level. Reselecting a part shows its editing level again. [Render scene](materials.md#render-the-scene-to-png) has separate subdivision controls.
 
 Extracted boundaries stay open and use a fresh subdivision stack. The selection threshold defaults to 50%. Add an existing mesh through [OBJ import](files.md#obj-import).
 
