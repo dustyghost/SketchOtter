@@ -24,15 +24,15 @@ impl Level {
     }
 }
 #[derive(Clone, PartialEq)]
-pub(super) struct Options {
-    pub level: Level,
+pub(crate) struct Options {
+    pub(super) level: Level,
     pub clay: bool,
     pub textures: bool,
     pub groups: bool,
-    wire: bool,
-    triangles: bool,
-    flat: bool,
-    faces: bool,
+    pub(crate) wire: bool,
+    pub(crate) triangles: bool,
+    pub(crate) flat: bool,
+    pub(crate) faces: bool,
     size: [u32; 2],
 }
 impl Default for Options {
@@ -65,31 +65,25 @@ pub(super) fn group_material(mesh: &Mesh, i: usize) -> Material {
 #[derive(PartialEq)]
 struct Frame {
     options: Options,
-    revision: u64,
     camera: Camera,
     viewport: egui::Vec2,
     lighting: Lighting,
     background: [u8; 3],
 }
 impl Frame {
-    fn image(
-        &self,
-        doc: &Document,
-        viewport: &Viewport,
-        size: [u32; 2],
-    ) -> Result<Vec<u8>, String> {
-        let renderer = viewport
-            .renderer
-            .as_ref()
-            .ok_or("Scene rendering requires the GPU viewport.")?;
-        let options = &self.options;
-        let rect =
-            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size[0] as f32, size[1] as f32));
-        let camera = Camera::from_saved_view(self.camera.saved_view(self.viewport)?, rect.size())?;
-        let mesh = Arc::new(DisplayMesh::render_scene(doc, options)?);
-        if mesh.mesh.triangles.is_empty() {
-            return Err("Show a model with visible faces to render.".into());
+    fn new(ctx: &egui::Context, options: &Options, camera: &Camera, viewport: egui::Vec2) -> Self {
+        Self {
+            options: options.clone(),
+            camera: *camera,
+            viewport,
+            lighting: Lighting::current(ctx),
+            background: crate::preferences::viewport_background(ctx).to_array()[..3]
+                .try_into()
+                .unwrap(),
         }
+    }
+    fn params(&self, rect: egui::Rect, mesh: &DisplayMesh) -> Result<(Params, Preview), String> {
+        let camera = Camera::from_saved_view(self.camera.saved_view(self.viewport)?, rect.size())?;
         let (right, up, view) = camera.basis();
         let mut params = Params::new(
             rect,
@@ -103,18 +97,34 @@ impl Frame {
         params.set_perspective(camera.eye_distance(), mesh.depth_extent);
         params.lighting = self.lighting.clone();
         params.background = self.background;
-        params.flat_shading = options.flat;
+        params.flat_shading = self.options.flat;
         let preview = Preview {
-            show_polygroups: options.faces,
+            show_polygroups: self.options.faces,
             backface_opacity: 1.,
             ..Default::default()
         };
+        Ok((params, preview))
+    }
+    fn image(
+        &self,
+        mesh: &Arc<DisplayMesh>,
+        viewport: &Viewport,
+        size: [u32; 2],
+    ) -> Result<Vec<u8>, String> {
+        let renderer = viewport
+            .renderer
+            .as_ref()
+            .ok_or("Scene rendering requires the GPU viewport.")?;
+        let options = &self.options;
+        let rect =
+            egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(size[0] as f32, size[1] as f32));
+        let (params, preview) = self.params(rect, mesh)?;
         // The queued viewport callback uploads its own display before drawing.
         let mut gpu = renderer.gpu.lock().unwrap();
         if transparency::bounded_size(size, gpu.device.limits().max_texture_dimension_2d) != size {
             return Err("Reduce image size to fit the GPU and 8 megapixel limit.".into());
         }
-        gpu.upload(&mesh);
+        gpu.upload(mesh);
         gpu.paint(
             &params,
             size,
@@ -130,7 +140,12 @@ impl Frame {
             .map_or(&target._color, |t| &t._color);
         readback::read_texture(&gpu.device, &gpu.queue, color)
     }
-    fn save(&self, doc: &Document, viewport: &Viewport, path: &str) -> Result<String, String> {
+    fn save(
+        &self,
+        mesh: &Arc<DisplayMesh>,
+        viewport: &Viewport,
+        path: &str,
+    ) -> Result<String, String> {
         let path = std::path::Path::new(path.trim());
         if !path
             .extension()
@@ -139,7 +154,7 @@ impl Frame {
             return Err("Enter a filename ending in .png".into());
         }
         let [w, h] = self.options.size;
-        let pixels = self.image(doc, viewport, [w, h])?;
+        let pixels = self.image(mesh, viewport, [w, h])?;
         let mut file =
             std::fs::File::create_new(path).map_err(|e| format!("Choose a new file. {e}"))?;
         use image::ImageEncoder;
@@ -150,15 +165,148 @@ impl Frame {
     }
 }
 
+// The camera, output dimensions and wire overlay never require rebuilding geometry.
+#[derive(PartialEq)]
+struct GeometryKey {
+    revision: u64,
+    level: Level,
+    clay: bool,
+    groups: bool,
+    textures: bool,
+}
 #[derive(Default)]
 pub(crate) struct RenderWindow {
     pub open: bool,
-    options: Options,
+    pub enabled: bool,
+    active: bool,
+    pub(crate) options: Options,
     path: String,
     status: String,
-    cached: Option<(Frame, Result<egui::TextureHandle, String>)>,
+    cached: Option<(GeometryKey, Result<Arc<DisplayMesh>, String>)>,
 }
 impl RenderWindow {
+    pub(crate) fn toggle(&mut self, ui: &mut egui::Ui) {
+        if ui
+            .selectable_label(self.enabled, "Rendered view")
+            .on_hover_text("Toggle between editing and viewing the whole scene")
+            .clicked()
+        {
+            self.enabled = !self.enabled;
+            self.open = false;
+        }
+        if self.enabled
+            && ui
+                .button("Render settings…")
+                .on_hover_text("Adjust the rendered view or save a PNG")
+                .clicked()
+        {
+            self.open = !self.open;
+        }
+    }
+    pub(crate) fn transition(&mut self) -> bool {
+        if self.active == self.enabled {
+            return false;
+        }
+        self.active = self.enabled;
+        if !self.active {
+            self.cached = None;
+            self.open = false;
+        }
+        true
+    }
+    fn geometry(&mut self, doc: &Document) -> Result<Arc<DisplayMesh>, String> {
+        let o = &self.options;
+        let key = GeometryKey {
+            revision: doc.display_revision(),
+            level: o.level,
+            clay: o.clay,
+            groups: o.groups,
+            textures: o.textures,
+        };
+        if self.cached.as_ref().is_none_or(|(old, _)| *old != key) {
+            self.cached = None;
+            let mesh = DisplayMesh::render_scene(doc, o).and_then(|mesh| {
+                if mesh.mesh.triangles.is_empty() {
+                    Err("Show a model with visible faces to render.".into())
+                } else {
+                    Ok(Arc::new(mesh))
+                }
+            });
+            self.cached = Some((key, mesh));
+        }
+        self.cached.as_ref().unwrap().1.clone()
+    }
+    pub(crate) fn draw(
+        &mut self,
+        ui: &mut egui::Ui,
+        doc: &Document,
+        viewport: &Viewport,
+        camera: &mut Camera,
+        prefs: &crate::preferences::Preferences,
+        blocked: bool,
+    ) {
+        let (area, response) = ui.allocate_exact_size(ui.available_size(), egui::Sense::drag());
+        if !area.is_positive() {
+            return;
+        }
+        let output = egui::Vec2::from(self.options.size.map(|n| n as f32));
+        let rect =
+            egui::Rect::from_center_size(area.center(), output * (area.size() / output).min_elem());
+        let painter = ui.painter_at(area);
+        painter.rect_filled(area, 0., egui::Color32::BLACK);
+        if !blocked {
+            if response.hovered() {
+                camera.zoom_by(ui.input(|i| i.smooth_scroll_delta.y));
+            }
+            if response.dragged() {
+                let delta = response.drag_delta();
+                let modifiers = ui.input(|i| i.modifiers);
+                if prefs.zoom_hold.active(modifiers) {
+                    camera.zoom_drag(delta);
+                } else if prefs.pan_hold.active(modifiers)
+                    || response.dragged_by(egui::PointerButton::Middle)
+                {
+                    camera.pan += delta * (area.size().min_elem() / rect.size().min_elem());
+                } else {
+                    camera.orbit(delta);
+                }
+            }
+        }
+        let result = (|| -> Result<(), String> {
+            let renderer = viewport
+                .renderer
+                .as_ref()
+                .ok_or("Scene rendering requires the GPU viewport.")?;
+            let geometry = self.geometry(doc)?;
+            let frame = Frame::new(ui.ctx(), &self.options, camera, area.size());
+            let (params, preview) = frame.params(rect, &geometry)?;
+            painter.add(egui_wgpu::Callback::new_paint_callback(
+                rect,
+                ViewCallback {
+                    #[cfg(test)]
+                    revision: None,
+                    gpu: renderer.gpu.clone(),
+                    preview: Arc::new(Mutex::new(preview)),
+                    geometry,
+                    params,
+                    rect,
+                    wire: self.options.wire,
+                    mode: WireMode::Visible,
+                    triangles: self.options.triangles,
+                },
+            ));
+            Ok(())
+        })();
+        if let Err(error) = result {
+            painter.text(
+                area.center(),
+                egui::Align2::CENTER_CENTER,
+                error,
+                egui::FontId::proportional(14.),
+                egui::Color32::WHITE,
+            );
+        }
+    }
     pub(crate) fn show(
         &mut self,
         ctx: &egui::Context,
@@ -181,10 +329,11 @@ impl RenderWindow {
         egui::Window::new("Render scene")
             .open(&mut open)
             .default_width(440.)
-            .default_height(540.)
+            .default_height(260.)
             .vscroll(true)
             .show(ctx, |ui| {
                 ui.label("All visible models · Current camera and lighting");
+                let previous = self.options.clone();
                 let o = &mut self.options;
                 ui.horizontal_wrapped(|ui| {
                     ui.label("Subdivision");
@@ -229,44 +378,11 @@ impl RenderWindow {
                         }
                     }
                 });
-                let frame = Frame {
-                    options: o.clone(),
-                    camera: *camera,
-                    viewport: view_size,
-                    revision: doc.display_revision(),
-                    lighting: Lighting::current(ctx),
-                    background: crate::preferences::viewport_background(ctx).to_array()[..3]
-                        .try_into()
-                        .unwrap(),
-                };
-                if self.cached.as_ref().is_none_or(|(old, _)| *old != frame) {
-                    let scale = 512. / *o.size.iter().max().unwrap() as f32;
-                    let size = o.size.map(|v| (v as f32 * scale).round().max(1.) as u32);
-                    let image = frame.image(doc, viewport, size).map(|pixels| {
-                        ctx.load_texture(
-                            "Scene preview",
-                            egui::ColorImage::from_rgba_unmultiplied(
-                                size.map(|v| v as usize),
-                                &pixels,
-                            ),
-                            Default::default(),
-                        )
-                    });
-                    self.cached = Some((frame, image));
+                if previous != *o {
                     self.status.clear();
+                    ctx.request_repaint();
                 }
-                let (frame, preview) = self.cached.as_ref().unwrap();
-                match preview {
-                    Ok(texture) => {
-                        ui.add(
-                            egui::Image::new(texture)
-                                .max_size(egui::vec2(ui.available_width(), 280.)),
-                        );
-                    }
-                    Err(message) => {
-                        ui.label(message);
-                    }
-                }
+                let frame = Frame::new(ctx, o, camera, view_size);
                 ui.label("New PNG file");
                 if ui
                     .add(egui::TextEdit::singleline(&mut self.path).desired_width(f32::INFINITY))
@@ -274,12 +390,10 @@ impl RenderWindow {
                 {
                     self.status.clear();
                 }
-                if ui
-                    .add_enabled(preview.is_ok(), egui::Button::new("Save PNG"))
-                    .clicked()
-                {
-                    self.status = frame
-                        .save(doc, viewport, &self.path)
+                if ui.button("Save PNG").clicked() {
+                    self.status = self
+                        .geometry(doc)
+                        .and_then(|mesh| frame.save(&mesh, viewport, &self.path))
                         .unwrap_or_else(|e| format!("Could not save. {e}"));
                 }
                 if !self.status.is_empty() {
@@ -287,9 +401,6 @@ impl RenderWindow {
                 }
             });
         self.open = open;
-        if !open {
-            self.cached = None;
-        }
     }
 }
 
@@ -328,17 +439,31 @@ fn scene_png_selection_and_controls() {
         options: Options::default(),
         camera,
         viewport: size,
-        revision: 0,
         lighting: Default::default(),
         background: [23, 26, 31],
     };
-    let before = frame.image(&doc, &viewport, [320, 180]).unwrap();
+    let before = frame
+        .image(
+            &Arc::new(DisplayMesh::render_scene(&doc, &frame.options).unwrap()),
+            &viewport,
+            [320, 180],
+        )
+        .unwrap();
     for x in [115, 202] {
         let p = &before[(90 * 320 + x) * 4..];
         assert!(p[0] > p[1], "missing red model at {x}");
     }
     doc.select_submodel(1 - doc.active_model_index()).unwrap();
-    assert_eq!(before, frame.image(&doc, &viewport, [320, 180]).unwrap());
+    assert_eq!(
+        before,
+        frame
+            .image(
+                &Arc::new(DisplayMesh::render_scene(&doc, &frame.options).unwrap()),
+                &viewport,
+                [320, 180]
+            )
+            .unwrap()
+    );
     let mut window = RenderWindow {
         open: true,
         ..Default::default()

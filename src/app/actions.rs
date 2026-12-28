@@ -573,7 +573,12 @@ impl App {
                 Some(Command::SetSymmetry(symmetry))
             }
             Action::Wireframe => {
-                self.ui.wire = !self.ui.wire;
+                let flag = if self.ui.render_scene.enabled {
+                    &mut self.ui.render_scene.options.wire
+                } else {
+                    &mut self.ui.wire
+                };
+                *flag = !*flag;
                 None
             }
             Action::Guides => {
@@ -887,11 +892,21 @@ impl App {
                 !self.ui.respect_transform_mask,
             )),
             Action::PolygroupColors => {
-                self.ui.show_polygroups = !self.ui.show_polygroups;
+                let flag = if self.ui.render_scene.enabled {
+                    &mut self.ui.render_scene.options.faces
+                } else {
+                    &mut self.ui.show_polygroups
+                };
+                *flag = !*flag;
                 None
             }
             Action::FlatShading => {
-                self.ui.flat_shading = !self.ui.flat_shading;
+                let flag = if self.ui.render_scene.enabled {
+                    &mut self.ui.render_scene.options.flat
+                } else {
+                    &mut self.ui.flat_shading
+                };
+                *flag = !*flag;
                 None
             }
             Action::Backfaces => {
@@ -899,7 +914,12 @@ impl App {
                 None
             }
             Action::WireTriangles => {
-                self.ui.wire_triangles = !self.ui.wire_triangles;
+                let flag = if self.ui.render_scene.enabled {
+                    &mut self.ui.render_scene.options.triangles
+                } else {
+                    &mut self.ui.wire_triangles
+                };
+                *flag = !*flag;
                 None
             }
             Action::WireVisible | Action::WireFront | Action::WireTransparent => {

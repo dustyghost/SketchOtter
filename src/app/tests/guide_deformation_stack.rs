@@ -462,6 +462,14 @@ fn cage_editor_offscreen() {
     );
     let count = g.app.document.history_counts();
     g.app.viewport.start_pen_contact(&mut g.app.document);
+    g.app.ui.preferences.keep_inactive_levels = true;
+    g.frame(vec![]);
+    assert!(g.app.viewport.editing_modifiers());
+    click_guide_label(&mut g, "Rendered view");
+    assert!(g.app.ui.render_scene.enabled);
+    click_guide_label(&mut g, "Rendered view");
+    g.frame(vec![]);
+    assert!(g.text_positions.iter().any(|(s, _)| s == "Taper · 50.0%"));
     for _ in 0..2 {
         g.app.dispatch(Command::ToggleXray(None), &g.ctx);
         g.frame(vec![]);
@@ -704,4 +712,53 @@ fn inline_submodel_rename() {
     assert_eq!(g.app.document.model(0).unwrap().name, "Right ear");
     g.app.dispatch(Command::Undo, &g.ctx);
     assert_eq!(g.app.document.geometry_snapshot(), before);
+}
+
+#[test]
+#[ignore = "requires Vulkan to inspect the rendered viewport"]
+fn rendered_viewport_toggle() {
+    use crate::sculpt::{Primitive, PrimitiveKind};
+    let dir = std::env::temp_dir().join("rendered-viewport");
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut g = Guide::new(&dir, [1280, 900]);
+    g.interactive = true;
+    g.app
+        .document
+        .replace_geometry(Geometry::new(
+            Primitive::for_kind(PrimitiveKind::Cube).mesh().unwrap(),
+        ))
+        .unwrap();
+    g.app.ui.wire = true;
+    g.app.camera.zoom = 0.72;
+    let before = g.app.document.geometry_snapshot();
+    let history = g.app.document.history_counts();
+    g.frame(vec![]);
+    click_guide_label(&mut g, "Rendered view");
+    assert!(g.app.ui.render_scene.enabled);
+    let camera = g.app.camera;
+    let (area, _) = g.frame(vec![]);
+    let start = area.center();
+    let end = start + egui::vec2(94., 53.);
+    g.frame(vec![
+        egui::Event::PointerMoved(start),
+        primary_event(start, true),
+    ]);
+    g.frame(vec![egui::Event::PointerMoved(end)]);
+    g.frame(vec![primary_event(end, false)]);
+    assert_ne!(camera.basis(), g.app.camera.basis());
+    let rotated = g.app.camera;
+    g.save("rendered");
+    assert!(!g.app.ui.render_scene.options.wire);
+    click_guide_label(&mut g, "Show wireframe");
+    assert!(g.app.ui.render_scene.options.wire);
+    g.app.dispatch(Command::Action(Action::Wireframe), &g.ctx);
+    assert!(!g.app.ui.render_scene.options.wire);
+    click_guide_label(&mut g, "Rendered view");
+    g.frame(vec![]);
+    assert!(!g.app.ui.render_scene.enabled);
+    assert!(g.app.ui.wire);
+    assert_eq!(g.app.camera, rotated);
+    assert_eq!(g.app.document.geometry_snapshot(), before);
+    assert_eq!(g.app.document.history_counts(), history);
+    g.save("editing");
 }

@@ -227,6 +227,7 @@ impl UiState {
         });
         ui.menu_button("Export", |ui| {
             if ui.button("Render scene…").clicked() {
+                self.render_scene.enabled = true;
                 self.render_scene.open = true;
                 ui.close_kind(egui::UiKind::Menu);
             }
@@ -872,6 +873,15 @@ impl UiState {
             BuiltinMenu::Submodels => self.submodel_controls(ui, document, commands),
             BuiltinMenu::Wireframe => {
                 use crate::viewport::WireMode;
+                if self.render_scene.enabled {
+                    let o = &mut self.render_scene.options;
+                    design::checkbox(ui, &mut o.wire, "Show wireframe")
+                        .customize(Action::Wireframe);
+                    design::checkbox(ui, &mut o.triangles, "Show triangle diagonals")
+                        .customize(Action::WireTriangles);
+                    ui.weak("Rendered view shows visible edges on all models.");
+                    return;
+                }
                 design::checkbox(ui, &mut self.wire, "Show wireframe").customize(Action::Wireframe);
                 ui.radio_value(&mut self.wire_active_only, false, "All submodels");
                 ui.radio_value(&mut self.wire_active_only, true, "Active submodel only")
@@ -1071,13 +1081,33 @@ impl UiState {
                 ui.separator();
                 design::checkbox(ui, &mut self.preferences.keep_inactive_levels, "Keep inactive subdivision levels")
                     .on_hover_text("Show each submodel at its current level after switching. Turn off to use a lighter preview for unpainted models.");
-                design::checkbox(ui, &mut self.flat_shading, "Flat shading")
-                    .customize(Action::FlatShading)
-                    .on_hover_text(
-                        "Light each triangle using its face normal. Turn off for smooth shading.",
-                    );
-                design::checkbox(ui, &mut self.show_polygroups, "Show vertex group colors")
-                    .customize(Action::PolygroupColors);
+                design::checkbox(
+                    ui,
+                    if self.render_scene.enabled {
+                        &mut self.render_scene.options.flat
+                    } else {
+                        &mut self.flat_shading
+                    },
+                    "Flat shading",
+                )
+                .customize(Action::FlatShading)
+                .on_hover_text(
+                    "Light each triangle using its face normal. Turn off for smooth shading.",
+                );
+                design::checkbox(
+                    ui,
+                    if self.render_scene.enabled {
+                        &mut self.render_scene.options.faces
+                    } else {
+                        &mut self.show_polygroups
+                    },
+                    if self.render_scene.enabled {
+                        "Show face group colors"
+                    } else {
+                        "Show vertex group colors"
+                    },
+                )
+                .customize(Action::PolygroupColors);
                 design::checkbox(ui, &mut self.show_backfaces, "Faint back-facing surfaces").customize(Action::Backfaces).on_hover_text("Show the reverse side of open surfaces translucently. Front-facing surfaces stay solid.");
                 if self.show_backfaces {
                     ui.add(

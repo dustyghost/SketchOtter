@@ -295,13 +295,16 @@ impl Viewport {
         // A new pen down follows a synthetic release of the old finger pointer.
         // The frame ends with the pen down, so the ordinary release guard cannot
         // see that transition. End the old interaction and allow this fresh one.
+        self.cancel_preserving_draft(document);
+        self.blocked_until_release = false;
+    }
+    pub(crate) fn cancel_preserving_draft(&mut self, document: &mut Document) {
         let draft =
             (self.cage.editing() && !self.cage.dragging()).then(|| std::mem::take(&mut self.cage));
         self.cancel(document);
         if let Some(draft) = draft {
             self.cage = draft;
         }
-        self.blocked_until_release = false;
     }
     pub(crate) fn wait_for_release(&mut self) {
         self.blocked_until_release = true;

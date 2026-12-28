@@ -570,9 +570,31 @@ impl App {
         }
         self.ui.preferences.lighting.install(ui.ctx());
         crate::viewport::set_wire_active_only(ui.ctx(), self.ui.wire_active_only);
+        let previous = self.document.display_revision();
         self.document
             .set_keep_inactive_levels(self.ui.preferences.keep_inactive_levels);
+        if self.document.display_revision() != previous {
+            self.viewport
+                .refresh_modifier_display(&self.document, previous);
+        }
         crate::viewport::set_flat_shading(ui.ctx(), self.ui.flat_shading);
+        if self.ui.render_scene.transition() {
+            self.viewport.cancel_preserving_draft(&mut self.document);
+            self.viewport.wait_for_release();
+        }
+        if self.ui.render_scene.enabled {
+            let blocked = self.editor_input_blocked() || egui::Popup::is_any_open(ui.ctx());
+            self.ui.viewport_menu.viewport_rect = Some(ui.available_rect_before_wrap());
+            self.ui.render_scene.draw(
+                ui,
+                &self.document,
+                &self.viewport,
+                &mut self.camera,
+                &self.ui.preferences,
+                blocked,
+            );
+            return;
+        }
         self.repair_window(ui.ctx());
         self.boolean_preview(ui.ctx());
         if self.ui.boolean_enabled {
@@ -1611,6 +1633,7 @@ impl App {
         egui::TopBottomPanel::top("zen_toolbar").show(ctx, |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.strong("Zen mode");
+                self.ui.render_scene.toggle(ui);
                 if ui.button("Exit Zen mode").clicked() {
                     self.ui.set_zen_mode(false);
                     self.viewport.wait_for_release();

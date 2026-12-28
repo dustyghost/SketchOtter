@@ -485,6 +485,7 @@ impl UiState {
                     .customize(Action::ToggleZen).clicked() {
                     commands.push(Command::Action(Action::ToggleZen));
                 }
+                if compact { self.render_scene.toggle(ui); }
                 if self.export_busy {
                     ui.spinner();
                     if ui.button("Cancel export").clicked() {
@@ -554,9 +555,11 @@ impl UiState {
                     self.toolbar_action(ui, Glyph::Layers, "UV layout", Action::OpenUv, document, &mut commands);
                     ui.separator();
                     ui.weak("View");
-                    if ui.add(design::button(ui, Glyph::Wire, "Show wireframe").selected(self.wire))
+                    self.render_scene.toggle(ui);
+                    let wire=if self.render_scene.enabled { &mut self.render_scene.options.wire } else { &mut self.wire };
+                    if ui.add(design::button(ui, Glyph::Wire, "Show wireframe").selected(*wire))
                         .customize(Action::Wireframe).clicked() {
-                        self.wire = !self.wire;
+                        *wire = !*wire;
                     }
                     self.builtin_menu(ui, BuiltinMenu::Wireframe, document, camera, &mut commands);
                     self.builtin_menu(ui, BuiltinMenu::View, document, camera, &mut commands);
