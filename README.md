@@ -10,7 +10,7 @@ SketchOtter is a free, open-source desktop sculpting app in alpha testing. Shape
 
 ![A teal bearded head sculpt in the SketchOtter workspace](docs/images/head-sculpt-workspace.png)
 
-The source checkout builds **0.1.0-alpha.9**. See [what changed in Alpha 9](.github/RELEASE-NOTES.md).
+The source checkout builds **0.1.0-alpha.10**. See [what changed in Alpha 10](.github/RELEASE-NOTES.md).
 
 SketchOtter is licensed under [GPLv3](LICENSE). Official downloads
 are free of charge. **Your creations belong to you:** use, sell, license or

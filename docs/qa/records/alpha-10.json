@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "summary": "Prepare SketchOtter Alpha 10 from the four accepted PRs since Alpha 9.",
+  "acceptance": [
+    "Align Cargo, Arch, README, release instructions and notices on 0.1.0-alpha.10.",
+    "Describe guided layouts, paths, Tube editing and platform limits against Alpha 9."
+  ],
+  "base_commit": "b3af826e9aaea16fcd7919e577906de6f15fe0be",
+  "fingerprint": "5bdec71d9ef653585fe28fc31e170c7d37016b81996fd78cea85a4ad5c7f19c2",
+  "files": [
+    ".github/RELEASE-NOTES.md",
+    ".github/RELEASING.md",
+    "Cargo.lock",
+    "Cargo.toml",
+    "README.md",
+    "legal/inputs.json",
+    "packaging/arch/PKGBUILD"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "Only release metadata and documentation change. No application or test behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "not_applicable",
+      "reason": "Only release metadata and documentation change. No application or test behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "not_applicable",
+      "reason": "Only release metadata and documentation change. No application or test behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Review package metadata, release instructions and artist-facing notes.",
+      "reviewer": "Codex (self-review)",
+      "evidence": [
+        "Reviewed the release notes against the merged guides and PRs 301, 302, 303 and 305. README, release instructions, notes, Cargo and Arch agree. No app or command changes.",
+        "Reversing the version substitution reproduces both Cargo files byte for byte. Release notice checks verified 303 entries and retained the documented decisions. All 24 notice, release preflight and packaging tests passed. Offline Cargo metadata and Arch recipe syntax passed.",
+        "scripts/check-docs.py verified 213 pages, 1808 local references and 10 filters. git diff --check passed. Native archives and final CI require separate verification. No new physical device tests."
+      ]
+    },
+    "mesh": {
+      "status": "not_applicable",
+      "reason": "Only release metadata and documentation change. No application or test behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "Only release metadata and documentation change. No application or test behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "not_required",
+    "reason": "Version and release notes only.",
+    "reviewer": "",
+    "evidence": []
+  },
+  "findings": []
+}
