@@ -7,7 +7,7 @@ pub(in crate::viewport) mod cache;
 mod footprint;
 mod picking;
 mod picking_world;
-#[cfg(test)]
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 pub(in crate::viewport) use picking_world::profile_refit;
 #[cfg(test)]
 pub(in crate::viewport) mod profile;
@@ -698,7 +698,7 @@ impl Scene {
         )
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, target_os = "linux"))]
     pub(super) fn reference_brush_cursor(
         &self,
         painter: &egui::Painter,

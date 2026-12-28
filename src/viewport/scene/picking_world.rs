@@ -71,7 +71,7 @@ impl WorldGroups {
 
 /// Compare rebuilding all world blocks with maintaining an extra reverse map.
 /// This measurement includes constructing the reverse map and old bounds.
-#[cfg(test)]
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 pub(in crate::viewport) fn profile_refit(
     before: &DisplayMesh,
     after: &DisplayMesh,

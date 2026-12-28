@@ -5,7 +5,7 @@ use crate::diagnostics::{
 use std::path::Path;
 
 impl Document {
-    #[cfg(test)]
+    #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
     pub(crate) fn estimated_geometry_bytes(&self) -> usize {
         crate::history::geometry_bytes(&self.geometry)
     }

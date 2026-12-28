@@ -487,7 +487,7 @@ fn workspace_interface_restored_quick_panel_docks_at_desktop_scales() {
             app.viewport.initialize_renderer(&capture.state).unwrap();
             (capture, std::path::PathBuf::from(dir))
         });
-        let mut run = |app: &mut App, events, save: bool| {
+        let run = &mut |app: &mut App, events, save: bool| {
             let mut input = egui::RawInput {
                 screen_rect: Some(egui::Rect::from_min_size(
                     Pos2::ZERO,

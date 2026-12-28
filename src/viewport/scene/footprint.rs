@@ -109,7 +109,7 @@ impl Footprint {
         )
     }
 
-    #[cfg(test)]
+    #[cfg(all(test, target_os = "linux"))]
     pub fn reference(scene: &Scene, pos: Pos2, radius: f32) -> Self {
         let mut result = Self::with_budget(scene, pos, radius, 0);
         // Independent broad phase: test every front-facing face at every point.

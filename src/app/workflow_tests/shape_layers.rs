@@ -574,14 +574,15 @@ fn workflow_shape_layers_short_window_reaches_restore_recovery() {
                     ],
                 );
             }
-            let mut point = point.unwrap_or_else(|| panic!("Unreachable {label} at scale {scale}"));
+            let point = point.unwrap_or_else(|| panic!("Unreachable {label} at scale {scale}"));
             #[cfg(target_os = "linux")]
-            if label == "Manage shapes and layers" {
+            let point = if label == "Manage shapes and layers" {
                 capture_sidebar(&mut app, &ctx, size, "short-recovered");
                 let output = sidebar_frame(&mut app, &ctx, size, vec![]);
-                point =
-                    visible_point(&output, label).expect("Manage remains visible after capture");
-            }
+                visible_point(&output, label).expect("Manage remains visible after capture")
+            } else {
+                point
+            };
             for pressed in [true, false] {
                 sidebar_frame(
                     &mut app,

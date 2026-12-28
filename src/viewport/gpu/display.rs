@@ -1542,7 +1542,7 @@ mod stroke_tests;
 #[cfg(all(test, not(feature = "focused-retopology")))]
 mod packing_tests;
 
-#[cfg(test)]
+#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
 impl DisplayMesh {
     pub(super) fn profile_after_stroke(
         &self,

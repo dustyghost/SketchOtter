@@ -198,11 +198,11 @@ impl Viewport {
     pub(crate) fn cage_previewing(&self) -> bool {
         self.cage.preview.is_some()
     }
-    #[cfg(test)]
+    #[cfg(all(test, target_os = "linux"))]
     pub(crate) fn level_cache_hits(&self) -> usize {
         self.renderer.as_ref().map_or(0, |r| r.level_cache_hits())
     }
-    #[cfg(test)]
+    #[cfg(all(test, target_os = "linux"))]
     pub(crate) fn stamp_preview_pending(&self) -> bool {
         self.session
             .sculpt

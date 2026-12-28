@@ -795,6 +795,7 @@ pub(crate) fn relief_parts(segments: u32) -> [Mesh; 2] {
     [merge(&left, &plate).unwrap(), right]
 }
 
+#[cfg(target_os = "linux")]
 pub(crate) fn fluted_open_parts() -> [Mesh; 2] {
     [(96, -1.4, -0.22), (112, 0.22, 1.4)].map(|(sides, start, end)| {
         let mut mesh = Mesh::default();

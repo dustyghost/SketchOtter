@@ -15,6 +15,7 @@ pub(super) fn mark(name: &'static str) {
         }
     });
 }
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 pub(in crate::viewport) fn capture<T>(f: impl FnOnce() -> T) -> (T, BTreeMap<&'static str, f64>) {
     struct Reset;
     impl Drop for Reset {

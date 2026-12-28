@@ -1,0 +1,86 @@
+{
+  "version": 1,
+  "summary": "Match test helpers to their consumers and avoid Windows-only unused mutability",
+  "acceptance": [
+    "Windows native and pen test builds produce no SketchOtter compiler warnings",
+    "Keep Linux and macOS profiling support, pen coverage and Unix export permissions"
+  ],
+  "base_commit": "f151962abfe98011f5aa8a8ce9a963b69f2e1ac1",
+  "fingerprint": "511c60c067beff71fda257487eaf9931ec2af705bdf95effbe6eeca52042df27",
+  "files": [
+    "src/app/tests/workspace.rs",
+    "src/app/workflow_tests/shape_layers.rs",
+    "src/document.rs",
+    "src/document/diagnostics.rs",
+    "src/document/regions.rs",
+    "src/persistence/material_export.rs",
+    "src/sculpt/fusion/tests.rs",
+    "src/sculpt/mod.rs",
+    "src/sculpt/shading.rs",
+    "src/sculpt/texture/profile.rs",
+    "src/viewport/bake_review/tests.rs",
+    "src/viewport/gpu.rs",
+    "src/viewport/gpu/display.rs",
+    "src/viewport/gpu/display/stroke_profile.rs",
+    "src/viewport/gpu/tests.rs",
+    "src/viewport/gpu/ui_capture.rs",
+    "src/viewport/gpu/upload.rs",
+    "src/viewport/mod.rs",
+    "src/viewport/scene.rs",
+    "src/viewport/scene/cache.rs",
+    "src/viewport/scene/footprint.rs",
+    "src/viewport/scene/picking_world.rs",
+    "src/viewport/scene/profile.rs"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "passed",
+      "reason": "Compare compiler diagnostics and audit platform guards",
+      "reviewer": "Codex",
+      "evidence": [
+        "Windows x64 job 161786522728 in run 52312425701 reported one warning for cargo build --locked --target x86_64-pc-windows-msvc and 29 in cargo test --locked --lib tablet:: and native_pen_ for the same target. The two architectures repeated the diagnostics in run 52311959897."
+      ]
+    },
+    "ux": {
+      "status": "not_applicable",
+      "reason": "Build hygiene only. No change to interaction, rendering, mesh editing or solvers.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "not_applicable",
+      "reason": "Build hygiene only. No change to interaction, rendering, mesh editing or solvers.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Compare compiler diagnostics and audit platform guards",
+      "reviewer": "Codex",
+      "evidence": [
+        "Windows job 161814073850 caught E0599 after guarding the full shading impl. Moved the platform guard to profile_shade alone and checked angle_cache_stats remains available to all test builds. Linux compilation is unchanged. Native rerun requested.",
+        "Reviewed all warnings against callers. Linux-only helpers follow capture tests, Linux and macOS share capacity profiling. No test selection changes. Unix still uses mode 0700 and Windows still creates a single temporary directory. No workflow, documented usage, commands or platform requirements changed.",
+        "Linux cargo test --locked -j 1 --lib with filters workspace_interface_restored_quick_panel_docks_at_desktop_scales and workflow_shape_layers_short_window_reaches_restore_recovery passed 2/2. Changed-file rustfmt, git diff --check and scripts/check-docs.py passed. Verify both native Windows log outputs in CI."
+      ]
+    },
+    "mesh": {
+      "status": "not_applicable",
+      "reason": "Build hygiene only. No change to interaction, rendering, mesh editing or solvers.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "Build hygiene only. No change to interaction, rendering, mesh editing or solvers.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "not_required",
+    "reason": "Compiler cleanup without UI or geometry behavior changes",
+    "reviewer": "",
+    "evidence": []
+  },
+  "findings": []
+}
