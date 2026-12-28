@@ -1,15 +1,14 @@
-**SketchOtter Alpha 9 (0.1.0-alpha.9)**
+**SketchOtter Alpha 10 (0.1.0-alpha.10)**
 
-### Changes since Alpha 8
+### Changes since Alpha 9
 
-- Build a separate low-resolution mesh over a sculpt with [manual retopology](https://github.com/dustyghost/SketchOtter/blob/v0.1.0-alpha.9/docs/guide/manual-retopology.md). Draw crossing strokes with **Topology Brush** to preview triangles and quads, then choose **Create submodel** to edit the result in Modeling. [#296](https://github.com/dustyghost/SketchOtter/pull/296)
-- Shape coils, spires and horns with the new Shell primitive. [#281](https://github.com/dustyghost/SketchOtter/pull/281)
-- See through a single submodel or all visible parts with temporary X-ray transparency. [#277](https://github.com/dustyghost/SketchOtter/pull/277)
-- Combine lattice, pose and curve edits in the deformation stack. Rotate the frame to line up with your model and undo individual changes after Apply. [#282](https://github.com/dustyghost/SketchOtter/pull/282), [#283](https://github.com/dustyghost/SketchOtter/pull/283)
-- Draw more evenly spaced freehand Detail strokes. Spacing now follows the distance the brush travels across frames. [#279](https://github.com/dustyghost/SketchOtter/pull/279)
-- Explore the expanded workspace menus and choose a theme for the interface. [#284](https://github.com/dustyghost/SketchOtter/pull/284)
+- Rebuild a sculpt with [guided retopology](https://github.com/dustyghost/SketchOtter/blob/v0.1.0-alpha.10/docs/guide/retopology.md). Choose **Automatic** for a first preview or **Guided** to paint where you want more detail. Use a closed path to require an edge loop or steer nearby edges. Eligible vertex group borders can guide the layout too. [#303](https://github.com/dustyghost/SketchOtter/pull/303)
+- Follow the model’s mirror plane and share vertices along the seam. Draw one eye guide for both eyes. For a lip contour that crosses the centre twice, use the Rounded layout. [#302](https://github.com/dustyghost/SketchOtter/pull/302) and [#303](https://github.com/dustyghost/SketchOtter/pull/303)
+- [Move, rotate, stretch or smooth a whole path](https://github.com/dustyghost/SketchOtter/blob/v0.1.0-alpha.10/docs/guide/paths.md). Send a saved surface path straight to guided retopology.
+- Edit either side of a [linked Tube](https://github.com/dustyghost/SketchOtter/blob/v0.1.0-alpha.10/docs/guide/sculpting.md), simplify new freehand strokes and save the project while editing. [#301](https://github.com/dustyghost/SketchOtter/pull/301)
+- Cleaned up compiler warnings in Windows builds and pen tests. [#305](https://github.com/dustyghost/SketchOtter/pull/305)
 
-[All changes since Alpha 8](https://github.com/dustyghost/SketchOtter/compare/v0.1.0-alpha.8...v0.1.0-alpha.9)
+[All changes since Alpha 9](https://github.com/dustyghost/SketchOtter/compare/v0.1.0-alpha.9...v0.1.0-alpha.10)
 
 ### Downloads
 
@@ -21,10 +20,10 @@ Linux archives target glibc 2.35+ desktops with a working Vulkan driver. They ar
 
 Windows packages are unsigned. macOS packages have an ad-hoc signature and are not notarized. Operating systems may show download or launch warnings.
 
-**Corresponding source:** `sketchotter-v0.1.0-alpha.9-source.tar.gz` contains the exact app source, build scripts, lockfile and vendored Cargo dependencies for these binaries. See its README and pinned Rust toolchain to rebuild. The compiler and operating-system SDKs are installed separately. Licence notices are included in each binary archive and in About. `SHA256SUMS` contains the archive hashes.
+**Corresponding source** `sketchotter-v0.1.0-alpha.10-source.tar.gz` contains the exact app source, build scripts, lockfile and vendored Cargo dependencies for these binaries. See its README and pinned Rust toolchain to rebuild. The compiler and operating-system SDKs are installed separately. Licence notices are included in each binary archive and in About. `SHA256SUMS` contains the archive hashes.
 
 ### Current limits
 
-Configurable mesh limits extend to 16 million vertices and 32 million triangles per mesh. These are safety ceilings, not performance guarantees: large scenes can become slow or exceed available memory well below them. Live instances have separate project and expanded-geometry budgets; make an array editable before exporting its result. Preserve surfaces requires closed, consistently oriented solids, and local joins still need wider production-sculpt testing. Guided retopology can reject difficult inputs or reach its bounded solve limit; inspect its preview before applying.
+Configurable mesh limits extend to 16 million vertices and 32 million triangles per mesh. These are safety ceilings, not performance guarantees: large scenes can become slow or exceed available memory well below them. Live instances have separate project and expanded-geometry budgets; make an array editable before exporting its result. Preserve surfaces requires closed, consistently oriented solids, and local joins still need wider production-sculpt testing. Guided retopology can reject difficult inputs or reach its bounded solve limit; inspect its preview before applying. Rounded layouts can soften sharp bends. Layout symmetry supports one mirror plane.
 
-Please include your OS, GPU and input device when reporting problems.
+The maintainer has tested SketchOtter on Arch Linux. Other platforms still need hands-on testing. Please include your OS, GPU and input device when reporting problems.
