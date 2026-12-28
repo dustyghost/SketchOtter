@@ -184,7 +184,7 @@ impl LoopBase {
         for p in x.iter_mut() {
             *p = local(*p);
         }
-        for pair in self.layout.quads.chunks_exact(2) {
+        for pair in self.layout.quads.as_chunks::<2>().0 {
             for (i, j) in pair[0].into_iter().zip(pair[1].into_iter().rev()) {
                 if i != j {
                     x[j] = patch::reflect(x[i]);

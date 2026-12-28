@@ -177,20 +177,20 @@ impl<'a> Grid<'a> {
             }
         }
         let mut net = Network::new(n + 2);
-        for i in 0..n {
+        for (i, value) in score.iter_mut().enumerate() {
             if (mirror && self.centers[i].x <= 0.)
                 || self.q[i].iter().any(|j| self.fixed.contains(j))
             {
-                score[i] = -10.;
+                *value = -10.;
             }
             for j in self.adj[i] {
                 if i < j {
                     net.add(i + 1, j + 1, 70, 70);
                 }
             }
-            let cap = (score[i].abs() * 100.) as i32;
+            let cap = (value.abs() * 100.) as i32;
             if cap > 0 {
-                if score[i] > 0. {
+                if *value > 0. {
                     net.add(0, i + 1, cap, 0);
                 } else {
                     net.add(i + 1, n + 1, cap, 0);
