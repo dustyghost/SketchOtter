@@ -6,7 +6,7 @@
     "Retain guides, density, validation and private preview with usable recovery"
   ],
   "base_commit": "b5d06269284643770d52137ac51958018e6f22aa",
-  "fingerprint": "1fc2902613c29bdc0f3a690469351648663d405d973fcdf021047d9c8c40abd7",
+  "fingerprint": "f46f31c6193c6bd02fe6dbb155997eaec53a61fdf152b81bcc85f83c091bd455",
   "files": [
     "crates/clay-retopology/README.md",
     "crates/clay-retopology/src/lib.rs",
@@ -54,6 +54,7 @@
       "reason": "Audit diff and artist guide",
       "reviewer": "Codex and independent qa agent",
       "evidence": [
+        "CI job 161763971097 flagged chunks_exact. Reviewed the fixed-size pair iteration with the existing even-length assertion and identical reflection checks. Focused rustfmt passed. Test-only change leaves runtime and documentation unchanged. Clippy rerun pending in CI.",
         "git diff --check and review against 48bfbe6. Artist workflow, unsupported settings and recovery updated in docs/guide/retopology.md. Solver API and limitations updated in crates/clay-retopology/README.md. Test inventory and optional starter check documented in docs/testing.md. No file format change. Full CI pending.",
         "cargo build --release --locked -j 1 --bin sketchotter passed, /tmp/grid-release.log. Binary --help returned usage."
       ]
