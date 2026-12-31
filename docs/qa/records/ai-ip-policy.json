@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "summary": "#309 Publish an AI-assisted contribution and IP policy and connect it to contributor and PR guidance.",
+  "acceptance": [
+    "Add IP_POLICY.md linked from CONTRIBUTING.md and the pull request template while preserving all existing rights obligations.",
+    "Require source, version and licence attribution for adapted code, external assets and externally derived algorithms while distinguishing common techniques from protected expression.",
+    "Prohibit knowingly contributing confidential, leaked or unlicensed proprietary material and prohibit prompting tools to reproduce it.",
+    "Require authors to review substantial AI assistance, preserve notices and disclose uncertainty without asserting unverified provenance.",
+    "Include a proportionate review checklist and an exceptions process recorded without rewriting historical legal decisions."
+  ],
+  "base_commit": "9d85e54290ea448d6ecfa2beb5074f9efbbbd12d",
+  "fingerprint": "dd4ef183ae547a70f1d6bdef67c48a16951468625442f4e6015fe151aa154e01",
+  "files": [
+    ".github/pull_request_template.md",
+    "CONTRIBUTING.md",
+    "IP_POLICY.md"
+  ],
+  "reviews": {
+    "reproduction": {
+      "status": "not_applicable",
+      "reason": "Contribution policy and documentation only; no reported application defect or reproduction input.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "ux": {
+      "status": "not_applicable",
+      "reason": "No artist-facing controls, interaction flow, defaults or messages change.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "visual": {
+      "status": "not_applicable",
+      "reason": "No rendered output, layout or preview behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "pr": {
+      "status": "passed",
+      "reason": "Author self-review checked the complete documentation diff against #309, COPYRIGHT.md, LICENSE, legal/README.md and the existing contributor and QA guidance.",
+      "reviewer": "Codex (author self-review)",
+      "evidence": [
+        "Reviewed the final diff: IP_POLICY.md defines provenance fields for adapted code, assets and externally informed algorithms; distinguishes general techniques from protected expression; prohibits confidential, leaked or unlicensed material and prompts that reproduce it; requires AI disclosure, human review and preserved notices; and records proportionate checklists and written exceptions under legal/ip-exceptions without rewriting historical decisions. CONTRIBUTING.md and .github/pull_request_template.md link to it while retaining their existing rights, notice, QA and security obligations.",
+        "python3 scripts/check-docs.py checked 214 pages, 1815 local references and 10 regression filters. git diff --check passed.",
+        "No application, rendering or geometry behavior changed, so unrelated review skills are not applicable. A named human contributor has not yet reviewed this AI-assisted policy draft; the pull request will remain draft until that review and any resulting changes are recorded."
+      ]
+    },
+    "mesh": {
+      "status": "not_applicable",
+      "reason": "No mesh, attributes, edit history or persistence behavior changes.",
+      "reviewer": "",
+      "evidence": []
+    },
+    "solver": {
+      "status": "not_applicable",
+      "reason": "No retopology solver behavior or comparison changes.",
+      "reviewer": "",
+      "evidence": []
+    }
+  },
+  "independence": {
+    "status": "not_required",
+    "reason": "Focused documentation and contributor-process change outside the substantial UI and geometry triggers.",
+    "reviewer": "",
+    "evidence": []
+  },
+  "findings": []
+}
