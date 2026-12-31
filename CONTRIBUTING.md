@@ -1,5 +1,9 @@
 # Contributing
 
+Read [Intellectual property and AI-assisted contributions](IP_POLICY.md) before
+opening a pull request. It explains provenance records, AI disclosure, human
+review and the written exception process.
+
 Start with the [engineering guide](docs/engineering.md) for a worked edit and the relevant tests. Read [Development](docs/development.md) and [Architecture](docs/architecture.md)
 before changing code. Discuss substantial changes in an issue first, keep PRs
 focused, and update the relevant guide when behaviour changes. Run focused
@@ -13,7 +17,9 @@ original contributions use the project's licence; you retain your copyright.
 Identify copied or adapted code, assets and their sources and preserve all
 required notices. Do not contribute proprietary code, brush packs, models,
 fonts, logos, credentials or private diagnostic bundles without the necessary
-rights. Tool-generated material needs the same review.
+rights. Tool-generated material needs the same review. Disclose substantive
+AI assistance and identify the human contributor who reviewed it before the
+pull request is marked ready.
 
 Every PR needs one [QA record](docs/qa-workflow.md). Start it before making
 changes, then check it against your final diff.
